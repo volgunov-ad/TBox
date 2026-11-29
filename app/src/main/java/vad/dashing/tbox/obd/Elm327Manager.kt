@@ -1,6 +1,7 @@
 package vad.dashing.tbox.obd
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -524,6 +525,7 @@ class Elm327Manager(
         return false
     }
 
+    @SuppressLint("InlinedApi")
     private fun hasBluetoothConnect(): Boolean =
         ContextCompat.checkSelfPermission(
             context,
