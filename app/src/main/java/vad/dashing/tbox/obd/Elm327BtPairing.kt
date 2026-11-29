@@ -133,6 +133,7 @@ object Elm327BtPairing {
             context.applicationContext,
             receiver,
             filter,
+            // Bluetooth process sends these protected broadcasts; NOT_EXPORTED can drop them.
             ContextCompat.RECEIVER_EXPORTED,
         )
         return try {
@@ -172,7 +173,8 @@ object Elm327BtPairing {
             context.applicationContext,
             receiver,
             IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            // Bluetooth process sends these protected broadcasts; NOT_EXPORTED can drop them.
+            ContextCompat.RECEIVER_EXPORTED,
         )
         return try {
             withTimeoutOrNull(bondTimeoutMs) { deferred.await() }
@@ -194,8 +196,15 @@ object Elm327BtPairing {
             device.javaClass
                 .getMethod("setPairingConfirmation", Boolean::class.javaPrimitiveType)
                 .invoke(device, true)
+        }.onFailure { error ->
+            // BLUETOOTH_PRIVILEGED: a normal app cannot confirm the pair. Not a bond result.
+            if (privilegedConfirmLogged.compareAndSet(false, true)) {
+                Log.w(TAG, "setPairingConfirmation unavailable: ${error.message}")
+            }
         }
     }
+
+    private val privilegedConfirmLogged = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Suppress("DEPRECATION")
     private fun Intent.bluetoothDeviceExtra(): BluetoothDevice? =
