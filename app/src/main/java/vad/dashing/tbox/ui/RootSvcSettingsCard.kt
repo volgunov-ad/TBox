@@ -182,12 +182,13 @@ fun RootSvcSettingsCard(headUnitCanMode: HeadUnitCanMode) {
                     textAlign = TextAlign.Center,
                 )
             }
+            val openFailedText = stringResource(R.string.settings_rootsvc_open_failed)
             OutlinedButton(
                 onClick = rememberWrappedOnClick {
                     if (!RootSvcMonitor.openPackage(context)) {
                         Toast.makeText(
                             context,
-                            context.getString(R.string.settings_rootsvc_open_failed),
+                            openFailedText,
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -207,12 +208,13 @@ fun RootSvcSettingsCard(headUnitCanMode: HeadUnitCanMode) {
                 TboxStoreLauncher.isInstalled(context.packageManager)
             }
             if (storeInstalled) {
+                val storeOpenFailedText = stringResource(R.string.settings_rootsvc_store_open_failed)
                 Button(
                     onClick = rememberWrappedOnClick {
                         if (!TboxStoreLauncher.open(context)) {
                             Toast.makeText(
                                 context,
-                                context.getString(R.string.settings_rootsvc_store_open_failed),
+                                storeOpenFailedText,
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
