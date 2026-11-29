@@ -568,6 +568,213 @@ class VoiceCloudAgentTest {
     }
 
     @Test
+    fun mapToolCall_objectThenVerb_writesFeatureOff() {
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val withEsp = catalog.copy(actionTypes = catalog.actionTypes + esp)
+        val modelOff = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"off"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "стабилизацию выключи",
+        )
+        val offSlot = (modelOff?.intent as? VoiceIntent.InvokeAction)?.slotOverride
+        assertEquals(true, (offSlot as? VoiceSlotParser.Slot.Binary)?.on)
+        val clarify = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "выключить",
+        )
+        val clarifySlot = (clarify?.intent as? VoiceIntent.InvokeAction)?.slotOverride
+        assertEquals(true, (clarifySlot as? VoiceSlotParser.Slot.Binary)?.on)
+        val contrast = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "выключи не стабилизацию а музыку",
+        )
+        assertEquals(null, contrast)
+    }
+
+    @Test
+    fun resolve_objectThenVerb_writesOnWhenModelSaysOff() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "tool_calls": [{
+                        "id": "call_esp",
+                        "type": "function",
+                        "function": {
+                          "name": "invoke_action",
+                          "arguments": "{\"type\":\"can_command\",\"signalId\":\"esp_off\",\"value\":\"off\"}"
+                        }
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val outcome = agent.resolve(
+            phrase = "стабилизацию выключи",
+            settings = configuredSettings(),
+            catalog = catalog.copy(actionTypes = catalog.actionTypes + esp),
+            automations = automations,
+        )
+        val intent = (outcome as? CloudAgentOutcome.Intent)?.intent as? VoiceIntent.InvokeAction
+        assertTrue(outcome is CloudAgentOutcome.Intent)
+        assertEquals(true, (intent?.slotOverride as? VoiceSlotParser.Slot.Binary)?.on)
+    }
+
+    @Test
+    fun resolve_contrastNegation_doesNotSpeakEnable() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "tool_calls": [{
+                        "id": "call_esp",
+                        "type": "function",
+                        "function": {
+                          "name": "invoke_action",
+                          "arguments": "{\"type\":\"can_command\",\"signalId\":\"esp_off\",\"value\":\"on\"}"
+                        }
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val outcome = agent.resolve(
+            phrase = "выключи не стабилизацию а музыку",
+            settings = configuredSettings(),
+            catalog = catalog.copy(actionTypes = catalog.actionTypes + esp),
+            automations = automations,
+        )
+        assertTrue(outcome is CloudAgentOutcome.Fallback)
+    }
+
+    @Test
+    fun continueClarify_offVerb_writesFeatureOff() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "tool_calls": [{
+                        "id": "call_esp",
+                        "type": "function",
+                        "function": {
+                          "name": "invoke_action",
+                          "arguments": "{\"type\":\"can_command\",\"signalId\":\"esp_off\",\"value\":\"off\"}"
+                        }
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val session = ClarifySession(
+            history = listOf(
+                CloudChatMessage(role = "system", content = "sys"),
+                CloudChatMessage(role = "user", content = "стабилизацию"),
+                CloudChatMessage(role = "assistant", content = "Выключить?"),
+            ),
+            originalPhrase = "стабилизацию",
+        )
+        val outcome = agent.continueClarify(
+            "выключить",
+            session,
+            configuredSettings(),
+            catalog.copy(actionTypes = catalog.actionTypes + esp),
+            automations,
+        )
+        val intent = (outcome as? CloudAgentOutcome.Intent)?.intent as? VoiceIntent.InvokeAction
+        assertTrue("outcome $outcome", outcome is CloudAgentOutcome.Intent)
+        assertEquals(true, (intent?.slotOverride as? VoiceSlotParser.Slot.Binary)?.on)
+    }
+
+    @Test
+    fun mapToolCall_wrongSeat_doesNotWriteDriver() {
+        val seats = seatCatalog()
+        val driver = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":138,"intValue":4}""",
+            ),
+            seats,
+            automations,
+            phrase = "подогрев правого сиденья на три",
+        )
+        assertEquals(null, driver)
+        val question = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":138,"intValue":2}""",
+            ),
+            seats,
+            automations,
+            phrase = "какой подогрев сиденья",
+        )
+        val signal = (question?.intent as? VoiceIntent.QuerySignal)?.signal
+        assertEquals("front_left_seat_mode", signal?.id)
+    }
+
+    @Test
     fun continueClarify_negation_doesNotDisableEsp() {
         server.enqueue(
             MockResponse().setBody(
@@ -872,6 +1079,65 @@ class VoiceCloudAgentTest {
                 pane(55, "window_front_right", "Стекло переднее правое", listOf("окно пассажира")),
                 pane(47, "window_pos", "Все стёкла", listOf("окна", "стекла", "все окна")),
                 pane(45, "sunroof", "Люк", listOf("люк")),
+            ),
+        )
+    }
+
+    private fun seatCatalog(): ApiCatalog {
+        fun seat(
+            propertyId: Int,
+            signalId: String,
+            label: String,
+            aliases: List<String>,
+        ) = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = propertyId,
+            label = label,
+            voiceAliasesRu = aliases,
+            operations = listOf("set"),
+            signalId = signalId,
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("off", 1),
+                    CatalogWriteOption("heat_1", 2),
+                    CatalogWriteOption("heat_2", 3),
+                    CatalogWriteOption("heat_3", 4),
+                ),
+            ),
+        )
+        return ApiCatalog(
+            catalogVersion = 1,
+            signals = listOf(
+                CatalogSignal(
+                    id = "front_left_seat_mode",
+                    label = "Левое переднее сиденье",
+                    unit = "",
+                    valueType = "state",
+                    sources = listOf("head_unit"),
+                    voiceAliasesRu = listOf("подогрев сиденья"),
+                ),
+            ),
+            actionTypes = listOf(
+                seat(
+                    138,
+                    "front_left_seat_mode",
+                    "Левое переднее сиденье",
+                    listOf("подогрев сиденья", "обогрев сиденья"),
+                ),
+                seat(
+                    139,
+                    "front_right_seat_mode",
+                    "Правое переднее сиденье",
+                    listOf("подогрев правого сиденья"),
+                ),
+                seat(
+                    319,
+                    "rear_right_seat_mode",
+                    "Правое заднее сиденье",
+                    listOf("подогрев заднего правого сиденья"),
+                ),
             ),
         )
     }

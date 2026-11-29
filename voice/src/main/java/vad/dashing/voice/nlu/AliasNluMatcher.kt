@@ -97,6 +97,9 @@ class AliasNluMatcher(
         actions: List<CatalogAction>,
     ): Pair<VoiceIntent, Int>? {
         val bestByAction = LinkedHashMap<String, ActionHit>()
+        if (CommandMatch.isStatusInquiry(phrase) || CommandMatch.isNegatedCommand(phrase)) {
+            return null
+        }
         for (action in actions) {
             if (!isVoiceInvokable(action)) continue
             val labelAliases = listOfNotNull(action.label, action.actionType?.replace('_', ' '))
@@ -195,7 +198,9 @@ class AliasNluMatcher(
         val phraseTokens = canonTokens(phrase)
         val aliasTokens = canonTokens(alias)
         if (phraseTokens.isEmpty() || aliasTokens.isEmpty()) return null
-        val overlap = phraseTokens.intersect(aliasTokens)
+        val overlap = aliasTokens.filter { aliasToken ->
+            phraseTokens.any { CommandMatch.sameStem(it, aliasToken) }
+        }
         if (overlap.isEmpty()) return null
         if (overlap.size * 2 < aliasTokens.size) return null
         val raw = overlap.sumOf { it.length } * 4

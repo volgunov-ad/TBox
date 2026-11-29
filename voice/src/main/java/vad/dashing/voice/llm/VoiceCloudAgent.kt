@@ -6,6 +6,7 @@ import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
 import vad.dashing.voice.nlu.AliasNluMatcher
 import vad.dashing.voice.nlu.CommandMatch
+import vad.dashing.voice.nlu.SeatGate
 import vad.dashing.voice.nlu.TextNormalizer
 import vad.dashing.voice.nlu.VoiceIntent
 import vad.dashing.voice.nlu.VoiceSlotParser
@@ -117,6 +118,17 @@ class VoiceCloudAgent(
                     session = ClarifySession(history = history, originalPhrase = originalPhrase),
                 )
             }
+            val seatMessage = seatClarification(toolCall, catalog, phrase)
+            if (seatMessage != null) {
+                if (seatMessage == SeatGate.CLARIFY && allowClarify) {
+                    val history = messages + CloudChatMessage(role = "assistant", content = seatMessage)
+                    return CloudAgentOutcome.Clarify(
+                        question = seatMessage,
+                        session = ClarifySession(history = history, originalPhrase = originalPhrase),
+                    )
+                }
+                return CloudAgentOutcome.Speak(seatMessage)
+            }
             if (refusesDisablingOn(toolCall, catalog, phrase)) {
                 return CloudAgentOutcome.Speak(CommandMatch.INVERTED_ON_REFUSAL)
             }
@@ -179,6 +191,14 @@ class VoiceCloudAgent(
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
+                if (SeatGate.mentionsSeat(phrase) && CommandMatch.blocksSeatWrite(phrase)) {
+                    val seatQuery = SeatGate.querySignal(phrase, catalog) ?: return null
+                    return CloudAgentOutcome.Intent(
+                        VoiceIntent.QuerySignal(seatQuery, matchedAlias = "cloud", score = 900),
+                    )
+                }
+                if (SeatGate.writeRejection(phrase, action, catalog) != null) return null
+                if (CommandMatch.featureNegated(action, phrase)) return null
                 val decision = decideSlot(args, action, phrase)
                 if (decision.blocked) return null
                 VoiceIntent.InvokeAction(
@@ -239,6 +259,9 @@ class VoiceCloudAgent(
         phrase: String,
     ): SlotDecision {
         val slot = slotFromToolArgs(args)
+        if (CommandMatch.featureNegated(action, phrase)) {
+            return SlotDecision(blocked = true, slot = null)
+        }
         if (CommandMatch.isInvertedOff(action)) {
             when (CommandMatch.invertedSwitch(action, phrase)) {
                 CommandMatch.InvertedSwitch.On ->
@@ -314,6 +337,7 @@ class VoiceCloudAgent(
             ?: return false
         val action = resolveAction(args, catalog.actionTypes) ?: return false
         if (!CommandMatch.isInvertedOff(action)) return false
+        if (CommandMatch.featureNegated(action, phrase)) return false
         val slot = slotFromToolArgs(args)
         return when (CommandMatch.invertedSwitch(action, phrase)) {
             CommandMatch.InvertedSwitch.Refuse -> true
@@ -334,6 +358,18 @@ class VoiceCloudAgent(
             ?: return null
         val action = resolveAction(args, catalog.actionTypes) ?: return null
         return WindowGate.rejection(phrase, action, catalog)
+    }
+
+    private fun seatClarification(
+        call: CloudToolCall,
+        catalog: ApiCatalog,
+        phrase: String,
+    ): String? {
+        if (call.name != VoiceAgentTools.INVOKE_ACTION) return null
+        val args = runCatching { JSONObject(call.argumentsJson.ifBlank { "{}" }) }.getOrNull()
+            ?: return null
+        val action = resolveAction(args, catalog.actionTypes) ?: return null
+        return SeatGate.writeRejection(phrase, action, catalog)
     }
 
     private fun userUtterance(messages: List<CloudChatMessage>, originalPhrase: String): String {

@@ -41,6 +41,12 @@ object VoiceInvokePlanner {
 
         val write = action.write
             ?: return Plan.Fail("У действия нет схемы записи")
+        if (RelativeAdjustSolver.hasSeatModes(write) && CommandMatch.blocksSeatWrite(phrase)) {
+            return Plan.Fail(CommandMatch.SEAT_HOLD)
+        }
+        if (CommandMatch.featureNegated(action, phrase)) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
         val slot = slotOverride ?: VoiceSlotParser.parse(phrase)
         if (slot is VoiceSlotParser.Slot.RepeatLast) {
             return Plan.Fail("Нет предыдущей настройки для «ещё»")
@@ -50,7 +56,20 @@ object VoiceInvokePlanner {
         return when (write.kind) {
             CatalogWriteSchema.KIND_BINARY -> planBinary(action, write, slot, phrase)
             CatalogWriteSchema.KIND_PULSE -> planPulse(action, write, slot)
-            CatalogWriteSchema.KIND_NUMBER -> planNumber(action, write, numberSlot, catalog)
+            CatalogWriteSchema.KIND_NUMBER -> {
+                val slotted = if (
+                    numberSlot is VoiceSlotParser.Slot.None &&
+                    VoiceSlotParser.hasExtreme(phrase)
+                ) {
+                    val normalized = TextNormalizer.normalize(phrase)
+                    val useMin = normalized.contains("минимум") || normalized.contains("минимальн")
+                    val bound = if (useMin) write.min else write.max
+                    if (bound != null) VoiceSlotParser.Slot.AbsoluteNumber(bound) else numberSlot
+                } else {
+                    numberSlot
+                }
+                planNumber(action, write, slotted, catalog)
+            }
             CatalogWriteSchema.KIND_OPTIONS -> planOptions(action, write, slot, catalog, phrase)
             else -> Plan.Fail("Неизвестный kind записи: ${write.kind}")
         }
@@ -82,6 +101,9 @@ object VoiceInvokePlanner {
         slot: VoiceSlotParser.Slot,
         phrase: String,
     ): Plan {
+        if (CommandMatch.featureNegated(action, phrase)) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
         if (CommandMatch.isInvertedOff(action)) {
             when (CommandMatch.invertedSwitch(action, phrase)) {
                 CommandMatch.InvertedSwitch.On -> return writeBinary(action, write, true)
@@ -183,11 +205,25 @@ object VoiceInvokePlanner {
             }
             is VoiceSlotParser.Slot.Binary ->
                 if (slot.on) planActiveOption(action, write, phrase) else planClosedOption(action, write)
-            is VoiceSlotParser.Slot.Pulse ->
+            is VoiceSlotParser.Slot.Pulse -> {
+                if (slot.open && CommandMatch.isCrackOpen(phrase)) {
+                    val partial = RelativeAdjustSolver.partialOpen(write)
+                    if (partial != null) return valuedPayload(action, partial.invokeValue)
+                }
                 if (slot.open) planActiveOption(action, write, phrase) else planClosedOption(action, write)
+            }
             VoiceSlotParser.Slot.None -> {
+                if (CommandMatch.blocksSeatWrite(phrase)) {
+                    return Plan.Fail(CommandMatch.SEAT_HOLD)
+                }
                 RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
                     return valuedPayload(action, it.invokeValue)
+                }
+                if (RelativeAdjustSolver.hasSeatModes(write) &&
+                    SeatGate.mentionsSeat(phrase) &&
+                    SeatGate.sidesOf(phrase).any()
+                ) {
+                    return planActiveOption(action, write, phrase)
                 }
                 Plan.Fail("Скажите «открой», «закрой» или число")
             }

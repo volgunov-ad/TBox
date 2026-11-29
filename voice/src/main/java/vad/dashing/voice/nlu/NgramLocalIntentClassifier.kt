@@ -30,7 +30,9 @@ class NgramLocalIntentClassifier(
         val phraseVec = ngramVector(normalized, ngramSize)
         val commandCue = hasCommandCue(normalized)
         val levelCue = VoiceSlotParser.hasLevelCue(phrase)
-        val preferQuery = AliasNluMatcher.hasQuestionCue(normalized) || hasLooseQuestionCue(normalized)
+        val preferQuery = AliasNluMatcher.hasQuestionCue(normalized) ||
+            hasLooseQuestionCue(normalized) ||
+            CommandMatch.isStatusInquiry(phrase)
         // A level («на три», «на максимум») is a command even without включи.
         // A question still wins over that («сколько бензина» stays a query).
         val imperative = (commandCue || levelCue) && !preferQuery
@@ -63,7 +65,9 @@ class NgramLocalIntentClassifier(
             }
         }
 
+        val skipInvoke = CommandMatch.isStatusInquiry(phrase) || CommandMatch.isNegatedCommand(phrase)
         for (action in catalog.actionTypes) {
+            if (skipInvoke) break
             if (!AliasNluMatcher.isVoiceInvokable(action)) continue
             // Monitor marks every can_command safety=confirm. An exact-alias gate then
             // lets a signal with the same name win, and Voice only speaks the status.
@@ -140,8 +144,14 @@ class NgramLocalIntentClassifier(
      */
     private fun allowsLooseConfirm(action: CatalogAction, phrase: String): Boolean {
         if (action.safety == "dangerous") return false
-        if (CommandMatch.isInvertedOff(action) && !CommandMatch.statesInvertedPolarity(action, phrase)) {
-            return false
+        if (CommandMatch.isStatusInquiry(phrase) || CommandMatch.isNegatedCommand(phrase)) return false
+        if (CommandMatch.isInvertedOff(action)) {
+            val gate = CommandMatch.invertedSwitch(action, phrase)
+            if (gate != CommandMatch.InvertedSwitch.On &&
+                !CommandMatch.statesInvertedPolarity(action, phrase)
+            ) {
+                return false
+            }
         }
         val kind = action.write?.kind ?: return false
         if (!hasCommandCue(phrase) && !VoiceSlotParser.hasLevelCue(phrase)) return false

@@ -251,7 +251,31 @@ object RelativeAdjustSolver {
             val prefix = if (useVent) "vent" else "heat"
             group.firstOrNull { canonicalToken(it.state) == "$prefix $level" }?.let { return toSolved(it) }
         }
-        return toSolved(group.minBy { levelNumber(it) })
+        // No spoken level: «включи» uses [lowestHeat] / [lowestVent]. A bare noun must not
+        // become heat_1 from this path.
+        return null
+    }
+
+    /**
+     * «приоткрой»: catalog `vent` / `tilt`, else the smallest opening that is not 100%.
+     * Null when the catalog only has closed and fully open.
+     */
+    fun partialOpen(write: CatalogWriteSchema): Solved? {
+        val options = write.options
+        if (options.isEmpty()) return null
+        options.firstOrNull { isNamed(it, "vent") }?.let { return toSolved(it) }
+        options.firstOrNull { isNamed(it, "tilt") }?.let { return toSolved(it) }
+        val partial = options.mapNotNull { option ->
+            val number = parseStateNumber(option.state) ?: return@mapNotNull null
+            if (number > 0.0 && number < 100.0) option to number else null
+        }.minByOrNull { it.second }?.first
+        return partial?.let { toSolved(it) }
+    }
+
+    private fun isNamed(option: CatalogWriteOption, name: String): Boolean {
+        if (normalizeState(option.state) == name) return true
+        val value = option.value as? String ?: return false
+        return normalizeState(value) == name
     }
 
     private data class CueHit(

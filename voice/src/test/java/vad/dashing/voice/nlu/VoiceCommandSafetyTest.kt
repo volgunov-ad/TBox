@@ -42,6 +42,13 @@ class VoiceCommandSafetyTest {
         assertTrue(CommandMatch.aligns("подогрев сиденья на три", "подогрев сиденья водителя"))
         assertTrue(CommandMatch.aligns("включи подогрев сиденья на 3", "подогрев сиденья водителя"))
         assertFalse(CommandMatch.aligns("спорт режим руля", "обогрев руля"))
+        assertFalse(CommandMatch.aligns("подогрев левого заднего сиденья на два", "подогрев сиденья"))
+        assertFalse(CommandMatch.aligns("подогрев заднего сиденья на три", "подогрев сиденья"))
+        assertFalse(CommandMatch.aligns("подогрев правого сиденья на три", "подогрев сиденья"))
+        assertFalse(CommandMatch.aligns("подогрев сиденья справа на два", "обогрев сиденья"))
+        assertFalse(CommandMatch.aligns("обогрев сиденья пассажира", "подогрев сиденья"))
+        assertTrue(CommandMatch.aligns("обогрев сиденья пассажира", "подогрев сиденья пассажира"))
+        assertTrue(CommandMatch.aligns("подогрев сидений на три", "подогрев сиденья"))
     }
 
     @Test
@@ -273,6 +280,97 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun namedSeat_doesNotWriteDriver() {
+        assertNotProperty("подогрев левого заднего сиденья на два", SEAT)
+        assertImmediate("подогрев левого заднего сиденья на два", REAR_LEFT_SEAT, 3)
+        assertNotProperty("подогрев заднего сиденья на три", SEAT)
+        assertClarifySeat("подогрев заднего сиденья на три")
+        assertNotProperty("подогрев правого сиденья на три", SEAT)
+        assertClarifySeat("подогрев правого сиденья на три")
+        assertImmediate("подогрев переднего правого сиденья на два", PASSENGER_SEAT, 3)
+        assertNotProperty("подогрев сиденья справа на два", SEAT)
+        assertClarifySeat("подогрев сиденья справа на два")
+        assertImmediate("включи подогрев заднего левого сиденья", REAR_LEFT_SEAT, 2)
+        assertNotProperty("обогрев сиденья пассажира", SEAT)
+        assertImmediate("обогрев сиденья пассажира", PASSENGER_SEAT, 2)
+        assertImmediate("подогрев сиденья на три", SEAT, 4)
+    }
+
+    @Test
+    fun seatQuestionAndNegation_doNotTurnHeatOn() {
+        assertQuery("какой подогрев сиденья", "front_left_seat_mode")
+        assertQuery("включен ли подогрев сиденья", "front_left_seat_mode")
+        assertQuery("подогрев сиденья работает", "front_left_seat_mode")
+        assertQuery("подогрев сиденья", "front_left_seat_mode")
+        assertQuery("обогрев сиденья", "front_left_seat_mode")
+        assertNoHeatWrite("подогрев сиденья выключен")
+        assertNoHeatWrite("не включай подогрев сиденья")
+        assertNoHeatWrite("подогрев сиденья не нужен")
+        val bare = VoiceInvokePlanner.plan("подогрев сиденья", seatAction(), catalog)
+        assertTrue(bare is VoiceInvokePlanner.Plan.Fail)
+        val question = VoiceInvokePlanner.plan("какой подогрев сиденья", seatAction(), catalog)
+        assertTrue(question is VoiceInvokePlanner.Plan.Fail)
+        val negated = VoiceInvokePlanner.plan("не включай подогрев сиденья", seatAction(), catalog)
+        assertTrue(negated is VoiceInvokePlanner.Plan.Fail)
+        assertImmediate("включи подогрев сиденья на три", SEAT, 4)
+        assertImmediate("выключи подогрев сиденья", SEAT, 1)
+    }
+
+    @Test
+    fun crackOpen_usesVentOrTilt() {
+        assertWindowValue("приоткрой окно водителя", FRONT_LEFT, "vent")
+        assertWindowValue("открой окно водителя", FRONT_LEFT, "open")
+        assertWindowValue("приоткрой люк", SUNROOF, "vent")
+        assertImmediate("приоткрой люк", SUNROOF, 12)
+        assertImmediate("открой люк", SUNROOF, 11)
+    }
+
+    @Test
+    fun contrastNegation_doesNotAuthorizeEsp() {
+        val phrase = "выключи не стабилизацию а музыку"
+        assertNotProperty(phrase, ESP)
+        val intent = resolve(phrase)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        assertEquals("media_play_pause", (intent as VoiceIntent.InvokeAction).action.actionType)
+        val esp = catalog.actionTypes.first { it.propertyId == ESP }
+        val plan = VoiceInvokePlanner.plan(
+            phrase,
+            esp,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(true),
+        )
+        assertTrue(plan is VoiceInvokePlanner.Plan.Fail)
+        val objectThenVerb = VoiceInvokePlanner.plan(
+            "стабилизацию выключи",
+            esp,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(false),
+        )
+        assertTrue(objectThenVerb is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals(
+            "on",
+            (objectThenVerb as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"),
+        )
+        val clarifyOff = VoiceInvokePlanner.plan(
+            "выключить",
+            esp,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(false),
+        )
+        assertTrue(clarifyOff is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("on", (clarifyOff as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+    }
+
+    @Test
+    fun pluralSeatVentAndEsp_followTheNamedTarget() {
+        assertImmediate("подогрев сидений на три", SEAT, 4)
+        assertImmediate("вентиляция сиденья на два", SEAT, 6)
+        assertImmediate("вентиляцию сиденья на 2", SEAT, 6)
+        assertImmediate("отключи esp", ESP, "on")
+        assertImmediate("обдув на максимум", FAN, 8)
+    }
+
+    @Test
     fun seatVent_doesNotBecomeHeatOrFan() {
         val intent = resolve("включи вентиляцию сиденья")
         if (intent !is VoiceIntent.InvokeAction) return
@@ -308,6 +406,44 @@ class VoiceCommandSafetyTest {
         assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
         assertEquals(AliasNluMatcher.WINDOW_CLARIFY, (intent as VoiceIntent.Clarify).message)
     }
+
+    private fun assertClarifySeat(phrase: String) {
+        val intent = resolve(phrase)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+        if (intent is VoiceIntent.InvokeAction) {
+            assertNotEquals(SEAT, intent.action.propertyId)
+        }
+    }
+
+    private fun assertQuery(phrase: String, signalId: String) {
+        val intent = resolve(phrase)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.QuerySignal)
+        assertEquals(signalId, (intent as VoiceIntent.QuerySignal).signal.id)
+    }
+
+    private fun assertNoHeatWrite(phrase: String) {
+        val intent = resolve(phrase)
+        if (intent is VoiceIntent.InvokeAction) {
+            assertNotEquals(SEAT, intent.action.propertyId)
+            assertNotEquals(PASSENGER_SEAT, intent.action.propertyId)
+            val plan = VoiceInvokePlanner.plan(phrase, intent.action, catalog)
+            if (plan is VoiceInvokePlanner.Plan.Immediate) {
+                assertNotEquals(2, plan.payload.opt("value"))
+            }
+        }
+    }
+
+    private fun assertWindowValue(phrase: String, propertyId: Int, value: String) {
+        val intent = resolve(phrase, windows)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        intent as VoiceIntent.InvokeAction
+        assertEquals(propertyId, intent.action.propertyId)
+        val plan = VoiceInvokePlanner.plan(phrase, intent.action, windows)
+        assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals(value, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+    }
+
+    private fun seatAction(): CatalogAction = catalog.actionTypes.first { it.propertyId == SEAT }
 
     private fun assertWindow(phrase: String, propertyId: Int) {
         val intent = resolve(phrase, windows)
@@ -369,6 +505,7 @@ class VoiceCommandSafetyTest {
         kind = CatalogWriteSchema.KIND_OPTIONS,
         options = listOf(
             CatalogWriteOption("0%", "close"),
+            CatalogWriteOption("20%", "vent"),
             CatalogWriteOption("100%", "open"),
         ),
     )
@@ -472,8 +609,33 @@ class VoiceCommandSafetyTest {
             ),
             signal(
                 "front_left_seat_mode",
-                "Сиденье водителя",
-                listOf("сиденье водителя", "подогрев водителя", "вентиляция водителя"),
+                "Левое переднее сиденье",
+                listOf(
+                    "сиденье водителя",
+                    "подогрев водителя",
+                    "вентиляция водителя",
+                    "подогрев сиденья",
+                    "обогрев сиденья",
+                ),
+            ),
+            signal(
+                "front_right_seat_mode",
+                "Правое переднее сиденье",
+                listOf(
+                    "сиденье пассажира",
+                    "подогрев пассажира",
+                    "обогрев сиденья пассажира",
+                ),
+            ),
+            signal(
+                "rear_left_seat_mode",
+                "Левое заднее сиденье",
+                listOf("заднее левое сиденье", "подогрев заднего левого сиденья"),
+            ),
+            signal(
+                "rear_right_seat_mode",
+                "Правое заднее сиденье",
+                listOf("заднее правое сиденье", "подогрев заднего правого сиденья"),
             ),
             signal(
                 "hvac_fan_speed",
@@ -499,6 +661,7 @@ class VoiceCommandSafetyTest {
                     kind = CatalogWriteSchema.KIND_OPTIONS,
                     options = listOf(
                         CatalogWriteOption("0%", 1),
+                        CatalogWriteOption("10%", 2),
                         CatalogWriteOption("100%", 11),
                         CatalogWriteOption("tilt", 12),
                     ),
@@ -636,6 +799,8 @@ class VoiceCommandSafetyTest {
                     "сиденье водителя",
                     "подогрев сиденья",
                     "обогрев сиденья",
+                    "вентиляция сиденья",
+                    "вентиляция сиденья водителя",
                 ),
                 signalId = "front_left_seat_mode",
                 write = CatalogWriteSchema(
@@ -654,8 +819,58 @@ class VoiceCommandSafetyTest {
             command(
                 propertyId = PASSENGER_SEAT,
                 label = "Правое переднее сиденье",
-                aliases = listOf("подогрев сиденья пассажира", "сиденье пассажира"),
+                aliases = listOf(
+                    "подогрев сиденья пассажира",
+                    "обогрев сиденья пассажира",
+                    "сиденье пассажира",
+                    "вентиляция сиденья пассажира",
+                    "подогрев правого сиденья",
+                    "обогрев правого сиденья",
+                    "подогрев переднего правого сиденья",
+                ),
                 signalId = "front_right_seat_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("off", 1),
+                        CatalogWriteOption("heat_1", 2),
+                        CatalogWriteOption("heat_2", 3),
+                        CatalogWriteOption("heat_3", 4),
+                        CatalogWriteOption("vent_1", 5),
+                        CatalogWriteOption("vent_2", 6),
+                        CatalogWriteOption("vent_3", 7),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = REAR_LEFT_SEAT,
+                label = "Левое заднее сиденье",
+                aliases = listOf(
+                    "подогрев заднего левого сиденья",
+                    "подогрев левого заднего сиденья",
+                    "обогрев заднего левого сиденья",
+                    "обогрев левого заднего сиденья",
+                ),
+                signalId = "rear_left_seat_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("off", 1),
+                        CatalogWriteOption("heat_1", 2),
+                        CatalogWriteOption("heat_2", 3),
+                        CatalogWriteOption("heat_3", 4),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = REAR_RIGHT_SEAT,
+                label = "Правое заднее сиденье",
+                aliases = listOf(
+                    "подогрев заднего правого сиденья",
+                    "подогрев правого заднего сиденья",
+                    "обогрев заднего правого сиденья",
+                ),
+                signalId = "rear_right_seat_mode",
                 write = CatalogWriteSchema(
                     kind = CatalogWriteSchema.KIND_OPTIONS,
                     options = listOf(
@@ -743,6 +958,8 @@ class VoiceCommandSafetyTest {
         const val BLOW = 92
         const val SEAT = 138
         const val PASSENGER_SEAT = 139
+        const val REAR_LEFT_SEAT = 318
+        const val REAR_RIGHT_SEAT = 319
         const val FRONT_LEFT = 56
         const val FRONT_RIGHT = 55
         const val REAR_LEFT = 58

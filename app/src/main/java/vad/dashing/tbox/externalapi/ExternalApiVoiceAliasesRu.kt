@@ -188,11 +188,22 @@ object ExternalApiVoiceAliasesRu {
             "сиденье водителя",
             "подогрев водителя",
             "вентиляция водителя",
+            "подогрев сиденья",
+            "обогрев сиденья",
         ),
         AutomationSignalId.FRONT_RIGHT_SEAT_MODE to listOf(
             "сиденье пассажира",
             "подогрев пассажира",
             "вентиляция пассажира",
+            "обогрев сиденья пассажира",
+        ),
+        AutomationSignalId.REAR_LEFT_SEAT_MODE to listOf(
+            "заднее левое сиденье",
+            "подогрев заднего левого сиденья",
+        ),
+        AutomationSignalId.REAR_RIGHT_SEAT_MODE to listOf(
+            "заднее правое сиденье",
+            "подогрев заднего правого сиденья",
         ),
         AutomationSignalId.FRONT_LEFT_WHEEL_PRESSURE to listOf(
             "давление левое переднее",
@@ -717,10 +728,28 @@ object ExternalApiVoiceAliasesRu {
             "сиденье водителя",
             "подогрев сиденья",
             "обогрев сиденья",
+            "вентиляция сиденья",
+            "вентиляция сиденья водителя",
         ),
         MbCanKnownVehiclePropertyId.FRONT_RIGHT_SEAT_HEAT_VENT_SWITCH to listOf(
             "подогрев сиденья пассажира",
+            "обогрев сиденья пассажира",
             "сиденье пассажира",
+            "вентиляция сиденья пассажира",
+            "подогрев правого сиденья",
+            "обогрев правого сиденья",
+            "подогрев переднего правого сиденья",
+        ),
+        MbCanKnownVehiclePropertyId.REAR_LEFT_SEAT_HEAT_SWITCH to listOf(
+            "подогрев заднего левого сиденья",
+            "подогрев левого заднего сиденья",
+            "обогрев заднего левого сиденья",
+            "обогрев левого заднего сиденья",
+        ),
+        MbCanKnownVehiclePropertyId.REAR_RIGHT_SEAT_HEAT_SWITCH to listOf(
+            "подогрев заднего правого сиденья",
+            "подогрев правого заднего сиденья",
+            "обогрев заднего правого сиденья",
         ),
         MbCanKnownVehiclePropertyId.SUNROOF_CONTROL to listOf("люк", "открой люк", "закрой люк"),
         MbCanKnownVehiclePropertyId.WINDOW_FL_POS to listOf(
