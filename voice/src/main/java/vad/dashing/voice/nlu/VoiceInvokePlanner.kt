@@ -157,9 +157,11 @@ object VoiceInvokePlanner {
     }
 
     /**
-     * Named state (спорт, эко, вентиляция, в лицо) wins.
+     * Named state (спорт, эко, ближний, удержание, вентиляция, в лицо) wins.
      * Seat «включи» without a vent/heat word turns heat_1 on.
      * Vent and heat are not substituted for each other.
+     * Other named lists do not fall through to the first non-off row:
+     * that made «включи ближний свет» AUTO and «удержание полосы» LDW.
      */
     private fun planActiveOption(
         action: CatalogAction,
@@ -188,8 +190,8 @@ object VoiceInvokePlanner {
                 }
             }
         }
-        val solved = RelativeAdjustSolver.optionExtreme(true, write)
-            ?: return Plan.Fail("Нет положения вкл/выкл")
+        val solved = RelativeAdjustSolver.optionExtreme(active = true, write = write, allowUnnamed = false)
+            ?: return Plan.Fail("Уточните режим")
         return valuedPayload(action, solved.invokeValue)
     }
 

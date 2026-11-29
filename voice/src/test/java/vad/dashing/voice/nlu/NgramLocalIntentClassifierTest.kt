@@ -244,8 +244,10 @@ class NgramLocalIntentClassifierTest {
         assertTrue(NgramLocalIntentClassifier.hasCommandCue("включи обогрев руля"))
         assertTrue(NgramLocalIntentClassifier.hasCommandCue("выключи обогрев"))
         assertTrue(NgramLocalIntentClassifier.hasCommandCue("открой окно"))
+        assertTrue(NgramLocalIntentClassifier.hasCommandCue("откройте люк"))
         assertTrue(NgramLocalIntentClassifier.hasCommandCue("включить климат"))
         assertFalse(NgramLocalIntentClassifier.hasCommandCue("когда включится обогрев"))
+        assertFalse(NgramLocalIntentClassifier.hasCommandCue("когда выключится обогрев"))
     }
 
     @Test

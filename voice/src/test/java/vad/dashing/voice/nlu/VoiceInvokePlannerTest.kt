@@ -441,4 +441,81 @@ class VoiceInvokePlannerTest {
         )
         assertEquals(2, (heat as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
+
+    @Test
+    fun laneMode_keepSelectsLkaNotFirstOption() {
+        val lane = optionsAction(
+            propertyId = 17,
+            label = "Режим удержания полосы",
+            options = listOf(
+                CatalogWriteOption("ldw", 1),
+                CatalogWriteOption("lka", 2),
+                CatalogWriteOption("off", 3),
+            ),
+        )
+        val keep = VoiceInvokePlanner.plan("включи удержание полосы", lane, catalog)
+        assertEquals(2, (keep as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val warn = VoiceInvokePlanner.plan("включи предупреждение полосы", lane, catalog)
+        assertEquals(1, (warn as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val unnamed = VoiceInvokePlanner.plan("включи полосу", lane, catalog)
+        assertTrue(unnamed is VoiceInvokePlanner.Plan.Fail)
+        val both = VoiceInvokePlanner.plan("включи удержание и предупреждение", lane, catalog)
+        assertTrue(both is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    @Test
+    fun headlights_lowBeamNotAutoAndUnnamedClarifies() {
+        val lights = optionsAction(
+            propertyId = 135,
+            label = "Режим фар",
+            options = listOf(
+                CatalogWriteOption("AUTO", 1),
+                CatalogWriteOption("PARK", 2),
+                CatalogWriteOption("LOW", 3),
+                CatalogWriteOption("OFF", 4),
+            ),
+        )
+        val low = VoiceInvokePlanner.plan("включи ближний свет", lights, catalog)
+        assertEquals(3, (low as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val auto = VoiceInvokePlanner.plan("включи авто", lights, catalog)
+        assertEquals(1, (auto as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val bare = VoiceInvokePlanner.plan("включи фары", lights, catalog)
+        assertTrue(bare is VoiceInvokePlanner.Plan.Fail)
+        val high = VoiceInvokePlanner.plan("включи дальний свет", lights, catalog)
+        assertTrue(high is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    @Test
+    fun driveMode_twoNamedStatesClarify() {
+        val drive = optionsAction(
+            propertyId = 70,
+            label = "Режим вождения",
+            options = listOf(
+                CatalogWriteOption("ECO", 2),
+                CatalogWriteOption("NOR", 0),
+                CatalogWriteOption("SPT", 1),
+            ),
+        )
+        val both = VoiceInvokePlanner.plan("включи спорт и эко режим", drive, catalog)
+        assertTrue(both is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    private fun optionsAction(
+        propertyId: Int,
+        label: String,
+        options: List<CatalogWriteOption>,
+    ): CatalogAction =
+        CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = propertyId,
+            label = label,
+            safety = "confirm",
+            voiceAliasesRu = listOf(label),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = options,
+            ),
+        )
 }

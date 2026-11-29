@@ -92,6 +92,8 @@ class AliasNluMatcher(
             val labelAliases = listOfNotNull(action.label, action.actionType?.replace('_', ' '))
             val aliases = (action.voiceAliasesRu + labelAliases).map { TextNormalizer.normalize(it) }
             for (alias in aliases) {
+                // «открой окна» must not win because the alias also starts with «открой».
+                if (!CommandMatch.allowsInvokeAlias(action, phrase, alias)) continue
                 val score = scoreAlias(phrase, alias) ?: continue
                 val candidate = VoiceIntent.InvokeAction(action, alias, score)
                 if (best == null || score > best.second) {

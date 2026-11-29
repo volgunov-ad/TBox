@@ -7,7 +7,9 @@ import vad.dashing.voice.api.CatalogAction
 /**
  * Local NLU order when the cloud is not preferred.
  *
- * Phrases with включи/выключи/открой/закрой ask the alias matcher first.
+ * Phrases with включи/выключи/открой/закрой ask the alias matcher first,
+ * and only when the alias object (verbs stripped) overlaps the phrase.
+ * A shared «открой» must not skip the classifier.
  * Otherwise the n-gram classifier returns a same-name signal query and the
  * alias matcher never runs (`localClassifierEnabled` defaults to on).
  */
@@ -31,7 +33,9 @@ internal object PhraseIntentResolver {
         val normalized = NgramLocalIntentClassifier.softNormalize(phrase)
         if (NgramLocalIntentClassifier.hasCommandCue(normalized)) {
             val aliasIntent = aliases.match(phrase, catalog, automations)
-            if (aliasIntent is VoiceIntent.InvokeAction && preferAliasInvoke(aliasIntent.action)) {
+            if (aliasIntent is VoiceIntent.InvokeAction &&
+                preferAliasInvoke(aliasIntent.action, phrase, aliasIntent.matchedAlias)
+            ) {
                 return Resolved(aliasIntent, SOURCE_ALIAS)
             }
         }
@@ -45,11 +49,16 @@ internal object PhraseIntentResolver {
     /**
      * Confirm builtins without a write schema (restart) and dangerous actions
      * stay on the exact-alias path inside the classifier.
+     * The matched alias must still name the same object as the phrase.
      */
-    private fun preferAliasInvoke(action: CatalogAction): Boolean {
+    private fun preferAliasInvoke(
+        action: CatalogAction,
+        phrase: String,
+        matchedAlias: String,
+    ): Boolean {
         if (action.safety == "dangerous") return false
         if (action.safety == "confirm" && action.write == null) return false
-        return true
+        return CommandMatch.allowsInvokeAlias(action, phrase, matchedAlias)
     }
 
     const val SOURCE_ALIAS = "alias"

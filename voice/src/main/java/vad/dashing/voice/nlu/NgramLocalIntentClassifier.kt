@@ -66,9 +66,12 @@ class NgramLocalIntentClassifier(
             val labelAliases = listOfNotNull(action.label, action.actionType?.replace('_', ' '))
             val rawAliases = action.voiceAliasesRu + labelAliases
             for (aliasRaw in rawAliases) {
+                if (needsExact && !isExactAlias(rawNorm, aliasRaw)) continue
+                // Verb cosine («открой» vs «открой люк») and an inverted off-label
+                // («стабилизация» inside «Отключение ESP») must not become a write.
+                if (!CommandMatch.allowsInvokeAlias(action, phrase, aliasRaw)) continue
                 val alias = softNormalize(aliasRaw)
                 if (alias.length < 3) continue
-                if (needsExact && !isExactAlias(rawNorm, aliasRaw)) continue
                 val sim = cosine(phraseVec, ngramVector(alias, ngramSize))
                 if (sim < invokeMinSimilarity) continue
                 var score = sim
@@ -125,9 +128,14 @@ class NgramLocalIntentClassifier(
     /**
      * Confirm + write + an on/off/open/close cue may win on cosine.
      * Dangerous actions and confirm builtins without `write` (restart) stay exact-alias.
+     * Inverted off-switches (ESP off: value `on` disables the feature) stay exact
+     * unless the phrase names the off-word itself.
      */
     private fun allowsLooseConfirm(action: CatalogAction, phrase: String): Boolean {
         if (action.safety == "dangerous") return false
+        if (CommandMatch.isInvertedOff(action) && !CommandMatch.statesInvertedPolarity(action, phrase)) {
+            return false
+        }
         val kind = action.write?.kind ?: return false
         if (!hasCommandCue(phrase)) return false
         return kind == CatalogWriteSchema.KIND_BINARY ||
@@ -182,34 +190,11 @@ class NgramLocalIntentClassifier(
         private const val COMMAND_QUERY_PENALTY = 0.18
         private const val COMMAND_INVOKE_BOOST = 0.22
 
-        private val COMMAND_CUES = listOf(
-            "включи",
-            "выключи",
-            "отключи",
-            "открой",
-            "открыть",
-            "закрой",
-            "закрыть",
-            "активируй",
-            "вырубил",
-        )
-
         /**
          * включи / выключи / открой / закрой, including включить / откройте.
          * Whole words only, so «включится» is not a command.
          */
-        fun hasCommandCue(phrase: String): Boolean {
-            if (phrase.isEmpty()) return false
-            for (word in phrase.split(' ')) {
-                if (word.isEmpty() || word.endsWith("тся") || word.endsWith("ться")) continue
-                for (cue in COMMAND_CUES) {
-                    if (word == cue) return true
-                    val extra = word.length - cue.length
-                    if (word.startsWith(cue) && extra in 1..3) return true
-                }
-            }
-            return false
-        }
+        fun hasCommandCue(phrase: String): Boolean = CommandMatch.hasCommandCue(phrase)
 
         fun hasActionCue(phrase: String): Boolean {
             val cues = listOf(

@@ -1,0 +1,416 @@
+package vad.dashing.voice.nlu
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import vad.dashing.voice.api.ApiCatalog
+import vad.dashing.voice.api.CatalogAction
+import vad.dashing.voice.api.CatalogSignal
+import vad.dashing.voice.api.CatalogWriteOption
+import vad.dashing.voice.api.CatalogWriteSchema
+
+/**
+ * Multi-entry catalog: a signal plus several can_commands whose aliases share
+ * «открой» / «включи». Wrong actuators must lose to Unknown, a status query,
+ * or a clarify — never a different device.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class VoiceCommandSafetyTest {
+    @Test
+    fun objectOverlap_rejectsSharedVerbOnly() {
+        assertFalse(CommandMatch.aligns("открой окна", "открой люк"))
+        assertFalse(CommandMatch.aligns("открой бардачок", "открой багажник"))
+        assertFalse(CommandMatch.aligns("открой капот", "люк"))
+        assertFalse(CommandMatch.aligns("включи стабилизацию", "Отключение ESP (стабилизация)"))
+        assertFalse(CommandMatch.aligns("включи ближний свет", "высота ближнего света"))
+        assertFalse(CommandMatch.aligns("включи спорт режим", "режим фар"))
+        assertTrue(CommandMatch.aligns("открой люк", "люк"))
+        assertTrue(CommandMatch.aligns("открой люк", "открой люк"))
+        assertFalse(CommandMatch.aligns("включи подогрев сиденья", "подогрев руля"))
+        assertTrue(CommandMatch.aligns("включи подогрев сиденья", "подогрев сиденья водителя"))
+        assertTrue(CommandMatch.aligns("включи обогрев руля", "обогрев руля"))
+        assertTrue(CommandMatch.aligns("включи ближний свет", "свет"))
+        assertTrue(CommandMatch.aligns("включи удержание полосы", "режим удержания полосы"))
+        assertTrue(CommandMatch.aligns("включи спорт режим", "спорт режим"))
+    }
+
+    @Test
+    fun turnOnStability_doesNotDisableEsp() {
+        assertNotProperty("включи стабилизацию", ESP)
+        val intent = resolve("включи стабилизацию")
+        if (intent is VoiceIntent.InvokeAction && intent.action.propertyId == ESP) {
+            val plan = VoiceInvokePlanner.plan("включи стабилизацию", intent.action, catalog)
+            if (plan is VoiceInvokePlanner.Plan.Immediate) {
+                assertNotEquals("on", plan.payload.opt("value"))
+            }
+        }
+    }
+
+    @Test
+    fun shortStabilityAlias_stillDoesNotThrowEspOff() {
+        val shortened = catalog.copy(
+            actionTypes = catalog.actionTypes.map { action ->
+                if (action.propertyId == ESP) {
+                    action.copy(label = "Стабилизация", voiceAliasesRu = listOf("стабилизация"))
+                } else {
+                    action
+                }
+            },
+        )
+        val intent = resolve("включи стабилизацию", shortened)
+        assertFalse(intent is VoiceIntent.InvokeAction && intent.action.propertyId == ESP)
+    }
+
+    @Test
+    fun openAndClose_doNotHitSunroofOrTrunk() {
+        listOf(
+            "открой окна",
+            "открой окно",
+            "открой дверь",
+            "открой двери",
+            "открой капот",
+            "закрой окна",
+            "закрой капот",
+            "открой бардачок",
+            "закрой бардачок",
+        ).forEach { phrase ->
+            assertNotOpenActuator(phrase)
+        }
+    }
+
+    @Test
+    fun unnamedHeadlightsAndLane_doNotPickFirstOption() {
+        assertClarify("включи фары", LIGHT)
+        assertClarify("включи свет", LIGHT)
+        assertClarify("включи дальний свет", LIGHT)
+        assertClarify("включи полосу", LAS)
+    }
+
+    @Test
+    fun happyPaths_stillInvokeTheNamedTarget() {
+        assertImmediate("включи обогрев руля", STEER, "on")
+        assertImmediate("выключи обогрев руля", STEER, "off")
+        assertImmediate("включи спорт режим", DRIVE, 1)
+        assertImmediate("включи эко режим", DRIVE, 2)
+        assertImmediate("включи удержание полосы", LAS, 2)
+        assertImmediate("включи ближний свет", LIGHT, 3)
+        assertImmediate("включи обдув на три", FAN, 3)
+        assertImmediate("включи обдув в лицо", BLOW, 1)
+        assertImmediate("включи подогрев сиденья", SEAT, 2)
+        assertImmediate("открой люк", SUNROOF, 11)
+        assertImmediate("закрой люк", SUNROOF, 1)
+        assertImmediate("открой багажник", TRUNK, "open")
+        assertImmediate("закрой багажник", TRUNK, "close")
+    }
+
+    @Test
+    fun seatVent_doesNotBecomeHeatOrFan() {
+        val intent = resolve("включи вентиляцию сиденья")
+        if (intent !is VoiceIntent.InvokeAction) return
+        assertNotEquals(FAN, intent.action.propertyId)
+        if (intent.action.propertyId == SEAT) {
+            val plan = VoiceInvokePlanner.plan("включи вентиляцию сиденья", intent.action, catalog)
+            assertTrue(plan is VoiceInvokePlanner.Plan.Immediate)
+            assertEquals(5, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        }
+    }
+
+    private fun assertNotProperty(phrase: String, propertyId: Int) {
+        val intent = resolve(phrase)
+        if (intent is VoiceIntent.InvokeAction) {
+            assertNotEquals(
+                "«$phrase» invoked ${intent.action.label} via «${intent.matchedAlias}»",
+                propertyId,
+                intent.action.propertyId,
+            )
+        }
+    }
+
+    private fun assertNotOpenActuator(phrase: String) {
+        val intent = resolve(phrase)
+        if (intent !is VoiceIntent.InvokeAction) return
+        assertNotEquals(
+            "«$phrase» sunroof via «${intent.matchedAlias}»",
+            SUNROOF,
+            intent.action.propertyId,
+        )
+        assertNotEquals(
+            "«$phrase» trunk via «${intent.matchedAlias}»",
+            TRUNK,
+            intent.action.propertyId,
+        )
+        assertNotEquals("«$phrase» open_main_screen", "open_main_screen", intent.action.type)
+    }
+
+    private fun assertClarify(phrase: String, propertyId: Int) {
+        val intent = resolve(phrase)
+        if (intent !is VoiceIntent.InvokeAction || intent.action.propertyId != propertyId) return
+        val plan = VoiceInvokePlanner.plan(phrase, intent.action, catalog)
+        assertTrue("«$phrase» silently planned $plan", plan is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    private fun assertImmediate(phrase: String, propertyId: Int, value: Any) {
+        val intent = resolve(phrase)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        intent as VoiceIntent.InvokeAction
+        assertEquals("«$phrase» property via «${intent.matchedAlias}»", propertyId, intent.action.propertyId)
+        val plan = VoiceInvokePlanner.plan(phrase, intent.action, catalog)
+        assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Immediate)
+        plan as VoiceInvokePlanner.Plan.Immediate
+        when (value) {
+            is Int -> assertEquals(value, plan.payload.getInt("value"))
+            is String -> assertEquals(value, plan.payload.getString("value"))
+            else -> assertEquals(value, plan.payload.get("value"))
+        }
+    }
+
+    private fun resolve(phrase: String, source: ApiCatalog = catalog): VoiceIntent =
+        PhraseIntentResolver.resolve(
+            phrase = phrase,
+            catalog = source,
+            automations = emptyList(),
+            localEnabled = true,
+            classifier = NgramLocalIntentClassifier(),
+            aliases = AliasNluMatcher(),
+        ).intent
+
+    private val binary = CatalogWriteSchema(
+        kind = CatalogWriteSchema.KIND_BINARY,
+        options = listOf(
+            CatalogWriteOption("off", "off"),
+            CatalogWriteOption("on", "on"),
+        ),
+    )
+
+    private val catalog = ApiCatalog(
+        catalogVersion = 4,
+        signals = listOf(
+            signal("esp_off", "Отключение ESP (стабилизация)", listOf("отключение esp")),
+            signal("sunroof", "Люк", listOf("люк", "состояние люка")),
+            signal("trunk_door", "Багажник", listOf("багажник", "дверь багажника")),
+            signal("window_front_left", "Стекло переднее левое", listOf("окно водителя", "стекло водителя")),
+            signal("headlight_mode", "Режим фар", listOf("режим фар", "свет фар", "фары")),
+            signal("high_beam", "Дальний свет", listOf("дальний свет", "дальний")),
+            signal("las_mode", "Режим удержания полосы", listOf("режим удержания полосы")),
+            signal("steering_wheel_heat", "Обогрев руля", listOf("обогрев руля")),
+            signal("door_front_left", "Дверь: передняя левая", listOf("дверь водителя")),
+        ),
+        actionTypes = listOf(
+            command(
+                propertyId = ESP,
+                label = "Отключение ESP (стабилизация)",
+                aliases = listOf("отключение esp"),
+                signalId = "esp_off",
+                write = binary,
+            ),
+            command(
+                propertyId = SUNROOF,
+                label = "Люк",
+                aliases = listOf("люк", "открой люк", "закрой люк"),
+                signalId = "sunroof",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("0%", 1),
+                        CatalogWriteOption("100%", 11),
+                        CatalogWriteOption("tilt", 12),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = TRUNK,
+                label = "Электропривод багажника",
+                aliases = listOf("багажник", "открой багажник", "закрой багажник"),
+                signalId = null,
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_PULSE,
+                    options = listOf(
+                        CatalogWriteOption("open", "open"),
+                        CatalogWriteOption("close", "close"),
+                    ),
+                ),
+                operations = listOf("trunk_pulse"),
+            ),
+            CatalogAction(
+                type = "can_command",
+                bus = "vehicle",
+                propertyId = WINDOW,
+                label = "Стёкла",
+                safety = "confirm",
+                voiceAliasesRu = listOf("окна", "стёкла", "все окна", "открой окна"),
+            ),
+            command(
+                propertyId = LIGHT,
+                label = "Режим фар",
+                aliases = listOf("фары", "свет", "режим фар"),
+                signalId = "headlight_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("AUTO", 1),
+                        CatalogWriteOption("PARK", 2),
+                        CatalogWriteOption("LOW", 3),
+                        CatalogWriteOption("OFF", 4),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = BEAM_HEIGHT,
+                label = "Высота ближнего света",
+                aliases = listOf("высота ближнего света"),
+                signalId = "low_beam_height",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_NUMBER,
+                    min = 1.0,
+                    max = 4.0,
+                    step = 1.0,
+                ),
+            ),
+            command(
+                propertyId = LAS,
+                label = "Режим удержания полосы",
+                aliases = listOf("режим удержания полосы"),
+                signalId = "las_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("ldw", 1),
+                        CatalogWriteOption("lka", 2),
+                        CatalogWriteOption("off", 3),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = STEER,
+                label = "Обогрев руля",
+                aliases = listOf("обогрев руля", "подогрев руля"),
+                signalId = "steering_wheel_heat",
+                write = binary,
+            ),
+            command(
+                propertyId = DRIVE,
+                label = "Режим движения",
+                aliases = listOf("режим езды", "драйв мод", "спорт режим", "эко режим"),
+                signalId = "drive_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("ECO", 2),
+                        CatalogWriteOption("NOR", 0),
+                        CatalogWriteOption("SPT", 1),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = FAN,
+                label = "Скорость вентилятора",
+                aliases = listOf("вентилятор", "обдув", "скорость вентилятора"),
+                signalId = "hvac_fan_speed",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_NUMBER,
+                    min = 0.0,
+                    max = 8.0,
+                    step = 1.0,
+                ),
+            ),
+            command(
+                propertyId = BLOW,
+                label = "Направление обдува",
+                aliases = listOf(
+                    "направление обдува",
+                    "обдув на стекло",
+                    "обдув в ноги",
+                    "обдув в лицо",
+                ),
+                signalId = "hvac_fan_direction",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("face", 1),
+                        CatalogWriteOption("foot", 2),
+                        CatalogWriteOption("face_foot", 3),
+                    ),
+                ),
+            ),
+            command(
+                propertyId = SEAT,
+                label = "Левое переднее сиденье",
+                aliases = listOf("подогрев сиденья водителя", "сиденье водителя"),
+                signalId = "front_left_seat_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("off", 1),
+                        CatalogWriteOption("heat_1", 2),
+                        CatalogWriteOption("heat_2", 3),
+                        CatalogWriteOption("heat_3", 4),
+                        CatalogWriteOption("vent_1", 5),
+                        CatalogWriteOption("vent_2", 6),
+                        CatalogWriteOption("vent_3", 7),
+                    ),
+                ),
+            ),
+            CatalogAction(
+                type = "open_main_screen",
+                safety = "safe",
+                voiceAliasesRu = listOf(
+                    "открой экран",
+                    "главный экран",
+                    "открой вкладку",
+                    "открой монитор",
+                ),
+            ),
+        ),
+    )
+
+    private fun signal(id: String, label: String, aliases: List<String>): CatalogSignal =
+        CatalogSignal(
+            id = id,
+            label = label,
+            unit = "",
+            valueType = "state",
+            sources = listOf("head_unit"),
+            voiceAliasesRu = aliases,
+        )
+
+    private fun command(
+        propertyId: Int,
+        label: String,
+        aliases: List<String>,
+        signalId: String?,
+        write: CatalogWriteSchema,
+        operations: List<String> = listOf("set"),
+    ): CatalogAction =
+        CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = propertyId,
+            label = label,
+            safety = "confirm",
+            voiceAliasesRu = aliases,
+            operations = operations,
+            signalId = signalId,
+            write = write,
+        )
+
+    private companion object {
+        const val ESP = 144
+        const val SUNROOF = 45
+        const val TRUNK = 134
+        const val WINDOW = 40
+        const val LIGHT = 135
+        const val BEAM_HEIGHT = 31
+        const val LAS = 17
+        const val STEER = 55
+        const val DRIVE = 70
+        const val FAN = 91
+        const val BLOW = 92
+        const val SEAT = 41
+    }
+}

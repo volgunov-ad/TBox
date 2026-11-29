@@ -2,6 +2,7 @@ package vad.dashing.voice.nlu
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import vad.dashing.voice.api.CatalogWriteOption
 import vad.dashing.voice.api.CatalogWriteSchema
@@ -184,4 +185,41 @@ class RelativeAdjustSolverTest {
         )
         assertEquals(2, RelativeAdjustSolver.optionByToken("heat_1", seat)!!.invokeValue)
     }
+
+    @Test
+    fun laneAndHeadlights_namedStateBeatsFirstOption() {
+        val lane = named("ldw" to 1, "lka" to 2, "off" to 3)
+        assertEquals("lka", RelativeAdjustSolver.matchPhrase("включи удержание полосы", lane)!!.state)
+        assertEquals("ldw", RelativeAdjustSolver.matchPhrase("включи предупреждение полосы", lane)!!.state)
+        assertEquals("ldw", RelativeAdjustSolver.matchPhrase("включи ldw", lane)!!.state)
+        assertEquals("lka", RelativeAdjustSolver.matchPhrase("включи lka", lane)!!.state)
+        assertNull(RelativeAdjustSolver.matchPhrase("включи полосу", lane))
+        assertNull(RelativeAdjustSolver.matchPhrase("включи удержание и предупреждение", lane))
+
+        val lights = named("AUTO" to 1, "PARK" to 2, "LOW" to 3, "OFF" to 4)
+        assertEquals("LOW", RelativeAdjustSolver.matchPhrase("включи ближний свет", lights)!!.state)
+        assertEquals("AUTO", RelativeAdjustSolver.matchPhrase("включи авто", lights)!!.state)
+        assertEquals("PARK", RelativeAdjustSolver.matchPhrase("включи габариты", lights)!!.state)
+        assertNull(RelativeAdjustSolver.matchPhrase("включи фары", lights))
+        assertNull(RelativeAdjustSolver.matchPhrase("включи дальний свет", lights))
+        assertNull(RelativeAdjustSolver.optionExtreme(true, lights, allowUnnamed = false))
+        assertEquals("AUTO", RelativeAdjustSolver.optionExtreme(true, lights)!!.state)
+
+        val drive = named("ECO" to 2, "NOR" to 0, "SPT" to 1)
+        assertNull(RelativeAdjustSolver.matchPhrase("включи спорт и эко", drive))
+        assertEquals("SPT", RelativeAdjustSolver.matchPhrase("включи спорт режим", drive)!!.state)
+        assertEquals("ECO", RelativeAdjustSolver.matchPhrase("включи эко режим", drive)!!.state)
+    }
+
+    @Test
+    fun synonymLegCues_keepCatalogOrder() {
+        val blow = named("foot" to 2, "legs" to 8)
+        assertEquals("foot", RelativeAdjustSolver.matchPhrase("в ноги", blow)!!.state)
+    }
+
+    private fun named(vararg states: Pair<String, Int>): CatalogWriteSchema =
+        CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = states.map { (state, value) -> CatalogWriteOption(state, value) },
+        )
 }

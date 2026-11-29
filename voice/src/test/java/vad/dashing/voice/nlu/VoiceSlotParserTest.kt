@@ -21,12 +21,24 @@ class VoiceSlotParserTest {
     fun binaryOnOff() {
         assertEquals(VoiceSlotParser.Slot.Binary(true), VoiceSlotParser.parse("включи климат"))
         assertEquals(VoiceSlotParser.Slot.Binary(false), VoiceSlotParser.parse("выключи климат"))
+        assertEquals(VoiceSlotParser.Slot.Binary(true), VoiceSlotParser.parse("включить обогрев"))
+        assertEquals(VoiceSlotParser.Slot.Binary(false), VoiceSlotParser.parse("выключить обогрев"))
+    }
+
+    @Test
+    fun binaryCue_ignoresFutureTense() {
+        assertEquals(VoiceSlotParser.Slot.None, VoiceSlotParser.parse("когда включится обогрев"))
+        assertEquals(VoiceSlotParser.Slot.None, VoiceSlotParser.parse("когда выключится обогрев"))
     }
 
     @Test
     fun pulseOpenClose() {
         assertEquals(VoiceSlotParser.Slot.Pulse(true), VoiceSlotParser.parse("открой багажник"))
         assertEquals(VoiceSlotParser.Slot.Pulse(false), VoiceSlotParser.parse("закрой багажник"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(true), VoiceSlotParser.parse("откройте люк"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(false), VoiceSlotParser.parse("закройте люк"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(true), VoiceSlotParser.parse("подними багажник"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(false), VoiceSlotParser.parse("опусти багажник"))
     }
 
     @Test

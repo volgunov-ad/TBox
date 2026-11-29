@@ -104,37 +104,9 @@ object VoiceSlotParser {
         }
     }
 
-    private fun binaryCue(phrase: String): Boolean? {
-        val onCues = listOf(
-            "включи",
-            "включить",
-            "включил",
-            "активируй",
-            "запусти климат",
-        )
-        val offCues = listOf(
-            "выключи",
-            "выключить",
-            "отключи",
-            "отключить",
-            "вырубил",
-        )
-        return when {
-            offCues.any { phrase.contains(it) } -> false
-            onCues.any { phrase.contains(it) } -> true
-            else -> null
-        }
-    }
+    private fun binaryCue(phrase: String): Boolean? = CommandMatch.binaryOn(phrase)
 
-    private fun pulseCue(phrase: String): Boolean? {
-        val openCues = listOf("открой", "открыть", "открой багажник", "подними багажник")
-        val closeCues = listOf("закрой", "закрыть", "опусти багажник")
-        return when {
-            closeCues.any { phrase.contains(it) } -> false
-            openCues.any { phrase.contains(it) } -> true
-            else -> null
-        }
-    }
+    private fun pulseCue(phrase: String): Boolean? = CommandMatch.pulseOpen(phrase)
 
     private fun absoluteNumber(phrase: String): Double? {
         val match = Regex("""(?<![а-яa-z])(\d+(?:[.,]\d+)?)(?![а-яa-z])""")

@@ -51,9 +51,10 @@ object RelativeAdjustSolver {
     }
 
     /**
-     * Named option from the phrase (sport, eco, vent, face, heat_2, …).
-     * Null when the phrase only says включи/выключи and the caller should use
-     * [optionExtreme] or the seat heat default.
+     * Named option from the phrase (sport, eco, ближний, удержание, vent, face, heat_2, …).
+     * Null when the phrase only says включи/выключи, or two different named states
+     * compete («спорт и эко»). The caller then uses [optionExtreme] for open/on/100%
+     * or asks to clarify instead of taking the first non-off row.
      */
     fun matchPhrase(phrase: String, write: CatalogWriteSchema): Solved? {
         val norm = normalizePhrase(phrase)
@@ -83,10 +84,17 @@ object RelativeAdjustSolver {
     fun lowestVent(write: CatalogWriteSchema): Solved? = lowestInGroup(write, ::isVentState)
 
     /**
-     * open/on → state `open`, else `100%`, else the first state that is not off/close.
+     * open/on → state `open`, else `100%`, else `on`.
+     * With [allowUnnamed], also the first state that is not off/close.
+     * Named modes (headlights, lane, drive) pass false so «включи» does not
+     * become AUTO / LDW / ECO just because that row is first.
      * close/off → `close`/`off`/`0%`.
      */
-    fun optionExtreme(active: Boolean, write: CatalogWriteSchema): Solved? {
+    fun optionExtreme(
+        active: Boolean,
+        write: CatalogWriteSchema,
+        allowUnnamed: Boolean = true,
+    ): Solved? {
         val options = write.options
         if (options.isEmpty()) return null
         if (active) {
@@ -95,7 +103,9 @@ object RelativeAdjustSolver {
             options.firstOrNull { (it.value as? String)?.let { raw -> normalizeState(raw) == "open" } == true }
                 ?.let { return toSolved(it) }
             options.firstOrNull { normalizeState(it.state) == "on" }?.let { return toSolved(it) }
-            options.firstOrNull { !isClosed(it) }?.let { return toSolved(it) }
+            if (allowUnnamed) {
+                options.firstOrNull { !isClosed(it) }?.let { return toSolved(it) }
+            }
         } else {
             options.firstOrNull { normalizeState(it.state) in CLOSED_STATES }?.let { return toSolved(it) }
             options.firstOrNull { parseStateNumber(it.state) == 0.0 }?.let { return toSolved(it) }
@@ -225,13 +235,16 @@ object RelativeAdjustSolver {
 
     private data class CueHit(
         val option: CatalogWriteOption,
+        val cue: String,
         val start: Int,
         val end: Int,
     )
 
     /**
      * Longest cue wins when spans overlap («лицо и ноги» beats «на лицо»).
-     * Otherwise the earliest cue wins, so спорт and эко stay distinct.
+     * Two different named states («спорт» and «эко») are ambiguous: null, so the
+     * caller clarifies instead of keeping whichever word came first.
+     * The same cue on synonym states (ноги → foot and legs) keeps catalog order.
      */
     private fun bestCueOption(
         phrase: String,
@@ -242,7 +255,7 @@ object RelativeAdjustSolver {
             for (cue in cuesFor(option)) {
                 val at = indexOfCue(phrase, cue)
                 if (at < 0) continue
-                hits.add(CueHit(option, at, at + cue.length))
+                hits.add(CueHit(option, cue, at, at + cue.length))
             }
         }
         if (hits.isEmpty()) return null
@@ -251,6 +264,23 @@ object RelativeAdjustSolver {
                 other.end - other.start > hit.end - hit.start &&
                     hit.start < other.end &&
                     other.start < hit.end
+            }
+        }
+        if (pool.isEmpty()) return null
+        val distinct = LinkedHashMap<String, CueHit>()
+        for (hit in pool) {
+            val key = canonicalToken(hit.option.state)
+            val previous = distinct[key]
+            if (previous == null || hit.end - hit.start > previous.end - previous.start) {
+                distinct[key] = hit
+            }
+        }
+        if (distinct.size > 1) {
+            val cues = distinct.values.map { it.cue }.toSet()
+            if (cues.size != 1) return null
+            val cue = cues.first()
+            return options.firstOrNull { option ->
+                distinct[canonicalToken(option.state)]?.cue == cue
             }
         }
         var best = pool.first()
@@ -278,9 +308,24 @@ object RelativeAdjustSolver {
         if (cue.length < 2) return -1
         if (cue.any { it == ' ' }) return phrase.indexOf(cue)
         val latin = cue.all { it in 'a'..'z' || it in '0'..'9' }
-        if (!latin) return phrase.indexOf(cue)
-        val regex = Regex("(?<![a-z0-9])${Regex.escape(cue)}(?![a-z0-9])")
-        return regex.find(phrase)?.range?.first ?: -1
+        if (latin) {
+            val regex = Regex("(?<![a-z0-9])${Regex.escape(cue)}(?![a-z0-9])")
+            return regex.find(phrase)?.range?.first ?: -1
+        }
+        var from = 0
+        while (from < phrase.length) {
+            val at = phrase.indexOf(cue, from)
+            if (at < 0) return -1
+            // «дальн» is дальний свет, not the media word «дальше».
+            if (cue == "дальн" &&
+                (phrase.startsWith("дальше", at) || phrase.startsWith("дальней", at))
+            ) {
+                from = at + cue.length
+                continue
+            }
+            return at
+        }
+        return -1
     }
 
     private fun ventCueAt(phrase: String): Int =
@@ -424,6 +469,12 @@ object RelativeAdjustSolver {
         add(listOf("defrost foot", "лобовое и ноги"), setOf("defrost foot"))
         add(listOf("comfort", "комфорт", "комфортный"), setOf("comfort"))
         add(listOf("strong", "сильный"), setOf("strong"))
+        add(listOf("ldw", "предупрежд", "предупреждение полосы"), setOf("ldw"))
+        add(listOf("lka", "удержан", "удержание полосы"), setOf("lka"))
+        add(listOf("low", "ближн", "ближний свет"), setOf("low"))
+        add(listOf("high", "дальн", "дальний свет"), setOf("high"))
+        add(listOf("auto", "авто", "автосвет"), setOf("auto"))
+        add(listOf("park", "габарит"), setOf("park"))
         for (level in 1..3) {
             add(
                 listOf("подогрев $level", "обогрев $level", "нагрев $level"),
