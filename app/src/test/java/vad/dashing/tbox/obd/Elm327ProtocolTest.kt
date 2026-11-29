@@ -314,6 +314,76 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun parseVin_canMultiframe_nospaceIndexed() {
+        val raw = "014\r0:490201314731\r1:4A433534343452\r2:37323532333637\r\r>"
+        assertEquals("1G1JC5444R7252367", Elm327Protocol.parseVin(raw).getOrThrow())
+    }
+
+    @Test
+    fun parseVin_canMultiframe_spacedIndexed() {
+        val raw = "014\r0: 49 02 01 31 47 31\r1: 4A 43 35 34 34 34 52\r2: 37 32 35 32 33 36 37\r\r>"
+        assertEquals("1G1JC5444R7252367", Elm327Protocol.parseVin(raw).getOrThrow())
+    }
+
+    @Test
+    fun parseStoredDtcs_canMultiframe_fourCodes() {
+        val raw = "00A\r0:43040133030001\r1:71042000000000\r\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_canSingleFrame_twoCodes() {
+        val codes = Elm327Protocol.parseStoredDtcs("430201330300").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_headerByteInsideDtc_isKept() {
+        // C0300 is 43 00 inside a Mode 03 (0x43) reply. Must not end the frame early.
+        val codes = Elm327Protocol.parseStoredDtcs("4302430001330000").getOrThrow().map { it.code }
+        assertEquals(listOf("C0300", "P0133"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_separateEcuLines() {
+        val raw = "43 01 03 01\r43 01 04 20\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0301", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_legacySixDataBytes_withoutCount() {
+        val codes = Elm327Protocol.parseStoredDtcs("43 01 33 03 00 01 71").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171"), codes)
+    }
+
+    @Test
+    fun parseMode01_busInitDotsOk_doesNotShiftBytes() {
+        val raw = "BUS INIT: ...OK\r410C1AF8\r>"
+        val data = Elm327Protocol.parseMode01DataBytes(raw, 0x0C)!!
+        assertEquals(0x1A, data[0].toInt() and 0xFF)
+        assertEquals(0xF8, data[1].toInt() and 0xFF)
+        assertTrue(!Elm327Protocol.isElmError(raw))
+        assertTrue(!Elm327Protocol.isElmError("BUS INIT: ...OK"))
+    }
+
+    @Test
+    fun assembleObdPayload_ignoresStatusWords() {
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("NO DATA").isEmpty())
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("SEARCHING...").isEmpty())
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("BUS INIT: ...OK").isEmpty())
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("BUS INIT: OK").isEmpty())
+    }
+
+    @Test
+    fun parseStoredDtcs_ath1MultiFrame() {
+        val raw = "7E8 10 0A 43 04 01 33 03 00\r7E8 21 01 71 04 20 00 00 00\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
     fun parseMonitorStatus_compression_layout() {
         // B3 set → compression; B = 0x08 | 0x07 avail = 0x0F
         val raw = "41 01 00 0F 01 00"

@@ -76,9 +76,89 @@ object Elm327Protocol {
         raw
             .replace(">", "")
             .replace("SEARCHING...", "", ignoreCase = true)
+            .replace(Regex("""(?i)BUS\s*INIT\s*:\s*(?:\.{3}\s*)?OK"""), "")
             .replace("\r", " ")
             .replace("\n", " ")
             .trim()
+
+    /**
+     * OBD payload bytes with ELM CAN framing removed.
+     *
+     * Drops a standalone length-marker line (`014`, `00A`), takes `N:` index lines
+     * in index order (spaced or `N:AABB`), strips ATH1 PCI (`7E8 10` / `7E8 21`),
+     * and keeps plain single-frame lines. Separate single-frame lines stay
+     * separate until [assembleObdPayloadBytes] concatenates them. Status words
+     * (`NO DATA`, `SEARCHING...`, `BUS INIT: ...OK`) contribute no nibbles.
+     */
+    fun assembleObdPayloadBytes(raw: String): List<Int> =
+        assembleObdResponseFrames(raw).flatten()
+
+    /** One list per ECU reply. Indexed / ATH1 multi-frame lines are one reply. */
+    fun assembleObdResponseFrames(raw: String): List<List<Int>> {
+        val frames = mutableListOf<List<Int>>()
+        val indexed = mutableListOf<IndexedObdLine>()
+        val athPayload = mutableListOf<Int>()
+        var athOpen = false
+
+        fun flushIndexed() {
+            if (indexed.isEmpty()) return
+            val bytes = indexed.sortedBy { it.index }.flatMap { it.data }
+            if (bytes.isNotEmpty()) frames += bytes
+            indexed.clear()
+        }
+
+        fun flushAth() {
+            if (athOpen && athPayload.isNotEmpty()) frames += athPayload.toList()
+            athPayload.clear()
+            athOpen = false
+        }
+
+        for (rawLine in raw.split('\r', '\n')) {
+            val line = cleanObdLine(rawLine)
+            if (line.isEmpty()) continue
+            if (LENGTH_MARKER.matches(line)) {
+                flushIndexed()
+                flushAth()
+                continue
+            }
+            val indexedLine = parseIndexedObdLine(line)
+            if (indexedLine != null) {
+                flushAth()
+                if (indexedLine.index == 0 && indexed.isNotEmpty()) flushIndexed()
+                indexed += indexedLine
+                continue
+            }
+            val athLine = parseAthObdLine(line)
+            if (athLine != null) {
+                flushIndexed()
+                when (athLine.pci and 0xF0) {
+                    0x10 -> {
+                        flushAth()
+                        athPayload += athLine.data
+                        athOpen = true
+                    }
+                    0x20 -> {
+                        athPayload += athLine.data
+                        athOpen = true
+                    }
+                    else -> {
+                        flushAth()
+                        if (athLine.data.isNotEmpty()) frames += athLine.data
+                    }
+                }
+                continue
+            }
+            val plain = parsePlainHexLine(line)
+            if (plain != null) {
+                flushIndexed()
+                flushAth()
+                if (plain.isNotEmpty()) frames += plain
+            }
+        }
+        flushIndexed()
+        flushAth()
+        return frames
+    }
 
     /** Human-readable ATDP / ATDPN payload (strip echo/noise). */
     fun parseAtTextResponse(raw: String): String? {
@@ -212,7 +292,7 @@ object Elm327Protocol {
         if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("41")) {
             return null
         }
-        val bytes = extractHexBytes(raw)
+        val bytes = assembleObdPayloadBytes(raw)
         if (bytes.isEmpty()) return null
         val wantPid = pid and 0xFF
         var i = 0
@@ -233,7 +313,7 @@ object Elm327Protocol {
         if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("42")) {
             return null
         }
-        val bytes = extractHexBytes(raw)
+        val bytes = assembleObdPayloadBytes(raw)
         if (bytes.isEmpty()) return null
         val wantPid = pid and 0xFF
         var i = 0
@@ -471,39 +551,13 @@ object Elm327Protocol {
         if (isElmError(raw) && !upper.contains(headerHex)) {
             return Result.failure(IllegalStateException(normalized.take(80)))
         }
-        val bytes = extractHexBytes(raw)
-        if (bytes.isEmpty()) {
+        val frames = assembleObdResponseFrames(raw)
+        if (frames.isEmpty()) {
             return Result.failure(IllegalStateException("no hex"))
         }
         val codes = linkedSetOf<ObdDtc>()
-        var i = 0
-        while (i < bytes.size) {
-            if (bytes[i] != header) {
-                i++
-                continue
-            }
-            i++
-            if (i >= bytes.size) break
-            val remaining = bytes.size - i
-            val maybeCount = bytes[i]
-            val payloadStart = if (
-                remaining >= 1 &&
-                maybeCount in 0..16 &&
-                (remaining - 1) >= maybeCount * 2 &&
-                (remaining - 1) % 2 == 0
-            ) {
-                i + 1
-            } else {
-                i
-            }
-            var p = payloadStart
-            while (p + 1 < bytes.size) {
-                if (bytes[p] == header) break
-                val dtc = ObdDtc.fromBytes(bytes[p], bytes[p + 1])
-                if (dtc != null) codes.add(dtc)
-                p += 2
-            }
-            i = p
+        for (frame in frames) {
+            collectDtcsInFrame(frame, header, codes)
         }
         if (codes.isEmpty() && !upper.contains(headerHex) && !isElmError(raw)) {
             return Result.success(emptyList())
@@ -552,7 +606,7 @@ object Elm327Protocol {
         if (isElmError(raw) && !upper.contains("49")) {
             return Result.failure(IllegalStateException(normalized.take(80)))
         }
-        val bytes = extractHexBytes(raw)
+        val bytes = assembleObdPayloadBytes(raw)
         if (bytes.isEmpty()) {
             return Result.failure(IllegalStateException("no hex"))
         }
@@ -666,4 +720,108 @@ object Elm327Protocol {
 
     private fun item(id: String, byte: Int, availBit: Int, incompleteBit: Int): ObdMonitorItem =
         item(id, byte, availBit, byte, incompleteBit)
+
+    /**
+     * Count byte is present when the bytes after [count] DTCs are empty or `00` padding.
+     * A DTC whose high byte equals the response header is then kept (it is not a new frame).
+     * Legacy K-line frames have no count: the byte after the header is already a DTC,
+     * so the tail is not padding and the pairs are read to the end of the frame.
+     */
+    private fun collectDtcsInFrame(bytes: List<Int>, header: Int, codes: LinkedHashSet<ObdDtc>) {
+        var i = 0
+        while (i < bytes.size) {
+            if (bytes[i] != header) {
+                i++
+                continue
+            }
+            val countIndex = i + 1
+            if (countIndex >= bytes.size) break
+            if (dtcFrameHasCountByte(bytes, countIndex)) {
+                val count = bytes[countIndex]
+                var p = countIndex + 1
+                var n = 0
+                while (n < count && p + 1 < bytes.size) {
+                    ObdDtc.fromBytes(bytes[p], bytes[p + 1])?.let { codes.add(it) }
+                    p += 2
+                    n++
+                }
+                i = p
+            } else {
+                var p = countIndex
+                while (p + 1 < bytes.size) {
+                    ObdDtc.fromBytes(bytes[p], bytes[p + 1])?.let { codes.add(it) }
+                    p += 2
+                }
+                i = bytes.size
+            }
+        }
+    }
+
+    private fun dtcFrameHasCountByte(bytes: List<Int>, countIndex: Int): Boolean {
+        val count = bytes[countIndex]
+        if (count !in 0..16) return false
+        val dataStart = countIndex + 1
+        val needed = count * 2
+        if (bytes.size - dataStart < needed) return false
+        for (j in dataStart + needed until bytes.size) {
+            if (bytes[j] != 0) return false
+        }
+        return true
+    }
+
+    private data class IndexedObdLine(val index: Int, val data: List<Int>)
+
+    private data class AthObdLine(val pci: Int, val data: List<Int>)
+
+    private fun cleanObdLine(rawLine: String): String {
+        var line = rawLine.uppercase().replace(">", " ")
+        line = line.replace("SEARCHING...", "")
+        line = line.replace(Regex("""BUS\s*INIT\s*:\s*(?:\.{3}\s*)?OK"""), "")
+        line = line.replace(Regex("""NO\s*DATA"""), "")
+        return line.trim()
+    }
+
+    private fun parseIndexedObdLine(line: String): IndexedObdLine? {
+        val match = INDEXED_LINE.matchEntire(line) ?: return null
+        val index = match.groupValues[1].toIntOrNull(16) ?: return null
+        val data = hexPairs(match.groupValues[2]) ?: return null
+        if (data.isEmpty()) return null
+        return IndexedObdLine(index, data)
+    }
+
+    /** ATH1: `7E8 10 <len> …` / `7E8 21 …` / single-frame `7E8 04 …`. */
+    private fun parseAthObdLine(line: String): AthObdLine? {
+        val match = ATH_LINE.matchEntire(line) ?: return null
+        val pci = match.groupValues[2].toIntOrNull(16) ?: return null
+        val dataTokens = match.groupValues[3]
+        val data = if (dataTokens.isBlank()) {
+            emptyList()
+        } else {
+            hexPairs(dataTokens) ?: return null
+        }
+        val payload = if ((pci and 0xF0) == 0x10 && data.isNotEmpty()) data.drop(1) else data
+        return AthObdLine(pci, payload)
+    }
+
+    /** Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) are rejected. */
+    private fun parsePlainHexLine(line: String): List<Int>? {
+        val compact = line.replace(Regex("""\s+"""), "")
+        if (compact.length < 2) return null
+        if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        return hexPairs(compact)
+    }
+
+    private fun hexPairs(text: String): List<Int>? {
+        val compact = text.replace(Regex("""\s+"""), "")
+        if (compact.isEmpty()) return emptyList()
+        if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        val even = if (compact.length % 2 == 0) compact else compact.dropLast(1)
+        if (even.isEmpty()) return emptyList()
+        return even.chunked(2).map { it.toInt(16) }
+    }
+
+    private val LENGTH_MARKER: Regex = Regex("""^[0-9A-F]{3}$""")
+    private val INDEXED_LINE: Regex = Regex("""^([0-9A-F]):\s*([0-9A-F][0-9A-F\s]*)$""")
+    private val ATH_LINE: Regex =
+        Regex("""^([0-9A-F]{3})\s+([0-9A-F]{2})(?:\s+([0-9A-F]{2}(?:\s+[0-9A-F]{2})*))?$""")
 }
