@@ -16,8 +16,8 @@ android {
         minSdk = 28
         targetSdk = 36
         // Keep in sync with store/Changelog.dm (bump both on every Disk publish).
-        versionCode = 8
-        versionName = "0.2.2"
+        versionCode = 9
+        versionName = "0.2.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Dedicated AppStore shares (release/ + dev/ apps trees). Not the Monitor OTA keys.
         buildConfigField(
