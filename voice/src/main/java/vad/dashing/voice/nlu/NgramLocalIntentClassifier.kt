@@ -11,7 +11,9 @@ import kotlin.math.sqrt
  * A future ONNX/GGUF backend can implement [LocalIntentClassifier] the same way.
  */
 class NgramLocalIntentClassifier(
-    private val minSimilarity: Double = 0.28,
+    private val queryMinSimilarity: Double = 0.28,
+    private val invokeMinSimilarity: Double = 0.50,
+    private val minMargin: Double = 0.08,
     private val ngramSize: Int = 3,
 ) : LocalIntentClassifier {
     override fun classify(
@@ -19,76 +21,116 @@ class NgramLocalIntentClassifier(
         catalog: ApiCatalog,
         automations: List<AutomationSummary>,
     ): VoiceIntent {
+        val rawNorm = TextNormalizer.normalize(phrase)
         val normalized = softNormalize(phrase)
         if (normalized.length < 3) return VoiceIntent.Unknown
 
-        val phraseVec = ngramVector(normalized)
+        val phraseVec = ngramVector(normalized, ngramSize)
         val preferQuery = AliasNluMatcher.hasQuestionCue(normalized) || hasLooseQuestionCue(normalized)
         val preferRun = AliasNluMatcher.hasRunCue(normalized)
         val preferInvoke = hasActionCue(normalized) && !preferRun
-
-        var best: Scored? = null
+        val candidates = ArrayList<Scored>()
 
         for (signal in catalog.signals) {
             val aliases = (signal.voiceAliasesRu + signal.label).map { softNormalize(it) }
             for (alias in aliases) {
                 if (alias.length < 3) continue
-                val sim = cosine(phraseVec, ngramVector(alias))
-                if (sim < minSimilarity) continue
+                val sim = cosine(phraseVec, ngramVector(alias, ngramSize))
+                if (sim < queryMinSimilarity) continue
                 var score = sim
                 if (preferQuery) score += 0.12
                 if (preferRun || preferInvoke) score -= 0.05
-                val candidate = Scored(
-                    VoiceIntent.QuerySignal(signal, alias, (score * 1000).toInt()),
-                    score,
+                if (score < queryMinSimilarity) continue
+                candidates.add(
+                    Scored(
+                        VoiceIntent.QuerySignal(signal, alias, (score * 1000).toInt()),
+                        score,
+                        invoke = false,
+                    ),
                 )
-                if (best == null || candidate.score > best.score) best = candidate
             }
         }
 
         for (action in catalog.actionTypes) {
             if (!AliasNluMatcher.isVoiceInvokable(action)) continue
+            val needsExact = action.safety == "confirm" || action.safety == "dangerous"
             val labelAliases = listOfNotNull(action.label, action.actionType?.replace('_', ' '))
-            val aliases = (action.voiceAliasesRu + labelAliases).map { softNormalize(it) }
-            for (alias in aliases) {
+            val rawAliases = action.voiceAliasesRu + labelAliases
+            for (aliasRaw in rawAliases) {
+                val alias = softNormalize(aliasRaw)
                 if (alias.length < 3) continue
-                val sim = cosine(phraseVec, ngramVector(alias))
-                if (sim < minSimilarity) continue
+                if (needsExact && !isExactAlias(rawNorm, aliasRaw)) continue
+                val sim = cosine(phraseVec, ngramVector(alias, ngramSize))
+                if (sim < invokeMinSimilarity) continue
                 var score = sim
                 if (preferInvoke) score += 0.14
                 if (preferQuery) score -= 0.06
-                val candidate = Scored(
-                    VoiceIntent.InvokeAction(action, alias, (score * 1000).toInt()),
-                    score,
+                if (score < invokeMinSimilarity) continue
+                candidates.add(
+                    Scored(
+                        VoiceIntent.InvokeAction(action, alias, (score * 1000).toInt()),
+                        score,
+                        invoke = true,
+                    ),
                 )
-                if (best == null || candidate.score > best.score) best = candidate
             }
         }
 
         for (automation in automations) {
+            if (!automation.enabled) continue
             val alias = softNormalize(automation.name)
             if (alias.length < 3) continue
-            val sim = cosine(phraseVec, ngramVector(alias))
+            val sim = cosine(phraseVec, ngramVector(alias, ngramSize))
             // Automations often have short names — also try phrase-contains-name.
             val containsBoost = if (normalized.contains(alias)) 0.2 else 0.0
             val combined = maxOf(sim, if (containsBoost > 0) 0.35 + containsBoost else 0.0)
-            if (combined < minSimilarity) continue
+            if (combined < queryMinSimilarity) continue
             var score = combined
             if (preferRun) score += 0.18
             if (preferQuery) score -= 0.08
-            val candidate = Scored(
-                VoiceIntent.RunAutomation(automation, alias, (score * 1000).toInt()),
-                score,
+            if (score < queryMinSimilarity) continue
+            candidates.add(
+                Scored(
+                    VoiceIntent.RunAutomation(automation, alias, (score * 1000).toInt()),
+                    score,
+                    invoke = false,
+                ),
             )
-            if (best == null || candidate.score > best.score) best = candidate
         }
 
-        val winner = best ?: return VoiceIntent.Unknown
-        if (winner.score < minSimilarity) return VoiceIntent.Unknown
+        val ranked = candidates.sortedByDescending { it.score }
+        val winner = ranked.firstOrNull() ?: return VoiceIntent.Unknown
+        if (winner.invoke) {
+            val runnerUp = ranked.firstOrNull { !sameTarget(it.intent, winner.intent) }
+            if (runnerUp != null && winner.score - runnerUp.score < minMargin) {
+                return VoiceIntent.Unknown
+            }
+        }
         return winner.intent
     }
 
-    private data class Scored(val intent: VoiceIntent, val score: Double)
+    private fun isExactAlias(normalizedPhrase: String, alias: String): Boolean =
+        normalizedPhrase == TextNormalizer.normalize(alias)
+
+    private fun sameTarget(left: VoiceIntent, right: VoiceIntent): Boolean =
+        when {
+            left is VoiceIntent.QuerySignal && right is VoiceIntent.QuerySignal ->
+                left.signal.id == right.signal.id
+            left is VoiceIntent.InvokeAction && right is VoiceIntent.InvokeAction ->
+                left.action.type == right.action.type &&
+                    left.action.actionType == right.action.actionType &&
+                    left.action.propertyId == right.action.propertyId &&
+                    left.action.signalId == right.action.signalId
+            left is VoiceIntent.RunAutomation && right is VoiceIntent.RunAutomation ->
+                left.automation.id == right.automation.id
+            else -> false
+        }
+
+    private data class Scored(
+        val intent: VoiceIntent,
+        val score: Double,
+        val invoke: Boolean,
+    )
 
     companion object {
         private val STOP_WORDS = setOf(

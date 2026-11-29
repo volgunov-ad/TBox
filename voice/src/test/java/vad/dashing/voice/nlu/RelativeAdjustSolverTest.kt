@@ -79,4 +79,45 @@ class RelativeAdjustSolverTest {
         assertEquals("on", RelativeAdjustSolver.binary(true, write)!!.invokeValue)
         assertEquals("off", RelativeAdjustSolver.binary(false, write)!!.invokeValue)
     }
+
+    @Test
+    fun windowPercent_stripsPercentAndMovesByIndex() {
+        val windows = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("0%", "close"),
+                CatalogWriteOption("10%", "vent"),
+                CatalogWriteOption("50%", "comfort"),
+                CatalogWriteOption("100%", "open"),
+            ),
+        )
+        val open = RelativeAdjustSolver.optionExtreme(active = true, windows)
+        assertEquals("100%", open!!.state)
+        assertEquals("open", open.invokeValue)
+        val close = RelativeAdjustSolver.optionExtreme(active = false, windows)
+        assertEquals("0%", close!!.state)
+        assertEquals("close", close.invokeValue)
+        val absolute = RelativeAdjustSolver.absolute(50.0, windows)
+        assertEquals("50%", absolute!!.state)
+        val stepped = RelativeAdjustSolver.relativeFromReading("10%", windows, steps = 1)
+        assertEquals("50%", stepped!!.state)
+    }
+
+    @Test
+    fun seatOptions_onOffAndOrdinalStep() {
+        val seat = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("off", 1),
+                CatalogWriteOption("heat_1", 2),
+                CatalogWriteOption("heat_2", 3),
+                CatalogWriteOption("heat_3", 4),
+            ),
+        )
+        assertEquals(2, RelativeAdjustSolver.optionExtreme(true, seat)!!.invokeValue)
+        assertEquals(1, RelativeAdjustSolver.optionExtreme(false, seat)!!.invokeValue)
+        val warmer = RelativeAdjustSolver.relativeFromReading("heat_1", seat, steps = 1)
+        assertEquals("heat_2", warmer!!.state)
+        assertEquals(3, warmer.invokeValue)
+    }
 }

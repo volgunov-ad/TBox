@@ -22,9 +22,55 @@ object RelativeAdjustSolver {
         write: CatalogWriteSchema,
         steps: Int,
     ): Solved? {
+        if (useOptionIndex(write)) {
+            return relativeFromReading(current, write, steps)
+        }
         val step = write.step ?: defaultStep(write)
         val desired = current + steps * step
         return absolute(desired, write)
+    }
+
+    /**
+     * Options (windows, sunroof, seats) move by list index.
+     * Numeric HVAC options keep the step path in [relative].
+     */
+    fun relativeFromReading(
+        current: Any?,
+        write: CatalogWriteSchema,
+        steps: Int,
+    ): Solved? {
+        if (!useOptionIndex(write)) {
+            val number = readingToDouble(current) ?: return null
+            val step = write.step ?: defaultStep(write)
+            return absolute(number + steps * step, write)
+        }
+        val index = indexOfReading(current, write.options)
+        if (index < 0) return null
+        val next = (index + steps).coerceIn(0, write.options.lastIndex)
+        return toSolved(write.options[next])
+    }
+
+    /**
+     * open/on → state `open`, else `100%`, else the first state that is not off/close.
+     * close/off → `close`/`off`/`0%`.
+     */
+    fun optionExtreme(active: Boolean, write: CatalogWriteSchema): Solved? {
+        val options = write.options
+        if (options.isEmpty()) return null
+        if (active) {
+            options.firstOrNull { normalizeState(it.state) == "open" }?.let { return toSolved(it) }
+            options.firstOrNull { parseStateNumber(it.state) == 100.0 }?.let { return toSolved(it) }
+            options.firstOrNull { (it.value as? String)?.let { raw -> normalizeState(raw) == "open" } == true }
+                ?.let { return toSolved(it) }
+            options.firstOrNull { normalizeState(it.state) == "on" }?.let { return toSolved(it) }
+            options.firstOrNull { !isClosed(it) }?.let { return toSolved(it) }
+        } else {
+            options.firstOrNull { normalizeState(it.state) in CLOSED_STATES }?.let { return toSolved(it) }
+            options.firstOrNull { parseStateNumber(it.state) == 0.0 }?.let { return toSolved(it) }
+            options.firstOrNull { (it.value as? String)?.let { raw -> normalizeState(raw) in CLOSED_STATES } == true }
+                ?.let { return toSolved(it) }
+        }
+        return null
     }
 
     fun absolute(desired: Double, write: CatalogWriteSchema): Solved? {
@@ -74,11 +120,69 @@ object RelativeAdjustSolver {
     ): CatalogWriteOption? =
         options
             .mapNotNull { option ->
-                val number = option.state.replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
+                val number = parseStateNumber(option.state) ?: return@mapNotNull null
                 option to abs(number - desired)
             }
             .minByOrNull { it.second }
             ?.first
+
+    private fun useOptionIndex(write: CatalogWriteSchema): Boolean =
+        write.kind == CatalogWriteSchema.KIND_OPTIONS && write.options.isNotEmpty()
+
+    private fun toSolved(option: CatalogWriteOption): Solved =
+        Solved(state = option.state, invokeValue = option.value)
+
+    private fun isClosed(option: CatalogWriteOption): Boolean {
+        val state = normalizeState(option.state)
+        if (state in CLOSED_STATES) return true
+        return parseStateNumber(option.state) == 0.0
+    }
+
+    private fun indexOfReading(current: Any?, options: List<CatalogWriteOption>): Int {
+        if (current == null || options.isEmpty()) return -1
+        when (current) {
+            is Number -> {
+                val number = current.toDouble()
+                options.indexOfFirst { valuesEqual(it.value, number) }
+                    .takeIf { it >= 0 }
+                    ?.let { return it }
+                options.indexOfFirst { parseStateNumber(it.state)?.let { state -> abs(state - number) < 0.051 } == true }
+                    .takeIf { it >= 0 }
+                    ?.let { return it }
+                return options.mapIndexedNotNull { index, option ->
+                    parseStateNumber(option.state)?.let { state -> index to abs(state - number) }
+                }.minByOrNull { it.second }?.first ?: -1
+            }
+            is String -> {
+                val token = normalizeState(current)
+                options.indexOfFirst { normalizeState(it.state) == token }
+                    .takeIf { it >= 0 }
+                    ?.let { return it }
+                options.indexOfFirst { (it.value as? String)?.let { raw -> normalizeState(raw) == token } == true }
+                    .takeIf { it >= 0 }
+                    ?.let { return it }
+                val number = parseStateNumber(current) ?: return -1
+                return indexOfReading(number, options)
+            }
+            else -> return -1
+        }
+    }
+
+    private fun valuesEqual(value: Any, number: Double): Boolean =
+        when (value) {
+            is Number -> abs(value.toDouble() - number) < 0.051
+            is String -> parseStateNumber(value)?.let { abs(it - number) < 0.051 } == true
+            else -> false
+        }
+
+    /** Strips a trailing percent so `50%` and `50` compare as the same level. */
+    private fun parseStateNumber(state: String): Double? =
+        normalizeState(state).replace(',', '.').toDoubleOrNull()
+
+    private fun normalizeState(raw: String): String =
+        raw.trim().lowercase().removeSuffix("%").trim()
+
+    private val CLOSED_STATES = setOf("off", "close", "closed", "0")
 
     private fun defaultStep(write: CatalogWriteSchema): Double =
         when (write.kind) {

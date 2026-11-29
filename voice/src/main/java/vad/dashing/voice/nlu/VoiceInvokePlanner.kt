@@ -46,8 +46,8 @@ object VoiceInvokePlanner {
         return when (write.kind) {
             CatalogWriteSchema.KIND_BINARY -> planBinary(action, write, slot)
             CatalogWriteSchema.KIND_PULSE -> planPulse(action, write, slot)
-            CatalogWriteSchema.KIND_NUMBER, CatalogWriteSchema.KIND_OPTIONS ->
-                planNumberOrOptions(action, write, slot, catalog)
+            CatalogWriteSchema.KIND_NUMBER -> planNumber(action, write, slot, catalog)
+            CatalogWriteSchema.KIND_OPTIONS -> planOptions(action, write, slot, catalog)
             else -> Plan.Fail("Неизвестный kind записи: ${write.kind}")
         }
     }
@@ -92,7 +92,54 @@ object VoiceInvokePlanner {
         return canPayload(action, operation = operation, value = solved.invokeValue)
     }
 
-    private fun planNumberOrOptions(
+    private fun planOptions(
+        action: CatalogAction,
+        write: CatalogWriteSchema,
+        slot: VoiceSlotParser.Slot,
+        catalog: ApiCatalog,
+    ): Plan {
+        return when (slot) {
+            is VoiceSlotParser.Slot.AbsoluteNumber -> {
+                val solved = RelativeAdjustSolver.absolute(slot.value, write)
+                    ?: return Plan.Fail("Значение вне диапазона")
+                valuedPayload(action, solved.invokeValue)
+            }
+            is VoiceSlotParser.Slot.Relative -> {
+                val signalId = linkedSignalId(action)
+                    ?: return Plan.Fail("Нет сигнала для относительной настройки")
+                if (catalog.signals.isNotEmpty() && catalog.signals.none { it.id == signalId }) {
+                    return Plan.Fail("В каталоге нет сигнала $signalId")
+                }
+                val steps = slot.steps
+                Plan.NeedsSignal(signalId) { reading ->
+                    if (!reading.available) {
+                        return@NeedsSignal Result.failure(
+                            IllegalStateException("Сейчас нет данных по сигналу $signalId"),
+                        )
+                    }
+                    val solved = RelativeAdjustSolver.relativeFromReading(reading.value, write, steps)
+                        ?: return@NeedsSignal Result.failure(
+                            IllegalStateException("Не удалось подобрать значение"),
+                        )
+                    runCatching { valuedPayloadJson(action, solved.invokeValue) }
+                }
+            }
+            is VoiceSlotParser.Slot.Binary -> {
+                val solved = RelativeAdjustSolver.optionExtreme(slot.on, write)
+                    ?: return Plan.Fail("Нет положения вкл/выкл")
+                valuedPayload(action, solved.invokeValue)
+            }
+            is VoiceSlotParser.Slot.Pulse -> {
+                val solved = RelativeAdjustSolver.optionExtreme(slot.open, write)
+                    ?: return Plan.Fail("Нет положения открыть/закрыть")
+                valuedPayload(action, solved.invokeValue)
+            }
+            VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.Slot.None ->
+                Plan.Fail("Скажите «открой», «закрой» или число")
+        }
+    }
+
+    private fun planNumber(
         action: CatalogAction,
         write: CatalogWriteSchema,
         slot: VoiceSlotParser.Slot,

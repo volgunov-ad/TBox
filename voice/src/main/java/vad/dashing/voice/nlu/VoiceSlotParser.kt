@@ -16,7 +16,7 @@ object VoiceSlotParser {
     }
 
     fun parse(phrase: String): Slot {
-        val normalized = normalizeKeepingDecimals(phrase)
+        val normalized = replaceSpokenNumbers(normalizeKeepingDecimals(phrase))
         if (normalized.isEmpty()) return Slot.None
 
         // «ещё потеплее» → relative; bare «ещё» → repeat last.
@@ -26,6 +26,19 @@ object VoiceSlotParser {
         binaryCue(normalized)?.let { return Slot.Binary(it) }
         absoluteNumber(normalized)?.let { return Slot.AbsoluteNumber(it) }
         return Slot.None
+    }
+
+    /**
+     * Clarify follow-up keeps slots from the first phrase («температура двадцать два» + «слева»).
+     */
+    fun combineClarify(original: String, reply: String): String {
+        val left = original.trim()
+        val right = reply.trim()
+        return when {
+            left.isEmpty() -> right
+            right.isEmpty() -> left
+            else -> "$left $right"
+        }
     }
 
     fun isRepeatCue(phrase: String): Boolean {
@@ -121,4 +134,97 @@ object VoiceSlotParser {
         if (match.isEmpty()) return null
         return match.last()
     }
+
+    /**
+     * Vosk often spells numbers («двадцать два», «сто пятьдесят»).
+     * Covers 0–31 (volume/brightness) and tens through 150 (cruise).
+     */
+    internal fun replaceSpokenNumbers(phrase: String): String {
+        if (phrase.isEmpty()) return phrase
+        val tokens = phrase.split(' ')
+        val out = ArrayList<String>(tokens.size)
+        var index = 0
+        while (index < tokens.size) {
+            val consumed = consumeSpokenNumber(tokens, index)
+            if (consumed == null) {
+                out.add(tokens[index])
+                index++
+            } else {
+                out.add(consumed.first.toString())
+                index = consumed.second
+            }
+        }
+        return out.joinToString(" ")
+    }
+
+    /** Returns value and the index after the number span, or null if [start] is not a number word. */
+    private fun consumeSpokenNumber(tokens: List<String>, start: Int): Pair<Int, Int>? {
+        var index = start
+        var value = 0
+        var any = false
+        if (index < tokens.size && tokens[index] == "сто") {
+            value += 100
+            index++
+            any = true
+        }
+        val token = tokens.getOrNull(index)
+        if (token != null && token in TEENS) {
+            value += TEENS.getValue(token)
+            return value to index + 1
+        }
+        if (token != null && token in TENS) {
+            value += TENS.getValue(token)
+            index++
+            any = true
+            val unit = tokens.getOrNull(index)
+            if (unit != null && unit in UNITS) {
+                value += UNITS.getValue(unit)
+                index++
+            }
+            return value to index
+        }
+        if (token != null && token in UNITS) {
+            value += UNITS.getValue(token)
+            return value to index + 1
+        }
+        return if (any) value to index else null
+    }
+
+    private val UNITS = mapOf(
+        "ноль" to 0,
+        "один" to 1,
+        "одна" to 1,
+        "одно" to 1,
+        "два" to 2,
+        "две" to 2,
+        "три" to 3,
+        "четыре" to 4,
+        "пять" to 5,
+        "шесть" to 6,
+        "семь" to 7,
+        "восемь" to 8,
+        "девять" to 9,
+    )
+    private val TEENS = mapOf(
+        "десять" to 10,
+        "одиннадцать" to 11,
+        "двенадцать" to 12,
+        "тринадцать" to 13,
+        "четырнадцать" to 14,
+        "пятнадцать" to 15,
+        "шестнадцать" to 16,
+        "семнадцать" to 17,
+        "восемнадцать" to 18,
+        "девятнадцать" to 19,
+    )
+    private val TENS = mapOf(
+        "двадцать" to 20,
+        "тридцать" to 30,
+        "сорок" to 40,
+        "пятьдесят" to 50,
+        "шестьдесят" to 60,
+        "семьдесят" to 70,
+        "восемьдесят" to 80,
+        "девяносто" to 90,
+    )
 }

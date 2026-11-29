@@ -61,4 +61,28 @@ class VoiceSlotParserTest {
         assertEquals(VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.parse("еще раз"))
         assertEquals(VoiceSlotParser.Slot.Relative(+1), VoiceSlotParser.parse("ещё потеплее"))
     }
+
+    @Test
+    fun spelledNumbers_volumeAndCruise() {
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(22.0), VoiceSlotParser.parse("громкость двадцать два"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(150.0), VoiceSlotParser.parse("круиз сто пятьдесят"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(35.0), VoiceSlotParser.parse("температура тридцать пять"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(0.0), VoiceSlotParser.parse("громкость ноль"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(11.0), VoiceSlotParser.parse("одиннадцать"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(21.0), VoiceSlotParser.parse("двадцать одна"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(5.0), VoiceSlotParser.parse("пять"))
+        assertEquals(VoiceSlotParser.Slot.Relative(+1), VoiceSlotParser.parse("сделай потеплее"))
+    }
+
+    @Test
+    fun combineClarify_keepsOriginalAndReply() {
+        assertEquals(
+            "температура двадцать два слева",
+            VoiceSlotParser.combineClarify("температура двадцать два", "слева"),
+        )
+        assertEquals(
+            VoiceSlotParser.Slot.AbsoluteNumber(23.0),
+            VoiceSlotParser.parse(VoiceSlotParser.combineClarify("температура двадцать два", "двадцать три")),
+        )
+    }
 }

@@ -189,4 +189,78 @@ class VoiceInvokePlannerTest {
         plan as VoiceInvokePlanner.Plan.Immediate
         assertEquals(20, plan.payload.getInt("intValue"))
     }
+
+    @Test
+    fun windowOpenCloseAndPercent() {
+        val windows = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 40,
+            label = "Окна",
+            voiceAliasesRu = listOf("окно"),
+            operations = listOf("set"),
+            signalId = "window_pos",
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("0%", "close"),
+                    CatalogWriteOption("10%", "vent"),
+                    CatalogWriteOption("50%", "comfort"),
+                    CatalogWriteOption("100%", "open"),
+                ),
+            ),
+        )
+        val open = VoiceInvokePlanner.plan("открой окно", windows, catalog)
+        assertTrue(open is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("open", (open as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val close = VoiceInvokePlanner.plan("закрой окно", windows, catalog)
+        assertEquals("close", (close as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val half = VoiceInvokePlanner.plan("окно 50", windows, catalog)
+        assertEquals("comfort", (half as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val noSlot = VoiceInvokePlanner.plan("окно чуть", windows, catalog)
+        assertTrue(noSlot is VoiceInvokePlanner.Plan.Fail)
+        val withWindow = catalog.copy(
+            signals = catalog.signals + CatalogSignal(
+                id = "window_pos",
+                label = "Окна",
+                unit = "%",
+                valueType = "state",
+                sources = listOf("head_unit"),
+                voiceAliasesRu = emptyList(),
+            ),
+        )
+        val warmer = VoiceInvokePlanner.plan("потеплее", windows, withWindow)
+        assertTrue(warmer is VoiceInvokePlanner.Plan.NeedsSignal)
+        val payload = (warmer as VoiceInvokePlanner.Plan.NeedsSignal).apply(
+            SignalReading("window_pos", true, "state", "10%"),
+        ).getOrThrow()
+        assertEquals("comfort", payload.getString("value"))
+    }
+
+    @Test
+    fun seatHeatOnOff() {
+        val seat = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 41,
+            label = "Сиденье водителя",
+            voiceAliasesRu = listOf("подогрев водителя"),
+            operations = listOf("set"),
+            signalId = "front_left_seat_mode",
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("off", 1),
+                    CatalogWriteOption("heat_1", 2),
+                    CatalogWriteOption("heat_2", 3),
+                    CatalogWriteOption("heat_3", 4),
+                ),
+            ),
+        )
+        val on = VoiceInvokePlanner.plan("включи подогрев", seat, catalog)
+        assertTrue(on is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals(2, (on as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val off = VoiceInvokePlanner.plan("выключи подогрев", seat, catalog)
+        assertEquals(1, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
 }

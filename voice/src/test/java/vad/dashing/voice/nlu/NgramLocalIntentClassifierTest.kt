@@ -1,6 +1,7 @@
 package vad.dashing.voice.nlu
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +100,49 @@ class NgramLocalIntentClassifierTest {
             VoiceIntent.Unknown,
             classifier.classify("расскажи анекдот про слона", catalog, automations),
         )
+    }
+
+    @Test
+    fun skipsConfirmUnlessExactAlias() {
+        val withRestart = catalog.copy(
+            actionTypes = catalog.actionTypes + CatalogAction(
+                type = "builtin",
+                actionType = "restart_tbox",
+                label = "Перезапуск TBox",
+                safety = "confirm",
+                voiceAliasesRu = listOf("рестарт тбокс"),
+            ),
+        )
+        val loose = classifier.classify("сделай рестарт тбокса пожалуйста", withRestart, emptyList())
+        if (loose is VoiceIntent.InvokeAction) {
+            assertFalse(loose.action.actionType == "restart_tbox")
+        }
+        val exact = classifier.classify("рестарт тбокс", withRestart, emptyList())
+        assertTrue(exact is VoiceIntent.InvokeAction)
+        assertEquals("restart_tbox", (exact as VoiceIntent.InvokeAction).action.actionType)
+    }
+
+    @Test
+    fun skipsParametricBuiltinWithoutWrite() {
+        val withRecorder = catalog.copy(
+            actionTypes = catalog.actionTypes + CatalogAction(
+                type = "builtin",
+                actionType = "camd_recorder",
+                label = "Регистратор камер",
+                voiceAliasesRu = listOf("регистратор камер"),
+            ),
+        )
+        val intent = classifier.classify("включи регистратор камер", withRecorder, emptyList())
+        if (intent is VoiceIntent.InvokeAction) {
+            assertFalse(intent.action.actionType == "camd_recorder")
+        }
+    }
+
+    @Test
+    fun skipsDisabledAutomation() {
+        val disabled = automations.map { it.copy(enabled = false) }
+        val intent = classifier.classify("запусти климат", catalog, disabled)
+        assertFalse(intent is VoiceIntent.RunAutomation)
     }
 
     @Test

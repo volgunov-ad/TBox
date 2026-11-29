@@ -2,6 +2,7 @@ package vad.dashing.voice.api
 
 import org.json.JSONArray
 import org.json.JSONObject
+import vad.dashing.voice.nlu.AliasNluMatcher
 
 /**
  * Builds External API invoke payloads from catalog action types.
@@ -15,8 +16,14 @@ object InvokeActionPayloadBuilder {
             "builtin" -> {
                 val actionType = action.actionType?.takeIf { it.isNotBlank() }
                     ?: error("builtin without actionType")
+                if (actionType == AliasNluMatcher.START_VAD_VOICE) {
+                    error("Голос не запускает сам себя")
+                }
                 if (action.write != null && needsValue(action)) {
                     error("Нужно значение для «$actionType» (потеплее / тише / число / вкл)")
+                }
+                if (action.write == null && actionType !in AliasNluMatcher.PARAM_FREE_BUILTINS) {
+                    error("Действие «$actionType» требует параметры и не вызывается голосом")
                 }
                 builtinJson(actionType, intValue = 0, boolValue = false)
             }

@@ -108,6 +108,7 @@ class AliasNluMatcher(
     ): Pair<VoiceIntent, Int>? {
         var best: Pair<VoiceIntent.RunAutomation, Int>? = null
         for (automation in automations) {
+            if (!automation.enabled) continue
             val alias = TextNormalizer.normalize(automation.name)
             val score = scoreAlias(phrase, alias) ?: continue
             // Prefer phrases that look like a run command.
@@ -142,16 +143,63 @@ class AliasNluMatcher(
     }
 
     companion object {
+        /** Builtin that would start this app again. Never matched from a phrase. */
+        const val START_VAD_VOICE = "start_vad_voice"
+
         /**
-         * Only actions Voice can actually invoke after slot resolution.
-         * can_command needs a catalog `write` schema (binary / number / options / pulse).
+         * Builtins whose zero/false/empty defaults are the real command
+         * (media transport, toggles, one-shot calls). Anything else needs a catalog
+         * `write` schema so Voice does not send intValue=0 / boolValue=false.
+         */
+        val PARAM_FREE_BUILTINS: Set<String> = setOf(
+            "open_menu",
+            "finish_and_start_trip",
+            "reset_motor_hours",
+            "restart_tbox",
+            "toggle_app_day_night_theme",
+            "enable_head_unit_auto_theme",
+            "toggle_mirror_adjust_mode",
+            "toggle_hide_floating_panels",
+            "toggle_floating_panels_enabled",
+            "media_previous",
+            "media_play_pause",
+            "media_play",
+            "media_next",
+            "media_toggle_like",
+            "cycle_mock_location_mode",
+            "gnss_module_reboot",
+            "wifi_disconnect",
+            "wifi_modem_reboot",
+            "cruise_pause",
+            "cruise_full_off",
+            "cruise_resume",
+            "cruise_activate_at_current_speed",
+            "answer_call",
+            "hangup_call",
+            "camd_recorder_sos",
+            "dcl_toggle_smart_acc",
+        )
+
+        /**
+         * Only actions Voice can invoke after slot resolution.
+         * can_command and valued builtins need a catalog `write` schema.
+         * Parametric builtins without `write` (volume of a channel, camd, smart ACC, …)
+         * are not invokable — defaults would turn them off or write zero.
          */
         fun isVoiceInvokable(action: CatalogAction): Boolean =
             when (action.type) {
-                "builtin", "open_main_screen" -> true
+                "open_main_screen" -> true
                 "can_command" -> action.write != null
+                "builtin" -> isBuiltinVoiceInvokable(action.actionType, action.write != null)
                 else -> false
             }
+
+        fun isBuiltinVoiceInvokable(actionType: String?, hasWrite: Boolean): Boolean {
+            val type = actionType?.takeIf { it.isNotBlank() } ?: return false
+            if (type == START_VAD_VOICE) return false
+            if (hasWrite) return true
+            return type in PARAM_FREE_BUILTINS
+        }
 
         fun hasQuestionCue(phrase: String): Boolean =
             QUESTION_CUES.any { phrase.contains(it) }
