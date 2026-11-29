@@ -28,7 +28,6 @@ class Elm327Manager(
 ) {
     companion object {
         private const val TAG = "Elm327Manager"
-        private const val POLL_IDLE_MS = 250L
         private const val BETWEEN_PIDS_MS = 40L
 
         /** Consecutive transacts without an ELM `>` prompt before forcing a reconnect. */
@@ -275,6 +274,9 @@ class Elm327Manager(
         }
     }
 
+    private fun rawQueueHasPending(): Boolean =
+        synchronized(rawQueueLock) { rawQueue.isNotEmpty() }
+
     private fun pollRawQueue(): List<String> {
         val drained = mutableListOf<String>()
         synchronized(rawQueueLock) {
@@ -325,7 +327,11 @@ class Elm327Manager(
         while (scope.isActive && running) {
             try {
                 ensureSession()
-                val sess = sessionMutex.withLock { session } ?: continue
+                val sess = sessionMutex.withLock { session }
+                if (sess == null) {
+                    delay(ObdPollBackoff.loopIdleDelayMs(noDataStreak))
+                    continue
+                }
                 if (diagPackRequestPending.getAndSet(false)) {
                     runDiagPack(sess)
                 }
@@ -366,9 +372,7 @@ class Elm327Manager(
                     throw Elm327DeadLinkException("no ELM response x$silentFailureStreak")
                 }
                 pollInterested(sess)
-                if (ObdPollBackoff.roundDelayMs(noDataStreak) == 0L) {
-                    delay(POLL_IDLE_MS)
-                }
+                delay(ObdPollBackoff.loopIdleDelayMs(noDataStreak))
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -532,14 +536,20 @@ class Elm327Manager(
 
     private suspend fun pollInterested(sess: Elm327BluetoothSession) {
         val ids = interestedPidIds.get()
-        if (ids.isEmpty()) return
-        val backoffMs = ObdPollBackoff.roundDelayMs(noDataStreak)
-        if (backoffMs > 0L) {
-            delay(backoffMs)
-            if (!running || hasHighPriorityRequest()) return
+        if (ids.isEmpty()) {
+            noDataStreak = 0
+            return
+        }
+        if (!awaitPollBackoff(ids)) {
+            if (interestedPidIds.get().isEmpty()) noDataStreak = 0
+            return
         }
         for (id in ids) {
             if (!running || hasHighPriorityRequest()) {
+                return
+            }
+            if (interestedPidIds.get().isEmpty()) {
+                noDataStreak = 0
                 return
             }
             val pid = ObdPid.fromId(id) ?: continue
@@ -576,6 +586,30 @@ class Elm327Manager(
             }
             delay(BETWEEN_PIDS_MS)
         }
+    }
+
+    /**
+     * [ObdPollBackoff.BACKOFF_MS] in [ObdPollBackoff.LOOP_IDLE_MS] slices.
+     * Returns false when a higher-priority request, the raw queue, a stop, or a
+     * new interest set should run before the rest of the wait.
+     */
+    private suspend fun awaitPollBackoff(idsAtStart: Set<String>): Boolean {
+        var remaining = ObdPollBackoff.roundDelayMs(noDataStreak)
+        while (remaining > 0L) {
+            val slice = minOf(ObdPollBackoff.LOOP_IDLE_MS, remaining)
+            delay(slice)
+            remaining -= slice
+            if (ObdPollBackoff.shouldAbortBackoffWait(
+                    running = running,
+                    highPriority = hasHighPriorityRequest(),
+                    rawQueueNonEmpty = rawQueueHasPending(),
+                    interestUnchanged = interestedPidIds.get() == idsAtStart,
+                )
+            ) {
+                return false
+            }
+        }
+        return true
     }
 
     private suspend fun transactMode02(

@@ -49,4 +49,56 @@ class ObdPollBackoffTest {
         assertTrue(ObdPollBackoff.isNoDataOrUnable("SEARCHING...\rUNABLE TO CONNECT\r>"))
         assertTrue(!ObdPollBackoff.isNoDataOrUnable("41 0C 1A F8"))
     }
+
+    @Test
+    fun loopIdleDelayIsNeverZero() {
+        for (streak in listOf(0, 1, 4, 5, 100, -1)) {
+            assertTrue(ObdPollBackoff.loopIdleDelayMs(streak) > 0L)
+        }
+        assertEquals(ObdPollBackoff.LOOP_IDLE_MS, ObdPollBackoff.loopIdleDelayMs(5))
+    }
+
+    @Test
+    fun backoffWaitAbortsForStopPriorityRawOrInterestChange() {
+        assertTrue(
+            ObdPollBackoff.shouldAbortBackoffWait(
+                running = false,
+                highPriority = false,
+                rawQueueNonEmpty = false,
+                interestUnchanged = true,
+            ),
+        )
+        assertTrue(
+            ObdPollBackoff.shouldAbortBackoffWait(
+                running = true,
+                highPriority = true,
+                rawQueueNonEmpty = false,
+                interestUnchanged = true,
+            ),
+        )
+        assertTrue(
+            ObdPollBackoff.shouldAbortBackoffWait(
+                running = true,
+                highPriority = false,
+                rawQueueNonEmpty = true,
+                interestUnchanged = true,
+            ),
+        )
+        assertTrue(
+            ObdPollBackoff.shouldAbortBackoffWait(
+                running = true,
+                highPriority = false,
+                rawQueueNonEmpty = false,
+                interestUnchanged = false,
+            ),
+        )
+        assertTrue(
+            !ObdPollBackoff.shouldAbortBackoffWait(
+                running = true,
+                highPriority = false,
+                rawQueueNonEmpty = false,
+                interestUnchanged = true,
+            ),
+        )
+    }
 }
