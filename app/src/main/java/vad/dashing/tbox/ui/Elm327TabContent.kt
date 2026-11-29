@@ -131,6 +131,7 @@ fun Elm327TabContent(
     val vinLastReadAtMs by ObdRepository.vinLastReadAtMs.collectAsStateWithLifecycle()
     val vinReadEverSucceeded by ObdRepository.vinReadEverSucceeded.collectAsStateWithLifecycle()
     val vinError by ObdRepository.vinError.collectAsStateWithLifecycle()
+    val vinReading by ObdRepository.vinReading.collectAsStateWithLifecycle()
     val diagPackRunning by ObdRepository.diagPackRunning.collectAsStateWithLifecycle()
     val diagPackError by ObdRepository.diagPackError.collectAsStateWithLifecycle()
     val diagPackLastCompletedAtMs by ObdRepository.diagPackLastCompletedAtMs.collectAsStateWithLifecycle()
@@ -546,7 +547,7 @@ fun Elm327TabContent(
                     )
                     val dtcBusy =
                         dtcReading || dtcClearing || discoveryRunning || freezeFrameReading ||
-                            monitorReading || diagPackRunning
+                            monitorReading || diagPackRunning || vinReading
                     Button(
                         onClick = {
                             exportAfterDiagPack = true
@@ -674,7 +675,13 @@ fun Elm327TabContent(
                         enabled = enabled && connected && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(stringResource(R.string.elm327_vin_read_button))
+                        Text(
+                            if (vinReading) {
+                                stringResource(R.string.elm327_vin_reading)
+                            } else {
+                                stringResource(R.string.elm327_vin_read_button)
+                            },
+                        )
                     }
                     Button(
                         onClick = { ObdInterestAggregator.requestFreezeFrame() },
@@ -800,6 +807,12 @@ fun Elm327TabContent(
                         )
                     }
                     when {
+                        dtcReading -> {
+                            Text(
+                                text = stringResource(R.string.elm327_dtc_reading),
+                                style = MaterialTheme.typography.tboxBody,
+                            )
+                        }
                         !pendingDtcReadEverSucceeded && pendingDtcCodes.isEmpty() -> {
                             Text(
                                 text = stringResource(R.string.elm327_dtc_pending_not_read_yet),
@@ -837,6 +850,12 @@ fun Elm327TabContent(
                         )
                     }
                     when {
+                        dtcReading -> {
+                            Text(
+                                text = stringResource(R.string.elm327_dtc_reading),
+                                style = MaterialTheme.typography.tboxBody,
+                            )
+                        }
                         !permanentDtcReadEverSucceeded && permanentDtcCodes.isEmpty() -> {
                             Text(
                                 text = stringResource(R.string.elm327_dtc_permanent_not_read_yet),
@@ -881,6 +900,12 @@ fun Elm327TabContent(
                         )
                     }
                     when {
+                        vinReading -> {
+                            Text(
+                                text = stringResource(R.string.elm327_vin_reading),
+                                style = MaterialTheme.typography.tboxBody,
+                            )
+                        }
                         !vinReadEverSucceeded -> {
                             Text(
                                 text = stringResource(R.string.elm327_vin_not_read_yet),
@@ -991,7 +1016,7 @@ fun Elm327TabContent(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { ObdInterestAggregator.requestPidDiscovery() },
-                            enabled = enabled && connected && !discoveryRunning && !dtcReading && !dtcClearing && !freezeFrameReading && !monitorReading && !diagPackRunning,
+                            enabled = enabled && connected && !discoveryRunning && !dtcReading && !dtcClearing && !freezeFrameReading && !monitorReading && !diagPackRunning && !vinReading,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(

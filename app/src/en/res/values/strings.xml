@@ -3216,6 +3216,7 @@
     <string name="elm327_dtc_permanent_not_read_yet">Permanent codes have not been read yet</string>
     <string name="elm327_dtc_permanent_none">No permanent codes</string>
     <string name="elm327_vin_read_button">Read VIN (Mode 09)</string>
+    <string name="elm327_vin_reading">Reading VIN…</string>
     <string name="elm327_vin_section_title">VIN (Mode 09)</string>
     <string name="elm327_vin_not_read_yet">VIN has not been read yet</string>
     <string name="elm327_vin_none">VIN unavailable (NO DATA)</string>

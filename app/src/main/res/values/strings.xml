@@ -3237,6 +3237,7 @@
     <string name="elm327_dtc_permanent_not_read_yet">Permanent-коды ещё не читались</string>
     <string name="elm327_dtc_permanent_none">Permanent-кодов нет</string>
     <string name="elm327_vin_read_button">Читать VIN (Mode 09)</string>
+    <string name="elm327_vin_reading">Чтение VIN…</string>
     <string name="elm327_vin_section_title">VIN (Mode 09)</string>
     <string name="elm327_vin_not_read_yet">VIN ещё не читался</string>
     <string name="elm327_vin_none">VIN недоступен (NO DATA)</string>

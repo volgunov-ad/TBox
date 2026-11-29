@@ -777,6 +777,7 @@ class Elm327Manager(
     }
 
     private suspend fun readVin(sess: Elm327BluetoothSession) {
+        ObdRepository.setVinReading(true)
         ObdRepository.setVinError(null)
         try {
             val raw = withContext(Dispatchers.IO) {
@@ -790,6 +791,8 @@ class Elm327Manager(
             throw e
         } catch (e: Exception) {
             ObdRepository.setVinError(e.message ?: e.javaClass.simpleName)
+        } finally {
+            ObdRepository.setVinReading(false)
         }
     }
 
