@@ -75,6 +75,13 @@ class VoiceSlotParserTest {
     }
 
     @Test
+    fun extractAbsoluteNumber_keepsNumberNextToBinaryCue() {
+        assertEquals(3.0, VoiceSlotParser.extractAbsoluteNumber("включи обдув на три")!!, 0.0)
+        assertEquals(3.0, VoiceSlotParser.extractAbsoluteNumber("включи обдув на 3")!!, 0.0)
+        assertEquals(null, VoiceSlotParser.extractAbsoluteNumber("выключи обдув"))
+    }
+
+    @Test
     fun combineClarify_keepsOriginalAndReply() {
         assertEquals(
             "температура двадцать два слева",

@@ -10,6 +10,9 @@ object VoiceSlotParser {
         data class AbsoluteNumber(val value: Double) : Slot()
         data class Binary(val on: Boolean) : Slot()
         data class Pulse(val open: Boolean) : Slot()
+
+        /** Catalog option state: "sport", "face", "heat_1". */
+        data class Option(val state: String) : Slot()
         /** «ещё» / «ещё раз» — replay last relative adjust. */
         data object RepeatLast : Slot()
         data object None : Slot()
@@ -39,6 +42,13 @@ object VoiceSlotParser {
             right.isEmpty() -> left
             else -> "$left $right"
         }
+    }
+
+    /** Digits or spoken numbers, even when the phrase also says включи/выключи. */
+    fun extractAbsoluteNumber(phrase: String): Double? {
+        val normalized = replaceSpokenNumbers(normalizeKeepingDecimals(phrase))
+        if (normalized.isEmpty()) return null
+        return absoluteNumber(normalized)
     }
 
     fun isRepeatCue(phrase: String): Boolean {

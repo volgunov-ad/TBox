@@ -45,8 +45,7 @@ class PiperVoiceTts(
     @Volatile
     private var speakThread: Thread? = null
 
-    @Volatile
-    private var focusRequest: AudioFocusRequest? = null
+    private val focusSlots = GenerationResource<AudioFocusRequest>()
 
     @Volatile
     private var readyError: String? = null
@@ -112,7 +111,7 @@ class PiperVoiceTts(
         ensureReady()
         if (aborted(gen)) return
         speakThread = Thread.currentThread()
-        requestSpeechFocus()
+        requestSpeechFocus(gen)
         try {
             val chunks = TtsTextChunker.chunk(trimmed)
             for (chunk in chunks) {
@@ -142,13 +141,15 @@ class PiperVoiceTts(
                 playFloatPcm(samples, audio.sampleRate, gen)
             }
         } finally {
-            abandonSpeechFocus()
+            abandonSpeechFocus(gen)
             if (speakThread === Thread.currentThread()) speakThread = null
         }
     }
 
     override fun stop() {
+        val active = generation.get()
         generation.incrementAndGet()
+        abandonSpeechFocus(active)
         val thread = speakThread
         stopPlayback()
         thread?.interrupt()
@@ -199,13 +200,20 @@ class PiperVoiceTts(
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 
-    private fun requestSpeechFocus() {
+    private fun requestSpeechFocus(gen: Long) {
+        if (released.get() || gen != generation.get()) return
         val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(speechAttributes())
             .setOnAudioFocusChangeListener { }
             .build()
-        focusRequest = request
+        if (released.get() || gen != generation.get()) return
+        val held = focusSlots.hold(gen, request) ?: return
+        held.previous?.let { abandonRequest(manager, it) }
+        if (released.get() || gen != generation.get()) {
+            focusSlots.release(gen)?.let { abandonRequest(manager, it) }
+            return
+        }
         try {
             manager.requestAudioFocus(request)
         } catch (t: Throwable) {
@@ -213,10 +221,14 @@ class PiperVoiceTts(
         }
     }
 
-    private fun abandonSpeechFocus() {
-        val request = focusRequest ?: return
-        focusRequest = null
+    /** Releases focus only when [gen] still owns it, so an older speak cannot drop a newer one. */
+    private fun abandonSpeechFocus(gen: Long) {
+        val request = focusSlots.release(gen) ?: return
         val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        abandonRequest(manager, request)
+    }
+
+    private fun abandonRequest(manager: AudioManager, request: AudioFocusRequest) {
         try {
             manager.abandonAudioFocusRequest(request)
         } catch (_: Throwable) {

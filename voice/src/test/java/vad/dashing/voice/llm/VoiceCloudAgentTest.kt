@@ -15,7 +15,10 @@ import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
 import vad.dashing.voice.api.CatalogSignal
+import vad.dashing.voice.api.CatalogWriteOption
+import vad.dashing.voice.api.CatalogWriteSchema
 import vad.dashing.voice.nlu.VoiceIntent
+import vad.dashing.voice.nlu.VoiceSlotParser
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -347,6 +350,70 @@ class VoiceCloudAgentTest {
             automations.map { it.copy(enabled = false) },
         )
         assertEquals(null, outcome)
+    }
+
+    @Test
+    fun mapToolCall_optionStateStringIsOptionSlot() {
+        val drive = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 41,
+            label = "Режим вождения",
+            voiceAliasesRu = listOf("режим"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("ECO", 2),
+                    CatalogWriteOption("SPT", 1),
+                ),
+            ),
+        )
+        for (value in listOf("sport", "face", "heat_1")) {
+            val outcome = agent.mapToolCall(
+                CloudToolCall(
+                    "1",
+                    VoiceAgentTools.INVOKE_ACTION,
+                    """{"type":"can_command","bus":"vehicle","propertyId":41,"value":"$value"}""",
+                ),
+                catalog.copy(actionTypes = catalog.actionTypes + drive),
+                automations,
+            )
+            val intent = outcome?.intent as? VoiceIntent.InvokeAction
+            assertTrue(intent != null)
+            val slot = intent!!.slotOverride
+            assertTrue(slot is VoiceSlotParser.Slot.Option)
+            assertEquals(value, (slot as VoiceSlotParser.Slot.Option).state)
+        }
+    }
+
+    @Test
+    fun catalogPrompt_listsOptionStatesAndSkipsDisabledAutomations() {
+        val drive = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 70,
+            label = "Режим вождения",
+            voiceAliasesRu = listOf("режим"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("ECO", 2),
+                    CatalogWriteOption("SPT", 1),
+                ),
+            ),
+        )
+        val text = CatalogPromptBuilder.build(
+            catalog.copy(actionTypes = listOf(drive)),
+            listOf(
+                AutomationSummary("1", "климат", enabled = true),
+                AutomationSummary("2", "ночной-сценарий", enabled = false),
+            ),
+        )
+        assertTrue(text.contains("ECO,SPT"))
+        assertTrue(text.contains("климат"))
+        assertFalse(text.contains("ночной-сценарий"))
     }
 
     @Test

@@ -30,6 +30,7 @@ import vad.dashing.voice.nlu.AliasNluMatcher
 import vad.dashing.voice.nlu.LastRelativeAdjust
 import vad.dashing.voice.nlu.LocalIntentClassifier
 import vad.dashing.voice.nlu.NgramLocalIntentClassifier
+import vad.dashing.voice.nlu.PhraseIntentResolver
 import vad.dashing.voice.nlu.SignalAnswerFormatter
 import vad.dashing.voice.nlu.VoiceIntent
 import vad.dashing.voice.nlu.VoiceInvokePlanner
@@ -419,6 +420,9 @@ class VoiceHomeViewModel(
             tts.stop()
             stt.stopListening()
             if (listenGeneration.get() != generation) return@launch
+            if (!stt.isReady) {
+                _uiState.update { it.copy(statusMessage = "Подготовка модели…") }
+            }
             stt.ensureReady()
             if (listenGeneration.get() != generation) return@launch
             if (!stt.isReady) {
@@ -628,20 +632,26 @@ class VoiceHomeViewModel(
                 clearClarify()
             }
 
-            if (state.localClassifierEnabled) {
-                _uiState.update { it.copy(statusMessage = "Локальный классификатор…") }
-                val localIntent = withContext(Dispatchers.Default) {
-                    localClassifier.classify(state.phrase, catalog, cachedAutomations)
-                }
-                if (localIntent !is VoiceIntent.Unknown) {
-                    handleIntent(localIntent, state, port, catalog, sourceTag = "local", phrase = state.phrase)
-                    return@launch
-                }
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (state.localClassifierEnabled) {
+                        "Локальный классификатор…"
+                    } else {
+                        "Aliases…"
+                    },
+                )
             }
-
-            _uiState.update { it.copy(statusMessage = "Aliases…") }
-            val aliasIntent = nlu.match(state.phrase, catalog, cachedAutomations)
-            if (aliasIntent is VoiceIntent.Unknown &&
+            val resolved = withContext(Dispatchers.Default) {
+                PhraseIntentResolver.resolve(
+                    phrase = state.phrase,
+                    catalog = catalog,
+                    automations = cachedAutomations,
+                    localEnabled = state.localClassifierEnabled,
+                    classifier = localClassifier,
+                    aliases = nlu,
+                )
+            }
+            if (resolved.intent is VoiceIntent.Unknown &&
                 cloudReady &&
                 !cloudSettings.preferCloud &&
                 clarify == null
@@ -650,18 +660,25 @@ class VoiceHomeViewModel(
                 if (applyCloud(runCloud(null), null)) return@launch
             }
             val failure = cloudFailure
-            if (aliasIntent is VoiceIntent.Unknown && failure != null) {
+            if (resolved.intent is VoiceIntent.Unknown && failure != null) {
                 handleIntent(
-                    aliasIntent,
+                    resolved.intent,
                     state,
                     port,
                     catalog,
-                    sourceTag = "alias",
+                    sourceTag = resolved.source,
                     phrase = state.phrase,
                     cloudFailure = failure,
                 )
             } else {
-                handleIntent(aliasIntent, state, port, catalog, sourceTag = "alias", phrase = state.phrase)
+                handleIntent(
+                    resolved.intent,
+                    state,
+                    port,
+                    catalog,
+                    sourceTag = resolved.source,
+                    phrase = state.phrase,
+                )
             }
         }
     }

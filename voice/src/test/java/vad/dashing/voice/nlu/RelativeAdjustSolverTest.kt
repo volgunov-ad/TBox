@@ -120,4 +120,68 @@ class RelativeAdjustSolverTest {
         assertEquals("heat_2", warmer!!.state)
         assertEquals(3, warmer.invokeValue)
     }
+
+    @Test
+    fun seatHeatAndVent_relativeStaysInsideGroup() {
+        val seat = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("off", 1),
+                CatalogWriteOption("vent_1", 5),
+                CatalogWriteOption("vent_2", 6),
+                CatalogWriteOption("vent_3", 7),
+                CatalogWriteOption("heat_1", 2),
+                CatalogWriteOption("heat_2", 3),
+                CatalogWriteOption("heat_3", 4),
+            ),
+        )
+        val hotter = RelativeAdjustSolver.relativeFromReading("heat_3", seat, steps = 1)
+        assertEquals("heat_3", hotter!!.state)
+        assertEquals(4, hotter.invokeValue)
+        val cooler = RelativeAdjustSolver.relativeFromReading("heat_1", seat, steps = -1)
+        assertEquals("heat_1", cooler!!.state)
+        val ventUp = RelativeAdjustSolver.relativeFromReading("vent_1", seat, steps = 1)
+        assertEquals("vent_2", ventUp!!.state)
+        assertEquals(6, ventUp.invokeValue)
+        val fromOff = RelativeAdjustSolver.relativeFromReading("off", seat, steps = 1)
+        assertEquals("heat_1", fromOff!!.state)
+        assertEquals(2, fromOff.invokeValue)
+    }
+
+    @Test
+    fun optionByToken_sportFaceHeatAndLegs() {
+        val drive = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("ECO", 2),
+                CatalogWriteOption("SPT", 1),
+            ),
+        )
+        assertEquals(1, RelativeAdjustSolver.optionByToken("sport", drive)!!.invokeValue)
+        assertEquals("SPT", RelativeAdjustSolver.optionByToken("sport", drive)!!.state)
+        val namedSport = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(CatalogWriteOption("sport", 7)),
+        )
+        assertEquals(7, RelativeAdjustSolver.optionByToken("sport", namedSport)!!.invokeValue)
+        val blow = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("foot", 2),
+                CatalogWriteOption("face", 1),
+                CatalogWriteOption("face_foot", 3),
+            ),
+        )
+        assertEquals(1, RelativeAdjustSolver.optionByToken("face", blow)!!.invokeValue)
+        assertEquals(2, RelativeAdjustSolver.optionByToken("legs", blow)!!.invokeValue)
+        val seat = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("off", 1),
+                CatalogWriteOption("heat_1", 2),
+                CatalogWriteOption("vent_1", 5),
+            ),
+        )
+        assertEquals(2, RelativeAdjustSolver.optionByToken("heat_1", seat)!!.invokeValue)
+    }
 }

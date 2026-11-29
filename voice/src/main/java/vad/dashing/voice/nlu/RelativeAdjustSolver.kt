@@ -46,9 +46,41 @@ object RelativeAdjustSolver {
         }
         val index = indexOfReading(current, write.options)
         if (index < 0) return null
-        val next = (index + steps).coerceIn(0, write.options.lastIndex)
+        val next = steppedIndex(write.options, index, steps)
         return toSolved(write.options[next])
     }
+
+    /**
+     * Named option from the phrase (sport, eco, vent, face, heat_2, …).
+     * Null when the phrase only says включи/выключи and the caller should use
+     * [optionExtreme] or the seat heat default.
+     */
+    fun matchPhrase(phrase: String, write: CatalogWriteSchema): Solved? {
+        val norm = normalizePhrase(phrase)
+        if (norm.isEmpty() || write.options.isEmpty()) return null
+        bestCueOption(norm, write.options)?.let { return toSolved(it) }
+        return matchSeatGroup(norm, write.options)
+    }
+
+    /** Cloud / tool value such as "sport", "face", "heat_1", "legs". */
+    fun optionByToken(raw: String, write: CatalogWriteSchema): Solved? {
+        val token = canonicalToken(raw)
+        if (token.isEmpty() || write.options.isEmpty()) return null
+        write.options.firstOrNull { canonicalToken(it.state) == token }?.let { return toSolved(it) }
+        val states = TOKEN_TO_STATES[token] ?: return null
+        return write.options.firstOrNull { canonicalToken(it.state) in states }?.let { toSolved(it) }
+    }
+
+    fun hasSeatModes(write: CatalogWriteSchema): Boolean =
+        write.options.any { isHeatState(it.state) || isVentState(it.state) }
+
+    fun mentionsVent(phrase: String): Boolean = ventCueAt(normalizePhrase(phrase)) >= 0
+
+    fun mentionsHeat(phrase: String): Boolean = heatCueAt(normalizePhrase(phrase)) >= 0
+
+    fun lowestHeat(write: CatalogWriteSchema): Solved? = lowestInGroup(write, ::isHeatState)
+
+    fun lowestVent(write: CatalogWriteSchema): Solved? = lowestInGroup(write, ::isVentState)
 
     /**
      * open/on → state `open`, else `100%`, else the first state that is not off/close.
@@ -113,6 +145,177 @@ object RelativeAdjustSolver {
             is String -> value.replace(',', '.').toDoubleOrNull()
             else -> null
         }
+
+    /**
+     * Seat heat and vent are separate ladders. heat_3+1 stays on heat_3;
+     * it does not walk into vent_1. From off, a positive step turns heat on.
+     */
+    private fun steppedIndex(
+        options: List<CatalogWriteOption>,
+        index: Int,
+        steps: Int,
+    ): Int {
+        val state = options[index].state
+        val seat = options.any { isHeatState(it.state) || isVentState(it.state) }
+        return when {
+            isHeatState(state) -> stepWithin(options, index, steps, ::isHeatState)
+            isVentState(state) -> stepWithin(options, index, steps, ::isVentState)
+            seat && isClosed(options[index]) -> stepFromOff(options, index, steps)
+            else -> (index + steps).coerceIn(0, options.lastIndex)
+        }
+    }
+
+    private fun stepWithin(
+        options: List<CatalogWriteOption>,
+        index: Int,
+        steps: Int,
+        inGroup: (String) -> Boolean,
+    ): Int {
+        val group = options.indices.filter { inGroup(options[it].state) }
+        val pos = group.indexOf(index)
+        if (pos < 0) return index
+        return group[(pos + steps).coerceIn(0, group.lastIndex)]
+    }
+
+    private fun stepFromOff(
+        options: List<CatalogWriteOption>,
+        index: Int,
+        steps: Int,
+    ): Int {
+        if (steps <= 0) return index
+        val group = options.indices.filter { isHeatState(options[it].state) }
+            .ifEmpty { options.indices.filter { isVentState(options[it].state) } }
+        if (group.isEmpty()) return (index + steps).coerceIn(0, options.lastIndex)
+        return group[(steps - 1).coerceIn(0, group.lastIndex)]
+    }
+
+    private fun lowestInGroup(
+        write: CatalogWriteSchema,
+        inGroup: (String) -> Boolean,
+    ): Solved? {
+        val group = write.options.filter { inGroup(it.state) }
+        if (group.isEmpty()) return null
+        return toSolved(group.minBy { levelNumber(it) })
+    }
+
+    private fun matchSeatGroup(
+        phrase: String,
+        options: List<CatalogWriteOption>,
+    ): Solved? {
+        val heats = options.filter { isHeatState(it.state) }
+        val vents = options.filter { isVentState(it.state) }
+        if (heats.isEmpty() && vents.isEmpty()) return null
+        val ventAt = ventCueAt(phrase)
+        val heatAt = heatCueAt(phrase)
+        if (ventAt < 0 && heatAt < 0) return null
+        val useVent = when {
+            ventAt >= 0 && heatAt < 0 -> true
+            heatAt >= 0 && ventAt < 0 -> false
+            else -> ventAt <= heatAt
+        }
+        val group = if (useVent) vents else heats
+        if (group.isEmpty()) return null
+        val level = VoiceSlotParser.extractAbsoluteNumber(phrase)?.toInt()
+        if (level != null && level in 1..3) {
+            val prefix = if (useVent) "vent" else "heat"
+            group.firstOrNull { canonicalToken(it.state) == "$prefix $level" }?.let { return toSolved(it) }
+        }
+        return toSolved(group.minBy { levelNumber(it) })
+    }
+
+    private data class CueHit(
+        val option: CatalogWriteOption,
+        val start: Int,
+        val end: Int,
+    )
+
+    /**
+     * Longest cue wins when spans overlap («лицо и ноги» beats «на лицо»).
+     * Otherwise the earliest cue wins, so спорт and эко stay distinct.
+     */
+    private fun bestCueOption(
+        phrase: String,
+        options: List<CatalogWriteOption>,
+    ): CatalogWriteOption? {
+        val hits = ArrayList<CueHit>()
+        for (option in options) {
+            for (cue in cuesFor(option)) {
+                val at = indexOfCue(phrase, cue)
+                if (at < 0) continue
+                hits.add(CueHit(option, at, at + cue.length))
+            }
+        }
+        if (hits.isEmpty()) return null
+        val pool = hits.filter { hit ->
+            hits.none { other ->
+                other.end - other.start > hit.end - hit.start &&
+                    hit.start < other.end &&
+                    other.start < hit.end
+            }
+        }
+        var best = pool.first()
+        for (hit in pool) {
+            val longer = hit.end - hit.start > best.end - best.start
+            if (hit.start < best.start || (hit.start == best.start && longer)) {
+                best = hit
+            }
+        }
+        return best.option
+    }
+
+    private fun cuesFor(option: CatalogWriteOption): List<String> {
+        val state = canonicalToken(option.state)
+        if (state.length < 2) return emptyList()
+        val cues = LinkedHashSet<String>()
+        cues.add(state)
+        for ((cue, states) in TOKEN_TO_STATES) {
+            if (state in states && cue.length >= 2) cues.add(cue)
+        }
+        return cues.toList()
+    }
+
+    private fun indexOfCue(phrase: String, cue: String): Int {
+        if (cue.length < 2) return -1
+        if (cue.any { it == ' ' }) return phrase.indexOf(cue)
+        val latin = cue.all { it in 'a'..'z' || it in '0'..'9' }
+        if (!latin) return phrase.indexOf(cue)
+        val regex = Regex("(?<![a-z0-9])${Regex.escape(cue)}(?![a-z0-9])")
+        return regex.find(phrase)?.range?.first ?: -1
+    }
+
+    private fun ventCueAt(phrase: String): Int =
+        indexOfAny(phrase, listOf("вентиляц", "вентил", "охлаж", "vent"))
+
+    private fun heatCueAt(phrase: String): Int =
+        indexOfAny(phrase, listOf("подогрев", "обогрев", "нагрев", "heat"))
+
+    private fun indexOfAny(phrase: String, cues: List<String>): Int {
+        var best = -1
+        for (cue in cues) {
+            val at = indexOfCue(phrase, cue)
+            if (at >= 0 && (best < 0 || at < best)) best = at
+        }
+        return best
+    }
+
+    private fun isHeatState(state: String): Boolean {
+        val token = canonicalToken(state)
+        return token.startsWith("heat ")
+    }
+
+    private fun isVentState(state: String): Boolean {
+        val token = canonicalToken(state)
+        return token.startsWith("vent ")
+    }
+
+    private fun levelNumber(option: CatalogWriteOption): Int =
+        canonicalToken(option.state).substringAfterLast(' ').toIntOrNull() ?: Int.MAX_VALUE
+
+    private fun normalizePhrase(phrase: String): String =
+        VoiceSlotParser.replaceSpokenNumbers(TextNormalizer.normalize(phrase))
+
+    private fun canonicalToken(raw: String): String =
+        TextNormalizer.normalize(raw)
 
     private fun nearestOption(
         options: List<CatalogWriteOption>,
@@ -196,6 +399,40 @@ object RelativeAdjustSolver {
             nearest.toLong().toString()
         } else {
             String.format("%.1f", nearest)
+        }
+    }
+
+    private val TOKEN_TO_STATES: Map<String, Set<String>> = buildTokenStates()
+
+    private fun buildTokenStates(): Map<String, Set<String>> = buildMap {
+        fun add(cues: List<String>, states: Set<String>) {
+            val canonicalStates = states.map { canonicalToken(it) }.toSet()
+            for (cue in cues) {
+                put(canonicalToken(cue), canonicalStates)
+            }
+        }
+        add(listOf("sport", "spt", "спорт", "спортивный", "спортив"), setOf("spt", "sport"))
+        add(listOf("eco", "эко", "эконом", "экономичный", "экономич"), setOf("eco"))
+        add(listOf("normal", "nor", "нормальный", "норма", "обычный"), setOf("nor", "normal"))
+        add(listOf("sand", "песок", "песчаный"), setOf("sand"))
+        add(listOf("mud", "грязь", "грязевой"), setOf("mud"))
+        add(listOf("snow", "снег", "снежный"), setOf("snow"))
+        add(listOf("face", "лицо", "в лицо", "на лицо"), setOf("face"))
+        add(listOf("foot", "legs", "ноги", "в ноги", "на ноги"), setOf("foot", "legs"))
+        add(listOf("face foot", "лицо и ноги", "лицо ноги"), setOf("face foot"))
+        add(listOf("defrost", "лобовое", "на стекло", "на лобовое"), setOf("defrost"))
+        add(listOf("defrost foot", "лобовое и ноги"), setOf("defrost foot"))
+        add(listOf("comfort", "комфорт", "комфортный"), setOf("comfort"))
+        add(listOf("strong", "сильный"), setOf("strong"))
+        for (level in 1..3) {
+            add(
+                listOf("подогрев $level", "обогрев $level", "нагрев $level"),
+                setOf("heat $level"),
+            )
+            add(
+                listOf("вентиляция $level", "вентиляцию $level"),
+                setOf("vent $level"),
+            )
         }
     }
 }

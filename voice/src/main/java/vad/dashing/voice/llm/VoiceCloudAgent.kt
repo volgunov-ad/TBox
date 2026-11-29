@@ -242,6 +242,9 @@ class VoiceCloudAgent(
                             if (number != null) {
                                 return VoiceSlotParser.Slot.AbsoluteNumber(number)
                             }
+                            if (trimmed.isNotEmpty()) {
+                                return VoiceSlotParser.Slot.Option(trimmed)
+                            }
                         }
                     }
                 }

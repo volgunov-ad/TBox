@@ -2,6 +2,8 @@ package vad.dashing.voice.nlu
 
 import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
+import vad.dashing.voice.api.CatalogAction
+import vad.dashing.voice.api.CatalogWriteSchema
 import kotlin.math.sqrt
 
 /**
@@ -26,6 +28,7 @@ class NgramLocalIntentClassifier(
         if (normalized.length < 3) return VoiceIntent.Unknown
 
         val phraseVec = ngramVector(normalized, ngramSize)
+        val commandCue = hasCommandCue(normalized)
         val preferQuery = AliasNluMatcher.hasQuestionCue(normalized) || hasLooseQuestionCue(normalized)
         val preferRun = AliasNluMatcher.hasRunCue(normalized)
         val preferInvoke = hasActionCue(normalized) && !preferRun
@@ -40,6 +43,8 @@ class NgramLocalIntentClassifier(
                 var score = sim
                 if (preferQuery) score += 0.12
                 if (preferRun || preferInvoke) score -= 0.05
+                // «включи обогрев руля» must not be answered as a status query.
+                if (commandCue) score -= COMMAND_QUERY_PENALTY
                 if (score < queryMinSimilarity) continue
                 candidates.add(
                     Scored(
@@ -53,7 +58,11 @@ class NgramLocalIntentClassifier(
 
         for (action in catalog.actionTypes) {
             if (!AliasNluMatcher.isVoiceInvokable(action)) continue
-            val needsExact = action.safety == "confirm" || action.safety == "dangerous"
+            // Monitor marks every can_command safety=confirm. An exact-alias gate then
+            // lets a signal with the same name win, and Voice only speaks the status.
+            // A write schema plus включи/выключи/открой/закрой is specific enough.
+            val needsExact = (action.safety == "confirm" || action.safety == "dangerous") &&
+                !allowsLooseConfirm(action, normalized)
             val labelAliases = listOfNotNull(action.label, action.actionType?.replace('_', ' '))
             val rawAliases = action.voiceAliasesRu + labelAliases
             for (aliasRaw in rawAliases) {
@@ -64,6 +73,7 @@ class NgramLocalIntentClassifier(
                 if (sim < invokeMinSimilarity) continue
                 var score = sim
                 if (preferInvoke) score += 0.14
+                if (commandCue) score += COMMAND_INVOKE_BOOST
                 if (preferQuery) score -= 0.06
                 if (score < invokeMinSimilarity) continue
                 candidates.add(
@@ -112,6 +122,20 @@ class NgramLocalIntentClassifier(
     private fun isExactAlias(normalizedPhrase: String, alias: String): Boolean =
         normalizedPhrase == TextNormalizer.normalize(alias)
 
+    /**
+     * Confirm + write + an on/off/open/close cue may win on cosine.
+     * Dangerous actions and confirm builtins without `write` (restart) stay exact-alias.
+     */
+    private fun allowsLooseConfirm(action: CatalogAction, phrase: String): Boolean {
+        if (action.safety == "dangerous") return false
+        val kind = action.write?.kind ?: return false
+        if (!hasCommandCue(phrase)) return false
+        return kind == CatalogWriteSchema.KIND_BINARY ||
+            kind == CatalogWriteSchema.KIND_PULSE ||
+            kind == CatalogWriteSchema.KIND_OPTIONS ||
+            kind == CatalogWriteSchema.KIND_NUMBER
+    }
+
     private fun sameTarget(left: VoiceIntent, right: VoiceIntent): Boolean =
         when {
             left is VoiceIntent.QuerySignal && right is VoiceIntent.QuerySignal ->
@@ -154,6 +178,38 @@ class NgramLocalIntentClassifier(
                 phrase.contains("каков") ||
                 phrase.startsWith("что ") ||
                 phrase.contains(" покажи")
+
+        private const val COMMAND_QUERY_PENALTY = 0.18
+        private const val COMMAND_INVOKE_BOOST = 0.22
+
+        private val COMMAND_CUES = listOf(
+            "включи",
+            "выключи",
+            "отключи",
+            "открой",
+            "открыть",
+            "закрой",
+            "закрыть",
+            "активируй",
+            "вырубил",
+        )
+
+        /**
+         * включи / выключи / открой / закрой, including включить / откройте.
+         * Whole words only, so «включится» is not a command.
+         */
+        fun hasCommandCue(phrase: String): Boolean {
+            if (phrase.isEmpty()) return false
+            for (word in phrase.split(' ')) {
+                if (word.isEmpty() || word.endsWith("тся") || word.endsWith("ться")) continue
+                for (cue in COMMAND_CUES) {
+                    if (word == cue) return true
+                    val extra = word.length - cue.length
+                    if (word.startsWith(cue) && extra in 1..3) return true
+                }
+            }
+            return false
+        }
 
         fun hasActionCue(phrase: String): Boolean {
             val cues = listOf(

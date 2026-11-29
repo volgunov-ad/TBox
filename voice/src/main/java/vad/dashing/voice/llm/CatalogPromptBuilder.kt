@@ -3,6 +3,7 @@ package vad.dashing.voice.llm
 import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
+import vad.dashing.voice.api.CatalogWriteSchema
 import vad.dashing.voice.nlu.AliasNluMatcher
 
 /**
@@ -14,6 +15,7 @@ object CatalogPromptBuilder {
     private const val MAX_SIGNALS = 120
     private const val MAX_ACTIONS = 80
     private const val MAX_AUTOMATIONS = 40
+    private const val MAX_OPTION_STATES = 12
 
     fun build(
         catalog: ApiCatalog,
@@ -35,13 +37,18 @@ object CatalogPromptBuilder {
             .filter { AliasNluMatcher.isVoiceInvokable(it) }
             .take(MAX_ACTIONS)
             .joinToString("\n") { formatAction(it) }
-        val rules = automations.take(MAX_AUTOMATIONS).joinToString("\n") { auto ->
-            "${auto.id}|${auto.name}"
-        }
+        val rules = automations
+            .filter { it.enabled }
+            .take(MAX_AUTOMATIONS)
+            .joinToString("\n") { auto ->
+                "${auto.id}|${auto.name}"
+            }
         return buildString {
             appendLine("signals (id|label|aliases):")
             appendLine(signals.ifBlank { "(none)" })
-            appendLine("actions (type|actionType|bus|propertyId|signalId|writeKind|label|aliases):")
+            appendLine(
+                "actions (type|actionType|bus|propertyId|signalId|writeKind|label|aliases|optionStates):",
+            )
             appendLine(actions.ifBlank { "(none)" })
             appendLine("automations (id|name):")
             append(rules.ifBlank { "(none)" })
@@ -50,7 +57,7 @@ object CatalogPromptBuilder {
 
     private fun formatAction(action: CatalogAction): String {
         val aliases = action.voiceAliasesRu.take(MAX_ALIASES).joinToString(", ")
-        return listOfNotNull(
+        return listOf(
             action.type,
             action.actionType.orEmpty(),
             action.bus.orEmpty(),
@@ -58,7 +65,15 @@ object CatalogPromptBuilder {
             action.signalId.orEmpty(),
             action.write?.kind.orEmpty(),
             action.label.orEmpty(),
-            aliases.takeIf { it.isNotBlank() },
+            aliases,
+            optionStates(action),
         ).joinToString("|")
+    }
+
+    private fun optionStates(action: CatalogAction): String {
+        val write = action.write ?: return ""
+        if (write.kind != CatalogWriteSchema.KIND_OPTIONS || write.options.isEmpty()) return ""
+        val shown = write.options.take(MAX_OPTION_STATES).joinToString(",") { it.state }
+        return if (write.options.size > MAX_OPTION_STATES) "$shown,…" else shown
     }
 }

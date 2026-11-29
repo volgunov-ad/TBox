@@ -263,4 +263,182 @@ class VoiceInvokePlannerTest {
         val off = VoiceInvokePlanner.plan("выключи подогрев", seat, catalog)
         assertEquals(1, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
+
+    @Test
+    fun driveMode_sportAndEcoAreDifferentValues() {
+        val drive = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 70,
+            label = "Режим вождения",
+            safety = "confirm",
+            voiceAliasesRu = listOf("режим вождения"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("ECO", 2),
+                    CatalogWriteOption("NOR", 0),
+                    CatalogWriteOption("SPT", 1),
+                ),
+            ),
+        )
+        val sport = VoiceInvokePlanner.plan("включи спорт режим", drive, catalog)
+        assertEquals(1, (sport as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val eco = VoiceInvokePlanner.plan("включи эко режим", drive, catalog)
+        assertEquals(2, (eco as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    @Test
+    fun seatVentAndHeat_areNotTheFirstOption() {
+        val seat = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 41,
+            label = "Сиденье водителя",
+            safety = "confirm",
+            voiceAliasesRu = listOf("сиденье"),
+            operations = listOf("set"),
+            signalId = "front_left_seat_mode",
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("off", 1),
+                    CatalogWriteOption("heat_1", 2),
+                    CatalogWriteOption("heat_2", 3),
+                    CatalogWriteOption("heat_3", 4),
+                    CatalogWriteOption("vent_1", 5),
+                    CatalogWriteOption("vent_2", 6),
+                    CatalogWriteOption("vent_3", 7),
+                ),
+            ),
+        )
+        val vent = VoiceInvokePlanner.plan("включи вентиляцию сиденья", seat, catalog)
+        assertEquals(5, (vent as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val heat = VoiceInvokePlanner.plan("включи подогрев сиденья", seat, catalog)
+        assertEquals(2, (heat as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val heat3 = VoiceInvokePlanner.plan("включи подогрев на три", seat, catalog)
+        assertEquals(4, (heat3 as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val vent2 = VoiceInvokePlanner.plan("включи вентиляцию на два", seat, catalog)
+        assertEquals(6, (vent2 as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val plainOn = VoiceInvokePlanner.plan("включи сиденье", seat, catalog)
+        assertEquals(2, (plainOn as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val off = VoiceInvokePlanner.plan("выключи вентиляцию сиденья", seat, catalog)
+        assertEquals(1, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val withSeat = catalog.copy(
+            signals = catalog.signals + CatalogSignal(
+                id = "front_left_seat_mode",
+                label = "Сиденье",
+                unit = "",
+                valueType = "state",
+                sources = listOf("head_unit"),
+                voiceAliasesRu = emptyList(),
+            ),
+        )
+        val topped = VoiceInvokePlanner.plan("потеплее", seat, withSeat)
+        assertTrue(topped is VoiceInvokePlanner.Plan.NeedsSignal)
+        val payload = (topped as VoiceInvokePlanner.Plan.NeedsSignal).apply(
+            SignalReading("front_left_seat_mode", true, "state", "heat_3"),
+        ).getOrThrow()
+        assertEquals(4, payload.getInt("value"))
+    }
+
+    @Test
+    fun blowDirection_faceAndLegs() {
+        val blow = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 90,
+            label = "Направление обдува",
+            voiceAliasesRu = listOf("обдув"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("foot", 2),
+                    CatalogWriteOption("face", 1),
+                    CatalogWriteOption("face_foot", 3),
+                ),
+            ),
+        )
+        val face = VoiceInvokePlanner.plan("включи обдув в лицо", blow, catalog)
+        assertEquals(1, (face as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val legs = VoiceInvokePlanner.plan("включи обдув в ноги", blow, catalog)
+        assertEquals(2, (legs as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val both = VoiceInvokePlanner.plan("включи обдув на лицо и ноги", blow, catalog)
+        assertEquals(3, (both as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    @Test
+    fun fanSpeed_binaryCuePlusNumberIsAbsolute() {
+        val fan = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 91,
+            label = "Скорость обдува",
+            voiceAliasesRu = listOf("обдув"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_NUMBER,
+                min = 0.0,
+                max = 8.0,
+                step = 1.0,
+            ),
+        )
+        val spoken = VoiceInvokePlanner.plan("включи обдув на три", fan, catalog)
+        assertEquals(3, (spoken as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val digits = VoiceInvokePlanner.plan("включи обдув на 3", fan, catalog)
+        assertEquals(3, (digits as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val offOnly = VoiceInvokePlanner.plan("выключи обдув", fan, catalog)
+        assertTrue(offOnly is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    @Test
+    fun optionSlotOverride_sportFaceAndHeat() {
+        val drive = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 70,
+            label = "Режим вождения",
+            voiceAliasesRu = listOf("режим"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("ECO", 2),
+                    CatalogWriteOption("SPT", 1),
+                ),
+            ),
+        )
+        val sport = VoiceInvokePlanner.plan(
+            "режим",
+            drive,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("sport"),
+        )
+        assertEquals(1, (sport as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val seat = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 41,
+            label = "Сиденье",
+            voiceAliasesRu = listOf("сиденье"),
+            operations = listOf("set"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_OPTIONS,
+                options = listOf(
+                    CatalogWriteOption("off", 1),
+                    CatalogWriteOption("heat_1", 2),
+                    CatalogWriteOption("vent_1", 5),
+                ),
+            ),
+        )
+        val heat = VoiceInvokePlanner.plan(
+            "сиденье",
+            seat,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+        )
+        assertEquals(2, (heat as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
 }

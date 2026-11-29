@@ -43,13 +43,24 @@ object VoiceInvokePlanner {
             return Plan.Fail("Нет предыдущей настройки для «ещё»")
         }
 
+        val numberSlot = if (slotOverride != null) slot else preferAbsoluteNumber(phrase, slot)
         return when (write.kind) {
             CatalogWriteSchema.KIND_BINARY -> planBinary(action, write, slot)
             CatalogWriteSchema.KIND_PULSE -> planPulse(action, write, slot)
-            CatalogWriteSchema.KIND_NUMBER -> planNumber(action, write, slot, catalog)
-            CatalogWriteSchema.KIND_OPTIONS -> planOptions(action, write, slot, catalog)
+            CatalogWriteSchema.KIND_NUMBER -> planNumber(action, write, numberSlot, catalog)
+            CatalogWriteSchema.KIND_OPTIONS -> planOptions(action, write, slot, catalog, phrase)
             else -> Plan.Fail("Неизвестный kind записи: ${write.kind}")
         }
+    }
+
+    /**
+     * «включи обдув на три» has both a binary cue and a number.
+     * Number-kind writes take the number; binary/options keep the cue.
+     */
+    private fun preferAbsoluteNumber(phrase: String, slot: VoiceSlotParser.Slot): VoiceSlotParser.Slot {
+        if (slot !is VoiceSlotParser.Slot.Binary && slot !is VoiceSlotParser.Slot.Pulse) return slot
+        val number = VoiceSlotParser.extractAbsoluteNumber(phrase) ?: return slot
+        return VoiceSlotParser.Slot.AbsoluteNumber(number)
     }
 
     fun linkedSignalId(action: CatalogAction): String? {
@@ -97,11 +108,17 @@ object VoiceInvokePlanner {
         write: CatalogWriteSchema,
         slot: VoiceSlotParser.Slot,
         catalog: ApiCatalog,
+        phrase: String,
     ): Plan {
         return when (slot) {
             is VoiceSlotParser.Slot.AbsoluteNumber -> {
                 val solved = RelativeAdjustSolver.absolute(slot.value, write)
                     ?: return Plan.Fail("Значение вне диапазона")
+                valuedPayload(action, solved.invokeValue)
+            }
+            is VoiceSlotParser.Slot.Option -> {
+                val solved = RelativeAdjustSolver.optionByToken(slot.state, write)
+                    ?: return Plan.Fail("Нет положения «${slot.state}»")
                 valuedPayload(action, solved.invokeValue)
             }
             is VoiceSlotParser.Slot.Relative -> {
@@ -124,19 +141,56 @@ object VoiceInvokePlanner {
                     runCatching { valuedPayloadJson(action, solved.invokeValue) }
                 }
             }
-            is VoiceSlotParser.Slot.Binary -> {
-                val solved = RelativeAdjustSolver.optionExtreme(slot.on, write)
-                    ?: return Plan.Fail("Нет положения вкл/выкл")
-                valuedPayload(action, solved.invokeValue)
-            }
-            is VoiceSlotParser.Slot.Pulse -> {
-                val solved = RelativeAdjustSolver.optionExtreme(slot.open, write)
-                    ?: return Plan.Fail("Нет положения открыть/закрыть")
-                valuedPayload(action, solved.invokeValue)
-            }
+            is VoiceSlotParser.Slot.Binary ->
+                if (slot.on) planActiveOption(action, write, phrase) else planClosedOption(action, write)
+            is VoiceSlotParser.Slot.Pulse ->
+                if (slot.open) planActiveOption(action, write, phrase) else planClosedOption(action, write)
             VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.Slot.None ->
                 Plan.Fail("Скажите «открой», «закрой» или число")
         }
+    }
+
+    private fun planClosedOption(action: CatalogAction, write: CatalogWriteSchema): Plan {
+        val solved = RelativeAdjustSolver.optionExtreme(false, write)
+            ?: return Plan.Fail("Нет положения вкл/выкл")
+        return valuedPayload(action, solved.invokeValue)
+    }
+
+    /**
+     * Named state (спорт, эко, вентиляция, в лицо) wins.
+     * Seat «включи» without a vent/heat word turns heat_1 on.
+     * Vent and heat are not substituted for each other.
+     */
+    private fun planActiveOption(
+        action: CatalogAction,
+        write: CatalogWriteSchema,
+        phrase: String,
+    ): Plan {
+        RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
+            return valuedPayload(action, it.invokeValue)
+        }
+        if (RelativeAdjustSolver.hasSeatModes(write)) {
+            when {
+                RelativeAdjustSolver.mentionsVent(phrase) -> {
+                    val vent = RelativeAdjustSolver.lowestVent(write)
+                        ?: return Plan.Fail("Нет режима вентиляции")
+                    return valuedPayload(action, vent.invokeValue)
+                }
+                RelativeAdjustSolver.mentionsHeat(phrase) -> {
+                    val heat = RelativeAdjustSolver.lowestHeat(write)
+                        ?: return Plan.Fail("Нет режима подогрева")
+                    return valuedPayload(action, heat.invokeValue)
+                }
+                else -> {
+                    RelativeAdjustSolver.lowestHeat(write)?.let {
+                        return valuedPayload(action, it.invokeValue)
+                    }
+                }
+            }
+        }
+        val solved = RelativeAdjustSolver.optionExtreme(true, write)
+            ?: return Plan.Fail("Нет положения вкл/выкл")
+        return valuedPayload(action, solved.invokeValue)
     }
 
     private fun planNumber(
@@ -180,8 +234,10 @@ object VoiceInvokePlanner {
                     runCatching { valuedPayloadJson(action, solved.invokeValue) }
                 }
             }
-            is VoiceSlotParser.Slot.Binary, is VoiceSlotParser.Slot.Pulse ->
-                Plan.Fail("Для этого действия скажите число или «потеплее» / «тише»")
+            is VoiceSlotParser.Slot.Binary,
+            is VoiceSlotParser.Slot.Pulse,
+            is VoiceSlotParser.Slot.Option,
+            -> Plan.Fail("Для этого действия скажите число или «потеплее» / «тише»")
             VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.Slot.None ->
                 Plan.Fail("Скажите число или «потеплее» / «тише»")
         }
