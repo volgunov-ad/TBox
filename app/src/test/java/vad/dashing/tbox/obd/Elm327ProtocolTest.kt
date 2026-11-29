@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vad.dashing.tbox.valueToString
 
 class Elm327ProtocolTest {
     @Test
@@ -639,12 +640,21 @@ class ObdDtcExportTest {
         assertTrue(text.contains("Permanent (Mode 0A)"))
         assertTrue(text.contains("(none)"))
         assertTrue(text.contains("Freeze frame (Mode 02)"))
-        assertTrue(text.contains("rpm=1726.0"))
+        assertTrue(text.contains("rpm=1726"))
         assertTrue(text.contains("ELM327 v1.5"))
         assertTrue(text.contains("Monitor status"))
         assertTrue(text.contains("MIL: ON"))
         assertTrue(text.contains("VIN: WVWZZZ1JZ3W386752"))
         ObdDtcCatalog.resetForTests()
+    }
+
+    @Test
+    fun formatFreezeFrameLine_usesAccuracyAndUnit() {
+        val line = ObdDtcExport.formatFreezeFrameLine(ObdPid.MAF.id, 3.449, "g/s")
+        val number = valueToString(3.449, accuracy = ObdPid.MAF.defaultAccuracy)
+        assertEquals("maf=$number g/s", line)
+        val bare = ObdDtcExport.formatFreezeFrameLine("not_a_pid", 1.5, null)
+        assertEquals("not_a_pid=${valueToString(1.5, accuracy = 1)}", bare)
     }
 
     @Test
