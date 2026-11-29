@@ -9,6 +9,7 @@ import vad.dashing.voice.nlu.CommandMatch
 import vad.dashing.voice.nlu.TextNormalizer
 import vad.dashing.voice.nlu.VoiceIntent
 import vad.dashing.voice.nlu.VoiceSlotParser
+import vad.dashing.voice.nlu.WindowGate
 
 data class ClarifySession(
     val history: List<CloudChatMessage>,
@@ -107,6 +108,15 @@ class VoiceCloudAgent(
         val toolCall = chat.message.toolCalls.firstOrNull()
         if (toolCall != null) {
             val phrase = userUtterance(messages, originalPhrase)
+            val windowMessage = windowClarification(toolCall, catalog, phrase)
+            if (windowMessage != null) {
+                if (!allowClarify) return CloudAgentOutcome.Speak(windowMessage)
+                val history = messages + CloudChatMessage(role = "assistant", content = windowMessage)
+                return CloudAgentOutcome.Clarify(
+                    question = windowMessage,
+                    session = ClarifySession(history = history, originalPhrase = originalPhrase),
+                )
+            }
             if (refusesDisablingOn(toolCall, catalog, phrase)) {
                 return CloudAgentOutcome.Speak(CommandMatch.INVERTED_ON_REFUSAL)
             }
@@ -168,6 +178,7 @@ class VoiceCloudAgent(
             VoiceAgentTools.INVOKE_ACTION -> {
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
+                if (WindowGate.rejection(phrase, action, catalog) != null) return null
                 val decision = decideSlot(args, action, phrase)
                 if (decision.blocked) return null
                 VoiceIntent.InvokeAction(
@@ -228,9 +239,19 @@ class VoiceCloudAgent(
         phrase: String,
     ): SlotDecision {
         val slot = slotFromToolArgs(args)
-        val requestedOn = slot is VoiceSlotParser.Slot.Binary && slot.on
-        if (CommandMatch.blocksDisablingOn(action, phrase, requestedOn)) {
-            return SlotDecision(blocked = true, slot = null)
+        if (CommandMatch.isInvertedOff(action)) {
+            when (CommandMatch.invertedSwitch(action, phrase)) {
+                CommandMatch.InvertedSwitch.On ->
+                    return SlotDecision(blocked = false, slot = VoiceSlotParser.Slot.Binary(true))
+                CommandMatch.InvertedSwitch.Off ->
+                    return SlotDecision(blocked = false, slot = VoiceSlotParser.Slot.Binary(false))
+                CommandMatch.InvertedSwitch.Refuse ->
+                    return SlotDecision(blocked = true, slot = null)
+                CommandMatch.InvertedSwitch.Absent -> {
+                    val requestedOn = slot is VoiceSlotParser.Slot.Binary && slot.on
+                    if (requestedOn) return SlotDecision(blocked = true, slot = null)
+                }
+            }
         }
         return SlotDecision(blocked = false, slot = slot)
     }
@@ -292,9 +313,27 @@ class VoiceCloudAgent(
         val args = runCatching { JSONObject(call.argumentsJson.ifBlank { "{}" }) }.getOrNull()
             ?: return false
         val action = resolveAction(args, catalog.actionTypes) ?: return false
-        val slot = slotFromToolArgs(args) ?: return false
-        val requestedOn = slot is VoiceSlotParser.Slot.Binary && slot.on
-        return CommandMatch.blocksDisablingOn(action, phrase, requestedOn)
+        if (!CommandMatch.isInvertedOff(action)) return false
+        val slot = slotFromToolArgs(args)
+        return when (CommandMatch.invertedSwitch(action, phrase)) {
+            CommandMatch.InvertedSwitch.Refuse -> true
+            CommandMatch.InvertedSwitch.Absent ->
+                slot is VoiceSlotParser.Slot.Binary && slot.on
+            CommandMatch.InvertedSwitch.On -> false
+            CommandMatch.InvertedSwitch.Off -> false
+        }
+    }
+
+    private fun windowClarification(
+        call: CloudToolCall,
+        catalog: ApiCatalog,
+        phrase: String,
+    ): String? {
+        if (call.name != VoiceAgentTools.INVOKE_ACTION) return null
+        val args = runCatching { JSONObject(call.argumentsJson.ifBlank { "{}" }) }.getOrNull()
+            ?: return null
+        val action = resolveAction(args, catalog.actionTypes) ?: return null
+        return WindowGate.rejection(phrase, action, catalog)
     }
 
     private fun userUtterance(messages: List<CloudChatMessage>, originalPhrase: String): String {

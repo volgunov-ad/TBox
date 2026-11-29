@@ -67,9 +67,28 @@ object RelativeAdjustSolver {
     fun optionByToken(raw: String, write: CatalogWriteSchema): Solved? {
         val token = canonicalToken(raw)
         if (token.isEmpty() || write.options.isEmpty()) return null
-        write.options.firstOrNull { canonicalToken(it.state) == token }?.let { return toSolved(it) }
+        write.options.firstOrNull { optionMatches(it, token) }?.let { return toSolved(it) }
         val states = TOKEN_TO_STATES[token] ?: return null
         return write.options.firstOrNull { canonicalToken(it.state) in states }?.let { toSolved(it) }
+    }
+
+    /**
+     * Tool `intValue` 1..3 is a heat/vent level when the phrase did not say a number.
+     * 3 is heat_3, not the first heat row.
+     */
+    fun seatFromLevel(phrase: String, level: Int, write: CatalogWriteSchema): Solved? {
+        if (level !in 1..3 || !hasSeatModes(write)) return null
+        val useVent = mentionsVent(phrase) && !mentionsHeat(phrase)
+        val prefix = if (useVent) "vent" else "heat"
+        val wanted = "$prefix $level"
+        return write.options.firstOrNull { canonicalToken(it.state) == wanted }?.let { toSolved(it) }
+    }
+
+    private fun optionMatches(option: CatalogWriteOption, token: String): Boolean {
+        if (canonicalToken(option.state) == token) return true
+        if (normalizeState(option.state) == normalizeState(token)) return true
+        val value = option.value as? String ?: return false
+        return canonicalToken(value) == token || normalizeState(value) == normalizeState(token)
     }
 
     fun hasSeatModes(write: CatalogWriteSchema): Boolean =
@@ -225,6 +244,8 @@ object RelativeAdjustSolver {
         }
         val group = if (useVent) vents else heats
         if (group.isEmpty()) return null
+        if (isMaxPhrase(phrase)) return toSolved(group.maxBy { levelNumber(it) })
+        if (isMinPhrase(phrase)) return toSolved(group.minBy { levelNumber(it) })
         val level = VoiceSlotParser.extractAbsoluteNumber(phrase)?.toInt()
         if (level != null && level in 1..3) {
             val prefix = if (useVent) "vent" else "heat"
@@ -327,6 +348,13 @@ object RelativeAdjustSolver {
         }
         return -1
     }
+
+    private fun isMaxPhrase(phrase: String): Boolean =
+        phrase.contains("максимум") || phrase.contains("максимальн") ||
+            phrase.contains("на полную") || phrase.contains("на всю")
+
+    private fun isMinPhrase(phrase: String): Boolean =
+        phrase.contains("минимум") || phrase.contains("минимальн")
 
     private fun ventCueAt(phrase: String): Int =
         indexOfAny(phrase, listOf("вентиляц", "вентил", "охлаж", "vent"))

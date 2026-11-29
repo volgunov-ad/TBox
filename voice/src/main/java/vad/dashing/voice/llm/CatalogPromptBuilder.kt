@@ -13,7 +13,8 @@ import vad.dashing.voice.nlu.CommandMatch
  */
 object CatalogPromptBuilder {
     private const val MAX_ALIASES = 3
-    private const val MAX_SIGNALS = 120
+    /** Full External API signal list is ~200; 120 dropped seats, media, and wifi. */
+    private const val MAX_SIGNALS = 400
     private const val MAX_ACTIONS = 160
     private const val MAX_AUTOMATIONS = 40
     private const val MAX_OPTION_STATES = 12

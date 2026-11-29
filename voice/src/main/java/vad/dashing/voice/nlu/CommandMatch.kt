@@ -21,6 +21,14 @@ internal object CommandMatch {
         return normalized.split(' ').any { wordMatches(it, COMMAND_CUES) }
     }
 
+    /**
+     * What an inverted off-switch (`esp_off`, `hvac_front_off`) should write.
+     * [On] writes catalog `on` (feature disabled). [Off] writes `off` (feature enabled).
+     * [Refuse] is a plain «включи стабилизацию» — do not flip the off-switch.
+     * [Absent] is no verb aimed at this feature.
+     */
+    enum class InvertedSwitch { On, Off, Refuse, Absent }
+
     /** On → true, off → false, neither (including «включится») → null. */
     fun binaryOn(phrase: String): Boolean? {
         val normalized = TextNormalizer.normalize(phrase)
@@ -30,6 +38,62 @@ internal object CommandMatch {
         if (normalized.contains("запусти климат")) return true
         if (words.any { wordMatches(it, ON_CUES) }) return true
         return null
+    }
+
+    /**
+     * On/off aimed at this action's object. «выключи музыку» does not flip
+     * стабилизацию in the same sentence. Null when no verb names the object.
+     */
+    fun directedBinary(action: CatalogAction, phrase: String): Boolean? {
+        val feature = featureTokens(action)
+        if (feature.isEmpty()) return null
+        val hits = commandSpans(correctionTail(phrase)).filter { span ->
+            feature.any { token -> span.tokens.any { sameStem(it, token) } }
+        }
+        if (hits.isEmpty()) return null
+        return hits.last().on
+    }
+
+    fun invertedSwitch(action: CatalogAction, phrase: String): InvertedSwitch {
+        if (!isInvertedOff(action)) return InvertedSwitch.Absent
+        val feature = featureTokens(action)
+        var decision: InvertedSwitch? = null
+        for (span in commandSpans(correctionTail(phrase))) {
+            val aboutOff = span.tokens.any { it.startsWith("отключен") }
+            val aboutFeature = feature.any { token -> span.tokens.any { sameStem(it, token) } }
+            if (!aboutOff && !aboutFeature) continue
+            decision = when {
+                aboutOff && !span.on -> InvertedSwitch.Off
+                aboutOff && span.on -> InvertedSwitch.On
+                !span.on -> InvertedSwitch.On
+                else -> InvertedSwitch.Refuse
+            }
+        }
+        return decision ?: InvertedSwitch.Absent
+    }
+
+    /** Спорт / эко / снег, not the bare «режим движения». Questions stay queries. */
+    fun hasNamedDriveMode(phrase: String): Boolean {
+        val normalized = TextNormalizer.normalize(phrase)
+        if (normalized.isEmpty() || AliasNluMatcher.hasQuestionCue(normalized)) return false
+        return normalized.split(' ').any { isSpokenDriveMode(it) }
+    }
+
+    fun isSpokenDriveMode(token: String): Boolean =
+        token.startsWith("спорт") ||
+            token == "эко" || token.startsWith("эконом") ||
+            token.startsWith("снег") || token.startsWith("снеж") ||
+            token.startsWith("песок") || token.startsWith("песчан") ||
+            token.startsWith("гряз") ||
+            token == "норма" || token.startsWith("нормальн") ||
+            token == "sport" || token == "spt" || token == "eco" ||
+            token == "snow" || token == "sand" || token == "mud" || token == "nor"
+
+    /** «окно» / «окна» / «стекло» / «стекла», not «стеклоочиститель». */
+    fun isGlassWord(token: String): Boolean = when {
+        token == "окон" || token.startsWith("окн") -> token.length <= 6
+        token.startsWith("стекл") -> token.length <= 8
+        else -> false
     }
 
     /** Open → true, close → false, neither → null. */
@@ -54,9 +118,20 @@ internal object CommandMatch {
     fun allowsInvokeAlias(action: CatalogAction, phrase: String, alias: String): Boolean {
         if (isExact(phrase, alias)) return true
         if (isInvertedOff(action) && !statesInvertedPolarity(action, phrase)) return false
+        if (!verbsAgree(phrase, alias)) return false
         if (!aligns(phrase, alias)) return false
         if (rejectsDrivePhrase(action, phrase)) return false
         return true
+    }
+
+    /**
+     * «выключи музыку» must not take the alias «включи музыку».
+     * An alias without its own on/off verb («обогрев руля», «останови» is a verb) stays open.
+     */
+    fun verbsAgree(phrase: String, alias: String): Boolean {
+        val aliasVerb = aliasVerb(alias) ?: return true
+        val phraseVerb = verbToward(phrase, contentTokens(alias)) ?: return true
+        return phraseVerb == aliasVerb
     }
 
     /**
@@ -82,10 +157,9 @@ internal object CommandMatch {
         if (!requestedOn) return false
         if (action.type != "can_command") return false
         if (!isInvertedOff(action)) return false
-        if (phrase.isNotBlank() && statesInvertedPolarity(action, phrase)) return false
-        val featureOn = if (phrase.isBlank()) null else binaryOn(phrase)
-        if (featureOn == false) return false
-        return true
+        // Only an explicit disable of the feature (or «включи отключение») may write `on`.
+        // A «выключи» aimed at another object, or «выключи отключение», must not.
+        return invertedSwitch(action, phrase) != InvertedSwitch.On
     }
 
     /** «спорт режим руля»: a drive-mode action must not keep a leftover object. */
@@ -176,6 +250,7 @@ internal object CommandMatch {
                 token.length >= 2 &&
                     token !in DROP &&
                     !isCommandVerb(token) &&
+                    !isRequestFiller(token) &&
                     !VoiceSlotParser.isQuantityToken(token)
             }
 
@@ -187,7 +262,97 @@ internal object CommandMatch {
         return parts.flatMap { contentTokens(it) }.distinct()
     }
 
+    /** Object words of the action, without the off-switch noun «отключение». */
+    private fun featureTokens(action: CatalogAction): List<String> =
+        describedTokens(action).filter { token ->
+            token.length >= 3 &&
+                !token.startsWith("отключен") &&
+                token != "off" &&
+                token != "on" &&
+                !isGeneric(token)
+        }
+
+    private data class Span(val on: Boolean, val tokens: List<String>)
+
+    /**
+     * «нет, включи …» drops the verb from the previous clarify turn
+     * («выключи» → «Что выключить?» → «нет, включи стабилизацию»).
+     */
+    private fun correctionTail(phrase: String): String {
+        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        var cut = 0
+        for (index in tokens.indices) {
+            if (tokens[index] != "нет" && tokens[index] != "неа") continue
+            val rest = tokens.subList(index + 1, tokens.size)
+            if (rest.any { verbPolarity(it) != null || isCommandVerb(it) }) {
+                cut = index + 1
+            }
+        }
+        return tokens.drop(cut).joinToString(" ")
+    }
+
+    private fun commandSpans(phrase: String): List<Span> {
+        val tokens = phrase.split(' ').filter { it.isNotEmpty() }
+        val spans = ArrayList<Span>()
+        var index = 0
+        while (index < tokens.size) {
+            if (tokens[index] in CONJUNCTIONS) {
+                index++
+                continue
+            }
+            val polarity = verbPolarity(tokens[index])
+            if (polarity == null) {
+                index++
+                continue
+            }
+            index++
+            val obj = ArrayList<String>()
+            while (index < tokens.size &&
+                verbPolarity(tokens[index]) == null &&
+                tokens[index] !in CONJUNCTIONS
+            ) {
+                val token = tokens[index]
+                if (token !in DROP &&
+                    !VoiceSlotParser.isQuantityToken(token) &&
+                    !isRequestFiller(token)
+                ) {
+                    obj.add(token)
+                }
+                index++
+            }
+            spans.add(Span(polarity, obj))
+        }
+        return spans
+    }
+
+    private fun verbPolarity(token: String): Boolean? {
+        if (wordMatches(token, OFF_CUES)) return false
+        if (wordMatches(token, ON_CUES)) return true
+        return null
+    }
+
+    private fun aliasVerb(alias: String): Boolean? {
+        val verbs = TextNormalizer.normalize(alias)
+            .split(' ')
+            .filter { it.isNotEmpty() }
+            .mapNotNull { verbPolarity(it) }
+            .distinct()
+        if (verbs.size != 1) return null
+        return verbs.first()
+    }
+
+    private fun verbToward(phrase: String, aliasTokens: List<String>): Boolean? {
+        if (aliasTokens.isEmpty()) return null
+        val hits = commandSpans(correctionTail(phrase)).filter { span ->
+            aliasTokens.any { token -> span.tokens.any { sameStem(it, token) } }
+        }
+        if (hits.isEmpty()) return null
+        return hits.last().on
+    }
+
     private fun isCommandVerb(token: String): Boolean = wordMatches(token, VERB_STEMS)
+
+    private fun isRequestFiller(token: String): Boolean = token in REQUEST_FILLERS
 
     /**
      * Whole words only. «включится» / «выключится» end with «тся» and are not commands.
@@ -205,6 +370,7 @@ internal object CommandMatch {
 
     internal fun sameStem(left: String, right: String): Boolean {
         if (left == right) return true
+        if (isGlassWord(left) && isGlassWord(right)) return true
         val shorter: String
         val longer: String
         if (left.length <= right.length) {
@@ -242,6 +408,15 @@ internal object CommandMatch {
             token.startsWith("управлен") ||
             token.startsWith("систем")
 
+    private val CONJUNCTIONS = setOf("и", "а", "но", "потом", "затем", "либо")
+
+    private val REQUEST_FILLERS = setOf(
+        "хочу",
+        "хотел",
+        "хотела",
+        "хотим",
+    )
+
     private val DROP = setOf(
         "на", "в", "во", "по", "с", "со", "к", "ко", "от", "из", "для", "при",
         "не", "до", "про", "о", "об", "обо", "и", "или", "а", "же", "то", "бы",
@@ -254,10 +429,22 @@ internal object CommandMatch {
         "отключи",
         "открой",
         "открыть",
+        "приоткрой",
+        "приоткрыть",
         "закрой",
         "закрыть",
         "активируй",
         "вырубил",
+        "поставь",
+        "поставить",
+        "сделай",
+        "сделать",
+        "переключи",
+        "переключить",
+        "смени",
+        "сменить",
+        "поменяй",
+        "поменять",
     )
 
     private val ON_CUES = listOf(
@@ -273,11 +460,14 @@ internal object CommandMatch {
         "отключи",
         "отключить",
         "вырубил",
+        "останови",
     )
 
     private val OPEN_CUES = listOf(
         "открой",
         "открыть",
+        "приоткрой",
+        "приоткрыть",
     )
 
     private val CLOSE_CUES = listOf(

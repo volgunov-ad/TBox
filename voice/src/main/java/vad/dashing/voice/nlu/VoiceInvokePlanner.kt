@@ -82,13 +82,31 @@ object VoiceInvokePlanner {
         slot: VoiceSlotParser.Slot,
         phrase: String,
     ): Plan {
-        val on = when (slot) {
+        if (CommandMatch.isInvertedOff(action)) {
+            when (CommandMatch.invertedSwitch(action, phrase)) {
+                CommandMatch.InvertedSwitch.On -> return writeBinary(action, write, true)
+                CommandMatch.InvertedSwitch.Off -> return writeBinary(action, write, false)
+                CommandMatch.InvertedSwitch.Refuse ->
+                    return Plan.Fail(CommandMatch.INVERTED_ON_REFUSAL)
+                CommandMatch.InvertedSwitch.Absent -> Unit
+            }
+        }
+        val directed = if (CommandMatch.isInvertedOff(action)) {
+            null
+        } else {
+            CommandMatch.directedBinary(action, phrase)
+        }
+        val on = directed ?: when (slot) {
             is VoiceSlotParser.Slot.Binary -> slot.on
             else -> return Plan.Fail("Скажите «включи» или «выключи»")
         }
         if (CommandMatch.blocksDisablingOn(action, phrase, on)) {
             return Plan.Fail(CommandMatch.INVERTED_ON_REFUSAL)
         }
+        return writeBinary(action, write, on)
+    }
+
+    private fun writeBinary(action: CatalogAction, write: CatalogWriteSchema, on: Boolean): Plan {
         val solved = RelativeAdjustSolver.binary(on, write)
             ?: return Plan.Fail("Нет значения on/off в каталоге")
         return valuedPayload(action, solved.invokeValue)
@@ -120,8 +138,18 @@ object VoiceInvokePlanner {
         return when (slot) {
             is VoiceSlotParser.Slot.AbsoluteNumber -> {
                 if (RelativeAdjustSolver.hasSeatModes(write)) {
-                    RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
-                        return valuedPayload(action, it.invokeValue)
+                    val spoken = VoiceSlotParser.extractAbsoluteNumber(phrase)
+                    val extreme = VoiceSlotParser.hasExtreme(phrase)
+                    if (spoken == null && !extreme) {
+                        // intValue 3 with no number in the phrase is heat_3, not heat_1.
+                        // A value outside 1..3 stays a catalog value (raw 4 is heat_3).
+                        RelativeAdjustSolver.seatFromLevel(phrase, slot.value.toInt(), write)?.let {
+                            return valuedPayload(action, it.invokeValue)
+                        }
+                    } else {
+                        RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
+                            return valuedPayload(action, it.invokeValue)
+                        }
                     }
                 }
                 val solved = RelativeAdjustSolver.absolute(slot.value, write)
@@ -157,7 +185,13 @@ object VoiceInvokePlanner {
                 if (slot.on) planActiveOption(action, write, phrase) else planClosedOption(action, write)
             is VoiceSlotParser.Slot.Pulse ->
                 if (slot.open) planActiveOption(action, write, phrase) else planClosedOption(action, write)
-            VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.Slot.None ->
+            VoiceSlotParser.Slot.None -> {
+                RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
+                    return valuedPayload(action, it.invokeValue)
+                }
+                Plan.Fail("Скажите «открой», «закрой» или число")
+            }
+            VoiceSlotParser.Slot.RepeatLast ->
                 Plan.Fail("Скажите «открой», «закрой» или число")
         }
     }

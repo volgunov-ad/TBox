@@ -121,7 +121,7 @@ class VoiceCommandSafetyTest {
         assertDoesNotEnableOffSwitch("включи стабилизацию", esp)
         assertDoesNotEnableOffSwitch("активируй стабилизацию", esp)
         val parsed = VoiceInvokePlanner.plan("включи стабилизацию", esp, catalog)
-        assertDoesNotWriteOn(parsed)
+        assertTrue(parsed is VoiceInvokePlanner.Plan.Fail)
         val namedOff = VoiceInvokePlanner.plan(
             "включи отключение esp",
             esp,
@@ -144,7 +144,55 @@ class VoiceCommandSafetyTest {
         assertDoesNotEnableOffSwitch("включи передний климат", frontOff)
         assertDoesNotEnableOffSwitch("включи климат", frontOff)
         val parsed = VoiceInvokePlanner.plan("включи передний климат", frontOff, catalog)
-        assertDoesNotWriteOn(parsed)
+        assertTrue(parsed is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    @Test
+    fun mixedPolarity_doesNotDisableEsp() {
+        val esp = catalog.actionTypes.first { it.propertyId == ESP }
+        for (phrase in listOf(
+            "включи стабилизацию и выключи музыку",
+            "выключи музыку и включи стабилизацию",
+            "выключи нет, включи стабилизацию",
+        )) {
+            assertNotProperty(phrase, ESP)
+            val plan = VoiceInvokePlanner.plan(
+                phrase,
+                esp,
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Binary(true),
+            )
+            assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+        val music = resolve("включи стабилизацию и выключи музыку")
+        assertTrue(music is VoiceIntent.InvokeAction)
+        assertEquals("media_play_pause", (music as VoiceIntent.InvokeAction).action.actionType)
+    }
+
+    @Test
+    fun invertedOff_followsTheFeatureNotTheToolSlot() {
+        val esp = catalog.actionTypes.first { it.propertyId == ESP }
+        val namedOff = VoiceInvokePlanner.plan(
+            "выключи отключение esp",
+            esp,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(true),
+        )
+        assertTrue(namedOff is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("off", (namedOff as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val disable = VoiceInvokePlanner.plan("выключи стабилизацию", esp, catalog)
+        assertTrue(disable is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("on", (disable as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val front = command(
+            propertyId = 90,
+            label = "Передний климат",
+            aliases = listOf("передний климат"),
+            signalId = "hvac_front_off",
+            write = binary,
+        )
+        val climate = VoiceInvokePlanner.plan("выключи климат", front, catalog)
+        assertTrue(climate is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("on", (climate as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
     }
 
     @Test
@@ -172,8 +220,56 @@ class VoiceCommandSafetyTest {
         assertWindow("открой левое заднее стекло", REAR_LEFT)
         assertWindow("открой окно водителя", FRONT_LEFT)
         assertWindow("открой стекло пассажира", FRONT_RIGHT)
+        assertWindow("приоткрой окно водителя", FRONT_LEFT)
+        assertWindowClarify("открой заднее окно")
+        assertWindow("открой окна", ALL_WINDOWS)
         assertWindow("открой люк", SUNROOF)
         assertWindow("открой багажник", TRUNK)
+    }
+
+    @Test
+    fun seatHeatLevel_withRealSteeringAlias_setsHeat3() {
+        for (phrase in listOf(
+            "подогрев сиденья на три",
+            "подогрев сиденья на 3",
+            "подогрев сиденья три",
+            "подогрев сиденья на максимум",
+            "поставь подогрев сиденья на три",
+            "сделай подогрев сиденья на три",
+            "включи подогрев сиденья на три",
+        )) {
+            assertImmediate(phrase, SEAT, 4)
+        }
+        assertImmediate("подогрев сиденья на один", SEAT, 2)
+    }
+
+    @Test
+    fun fanLevel_withoutCommandVerb() {
+        assertImmediate("обдув на три", FAN, 3)
+        assertImmediate("вентилятор на 3", FAN, 3)
+        assertImmediate("скорость вентилятора три", FAN, 3)
+    }
+
+    @Test
+    fun turnOffMusic_isPauseNotPlay() {
+        val intent = resolve("выключи музыку")
+        assertTrue("«выключи музыку» → $intent", intent is VoiceIntent.InvokeAction)
+        assertEquals(
+            "media_play_pause",
+            (intent as VoiceIntent.InvokeAction).action.actionType,
+        )
+    }
+
+    @Test
+    fun drivePhrases_writeNamedMode() {
+        assertImmediate("переключи на спорт", DRIVE, 1)
+        assertImmediate("поставь спорт режим", DRIVE, 1)
+        assertImmediate("переключи режим движения на спорт", DRIVE, 1)
+        assertImmediate("смени режим на эко", DRIVE, 2)
+        assertImmediate("хочу спорт режим", DRIVE, 1)
+        assertImmediate("поставь режим снег", DRIVE, 3)
+        assertImmediate("включи спорт", DRIVE, 1)
+        assertImmediate("спорт режим", DRIVE, 1)
     }
 
     @Test
@@ -195,7 +291,7 @@ class VoiceCommandSafetyTest {
             catalog,
             slotOverride = VoiceSlotParser.Slot.Binary(true),
         )
-        assertDoesNotWriteOn(plan)
+        assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Fail)
     }
 
     private fun assertDoesNotWriteOn(plan: VoiceInvokePlanner.Plan) {
@@ -285,14 +381,14 @@ class VoiceCommandSafetyTest {
             command(
                 propertyId = REAR_LEFT,
                 label = "Стекло заднее левое",
-                aliases = listOf("заднее левое окно"),
+                aliases = listOf("заднее левое окно", "заднее левое стекло"),
                 signalId = "window_rear_left",
                 write = windowWrite,
             ),
             command(
                 propertyId = REAR_RIGHT,
                 label = "Стекло заднее правое",
-                aliases = listOf("заднее правое окно"),
+                aliases = listOf("заднее правое окно", "заднее правое стекло"),
                 signalId = "window_rear_right",
                 write = windowWrite,
             ),
@@ -308,6 +404,13 @@ class VoiceCommandSafetyTest {
                 label = "Стекло переднее правое",
                 aliases = listOf("окно пассажира", "стекло пассажира"),
                 signalId = "window_front_right",
+                write = windowWrite,
+            ),
+            command(
+                propertyId = ALL_WINDOWS,
+                label = "Все стёкла",
+                aliases = listOf("окна", "стекла", "все окна"),
+                signalId = "window_pos",
                 write = windowWrite,
             ),
             command(
@@ -362,7 +465,21 @@ class VoiceCommandSafetyTest {
             signal("headlight_mode", "Режим фар", listOf("режим фар", "свет фар", "фары")),
             signal("high_beam", "Дальний свет", listOf("дальний свет", "дальний")),
             signal("las_mode", "Режим удержания полосы", listOf("режим удержания полосы")),
-            signal("steering_wheel_heat", "Обогрев руля", listOf("обогрев руля")),
+            signal(
+                "steering_wheel_heat",
+                "Обогрев руля",
+                listOf("подогрев руля", "обогрев руля", "руль греется"),
+            ),
+            signal(
+                "front_left_seat_mode",
+                "Сиденье водителя",
+                listOf("сиденье водителя", "подогрев водителя", "вентиляция водителя"),
+            ),
+            signal(
+                "hvac_fan_speed",
+                "Скорость вентилятора",
+                listOf("вентилятор", "скорость обдува"),
+            ),
             signal("door_front_left", "Дверь: передняя левая", listOf("дверь водителя")),
         ),
         actionTypes = listOf(
@@ -460,7 +577,15 @@ class VoiceCommandSafetyTest {
             command(
                 propertyId = DRIVE,
                 label = "Режим движения",
-                aliases = listOf("режим езды", "драйв мод", "спорт режим", "эко режим"),
+                aliases = listOf(
+                    "режим езды",
+                    "драйв мод",
+                    "спорт режим",
+                    "эко режим",
+                    "спорт",
+                    "режим снег",
+                    "снежный режим",
+                ),
                 signalId = "drive_mode",
                 write = CatalogWriteSchema(
                     kind = CatalogWriteSchema.KIND_OPTIONS,
@@ -468,6 +593,7 @@ class VoiceCommandSafetyTest {
                         CatalogWriteOption("ECO", 2),
                         CatalogWriteOption("NOR", 0),
                         CatalogWriteOption("SPT", 1),
+                        CatalogWriteOption("SNOW", 3),
                     ),
                 ),
             ),
@@ -505,7 +631,12 @@ class VoiceCommandSafetyTest {
             command(
                 propertyId = SEAT,
                 label = "Левое переднее сиденье",
-                aliases = listOf("подогрев сиденья водителя", "сиденье водителя"),
+                aliases = listOf(
+                    "подогрев сиденья водителя",
+                    "сиденье водителя",
+                    "подогрев сиденья",
+                    "обогрев сиденья",
+                ),
                 signalId = "front_left_seat_mode",
                 write = CatalogWriteSchema(
                     kind = CatalogWriteSchema.KIND_OPTIONS,
@@ -518,6 +649,41 @@ class VoiceCommandSafetyTest {
                         CatalogWriteOption("vent_2", 6),
                         CatalogWriteOption("vent_3", 7),
                     ),
+                ),
+            ),
+            command(
+                propertyId = PASSENGER_SEAT,
+                label = "Правое переднее сиденье",
+                aliases = listOf("подогрев сиденья пассажира", "сиденье пассажира"),
+                signalId = "front_right_seat_mode",
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_OPTIONS,
+                    options = listOf(
+                        CatalogWriteOption("off", 1),
+                        CatalogWriteOption("heat_1", 2),
+                        CatalogWriteOption("heat_2", 3),
+                        CatalogWriteOption("heat_3", 4),
+                    ),
+                ),
+            ),
+            CatalogAction(
+                type = "builtin",
+                actionType = "media_play",
+                label = "Воспроизведение",
+                safety = "safe",
+                voiceAliasesRu = listOf("играй", "плей", "продолжи", "включи музыку"),
+            ),
+            CatalogAction(
+                type = "builtin",
+                actionType = "media_play_pause",
+                label = "Пауза или воспроизведение",
+                safety = "safe",
+                voiceAliasesRu = listOf(
+                    "пауза",
+                    "стоп",
+                    "плей пауза",
+                    "останови музыку",
+                    "выключи музыку",
                 ),
             ),
             CatalogAction(
@@ -575,10 +741,12 @@ class VoiceCommandSafetyTest {
         const val DRIVE = 70
         const val FAN = 91
         const val BLOW = 92
-        const val SEAT = 41
+        const val SEAT = 138
+        const val PASSENGER_SEAT = 139
         const val FRONT_LEFT = 56
-        const val FRONT_RIGHT = 57
+        const val FRONT_RIGHT = 55
         const val REAR_LEFT = 58
-        const val REAR_RIGHT = 59
+        const val REAR_RIGHT = 57
+        const val ALL_WINDOWS = 47
     }
 }

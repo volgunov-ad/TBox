@@ -217,6 +217,24 @@ class VoiceInvokePlannerTest {
         assertEquals("close", (close as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
         val half = VoiceInvokePlanner.plan("окно 50", windows, catalog)
         assertEquals("comfort", (half as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val vent = VoiceInvokePlanner.plan(
+            "приоткрой окно",
+            windows,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("vent"),
+        )
+        assertEquals("vent", (vent as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        val percent = VoiceInvokePlanner.plan(
+            "приоткрой окно",
+            windows.copy(
+                write = windows.write!!.copy(
+                    options = windows.write.options + CatalogWriteOption("20%", "vent"),
+                ),
+            ),
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("20%"),
+        )
+        assertEquals("vent", (percent as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
         val noSlot = VoiceInvokePlanner.plan("окно чуть", windows, catalog)
         assertTrue(noSlot is VoiceInvokePlanner.Plan.Fail)
         val withWindow = catalog.copy(
@@ -262,6 +280,13 @@ class VoiceInvokePlannerTest {
         assertEquals(2, (on as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val off = VoiceInvokePlanner.plan("выключи подогрев", seat, catalog)
         assertEquals(1, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val fromTool = VoiceInvokePlanner.plan(
+            "включи подогрев",
+            seat,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.AbsoluteNumber(3.0),
+        )
+        assertEquals(4, (fromTool as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
 
     @Test
@@ -280,6 +305,7 @@ class VoiceInvokePlannerTest {
                     CatalogWriteOption("ECO", 2),
                     CatalogWriteOption("NOR", 0),
                     CatalogWriteOption("SPT", 1),
+                    CatalogWriteOption("SNOW", 3),
                 ),
             ),
         )
@@ -289,6 +315,21 @@ class VoiceInvokePlannerTest {
         assertEquals(2, (eco as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val steering = VoiceInvokePlanner.plan("спорт режим руля", drive, catalog)
         assertTrue(steering is VoiceInvokePlanner.Plan.Fail)
+        val phrases = listOf(
+            "переключи на спорт" to 1,
+            "поставь спорт режим" to 1,
+            "переключи режим движения на спорт" to 1,
+            "смени режим на эко" to 2,
+            "хочу спорт режим" to 1,
+            "поставь режим снег" to 3,
+            "включи спорт" to 1,
+            "спорт режим" to 1,
+        )
+        for ((phrase, value) in phrases) {
+            val plan = VoiceInvokePlanner.plan(phrase, drive, catalog)
+            assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Immediate)
+            assertEquals(value, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        }
     }
 
     @Test

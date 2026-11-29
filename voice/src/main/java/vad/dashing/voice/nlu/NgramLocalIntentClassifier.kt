@@ -29,22 +29,29 @@ class NgramLocalIntentClassifier(
 
         val phraseVec = ngramVector(normalized, ngramSize)
         val commandCue = hasCommandCue(normalized)
+        val levelCue = VoiceSlotParser.hasLevelCue(phrase)
         val preferQuery = AliasNluMatcher.hasQuestionCue(normalized) || hasLooseQuestionCue(normalized)
+        // A level («на три», «на максимум») is a command even without включи.
+        // A question still wins over that («сколько бензина» stays a query).
+        val imperative = (commandCue || levelCue) && !preferQuery
         val preferRun = AliasNluMatcher.hasRunCue(normalized)
         val preferInvoke = hasActionCue(normalized) && !preferRun
         val candidates = ArrayList<Scored>()
 
         for (signal in catalog.signals) {
-            val aliases = (signal.voiceAliasesRu + signal.label).map { softNormalize(it) }
-            for (alias in aliases) {
+            val aliases = signal.voiceAliasesRu + listOf(signal.label)
+            for (aliasRaw in aliases) {
+                // «подогрев сиденья» must not query «подогрев руля».
+                if (!CommandMatch.aligns(phrase, aliasRaw)) continue
+                val alias = softNormalize(aliasRaw)
                 if (alias.length < 3) continue
                 val sim = cosine(phraseVec, ngramVector(alias, ngramSize))
                 if (sim < queryMinSimilarity) continue
                 var score = sim
                 if (preferQuery) score += 0.12
                 if (preferRun || preferInvoke) score -= 0.05
-                // «включи обогрев руля» must not be answered as a status query.
-                if (commandCue) score -= COMMAND_QUERY_PENALTY
+                // «включи обогрев руля» / «обдув на три» must not be answered as a status query.
+                if (imperative) score -= COMMAND_QUERY_PENALTY
                 if (score < queryMinSimilarity) continue
                 candidates.add(
                     Scored(
@@ -76,7 +83,7 @@ class NgramLocalIntentClassifier(
                 if (sim < invokeMinSimilarity) continue
                 var score = sim
                 if (preferInvoke) score += 0.14
-                if (commandCue) score += COMMAND_INVOKE_BOOST
+                if (imperative) score += COMMAND_INVOKE_BOOST
                 if (preferQuery) score -= 0.06
                 if (score < invokeMinSimilarity) continue
                 candidates.add(
@@ -137,7 +144,7 @@ class NgramLocalIntentClassifier(
             return false
         }
         val kind = action.write?.kind ?: return false
-        if (!hasCommandCue(phrase)) return false
+        if (!hasCommandCue(phrase) && !VoiceSlotParser.hasLevelCue(phrase)) return false
         return kind == CatalogWriteSchema.KIND_BINARY ||
             kind == CatalogWriteSchema.KIND_PULSE ||
             kind == CatalogWriteSchema.KIND_OPTIONS ||

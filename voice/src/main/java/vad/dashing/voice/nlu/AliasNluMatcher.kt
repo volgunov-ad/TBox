@@ -129,14 +129,14 @@ class AliasNluMatcher(
      */
     private fun windowChoice(phrase: String, ranked: List<ActionHit>): Pair<VoiceIntent, Int>? {
         val top = ranked.firstOrNull() ?: return null
-        if (!isWindowCommand(top.intent.action)) return null
+        if (!WindowGate.isPane(top.intent.action)) return null
         val close = ranked.filter { hit ->
-            isWindowCommand(hit.intent.action) && top.score - hit.score < WINDOW_SCORE_MARGIN
+            WindowGate.isPane(hit.intent.action) && top.score - hit.score < WINDOW_SCORE_MARGIN
         }
         if (close.size < 2) return null
-        val want = sidesOf(phrase)
+        val want = WindowGate.sidesOf(phrase)
         val matching = if (want.any()) {
-            close.filter { want.coveredBy(actionSides(it.intent.action)) }
+            close.filter { want.coveredBy(WindowGate.actionSides(it.intent.action)) }
         } else {
             close
         }
@@ -145,47 +145,6 @@ class AliasNluMatcher(
             return hit.intent to hit.score
         }
         return VoiceIntent.Clarify(WINDOW_CLARIFY) to top.score
-    }
-
-    private fun isWindowCommand(action: CatalogAction): Boolean {
-        if (action.type != "can_command" || action.write == null) return false
-        val id = action.signalId?.lowercase().orEmpty()
-        if (id.startsWith("window_")) return true
-        val text = TextNormalizer.normalize(
-            listOfNotNull(action.label).plus(action.voiceAliasesRu).joinToString(" "),
-        )
-        if (text.contains("обогрев") || text.contains("подогрев")) return false
-        val glass = text.split(' ').any { it.startsWith("стекл") || it.startsWith("окн") }
-        return glass && actionSides(action).any()
-    }
-
-    private fun actionSides(action: CatalogAction): Sides {
-        val id = action.signalId?.lowercase().orEmpty()
-        val text = buildString {
-            append(action.label.orEmpty())
-            append(' ')
-            append(action.voiceAliasesRu.joinToString(" "))
-        }
-        val words = sidesOf(text)
-        return Sides(
-            front = words.front || id.contains("front"),
-            rear = words.rear || id.contains("rear"),
-            left = words.left || id.contains("left"),
-            right = words.right || id.contains("right"),
-        )
-    }
-
-    private fun sidesOf(raw: String): Sides {
-        val tokens = TextNormalizer.normalize(raw).split(' ').filter { it.isNotEmpty() }
-        fun has(prefix: String) = tokens.any { it.startsWith(prefix) }
-        val driver = has("водител")
-        val passenger = has("пассажир")
-        return Sides(
-            front = has("перед") || driver || passenger,
-            rear = has("задн"),
-            left = has("лев") || driver,
-            right = has("прав") || passenger,
-        )
     }
 
     private fun actionKey(action: CatalogAction): String =
@@ -201,21 +160,6 @@ class AliasNluMatcher(
         val intent: VoiceIntent.InvokeAction,
         val score: Int,
     )
-
-    private data class Sides(
-        val front: Boolean = false,
-        val rear: Boolean = false,
-        val left: Boolean = false,
-        val right: Boolean = false,
-    ) {
-        fun any(): Boolean = front || rear || left || right
-
-        fun coveredBy(action: Sides): Boolean =
-            (!front || action.front) &&
-                (!rear || action.rear) &&
-                (!left || action.left) &&
-                (!right || action.right)
-    }
 
     private fun bestAutomation(
         phrase: String,
@@ -248,17 +192,26 @@ class AliasNluMatcher(
     }
 
     private fun tokenOverlapScore(phrase: String, alias: String): Int? {
-        val phraseTokens = phrase.split(' ').filter { it.length >= 2 }.toSet()
-        val aliasTokens = alias.split(' ').filter { it.length >= 2 }.toSet()
+        val phraseTokens = canonTokens(phrase)
+        val aliasTokens = canonTokens(alias)
         if (phraseTokens.isEmpty() || aliasTokens.isEmpty()) return null
         val overlap = phraseTokens.intersect(aliasTokens)
         if (overlap.isEmpty()) return null
         if (overlap.size * 2 < aliasTokens.size) return null
-        return overlap.sumOf { it.length } * 4
+        val raw = overlap.sumOf { it.length } * 4
+        // «переключи на спорт» shares only the short mode name with «спорт режим».
+        val mode = overlap.any { CommandMatch.isSpokenDriveMode(it) }
+        return if (mode) maxOf(raw, 80) else raw
     }
 
+    private fun canonTokens(text: String): Set<String> =
+        text.split(' ')
+            .filter { it.length >= 2 }
+            .map { token -> if (CommandMatch.isGlassWord(token)) "стекло" else token }
+            .toSet()
+
     companion object {
-        const val WINDOW_CLARIFY = "Уточните какое стекло"
+        const val WINDOW_CLARIFY = WindowGate.CLARIFY
 
         /** One extra 5-letter overlap is ~20. Stay above that and let side words decide. */
         private const val WINDOW_SCORE_MARGIN = 24

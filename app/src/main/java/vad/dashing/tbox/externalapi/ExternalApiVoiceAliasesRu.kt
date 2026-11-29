@@ -576,7 +576,13 @@ object ExternalApiVoiceAliasesRu {
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
         AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
         AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),
-        AutomationBuiltinActionType.MEDIA_PLAY_PAUSE to listOf("пауза", "стоп", "плей пауза", "останови музыку"),
+        AutomationBuiltinActionType.MEDIA_PLAY_PAUSE to listOf(
+            "пауза",
+            "стоп",
+            "плей пауза",
+            "останови музыку",
+            "выключи музыку",
+        ),
         AutomationBuiltinActionType.MEDIA_NEXT to listOf("следующий", "дальше", "некст", "следующий трек"),
         AutomationBuiltinActionType.MEDIA_PREVIOUS to listOf("предыдущий", "назад", "предыдущий трек"),
         AutomationBuiltinActionType.MEDIA_TOGGLE_LIKE to listOf("лайк", "лайкни", "мне нравится"),
@@ -709,12 +715,34 @@ object ExternalApiVoiceAliasesRu {
         MbCanKnownVehiclePropertyId.FRONT_LEFT_SEAT_HEAT_VENT_SWITCH to listOf(
             "подогрев сиденья водителя",
             "сиденье водителя",
+            "подогрев сиденья",
+            "обогрев сиденья",
         ),
         MbCanKnownVehiclePropertyId.FRONT_RIGHT_SEAT_HEAT_VENT_SWITCH to listOf(
             "подогрев сиденья пассажира",
             "сиденье пассажира",
         ),
         MbCanKnownVehiclePropertyId.SUNROOF_CONTROL to listOf("люк", "открой люк", "закрой люк"),
+        MbCanKnownVehiclePropertyId.WINDOW_FL_POS to listOf(
+            "окно водителя",
+            "стекло водителя",
+            "переднее левое окно",
+            "переднее левое стекло",
+        ),
+        MbCanKnownVehiclePropertyId.WINDOW_FR_POS to listOf(
+            "окно пассажира",
+            "стекло пассажира",
+            "переднее правое окно",
+            "переднее правое стекло",
+        ),
+        MbCanKnownVehiclePropertyId.WINDOW_RL_POS to listOf(
+            "заднее левое окно",
+            "заднее левое стекло",
+        ),
+        MbCanKnownVehiclePropertyId.WINDOW_RR_POS to listOf(
+            "заднее правое окно",
+            "заднее правое стекло",
+        ),
         MbCanKnownVehiclePropertyId.TRUNK_PLG_CONTROL to listOf(
             "багажник",
             "открой багажник",
@@ -726,6 +754,11 @@ object ExternalApiVoiceAliasesRu {
             "драйв мод",
             "спорт режим",
             "эко режим",
+            "спорт",
+            "режим снег",
+            "снежный режим",
+            "режим песок",
+            "режим грязь",
         ),
         MbCanKnownVehiclePropertyId.LIGHTCONTROL to listOf("фары", "свет", "режим фар"),
         MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT to listOf("задний туман", "противотуманки"),

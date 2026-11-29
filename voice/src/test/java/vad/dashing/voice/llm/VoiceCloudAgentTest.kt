@@ -427,6 +427,23 @@ class VoiceCloudAgentTest {
     }
 
     @Test
+    fun catalogPrompt_keepsSignalsPastFormerCap() {
+        val many = (1..200).map { index ->
+            CatalogSignal(
+                id = "sig_$index",
+                label = "Сигнал $index",
+                unit = "",
+                valueType = "state",
+                sources = listOf("head_unit"),
+                voiceAliasesRu = emptyList(),
+            )
+        }
+        val text = CatalogPromptBuilder.build(catalog.copy(signals = many), emptyList())
+        assertTrue(text.contains("sig_130"))
+        assertTrue(text.contains("sig_200"))
+    }
+
+    @Test
     fun mapToolCall_turnOnStability_doesNotEmitEspOffOn() {
         val esp = invertedBinary(
             propertyId = 144,
@@ -491,6 +508,208 @@ class VoiceCloudAgentTest {
             phrase = "включи передний климат",
         )
         assertEquals(null, outcome)
+    }
+
+    @Test
+    fun mapToolCall_disableStability_withoutSlot_writesFeatureOff() {
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val withEsp = catalog.copy(actionTypes = catalog.actionTypes + esp)
+        val disable = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "выключи стабилизацию",
+        )
+        val disableSlot = (disable?.intent as? VoiceIntent.InvokeAction)?.slotOverride
+        assertEquals(true, (disableSlot as? VoiceSlotParser.Slot.Binary)?.on)
+        val corrected = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "выключи отключение esp",
+        )
+        val correctedSlot = (corrected?.intent as? VoiceIntent.InvokeAction)?.slotOverride
+        assertEquals(false, (correctedSlot as? VoiceSlotParser.Slot.Binary)?.on)
+        val mixed = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "включи стабилизацию и выключи музыку",
+        )
+        assertEquals(null, mixed)
+        val swapped = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "выключи музыку и включи стабилизацию",
+        )
+        assertEquals(null, swapped)
+    }
+
+    @Test
+    fun continueClarify_negation_doesNotDisableEsp() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "tool_calls": [{
+                        "id": "call_esp",
+                        "type": "function",
+                        "function": {
+                          "name": "invoke_action",
+                          "arguments": "{\"type\":\"can_command\",\"signalId\":\"esp_off\",\"value\":\"on\"}"
+                        }
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val session = ClarifySession(
+            history = listOf(
+                CloudChatMessage(role = "system", content = "sys"),
+                CloudChatMessage(role = "user", content = "выключи"),
+                CloudChatMessage(role = "assistant", content = "Что выключить?"),
+            ),
+            originalPhrase = "выключи",
+        )
+        val outcome = agent.continueClarify(
+            "нет, включи стабилизацию",
+            session,
+            configuredSettings(),
+            catalog.copy(actionTypes = catalog.actionTypes + esp),
+            automations,
+        )
+        assertTrue(outcome is CloudAgentOutcome.Speak)
+        assertTrue((outcome as CloudAgentOutcome.Speak).text.contains("включи"))
+    }
+
+    @Test
+    fun mapToolCall_turnOffFrontClimate_withoutSlot_writesOn() {
+        val front = invertedBinary(
+            propertyId = 90,
+            label = "Передний климат",
+            aliases = listOf("передний климат"),
+            signalId = "hvac_front_off",
+        )
+        val outcome = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":90}""",
+            ),
+            catalog.copy(actionTypes = catalog.actionTypes + front),
+            automations,
+            phrase = "выключи климат",
+        )
+        val slot = (outcome?.intent as? VoiceIntent.InvokeAction)?.slotOverride
+        assertEquals(true, (slot as? VoiceSlotParser.Slot.Binary)?.on)
+    }
+
+    @Test
+    fun mapToolCall_ambiguousWindow_doesNotWrite() {
+        val windows = windowsCatalog()
+        val rear = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":58,"value":"open"}""",
+            ),
+            windows,
+            emptyList(),
+            phrase = "открой заднее стекло",
+        )
+        assertEquals(null, rear)
+        val all = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":45,"value":"open"}""",
+            ),
+            windows,
+            emptyList(),
+            phrase = "открой окна",
+        )
+        assertEquals(null, all)
+        val exact = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":58,"value":"open"}""",
+            ),
+            windows,
+            emptyList(),
+            phrase = "открой заднее левое стекло",
+        )
+        assertTrue(exact?.intent is VoiceIntent.InvokeAction)
+    }
+
+    @Test
+    fun resolve_ambiguousWindow_asksWhichGlass() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "tool_calls": [{
+                        "id": "call_win",
+                        "type": "function",
+                        "function": {
+                          "name": "invoke_action",
+                          "arguments": "{\"type\":\"can_command\",\"bus\":\"vehicle\",\"propertyId\":58,\"value\":\"open\"}"
+                        }
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+        val outcome = agent.resolve(
+            "открой заднее стекло",
+            configuredSettings(),
+            windowsCatalog(),
+            emptyList(),
+        )
+        assertTrue(outcome is CloudAgentOutcome.Clarify)
+        assertTrue((outcome as CloudAgentOutcome.Clarify).question.contains("стекло"))
     }
 
     @Test
@@ -621,6 +840,40 @@ class VoiceCloudAgentTest {
         assertEquals(1, parsed.message.toolCalls.size)
         assertEquals(VoiceAgentTools.QUERY_SIGNAL, parsed.message.toolCalls[0].name)
         assertTrue(parsed.message.toolCalls[0].argumentsJson.contains("outside_temperature"))
+    }
+
+    private fun windowsCatalog(): ApiCatalog {
+        val write = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("0%", "close"),
+                CatalogWriteOption("20%", "vent"),
+                CatalogWriteOption("100%", "open"),
+            ),
+        )
+        fun pane(propertyId: Int, signalId: String, label: String, aliases: List<String>) =
+            CatalogAction(
+                type = "can_command",
+                bus = "vehicle",
+                propertyId = propertyId,
+                label = label,
+                voiceAliasesRu = aliases,
+                operations = listOf("set"),
+                signalId = signalId,
+                write = write,
+            )
+        return ApiCatalog(
+            catalogVersion = 1,
+            signals = emptyList(),
+            actionTypes = listOf(
+                pane(58, "window_rear_left", "Стекло заднее левое", listOf("заднее левое стекло")),
+                pane(57, "window_rear_right", "Стекло заднее правое", listOf("заднее правое стекло")),
+                pane(56, "window_front_left", "Стекло переднее левое", listOf("окно водителя")),
+                pane(55, "window_front_right", "Стекло переднее правое", listOf("окно пассажира")),
+                pane(47, "window_pos", "Все стёкла", listOf("окна", "стекла", "все окна")),
+                pane(45, "sunroof", "Люк", listOf("люк")),
+            ),
+        )
     }
 
     private fun invertedBinary(

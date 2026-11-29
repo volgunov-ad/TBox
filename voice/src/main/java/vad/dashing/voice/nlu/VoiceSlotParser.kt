@@ -176,9 +176,26 @@ object VoiceSlotParser {
      * Cardinals and bare digits are a level («на три», «на 3»), not the device.
      * [CommandMatch] must not treat them as an object that breaks alias overlap.
      */
+    /** «на три» / «на максимум» — a level, not a device name. */
+    fun hasLevelCue(phrase: String): Boolean =
+        extractAbsoluteNumber(phrase) != null || hasExtreme(phrase)
+
+    fun hasExtreme(phrase: String): Boolean {
+        val normalized = TextNormalizer.normalize(phrase)
+        if (normalized.isEmpty()) return false
+        return normalized.contains("максимум") ||
+            normalized.contains("максимальн") ||
+            normalized.contains("минимум") ||
+            normalized.contains("минимальн") ||
+            normalized.contains("на полную") ||
+            normalized.contains("на всю")
+    }
+
     internal fun isQuantityToken(token: String): Boolean {
         if (token.isEmpty()) return false
         if (token.all { it.isDigit() }) return true
+        if (token == "максимум" || token == "минимум") return true
+        if (token.startsWith("максимальн") || token.startsWith("минимальн")) return true
         return token in UNITS || token in TEENS || token in TENS || token == "сто"
     }
 

@@ -7,8 +7,9 @@ import vad.dashing.voice.api.CatalogAction
 /**
  * Local NLU order when the cloud is not preferred.
  *
- * Phrases with включи/выключи/открой/закрой ask the alias matcher first,
- * and only when the alias object (verbs stripped) overlaps the phrase.
+ * Phrases with включи/выключи/открой/закрой, a level («на три»), or a named
+ * drive mode ask the alias matcher first, and only when the alias object
+ * (verbs stripped) overlaps the phrase.
  * A shared «открой» must not skip the classifier.
  * Two window commands within a small score margin ask which glass.
  * Otherwise the n-gram classifier returns a same-name signal query and the
@@ -32,7 +33,10 @@ internal object PhraseIntentResolver {
             return Resolved(aliases.match(phrase, catalog, automations), SOURCE_ALIAS)
         }
         val normalized = NgramLocalIntentClassifier.softNormalize(phrase)
-        if (NgramLocalIntentClassifier.hasCommandCue(normalized)) {
+        val direct = NgramLocalIntentClassifier.hasCommandCue(normalized) ||
+            VoiceSlotParser.hasLevelCue(phrase) ||
+            CommandMatch.hasNamedDriveMode(phrase)
+        if (direct) {
             val aliasIntent = aliases.match(phrase, catalog, automations)
             if (aliasIntent is VoiceIntent.Clarify) {
                 return Resolved(aliasIntent, SOURCE_ALIAS)

@@ -96,6 +96,36 @@ class ExternalApiVoiceAliasesRuTest {
     fun mediaPlayPause_keepsPauseAlias() {
         val aliases = ExternalApiVoiceAliasesRu.forBuiltin(AutomationBuiltinActionType.MEDIA_PLAY_PAUSE)
         assertTrue(aliases.contains("пауза"))
+        assertTrue(aliases.contains("выключи музыку"))
+    }
+
+    @Test
+    fun seatWindowAndDrive_matchSpokenForms() {
+        val seat = ExternalApiVoiceAliasesRu.forCanCommand(
+            AutomationCanBus.VEHICLE,
+            MbCanKnownVehiclePropertyId.FRONT_LEFT_SEAT_HEAT_VENT_SWITCH,
+            "Левое переднее сиденье",
+        )
+        assertTrue(seat.contains("подогрев сиденья"))
+        val steer = ExternalApiVoiceAliasesRu.forSignal(
+            AutomationSignalId.STEERING_WHEEL_HEAT,
+            "Обогрев руля",
+        )
+        assertTrue(steer.contains("подогрев руля"))
+        val window = ExternalApiVoiceAliasesRu.forCanCommand(
+            AutomationCanBus.VEHICLE,
+            MbCanKnownVehiclePropertyId.WINDOW_FL_POS,
+            "Стекло переднее левое",
+        )
+        assertTrue(window.contains("окно водителя"))
+        assertTrue(window.contains("стекло переднее левое"))
+        val drive = ExternalApiVoiceAliasesRu.forCanCommand(
+            AutomationCanBus.VEHICLE,
+            MbCanKnownVehiclePropertyId.VEHICLE_DRIVEMODE,
+            "Режим движения",
+        )
+        assertTrue(drive.contains("спорт"))
+        assertTrue(drive.contains("режим снег"))
     }
 
     @Test
