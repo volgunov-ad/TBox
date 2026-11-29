@@ -2,9 +2,10 @@
 """
 Dashing Store — менеджер каталога (Windows / любой Python с tkinter).
 
-Открывает локальную sync-папку AppStore (Яндекс.Диск / Mail.ru),
-показывает приложения, правит описания, ставит/меняет APK, пишет
-catalog.meta.json + version.json + catalog.json.
+Открывает две локальные sync-папки AppStore (Яндекс.Диск и Mail.ru).
+Яндекс.Диск — источник правок. Каждая запись приводит Mail.ru к тому же
+дереву и удаляет там файлы, которых в источнике уже нет. Пути помнятся
+между запусками.
 """
 
 from __future__ import annotations
@@ -60,13 +61,11 @@ from appstore_catalog import (  # noqa: E402
     hu_label,
     install_mode_from_label,
     install_mode_label,
-    list_channel_apps_dirs,
     load_sections,
     migrate_legacy_catalog,
     move_section,
     read_changelog,
     remove_download_files,
-    resolve_apps_dir,
     scan_apps,
     set_apk,
     set_icon,
@@ -75,6 +74,19 @@ from appstore_catalog import (  # noqa: E402
     validate_downloads_folder,
     write_catalog,
     write_changelog,
+    META_NAME,
+)
+from appstore_sync import (  # noqa: E402
+    ApplyReport,
+    ManagerSettings,
+    apply_appstore_root,
+    apply_catalog_to_roots,
+    channel_is_published,
+    channel_of_apps_dir,
+    default_settings_path,
+    resolve_channel_apps_dir,
+    load_manager_settings,
+    save_manager_settings,
 )
 
 
@@ -82,30 +94,63 @@ class AppStoreManagerApp:
     def __init__(self, root: Tk) -> None:
         self.root = root
         self.root.title("Dashing Store — менеджер каталога")
-        self.root.geometry("1100x780")
-        self.root.minsize(900, 620)
+        self.root.geometry("1100x820")
+        self.root.minsize(900, 660)
 
-        self.appstore_root: Path | None = None
+        self.yandex_root: Path | None = None
+        self.mail_root: Path | None = None
         self.apps_dir: Path | None = None
         self.channel = StringVar(value="release")
-        self.status = StringVar(value="Укажите папку AppStore (sync с облаком)")
+        self.status = StringVar(value="Укажите папки Яндекс.Диска и Mail.ru")
+        self.yandex_path_var = StringVar(value="Яндекс.Диск: не выбрана")
+        self.mail_path_var = StringVar(value="Mail.ru: не выбрана")
         self.records: list[AppRecord] = []
         self.selected_id: str | None = None
         self._loaded_snapshot: tuple | None = None
         self._current_channel = self.channel.get()
         self._section_ids_order: list[str] = []
+        self._settings_path = default_settings_path()
+        self._pending_publish = False
+        self._mail_stale = False
+        self._seed_only_channels: set[str] = set()
+        self._mail_hold: set[str] = set()
+        self._write_actions: list = []
 
         self._build_ui()
         self._set_form_enabled(False)
         self.root.bind_all("<Control-s>", lambda _e: self.save_meta())
         self.root.bind_all("<Control-S>", lambda _e: self.save_meta())
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self._restore_settings()
+
+    def _write_button(self, parent, **kwargs):
+        button = ttk.Button(parent, **kwargs)
+        self._write_actions.append(button)
+        return button
+
+    def _set_write_actions_enabled(self, enabled: bool) -> None:
+        state = NORMAL if enabled else DISABLED
+        for widget in self._write_actions:
+            widget.configure(state=state)
+
+    def _show_status(self, text: str) -> None:
+        marker = "Mail.ru не обновлена"
+        text = text.replace(f" · {marker}", "").replace(marker, "").strip(" ·")
+        if (self._mail_stale or self._mail_hold) and text:
+            text = f"{text} · {marker}"
+        elif self._mail_stale or self._mail_hold:
+            text = marker
+        self.status.set(text)
 
     def _build_ui(self) -> None:
         top = ttk.Frame(self.root, padding=8)
         top.pack(fill=X)
 
-        ttk.Button(top, text="Папка AppStore…", command=self.choose_root).pack(side=LEFT)
+        ttk.Button(top, text="Яндекс.Диск…", command=lambda: self.choose_root("yandex")).pack(side=LEFT)
+        ttk.Button(top, text="Mail.ru…", command=lambda: self.choose_root("mail")).pack(
+            side=LEFT,
+            padx=(8, 0),
+        )
         ttk.Label(top, text="Канал:").pack(side=LEFT, padx=(12, 4))
         channel = ttk.Combobox(
             top,
@@ -117,12 +162,17 @@ class AppStoreManagerApp:
         channel.pack(side=LEFT)
         channel.bind("<<ComboboxSelected>>", lambda _e: self.on_channel_changed())
         ttk.Button(top, text="Обновить", command=self.user_reload).pack(side=LEFT, padx=8)
-        ttk.Button(top, text="Добавить…", command=self.add_dialog).pack(side=LEFT)
-        ttk.Button(top, text="Разделы…", command=self.sections_dialog).pack(side=LEFT, padx=8)
-        ttk.Button(top, text="Пересобрать catalog.json", command=self.rebuild_catalog).pack(
+        self._write_button(top, text="Добавить…", command=self.add_dialog).pack(side=LEFT)
+        self._write_button(top, text="Разделы…", command=self.sections_dialog).pack(side=LEFT, padx=8)
+        self._write_button(top, text="Пересобрать catalog.json", command=self.rebuild_catalog).pack(
             side=LEFT,
             padx=8,
         )
+
+        paths = ttk.Frame(self.root, padding=(8, 0))
+        paths.pack(fill=X)
+        ttk.Label(paths, textvariable=self.yandex_path_var, wraplength=1060).pack(anchor=W, fill=X)
+        ttk.Label(paths, textvariable=self.mail_path_var, wraplength=1060).pack(anchor=W, fill=X)
 
         self.path_label = ttk.Label(self.root, text="Папка apps: —", padding=(8, 0))
         self.path_label.pack(fill=X)
@@ -218,7 +268,7 @@ class AppStoreManagerApp:
         )
         self.sections_list.pack(side=LEFT, fill=X, expand=True)
         self.sections_list.bind("<<ListboxSelect>>", self._on_sections_select)
-        ttk.Button(sections_col, text="Разделы…", command=self.sections_dialog).pack(
+        self._write_button(sections_col, text="Разделы…", command=self.sections_dialog).pack(
             side=LEFT,
             padx=6,
             anchor="n",
@@ -237,11 +287,11 @@ class AppStoreManagerApp:
 
         btns = ttk.Frame(form)
         btns.pack(fill=X, pady=10)
-        ttk.Button(btns, text="Сохранить (Ctrl+S)", command=self.save_meta).pack(side=LEFT)
-        ttk.Button(btns, text="Заменить APK…", command=self.replace_apk).pack(side=LEFT, padx=8)
-        ttk.Button(btns, text="Иконка…", command=self.replace_icon).pack(side=LEFT)
+        self._write_button(btns, text="Сохранить (Ctrl+S)", command=self.save_meta).pack(side=LEFT)
+        self._write_button(btns, text="Заменить APK…", command=self.replace_apk).pack(side=LEFT, padx=8)
+        self._write_button(btns, text="Иконка…", command=self.replace_icon).pack(side=LEFT)
         ttk.Button(btns, text="Открыть папку", command=self.open_folder).pack(side=LEFT, padx=8)
-        ttk.Button(btns, text="Удалить приложение…", command=self.delete_selected).pack(side=RIGHT)
+        self._write_button(btns, text="Удалить приложение…", command=self.delete_selected).pack(side=RIGHT)
 
         # --- Files tab ---
         ttk.Label(
@@ -280,10 +330,10 @@ class AppStoreManagerApp:
 
         files_btns = ttk.Frame(files_tab)
         files_btns.pack(fill=X, pady=6)
-        ttk.Button(files_btns, text="Добавить файлы…", command=self.add_download_files_ui).pack(
+        self._write_button(files_btns, text="Добавить файлы…", command=self.add_download_files_ui).pack(
             side=LEFT,
         )
-        ttk.Button(
+        self._write_button(
             files_btns,
             text="Удалить выбранные…",
             command=self.remove_download_files_ui,
@@ -314,12 +364,12 @@ class AppStoreManagerApp:
 
         ch_btns = ttk.Frame(changelog_tab)
         ch_btns.pack(fill=X, pady=8)
-        ttk.Button(
+        self._write_button(
             ch_btns,
             text="Сохранить changelog.ru / .en",
             command=self.save_changelogs,
         ).pack(side=LEFT)
-        ttk.Button(
+        self._write_button(
             ch_btns,
             text="Сохранить всё (описание + changelog)",
             command=self.save_meta,
@@ -341,7 +391,7 @@ class AppStoreManagerApp:
         self.sections_list.delete(0, END)
         self._section_ids_order = []
         try:
-            sections = load_sections(self._current_apps_dir()) if self.appstore_root or self.apps_dir else []
+            sections = load_sections(self._current_apps_dir()) if self._primary_root() or self.apps_dir else []
         except Exception:
             sections = []
         if not sections:
@@ -361,6 +411,8 @@ class AppStoreManagerApp:
         self._on_sections_select()
 
     def _set_form_enabled(self, enabled: bool) -> None:
+        if self._read_only():
+            enabled = False
         state = NORMAL if enabled else DISABLED
         for widget in self._editable_widgets:
             if isinstance(widget, ttk.Combobox):
@@ -376,6 +428,7 @@ class AppStoreManagerApp:
                 self.sections_list.configure(state=DISABLED)
         except Exception:
             pass
+        self._set_write_actions_enabled(not self._read_only())
 
     @staticmethod
     def _set_text(widget: ScrolledText, body: str) -> None:
@@ -452,58 +505,292 @@ class AppStoreManagerApp:
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
-    def choose_root(self) -> None:
+    def _primary_root(self) -> Path | None:
+        """Yandex is the tree the manager reads. Mail.ru is the fallback only if Yandex is missing."""
+        if self.yandex_root is not None and self.yandex_root.exists():
+            return self.yandex_root
+        if self.mail_root is not None and self.mail_root.exists():
+            return self.mail_root
+        if self.yandex_root is not None:
+            return self.yandex_root
+        return self.mail_root
+
+    def _mail_is_fallback(self) -> bool:
+        return (
+            self.yandex_root is not None
+            and not self.yandex_root.exists()
+            and self.mail_root is not None
+            and self.mail_root.exists()
+        )
+
+    def _read_only(self) -> bool:
+        """Yandex path is saved but missing: Mail.ru can be viewed, not edited."""
+        return self._mail_is_fallback()
+
+    def _refuse_if_readonly(self) -> bool:
+        if not self._read_only():
+            return False
+        messagebox.showinfo(
+            "Только просмотр",
+            "Яндекс.Диск не найден — правки не записываются",
+        )
+        return True
+
+    def _refresh_path_labels(self) -> None:
+        self.yandex_path_var.set(self._root_label("Яндекс.Диск", self.yandex_root))
+        self.mail_path_var.set(self._root_label("Mail.ru", self.mail_root))
+
+    @staticmethod
+    def _root_label(title: str, root: Path | None) -> str:
+        if root is None:
+            return f"{title}: не выбрана"
+        if not root.exists():
+            return f"{title}: {root} (не найдена)"
+        return f"{title}: {root}"
+
+    def _save_roots(self) -> None:
+        save_manager_settings(
+            ManagerSettings(
+                yandex_root="" if self.yandex_root is None else str(self.yandex_root),
+                mail_root="" if self.mail_root is None else str(self.mail_root),
+                mail_hold=sorted(self._mail_hold),
+            ),
+            self._settings_path,
+        )
+
+    def _restore_settings(self) -> None:
+        settings = load_manager_settings(self._settings_path)
+        self.yandex_root = Path(settings.yandex_root) if settings.yandex_root else None
+        self.mail_root = Path(settings.mail_root) if settings.mail_root else None
+        self._mail_hold = set(settings.mail_hold)
+        self._mail_stale = bool(self._mail_hold)
+        self._refresh_path_labels()
+        primary = self._primary_root()
+        if primary is None:
+            self._show_status("Укажите папки Яндекс.Диска и Mail.ru")
+            return
+        if not primary.exists():
+            self._show_status(f"Сохранённая папка не найдена: {primary}")
+            return
+        if self.reload(report_errors=False):
+            self._reconcile_mail()
+
+    def _normalize_picked_root(self, chosen: Path, *, set_channel: bool) -> Path:
+        if chosen.name == "apps" and chosen.parent.name in ("release", "dev"):
+            if set_channel:
+                self.channel.set(chosen.parent.name)
+                self._current_channel = chosen.parent.name
+            return chosen.parent.parent
+        if chosen.name in ("release", "dev"):
+            if set_channel:
+                self.channel.set(chosen.name)
+                self._current_channel = chosen.name
+            return chosen.parent
+        return chosen
+
+    def _format_publish_note(self, reports: list[ApplyReport]) -> str:
+        if not reports:
+            return ""
+        copied = sum(len(item.copied) for item in reports)
+        removed = sum(len(item.removed) for item in reports)
+        if copied == 0 and removed == 0:
+            return "Mail.ru совпадает"
+        return f"Mail.ru: записано {copied}, удалено устаревших {removed}"
+
+    def _require_distinct_roots(self) -> None:
+        if self.yandex_root is None or self.mail_root is None:
+            return
+        if not self.yandex_root.exists() or not self.mail_root.exists():
+            missing = self.yandex_root if not self.yandex_root.exists() else self.mail_root
+            raise RuntimeError(
+                f"Изменения записаны в открытую папку. Вторая папка недоступна: {missing}",
+            )
+        if self.yandex_root.resolve() == self.mail_root.resolve():
+            raise RuntimeError("Папки Яндекс.Диска и Mail.ru совпадают — укажите две разные")
+
+    def _remember_if_seed_only(self, apps_dir: Path) -> None:
+        """Remember a Yandex channel that has no published catalog yet."""
+        channel = channel_of_apps_dir(apps_dir) or self.channel.get()
+        if channel in ("release", "dev") and not channel_is_published(apps_dir):
+            self._seed_only_channels.add(channel)
+
+    def _confirm_overwrite_of_published_mail(self, apps_dir: Path) -> bool | None:
+        """
+        Ask before a seed-only Yandex channel replaces a published Mail.ru channel.
+
+        ``None`` means the user refused and Mail.ru must be left as it is.
+        ``True`` allows mirroring a still-unpublished source.
+        """
+        channel = channel_of_apps_dir(apps_dir) or self.channel.get()
+        if channel not in ("release", "dev") or self.mail_root is None:
+            return False
+        if channel not in self._seed_only_channels and channel not in self._mail_hold:
+            return False
+        if not channel_is_published(self.mail_root / channel / "apps"):
+            self._seed_only_channels.discard(channel)
+            if channel in self._mail_hold:
+                self._mail_hold.discard(channel)
+                self._save_roots()
+            return False
+        overwrite = messagebox.askyesno(
+            "Mail.ru",
+            "На Mail.ru есть каталог, на Яндекс.Диске его нет. Перезаписать Mail.ru?",
+        )
+        if not overwrite:
+            self._mail_hold.add(channel)
+            self._save_roots()
+            return None
+        self._seed_only_channels.discard(channel)
+        self._mail_hold.discard(channel)
+        self._save_roots()
+        return True
+
+    def _publish_current(self, apps_dir: Path | None = None) -> str:
+        if self.yandex_root is None or self.mail_root is None:
+            return ""
+        try:
+            self._require_distinct_roots()
+            if apps_dir is None:
+                apps_dir = self._current_apps_dir()
+            allow_unpublished = self._confirm_overwrite_of_published_mail(apps_dir)
+            if allow_unpublished is None:
+                self._mail_stale = True
+                return "На Яндекс.Диске каталог канала не опубликован — Mail.ru не тронута"
+            reports = apply_catalog_to_roots(
+                apps_dir,
+                [self.yandex_root, self.mail_root],
+                allow_unpublished_source=allow_unpublished,
+            )
+        except Exception:
+            self._mail_stale = True
+            raise
+        self._mail_stale = bool(self._mail_hold)
+        return self._format_publish_note(reports)
+
+    def _publish_all_channels(self) -> str:
+        if self.yandex_root is None or not self.yandex_root.exists():
+            return ""
+        if self.mail_root is None:
+            return ""
+        try:
+            self._require_distinct_roots()
+            reports = apply_appstore_root(
+                self.yandex_root,
+                [self.yandex_root, self.mail_root],
+                skip_channels=self._mail_hold,
+            )
+        except Exception:
+            self._mail_stale = True
+            raise
+        self._mail_stale = bool(self._mail_hold)
+        return self._format_publish_note(reports)
+
+    def _reconcile_mail(self) -> None:
+        """Bring every published Yandex channel onto Mail.ru."""
+        if (
+            self.yandex_root is None
+            or self.mail_root is None
+            or not self.yandex_root.exists()
+            or not self.mail_root.exists()
+        ):
+            return
+        try:
+            note = self._publish_all_channels()
+        except Exception as exc:
+            self._show_status(f"{self.status.get()} · {exc}")
+            return
+        if note and note not in self.status.get():
+            self._show_status(f"{self.status.get()} · {note}")
+        else:
+            self._show_status(self.status.get())
+
+    def choose_root(self, which: str) -> None:
+        if which not in ("yandex", "mail"):
+            return
         if not self._confirm_discard():
             return
-        path = filedialog.askdirectory(title="Папка AppStore (или release/apps)")
+        title = (
+            "Папка AppStore — Яндекс.Диск"
+            if which == "yandex"
+            else "Папка AppStore — Mail.ru"
+        )
+        path = filedialog.askdirectory(title=title)
         if not path:
             return
         try:
-            chosen = Path(path)
-            # If user picked apps/ or release/, climb to AppStore when possible
-            root = chosen
-            if chosen.name == "apps" and chosen.parent.name in ("release", "dev"):
-                root = chosen.parent.parent
-                self.channel.set(chosen.parent.name)
-            elif chosen.name in ("release", "dev"):
-                root = chosen.parent
-                self.channel.set(chosen.name)
-            self.appstore_root = root
-            self._current_channel = self.channel.get()
+            root = self._normalize_picked_root(
+                Path(path).expanduser().resolve(),
+                set_channel=(which == "yandex"),
+            )
+            candidate_yandex = root if which == "yandex" else self.yandex_root
+            candidate_mail = root if which == "mail" else self.mail_root
+            if (
+                candidate_yandex is not None
+                and candidate_mail is not None
+                and candidate_yandex.exists()
+                and candidate_mail.exists()
+                and candidate_yandex.resolve() == candidate_mail.resolve()
+            ):
+                raise RuntimeError("Папки Яндекс.Диска и Mail.ru должны быть разными")
+            if which == "yandex":
+                self.yandex_root = root
+            else:
+                if self.mail_root is None or self.mail_root.resolve() != root.resolve():
+                    self._mail_hold.clear()
+                    self._mail_stale = False
+                self.mail_root = root
+            self._save_roots()
+            self._refresh_path_labels()
+            if which == "mail" and self.yandex_root is not None and self.yandex_root.exists():
+                note = self._publish_all_channels()
+                base = self.status.get()
+                self._show_status(f"{base} · {note}" if note else base)
+                return
             self.selected_id = None
-            channels = list_channel_apps_dirs(root)
-            if not channels:
-                # Single apps dir
-                self.apps_dir = resolve_apps_dir(chosen)
-                self.appstore_root = self.apps_dir.parent.parent if self.apps_dir.name == "apps" else root
-            ensure_seed_meta(channels.get(self.channel.get()) or resolve_apps_dir(chosen))
+            self.apps_dir = None
             self.reload()
+            if which == "yandex":
+                self._reconcile_mail()
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
+            if self._mail_stale:
+                self._show_status(f"{self.status.get()} · {exc}")
 
     def _current_apps_dir(self) -> Path:
-        if self.appstore_root is not None:
-            channels = list_channel_apps_dirs(self.appstore_root)
-            channel = self.channel.get()
-            if channel in channels:
-                return channels[channel]
+        primary = self._primary_root()
+        if primary is not None and primary.exists():
+            return resolve_channel_apps_dir(
+                primary,
+                self.channel.get(),
+                create=not self._read_only(),
+            )
         if self.apps_dir is not None:
             return self.apps_dir
-        raise RuntimeError("Сначала выберите папку AppStore")
+        raise RuntimeError("Сначала выберите папку Яндекс.Диска или Mail.ru")
 
-    def reload(self) -> None:
+    def reload(self, report_errors: bool = True) -> bool:
         try:
             apps_dir = self._current_apps_dir()
-            apps_dir.mkdir(parents=True, exist_ok=True)
-            ensure_seed_meta(apps_dir)
-            report = migrate_legacy_catalog(apps_dir)
-            if report.changed:
-                channel = self.channel.get()
-                body = "\n".join(report.summary_lines())
-                messagebox.showinfo(
-                    "Миграция каталога",
-                    f"Каталог {channel} переведён на новый формат\n\n{body}",
-                )
+            readonly = self._read_only()
+            if readonly:
+                self._pending_publish = False
+                if not apps_dir.is_dir():
+                    raise FileNotFoundError(f"Нет папки канала: {apps_dir}")
+            else:
+                self._remember_if_seed_only(apps_dir)
+                apps_dir.mkdir(parents=True, exist_ok=True)
+                meta_existed = (apps_dir / META_NAME).is_file()
+                seeded = ensure_seed_meta(apps_dir)
+                report = migrate_legacy_catalog(apps_dir)
+                if report.changed or (seeded and meta_existed):
+                    self._pending_publish = True
+                if report.changed:
+                    channel = self.channel.get()
+                    body = "\n".join(report.summary_lines())
+                    messagebox.showinfo(
+                        "Миграция каталога",
+                        f"Каталог {channel} переведён на новый формат\n\n{body}",
+                    )
             self.apps_dir = apps_dir
             self.path_label.configure(text=f"Папка apps: {apps_dir}")
             self.records = scan_apps(apps_dir)
@@ -539,7 +826,18 @@ class AppStoreManagerApp:
                     values=(record.meta.id, record.meta.title, version, state),
                     tags=("problem",) if problems else (),
                 )
-            self.status.set(f"Приложений: {len(self.records)}")
+            note = ""
+            if self._pending_publish:
+                note = self._publish_current(apps_dir)
+                self._pending_publish = False
+            status = f"Приложений: {len(self.records)}"
+            if readonly:
+                status += " · Яндекс.Диск не найден — только просмотр"
+            if note:
+                status += f" · {note}"
+            self._show_status(status)
+            self._refresh_path_labels()
+            self._set_write_actions_enabled(not readonly)
             if self.selected_id and self.tree.exists(self.selected_id):
                 self.tree.selection_set(self.selected_id)
                 self.tree.see(self.selected_id)
@@ -548,8 +846,13 @@ class AppStoreManagerApp:
                 self.selected_id = None
                 self._clear_form()
                 self._set_form_enabled(False)
+            return True
         except Exception as exc:
-            messagebox.showerror("Ошибка", str(exc))
+            self._pending_publish = False
+            self._show_status(str(exc))
+            if report_errors:
+                messagebox.showerror("Ошибка", str(exc))
+            return False
 
     def user_reload(self) -> None:
         if self._confirm_discard():
@@ -687,6 +990,8 @@ class AppStoreManagerApp:
         return None if record is None else record.folder
 
     def save_changelogs(self) -> None:
+        if self._refuse_if_readonly():
+            return
         folder = self._selected_folder()
         if folder is None:
             return
@@ -698,9 +1003,11 @@ class AppStoreManagerApp:
                 path = find_changelog_file(folder, lang)
                 if path is not None and path.stat().st_size > 0:
                     flags.append(path.name)
-            self.status.set(
+            note = self._publish_current()
+            suffix = f" · {note}" if note else ""
+            self._show_status(
                 f"Changelog сохранён ({', '.join(flags) if flags else 'пустые файлы'}): "
-                f"{self.selected_id}",
+                f"{self.selected_id}{suffix}",
             )
             if self._loaded_snapshot is not None:
                 current = self._form_snapshot()
@@ -709,9 +1016,12 @@ class AppStoreManagerApp:
             messagebox.showerror("Ошибка", str(exc))
 
     def save_meta(self, reload_after: bool = True) -> bool:
+        if self._refuse_if_readonly():
+            return False
         if not self.selected_id:
             return False
         try:
+            self._remember_if_seed_only(self._current_apps_dir())
             meta = self._meta_from_form()
             if meta.id != self.selected_id:
                 raise ValueError("id менять нельзя (создайте новое приложение)")
@@ -721,16 +1031,31 @@ class AppStoreManagerApp:
                 for lang in ("ru", "en"):
                     write_changelog(folder, lang, self._get_changelog_text(lang))
             write_catalog(self._current_apps_dir())
-            self.status.set(f"Сохранено: {meta.id} (описание + changelog.ru/en)")
             self._loaded_snapshot = self._form_snapshot()
-            if reload_after:
-                self.reload()
-            return True
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
             return False
+        self._pending_publish = True
+        if reload_after:
+            self.reload()
+            return True
+        try:
+            note = self._publish_current()
+        except Exception as exc:
+            self._pending_publish = False
+            messagebox.showerror("Ошибка", str(exc))
+            self._show_status(
+                f"Сохранено: {meta.id} (описание + changelog.ru/en) · Mail.ru не обновлена",
+            )
+            return True
+        self._pending_publish = False
+        suffix = f" · {note}" if note else ""
+        self._show_status(f"Сохранено: {meta.id} (описание + changelog.ru/en){suffix}")
+        return True
 
     def add_download_files_ui(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self.selected_id or not self._confirm_discard():
             return
         paths = filedialog.askopenfilenames(title="Файлы для Загрузок")
@@ -744,6 +1069,7 @@ class AppStoreManagerApp:
         try:
             apps_dir = self._current_apps_dir()
             record = next((r for r in self.records if r.meta.id == self.selected_id), None)
+            wrote_folder = False
             if record is not None and not record.meta.downloadsFolder.strip():
                 title = record.meta.title or self.selected_id
                 try:
@@ -753,19 +1079,26 @@ class AppStoreManagerApp:
                 meta = copy.deepcopy(record.meta)
                 meta.downloadsFolder = folder
                 upsert_meta(apps_dir, meta)
+                wrote_folder = True
             try:
                 added = add_download_files(apps_dir, self.selected_id, list(paths), replace=False)
             except FileExistsError as exc:
                 names = str(exc)
                 if not messagebox.askyesno("Заменить файлы", f"Заменить: {names}?"):
+                    if wrote_folder:
+                        self._pending_publish = True
+                        self.reload()
                     return
                 added = add_download_files(apps_dir, self.selected_id, list(paths), replace=True)
-            self.status.set(f"Файлов добавлено: {len(added)}")
+            self._pending_publish = True
+            self._show_status(f"Файлов добавлено: {len(added)}")
             self.reload()
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
     def remove_download_files_ui(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self.selected_id:
             return
         selected = list(self.files_tree.selection())
@@ -779,11 +1112,14 @@ class AppStoreManagerApp:
             return
         try:
             remove_download_files(self._current_apps_dir(), self.selected_id, selected)
+            self._pending_publish = True
             self.reload()
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
     def sections_dialog(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self._confirm_discard():
             return
         try:
@@ -824,6 +1160,14 @@ class AppStoreManagerApp:
             sel = tree.selection()
             return sel[0] if sel else None
 
+        last_note = {"text": ""}
+
+        def publish() -> None:
+            note = self._publish_current(apps_dir)
+            if note:
+                last_note["text"] = note
+                self._show_status(note)
+
         def add() -> None:
             title, title_en = self._ask_section_fields(dlg)
             if title is None:
@@ -831,6 +1175,7 @@ class AppStoreManagerApp:
             try:
                 add_section(apps_dir, title, title_en or "")
                 refresh()
+                publish()
             except Exception as exc:
                 messagebox.showerror("Ошибка", str(exc), parent=dlg)
 
@@ -851,6 +1196,7 @@ class AppStoreManagerApp:
             try:
                 update_section(apps_dir, sid, title, title_en or "")
                 refresh()
+                publish()
             except Exception as exc:
                 messagebox.showerror("Ошибка", str(exc), parent=dlg)
 
@@ -870,6 +1216,7 @@ class AppStoreManagerApp:
             try:
                 delete_section(apps_dir, sid)
                 refresh()
+                publish()
             except Exception as exc:
                 messagebox.showerror("Ошибка", str(exc), parent=dlg)
 
@@ -880,6 +1227,7 @@ class AppStoreManagerApp:
             try:
                 move_section(apps_dir, sid, delta)
                 refresh()
+                publish()
                 if tree.exists(sid):
                     tree.selection_set(sid)
             except Exception as exc:
@@ -896,6 +1244,8 @@ class AppStoreManagerApp:
         def close() -> None:
             dlg.destroy()
             self.reload()
+            if last_note["text"]:
+                self._show_status(f"{self.status.get()} · {last_note['text']}")
 
         ttk.Button(btns, text="Закрыть", command=close).pack(side=RIGHT)
         dlg.protocol("WM_DELETE_WINDOW", close)
@@ -942,6 +1292,8 @@ class AppStoreManagerApp:
         return result["title"], result["titleEn"]
 
     def replace_apk(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self.selected_id or not self._confirm_discard():
             return
         path = filedialog.askopenfilename(
@@ -989,14 +1341,17 @@ class AppStoreManagerApp:
                         "Смена подписи",
                         f"{exc}\n\nЗаменить pin на сертификат этого APK?",
                     ):
+                        self._pending_publish = True
+                        self.reload()
                         return
                     allow_cert_change = True
             write_catalog(self._current_apps_dir())
-            self.status.set(
-                f"APK [{release.flavor}]: {release.apkFileName} — "
-                f"{info.summary()} [{info.source}]",
-            )
+            self._pending_publish = True
             self.reload()
+            self._show_status(
+                f"APK [{release.flavor}]: {release.apkFileName} — "
+                f"{info.summary()} [{info.source}] · {self.status.get()}",
+            )
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
@@ -1040,6 +1395,8 @@ class AppStoreManagerApp:
         return result["value"]
 
     def replace_icon(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self.selected_id or not self._confirm_discard():
             return
         path = filedialog.askopenfilename(
@@ -1053,12 +1410,15 @@ class AppStoreManagerApp:
             return
         try:
             dest = set_icon(self._current_apps_dir(), self.selected_id, Path(path))
-            self.status.set(f"Иконка: {dest.name}")
+            self._pending_publish = True
             self.reload()
+            self._show_status(f"Иконка: {dest.name} · {self.status.get()}")
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
     def delete_selected(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self.selected_id:
             return
         if not messagebox.askyesno(
@@ -1069,19 +1429,25 @@ class AppStoreManagerApp:
         try:
             delete_app(self._current_apps_dir(), self.selected_id, remove_files=True)
             self.selected_id = None
+            self._pending_publish = True
             self.reload()
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
     def rebuild_catalog(self) -> None:
+        if self._refuse_if_readonly():
+            return
         try:
             out = write_catalog(self._current_apps_dir())
-            self.status.set(f"Записан {out}")
-            messagebox.showinfo("catalog.json", f"Обновлён:\n{out}")
+            self._pending_publish = True
+            self.reload()
+            messagebox.showinfo("catalog.json", f"Обновлён:\n{out}\n\n{self.status.get()}")
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
     def add_dialog(self) -> None:
+        if self._refuse_if_readonly():
+            return
         if not self._confirm_discard():
             return
         try:
@@ -1202,6 +1568,7 @@ class AppStoreManagerApp:
                 )
                 dlg.destroy()
                 self.selected_id = meta.id
+                self._pending_publish = True
                 self.reload()
             except Exception as exc:
                 messagebox.showerror("Ошибка", str(exc), parent=dlg)
