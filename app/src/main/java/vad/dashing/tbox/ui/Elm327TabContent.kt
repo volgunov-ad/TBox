@@ -102,6 +102,7 @@ fun elm327ErrorText(code: String): String {
         "not_elm327" -> R.string.elm327_err_not_elm327
         "Bluetooth disabled" -> R.string.elm327_err_bt_disabled
         "bt_off" -> R.string.elm327_status_bt_off
+        "no_permission" -> R.string.elm327_bt_permission_needed
         "fc_setup_failed" -> R.string.elm327_err_fc_setup_failed
         "session_open_failed" -> R.string.elm327_err_session_open_failed
         "read_failed" -> R.string.elm327_err_read_failed
@@ -133,6 +134,20 @@ private fun Elm327SectionBanner(enabled: Boolean, connected: Boolean) {
         style = MaterialTheme.typography.tboxCaption,
         color = MaterialTheme.colorScheme.error,
     )
+}
+
+private fun cancelElmDiscovery(context: Context) {
+    val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        return
+    }
+    try {
+        adapter.cancelDiscovery()
+    } catch (_: SecurityException) {
+    }
 }
 
 @Composable
@@ -228,7 +243,7 @@ fun Elm327TabContent(
         if (diagPackLastCompletedAtMs <= 0L) return@LaunchedEffect
         exportAfterDiagPack = false
         val result = withContext(Dispatchers.IO) {
-            runCatching { ObdDtcExport.writeToDownloads() }
+            runCatching { ObdDtcExport.writeToDownloads(context) }
         }
         if (result.isSuccess) {
             Toast.makeText(
@@ -281,7 +296,10 @@ fun Elm327TabContent(
             filter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        onDispose { context.unregisterReceiver(discoveryReceiver) }
+        onDispose {
+            context.unregisterReceiver(discoveryReceiver)
+            cancelElmDiscovery(context)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -345,6 +363,7 @@ fun Elm327TabContent(
     val statusLabel = when {
         !enabled -> stringResource(R.string.elm327_status_stopped)
         selectedAddress.isBlank() -> stringResource(R.string.elm327_status_no_device)
+        status == "no_permission" -> stringResource(R.string.elm327_bt_permission_needed)
         status == "bt_off" || (!bluetoothEnabled && status != "enabling_bt") ->
             stringResource(R.string.elm327_status_bt_off)
         status == "enabling_bt" -> stringResource(R.string.elm327_status_enabling_bt)
@@ -784,7 +803,7 @@ fun Elm327TabContent(
                         onClick = {
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    runCatching { ObdDtcExport.writeToDownloads() }
+                                    runCatching { ObdDtcExport.writeToDownloads(context) }
                                 }
                                 if (result.isSuccess) {
                                     Toast.makeText(
