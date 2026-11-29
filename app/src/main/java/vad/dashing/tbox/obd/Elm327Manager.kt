@@ -7,14 +7,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.coroutineContext
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.coroutineContext
 
 /**
  * Owns ELM327 Bluetooth lifecycle, Mode 01 polling for interested PIDs,
@@ -63,6 +65,8 @@ class Elm327Manager(
     private var noDataStreak = 0
     /** ATDP/ATDPN already re-read after a real Mode 01 reply on this session. */
     private var protocolRefreshedAfterData = false
+    /** [Elm327BluetoothPower.ensureEnabled] is used at most once per [start]. */
+    private var btAutoEnableUsed = false
     private var lastPairingAttemptMs = 0L
     private val interestedPidIds = AtomicReference<Set<String>>(emptySet())
     private val dtcRequestPending = AtomicBoolean(false)
@@ -110,6 +114,7 @@ class Elm327Manager(
         lastPairingAttemptMs = 0L
         noDataStreak = 0
         protocolRefreshedAfterData = false
+        btAutoEnableUsed = false
         running = true
         ObdRepository.setLastError(null)
         ObdRepository.setStatus("starting")
@@ -404,16 +409,10 @@ class Elm327Manager(
             }
         }
         // Do not hold [sessionMutex] across connect/init — otherwise stop() cannot close a hung socket.
+        ensureBluetoothRadio()
+        if (!running || !Elm327BluetoothPower.isEnabled()) return
         ObdRepository.setStatus("connecting")
         ObdRepository.setConnected(false)
-        if (!Elm327BluetoothPower.isEnabled()) {
-            ObdRepository.setStatus("enabling_bt")
-            val on = Elm327BluetoothPower.ensureEnabled(context)
-            if (!on) {
-                error("Bluetooth disabled")
-            }
-            if (!running) return
-        }
         maybePairDevice()
         if (!running) return
         val s = Elm327BluetoothSession(deviceAddress)
@@ -471,6 +470,29 @@ class Elm327Manager(
             throw e
         } finally {
             connectingSession.compareAndSet(s, null)
+        }
+    }
+
+    /**
+     * One [Elm327BluetoothPower.ensureEnabled] per [start]. If the radio is still off
+     * (the user switched it off), wait without calling enable() again.
+     */
+    private suspend fun ensureBluetoothRadio() {
+        if (!btAutoEnableUsed) {
+            btAutoEnableUsed = true
+            if (!Elm327BluetoothPower.isEnabled()) {
+                ObdRepository.setStatus("enabling_bt")
+                Elm327BluetoothPower.ensureEnabled(context)
+                if (!running) return
+            }
+        }
+        if (Elm327BluetoothPower.isEnabled()) return
+        ObdRepository.setStatus("bt_off")
+        ObdRepository.setConnected(false)
+        while (scope.isActive && running && !Elm327BluetoothPower.isEnabled()) {
+            withTimeoutOrNull(5_000L) {
+                Elm327BluetoothPower.enabledFlow(context).first { enabled -> enabled }
+            }
         }
     }
 
