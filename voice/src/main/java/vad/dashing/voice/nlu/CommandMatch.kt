@@ -1,5 +1,6 @@
 package vad.dashing.voice.nlu
 
+import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.CatalogAction
 
 /**
@@ -444,9 +445,10 @@ internal object CommandMatch {
      * are the same dismissal.
      * «зачем выключать ночную тему, включи» is the later finite «включи»
      * with an empty object, «её», or the theme itself.
-     * «включи музыку» and «включи подогрев руля» do not revive that write:
-     * the «включи» names another device. The infinitive «выключать» alone
-     * does not cancel a bare follow-up.
+     * «включи музыку», «включи подогрев руля», «включи спорт режим»,
+     * «эко» / «снег» / «грязь», and «включи климат» do not revive that write:
+     * the «включи» names another device from the catalog. The infinitive
+     * «выключать» alone does not cancel a bare follow-up.
      * «дневной свет» and «ходовые огни» are lights, not this dismissal.
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
@@ -471,13 +473,33 @@ internal object CommandMatch {
     }
 
     /**
-     * The finite command names music, the wheel, heat, or another device.
-     * The theme dismissal must not swallow that command.
+     * The finite command names music, the wheel, heat, a drive mode, climate,
+     * or another catalog device. The theme dismissal must not swallow it.
+     * Empty, «её», and the theme itself still revive the theme.
+     * [catalog] is the External API catalog (`voiceAliasesRu`), so a device
+     * that is not in the small token list still counts.
      */
-    internal fun finiteCommandSkipsTheme(phrase: String): Boolean {
+    internal fun finiteCommandSkipsTheme(
+        phrase: String,
+        catalog: ApiCatalog? = null,
+    ): Boolean {
         val last = lastFiniteSpan(phrase) ?: return false
         if (objectIsThemeOrAnaphora(last.tokens)) return false
-        return commandObjectTokens(last.tokens).any { isOtherDeviceToken(it) }
+        val objects = commandObjectTokens(last.tokens)
+        if (objects.any { isOtherDeviceToken(it) }) return true
+        if (catalog == null) return false
+        return catalogNamesNonThemeDevice(objects, catalog)
+    }
+
+    /**
+     * «зачем включать дневные ходовые, выключи музыку»: the later command
+     * names another device, so the early DRL read must not swallow it.
+     * «выключи дневные ходовые» and a bare «выключи» after the lights stay a read.
+     */
+    internal fun laterCommandLeavesRunningLights(phrase: String, catalog: ApiCatalog): Boolean {
+        val objects = commandObjectTokens(lastFiniteSpan(phrase)?.tokens ?: return false)
+        if (objects.isEmpty() || objects.any { it.startsWith("ходов") }) return false
+        return finiteCommandSkipsTheme(phrase, catalog)
     }
 
     private fun lastFiniteSpan(phrase: String): Span? =
@@ -525,12 +547,16 @@ internal object CommandMatch {
         return token.startsWith("свет") && token.length <= 7
     }
 
-    /** «ночная тема» or «ночной режим», not «спорт режим». */
+    /**
+     * «ночная тема» or «ночной режим», not «спорт режим» by itself.
+     * A drive-mode word later in the phrase does not erase «ночную тему»:
+     * that word belongs to the next command.
+     */
     private fun namesDismissableTheme(phrase: String): Boolean {
         val tokens = spokenTokens(phrase)
         if (tokens.none { isSpokenThemeMode(it) }) return false
-        if (tokens.any { isSpokenDriveMode(it) }) return false
         if (mentionsThemeWord(phrase)) return true
+        if (tokens.any { isSpokenDriveMode(it) }) return false
         return tokens.any { it.startsWith("режим") }
     }
 
@@ -890,13 +916,31 @@ internal object CommandMatch {
         return invertedSwitch(action, phrase) != InvertedSwitch.On
     }
 
-    /** «спорт режим руля»: a drive-mode action must not keep a leftover object. */
+    /**
+     * «спорт режим руля»: a drive-mode action must not keep a leftover object.
+     * «зачем выключать ночную тему, включи спорт режим» judges only
+     * «спорт режим». The theme in the reason clause is not that leftover.
+     */
     fun rejectsDrivePhrase(action: CatalogAction, phrase: String): Boolean {
         if (!isDriveMode(action)) return false
         val covered = describedTokens(action)
         if (covered.isEmpty()) return false
-        return contentTokens(phrase).filter { isSpecific(it) }.any { token ->
+        return driveCommandTokens(phrase).filter { isSpecific(it) }.any { token ->
             covered.none { sameStem(it, token) } && !isDriveModeWord(token)
+        }
+    }
+
+    /**
+     * The finite command that names the mode, when there is one.
+     * Otherwise the whole phrase (no verb, or the mode sits on an infinitive).
+     */
+    private fun driveCommandTokens(phrase: String): List<String> {
+        val aimed = finiteCommandSpans(phrase).filter { span ->
+            span.tokens.any { isDriveModeWord(it) }
+        }
+        val tokens = if (aimed.isNotEmpty()) aimed.last().tokens else contentTokens(phrase)
+        return tokens.filter { token ->
+            token !in REASON_WORDS && token != "чего" && token !in ANAPHORA
         }
     }
 
@@ -1293,9 +1337,10 @@ internal object CommandMatch {
                 token !in NEGATION_GLUE
         }
 
-    /** Music, wheel, heat, lights, and the other devices a theme word must not capture. */
+    /** Music, wheel, heat, lights, drive mode, and the other devices a theme word must not capture. */
     private fun isOtherDeviceToken(token: String): Boolean {
         if (isThemeObjectWord(token)) return false
+        if (isSpokenDriveMode(token)) return true
         if (token.startsWith("музык") || token.startsWith("радио") || token.startsWith("плеер")) {
             return true
         }
@@ -1304,6 +1349,47 @@ internal object CommandMatch {
         if (isWheelWord(token) || isHeatWord(token) || isSeatNoun(token)) return true
         if (isSeatVentWord(token) || isFanWord(token) || isGlassWord(token)) return true
         return isExteriorLightNoun(token)
+    }
+
+    /**
+     * The later object matches a catalog action or signal that is not a theme.
+     * Aliases are the External API `voiceAliasesRu` list.
+     */
+    private fun catalogNamesNonThemeDevice(objects: List<String>, catalog: ApiCatalog): Boolean {
+        val text = objects.joinToString(" ")
+        if (text.isBlank()) return false
+        for (action in catalog.actionTypes) {
+            if (isThemeCatalogAction(action)) continue
+            if (!AliasNluMatcher.isVoiceInvokable(action)) continue
+            if (objectHitsDevice(text, actionTexts(action))) return true
+        }
+        for (signal in catalog.signals) {
+            if (signal.id.contains("theme", ignoreCase = true)) continue
+            val aliases = ArrayList<String>(signal.voiceAliasesRu.size + 1)
+            aliases.add(signal.label)
+            aliases.addAll(signal.voiceAliasesRu)
+            if (objectHitsDevice(text, aliases)) return true
+        }
+        return false
+    }
+
+    /** Overlap on «режим» alone is not a device. «спорт» and «люк» are. */
+    private fun objectHitsDevice(text: String, aliases: List<String>): Boolean {
+        val spoken = contentTokens(text).filter { isSpecific(it) && !isThemeObjectWord(it) }
+        if (spoken.isEmpty()) return false
+        for (alias in aliases) {
+            if (!aligns(text, alias)) continue
+            val aliasTokens = contentTokens(alias)
+            if (spoken.any { token -> aliasTokens.any { sameStem(it, token) } }) return true
+        }
+        return false
+    }
+
+    private fun isThemeCatalogAction(action: CatalogAction): Boolean {
+        val type = action.actionType.orEmpty()
+        return type == "set_hu_day_night_theme" ||
+            type == "toggle_app_day_night_theme" ||
+            type == "enable_head_unit_auto_theme"
     }
 
     private fun isCommandVerb(token: String): Boolean = wordMatches(token, VERB_STEMS)

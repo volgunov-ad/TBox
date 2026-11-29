@@ -1475,6 +1475,23 @@ class VoiceCommandSafetyTest {
         val bare = resolve(bareDrl)
         assertTrue("«$bareDrl» → $bare", bare is VoiceIntent.QuerySignal)
         assertEquals("drl", (bare as VoiceIntent.QuerySignal).signal.id)
+        assertQuery("зачем включать дневные ходовые", "drl")
+        val drlThenOff = "зачем включать дневные ходовые, выключи"
+        assertQuery(drlThenOff, "drl")
+        val drlThenMusic = "зачем включать дневные ходовые, выключи музыку"
+        val paused = resolve(drlThenMusic)
+        assertTrue("«$drlThenMusic» → $paused", paused is VoiceIntent.InvokeAction)
+        assertEquals(
+            "media_play_pause",
+            (paused as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val drlThenPlay = "зачем включать дневные ходовые, включи музыку"
+        val played = resolve(drlThenPlay)
+        assertTrue("«$drlThenPlay» → $played", played is VoiceIntent.InvokeAction)
+        assertEquals(
+            "media_play",
+            (played as VoiceIntent.InvokeAction).action.actionType,
+        )
         for (phrase in listOf("выключи ночную", "убери дневную", "выключи дневную")) {
             assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
             assertTrue(resolve(phrase) is VoiceIntent.Clarify)
@@ -1514,6 +1531,27 @@ class VoiceCommandSafetyTest {
             (played as VoiceIntent.InvokeAction).action.actionType,
         )
         assertImmediate(wheel, STEER, "on")
+        val sport = "зачем выключать ночную тему, включи спорт режим"
+        val eco = "зачем выключать ночную тему, включи эко режим"
+        val snow = "зачем выключать ночную тему, включи режим снег"
+        val mud = "зачем выключать ночную тему, включи режим грязь"
+        val sand = "зачем выключать ночную тему, включи режим песок"
+        val climate = "зачем выключать ночную тему, включи климат"
+        val hatch = "зачем выключать ночную тему, включи люк"
+        for (phrase in listOf(sport, eco, snow, mud, sand, climate, hatch)) {
+            assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            val planned = VoiceInvokePlanner.plan(phrase, hu, catalog)
+            assertTrue("«$phrase» $planned", planned is VoiceInvokePlanner.Plan.Fail)
+        }
+        assertImmediate(sport, DRIVE, 1)
+        assertImmediate(eco, DRIVE, 2)
+        assertImmediate(snow, DRIVE, 3)
+        assertImmediate(mud, DRIVE, 4)
+        assertImmediate(sand, DRIVE, 5)
+        assertImmediate(climate, HVAC_POWER, "on")
+        val opened = resolve(hatch)
+        assertTrue("«$hatch» → $opened", opened is VoiceIntent.InvokeAction)
+        assertEquals(SUNROOF, (opened as VoiceIntent.InvokeAction).action.propertyId)
         val hers = "зачем выключать ночную тему, включи её"
         assertFalse(CommandMatch.rejectsNamedThemeWrite(hers))
         val enabled = resolve(hers)
@@ -2118,6 +2156,8 @@ class VoiceCommandSafetyTest {
                     "спорт",
                     "режим снег",
                     "снежный режим",
+                    "режим песок",
+                    "режим грязь",
                 ),
                 signalId = "drive_mode",
                 write = CatalogWriteSchema(
@@ -2127,6 +2167,8 @@ class VoiceCommandSafetyTest {
                         CatalogWriteOption("NOR", 0),
                         CatalogWriteOption("SPT", 1),
                         CatalogWriteOption("SNOW", 3),
+                        CatalogWriteOption("SAND", 5),
+                        CatalogWriteOption("MUD", 4),
                     ),
                 ),
             ),

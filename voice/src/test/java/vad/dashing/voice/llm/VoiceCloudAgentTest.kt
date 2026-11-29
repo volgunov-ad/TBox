@@ -2064,7 +2064,9 @@ class VoiceCloudAgentTest {
         )
         val music = "зачем выключать ночную тему, включи музыку"
         val wheel = "зачем выключать ночную тему, включи подогрев руля"
-        for (phrase in listOf(music, wheel)) {
+        val sport = "зачем выключать ночную тему, включи спорт режим"
+        val climate = "зачем выключать ночную тему, включи климат"
+        for (phrase in listOf(music, wheel, sport, climate)) {
             val wrote = agent.mapToolCall(
                 CloudToolCall(
                     "1",

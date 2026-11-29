@@ -492,7 +492,7 @@ class VoiceCloudAgent(
      * «зачем выключать ночную тему, включи» sets the head-unit theme.
      * Only a theme signal may be promoted. A headlight or seat read stays a read.
      * A past report («сменилась») and a bare «выключи ночную тему» stay reads.
-     * «включи музыку» does not revive the theme.
+     * «включи музыку», «спорт режим», and «климат» do not revive the theme.
      */
     private fun liveHuTheme(
         phrase: String,
