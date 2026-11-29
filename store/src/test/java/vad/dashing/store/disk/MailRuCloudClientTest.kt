@@ -12,17 +12,17 @@ class MailRuCloudClientTest {
 
     @Test
     fun toWeblinkPath_joinsDiskPath() {
-        val client = MailRuCloudClient("voi3/4Lx1RhqV9")
+        val client = MailRuCloudClient("o49B/3BR5ZvGXA")
         assertEquals(
-            "voi3/4Lx1RhqV9/release/apps/catalog.json",
+            "o49B/3BR5ZvGXA/release/apps/catalog.json",
             client.toWeblinkPath("/release/apps/catalog.json"),
         )
         assertEquals(
-            "voi3/4Lx1RhqV9/dev/apps/mqtt/icon.png",
+            "o49B/3BR5ZvGXA/dev/apps/mqtt/icon.png",
             client.toWeblinkPath("dev/apps/mqtt/icon.png"),
         )
         assertEquals(
-            "voi3/4Lx1RhqV9",
+            "o49B/3BR5ZvGXA",
             client.toWeblinkPath("/"),
         )
     }

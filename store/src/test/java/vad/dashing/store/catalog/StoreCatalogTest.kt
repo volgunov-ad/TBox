@@ -288,7 +288,7 @@ class StoreCatalogTest {
     @Test
     fun publicShareUrl_apkBrowseUrl() {
         val yandex = "https://disk.yandex.ru/d/KDaHLxbFtPAjYA"
-        val mail = "https://cloud.mail.ru/public/voi3/4Lx1RhqV9"
+        val mail = "https://cloud.mail.ru/public/o49B/3BR5ZvGXA"
         assertEquals(
             "$yandex/release/apps/phone/tbox-phone-0.1.0.apk",
             StorePublicShareUrl.apkBrowseUrl(

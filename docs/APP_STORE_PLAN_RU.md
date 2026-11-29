@@ -27,7 +27,7 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 | Имя / package | **Dashing Store** / `vad.dashing.store` (модуль `:store`) |
 | Каналы | Имена **release / development** как у OTA Monitor; отдельный share AppStore |
 | Public key магазина | `https://disk.yandex.ru/d/KDaHLxbFtPAjYA` (`BuildConfig.STORE_PUBLIC_KEY`) — **не** ключи OTA Monitor |
-| Зеркало Mail.ru | `https://cloud.mail.ru/public/voi3/4Lx1RhqV9` (`STORE_MAILRU_PUBLIC_URL`, weblink `voi3/4Lx1RhqV9`) |
+| Зеркало Mail.ru | `https://cloud.mail.ru/public/o49B/3BR5ZvGXA` (`STORE_MAILRU_PUBLIC_URL`, weblink `o49B/3BR5ZvGXA`) |
 | Раскладка на share | `/release/apps/…`, `/dev/apps/…` (каталог: `/release/apps/catalog.json`) — **одинаково** на Яндексе и Mail.ru |
 | Хостинг | Яндекс.Диск primary; Mail.ru Cloud — **зеркало 1:1** той же раскладки |
 | Состав каталога | Приложения экосистемы **и сторонние проверенные** APK |
@@ -60,7 +60,7 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 4. Канал release / development — те же public key, что у Monitor.
 5. В каталоге: **Dashing Store** (`tbox-store`), Monitor, MQTT, camd, DCLInstall, лаунчер DCL + минимум один слот под стороннее проверенное приложение (схема полей готова сразу).
 6. Bootstrap: первая установка магазина с USB / из инструкции; из Monitor — кнопка «Все приложения» (если магазин уже стоит). Дальше Store **обновляет сам себя** из той же карточки `tbox-store` (ru/en APK), без отдельного OTA-канала.
-7. Windows-менеджер каталога знает `tbox-store` в seed: при открытии sync-папки дописывает запись, если её ещё нет; публикация — «Заменить APK…» как у остальных.
+7. Windows-менеджер каталога знает `tbox-store` в seed: при открытии папки Яндекс.Диска дописывает запись, если её ещё нет; публикация — «Заменить APK…» как у остальных (то же дерево пишется в Mail.ru).
 
 Вне MVP (фаза 2+):
 
@@ -85,8 +85,8 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
          ├─ install (Intent + FileProvider; REQUEST_INSTALL_PACKAGES)
          └─ optional: dexopt speed (фаза 2 / root)
 
-Mail.ru Cloud ── https://cloud.mail.ru/public/voi3/4Lx1RhqV9
-               зеркало 1:1 (weblink `voi3/4Lx1RhqV9`; listing API
+Mail.ru Cloud ── https://cloud.mail.ru/public/o49B/3BR5ZvGXA
+               зеркало 1:1 (weblink `o49B/3BR5ZvGXA`; listing API
                `GET https://cloud.mail.ru/api/v2/folder?weblink=…`)
 ```
 
@@ -94,7 +94,7 @@ OTA Monitor по-прежнему на своих public key (`version.json` в 
 `dev/` синхронизации TBM). Магазин их не читает.
 
 Клиентский fallback: `StoreCloudFacade` + `MailRuCloudClient` (weblink
-`voi3/4Lx1RhqV9`). В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс /
+`o49B/3BR5ZvGXA`). В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс /
 только Mail.ru.
 
 Переиспользовать из Monitor (вынести в общую библиотеку или скопировать тонкий
@@ -312,20 +312,22 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 
 ## 6. Публикация и инструменты
 
-1. **GUI наполнения (Windows):** `tools/appstore_manager/` — указывает на
-   sync-папку AppStore, список приложений, правка meta, разделы витрины,
-   файлы карточки → Загрузки, замена/добавление APK, запись
-   `catalog.meta.json` + `version.json` + `catalog.json` + одноразовая
-   миграция со старого формата. Инструкция:
-   `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
+1. **GUI наполнения (Windows):** `tools/appstore_manager/` — две локальные
+   sync-папки (Яндекс.Диск и Mail.ru), список приложений, правка meta,
+   разделы витрины, файлы карточки → Загрузки, замена/добавление APK, запись
+   `catalog.meta.json` + `version.json` + `catalog.json` в обе папки
+   (устаревшие файлы удаляются) + одноразовая миграция со старого формата.
+   Инструкция: `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
 2. CLI: `tools/build_apps_catalog.py --apps-dir …/release/apps [--migrate] --write`
    (та же библиотека `appstore_catalog.py`).
 3. Для first-party Gradle-модулей: копировать APK в `apps/<id>/` (GUI или
    вручную), versionCode/versionName в диалоге замены APK.
 4. Для DCLInstall / blank wallpaper: committed APK из `tools/…` / `build.ps1`.
 5. Лаунчер и сторонние: кладут APK в свою папку (доступ на Диске) или через GUI.
-6. Зеркало Mail.ru: после правок в sync Яндекса скопировать то же дерево
-   `release/apps` / `dev/apps` (или второй sync-корень).
+6. Зеркало Mail.ru: менеджер пишет то же дерево `release/apps` / `dev/apps`
+   во вторую локальную sync-папку и удаляет там файлы, которых нет в дереве
+   Яндекс.Диска. Ручное копирование не нужно. Публичная ссылка:
+   `https://cloud.mail.ru/public/o49B/3BR5ZvGXA`.
 7. Bundled fallback catalog в APK — не обязателен в MVP.
 
 ---
@@ -363,7 +365,7 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 | 4 | Модуль `:store` | **сделано (MVP):** UI списка/карточки, download, verify, install Intent; самообновление `tbox-store` (баннер + карточка); unit-тесты парсера |
 | 5 | Связка с Monitor | **сделано:** кнопка на вкладке OTA + `TboxStoreLauncher` / action `vad.dashing.store.action.OPEN` |
 | 6 | Сторонние | Процесс рецензии + первая запись `third-party` в catalog (схема готова; DCL launcher как пример) |
-| 7 | Зеркало Mail.ru | Share + клиентский fallback — **сделано** (`StoreCloudFacade`: Авто / Яндекс / Mail.ru); контент на зеркале нужно синхронизировать вручную |
+| 7 | Зеркало Mail.ru | Share + клиентский fallback — **сделано** (`StoreCloudFacade`: Авто / Яндекс / Mail.ru). Контент в обе локальные папки пишет `tools/appstore_manager` (weblink `o49B/3BR5ZvGXA`) |
 | 8 | Фаза 2 | voice, A10 oneshot, dexopt/root install, свертка OTA Monitor |
 
 ---

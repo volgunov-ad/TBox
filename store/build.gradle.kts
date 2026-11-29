@@ -30,12 +30,12 @@ android {
         buildConfigField(
             "String",
             "STORE_MAILRU_WEBLINK",
-            "\"voi3/4Lx1RhqV9\"",
+            "\"o49B/3BR5ZvGXA\"",
         )
         buildConfigField(
             "String",
             "STORE_MAILRU_PUBLIC_URL",
-            "\"https://cloud.mail.ru/public/voi3/4Lx1RhqV9\"",
+            "\"https://cloud.mail.ru/public/o49B/3BR5ZvGXA\"",
         )
     }
 

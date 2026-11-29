@@ -14,6 +14,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "appstore_manager"))
 
 from apk_manifest import extract_apk_icon, read_apk_info  # noqa: E402
+from appstore_sync import (  # noqa: E402
+    ManagerSettings,
+    apply_appstore_root,
+    apply_catalog_to_roots,
+    default_settings_path,
+    load_manager_settings,
+    mirror_apps_tree,
+    save_manager_settings,
+)
 from appstore_catalog import (  # noqa: E402
     AppMeta,
     CertPinMismatchError,
@@ -745,6 +754,226 @@ class AppStoreCatalogTest(unittest.TestCase):
             self.assertEqual("Demo 2", again.title)
             self.assertEqual(1, len(again.downloadFiles))
             self.assertEqual("a.txt", again.downloadFiles[0].name)
+
+
+class AppStoreDualRootTest(unittest.TestCase):
+    def test_settings_persist_both_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cfg" / "appstore_manager.json"
+            yandex = r"D:\YandexDisk\AppStore каталог"
+            mail = r"E:\Mail.ru Cloud\AppStore"
+            save_manager_settings(
+                ManagerSettings(yandex_root=yandex, mail_root=mail),
+                path,
+            )
+            loaded = load_manager_settings(path)
+            self.assertEqual(yandex, loaded.yandex_root)
+            self.assertEqual(mail, loaded.mail_root)
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(["mailRoot", "yandexRoot"], sorted(raw))
+            self.assertIn("каталог", path.read_text(encoding="utf-8"))
+
+            save_manager_settings(
+                ManagerSettings(yandex_root=yandex, mail_root=r"F:\Другой\AppStore"),
+                path,
+            )
+            again = load_manager_settings(path)
+            self.assertEqual(yandex, again.yandex_root)
+            self.assertEqual(r"F:\Другой\AppStore", again.mail_root)
+
+            missing = load_manager_settings(Path(tmp) / "no-such.json")
+            self.assertEqual("", missing.yandex_root)
+            self.assertEqual("", missing.mail_root)
+
+            path.write_text("{not json", encoding="utf-8")
+            broken = load_manager_settings(path)
+            self.assertEqual("", broken.yandex_root)
+            self.assertEqual("", broken.mail_root)
+
+            path.write_text(
+                json.dumps({"yandexRoot": 12, "mailRoot": None}),
+                encoding="utf-8",
+            )
+            coerced = load_manager_settings(path)
+            self.assertEqual("", coerced.yandex_root)
+            self.assertEqual("", coerced.mail_root)
+
+    def test_default_settings_path_uses_appdata(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.environ.get("APPDATA")
+            os.environ["APPDATA"] = str(Path(tmp) / "AppData")
+            try:
+                found = default_settings_path()
+            finally:
+                if old is None:
+                    os.environ.pop("APPDATA", None)
+                else:
+                    os.environ["APPDATA"] = old
+            self.assertEqual(
+                Path(tmp) / "AppData" / "TBox" / "appstore_manager.json",
+                found,
+            )
+
+    def test_apply_catalog_copies_tree_and_drops_obsolete(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            yandex = root / "Yandex" / "AppStore"
+            mail = root / "Mail" / "AppStore"
+            apps = yandex / "release" / "apps"
+            demo = apps / "demo"
+            demo.mkdir(parents=True)
+            (demo / "version.json").write_text('{"schemaVersion": 1}\n', encoding="utf-8")
+            (demo / "demo-2.apk").write_bytes(b"new-apk-bytes")
+            files = demo / "files"
+            files.mkdir()
+            (files / "keep.txt").write_text("keep", encoding="utf-8")
+            (apps / "catalog.meta.json").write_text('{"apps": []}\n', encoding="utf-8")
+            (apps / "catalog.json").write_text('{"publishedAt": "same"}\n', encoding="utf-8")
+            (apps / "empty-slot").mkdir()
+
+            dest_apps = mail / "release" / "apps"
+            stale_demo = dest_apps / "demo"
+            stale_demo.mkdir(parents=True)
+            (stale_demo / "demo-1.apk").write_bytes(b"old-apk")
+            # Same length as new-apk-bytes so equality is by hash, not size.
+            (stale_demo / "demo-2.apk").write_bytes(b"old-apk-bytes")
+            (stale_demo / "version.json").write_text("old", encoding="utf-8")
+            (stale_demo / "files").mkdir()
+            (stale_demo / "files" / "keep.txt").write_text("keep", encoding="utf-8")
+            (stale_demo / "files" / "stale.txt").write_text("gone", encoding="utf-8")
+            retired = dest_apps / "retired"
+            retired.mkdir()
+            (retired / "old.apk").write_bytes(b"retired")
+            (dest_apps / "extra.txt").write_text("extra", encoding="utf-8")
+            (mail / "dev" / "apps").mkdir(parents=True)
+            dev_keep = mail / "dev" / "apps" / "keep.txt"
+            dev_keep.write_text("dev-only", encoding="utf-8")
+
+            source_before = {
+                path.relative_to(apps).as_posix(): path.read_bytes()
+                for path in apps.rglob("*")
+                if path.is_file()
+            }
+            reports = apply_catalog_to_roots(apps, [yandex, mail])
+            self.assertEqual(1, len(reports))
+            removed = set(reports[0].removed)
+            self.assertIn("demo/demo-1.apk", removed)
+            self.assertIn("demo/files/stale.txt", removed)
+            self.assertIn("retired/old.apk", removed)
+            self.assertIn("extra.txt", removed)
+            self.assertIn("demo/demo-2.apk", reports[0].copied)
+            self.assertNotIn("demo/files/keep.txt", reports[0].copied)
+
+            self.assertFalse((dest_apps / "demo" / "demo-1.apk").exists())
+            self.assertFalse((dest_apps / "retired").exists())
+            self.assertFalse((dest_apps / "extra.txt").exists())
+            self.assertFalse((dest_apps / "demo" / "files" / "stale.txt").exists())
+            self.assertEqual(b"new-apk-bytes", (dest_apps / "demo" / "demo-2.apk").read_bytes())
+            self.assertEqual(b"keep", (dest_apps / "demo" / "files" / "keep.txt").read_bytes())
+            self.assertEqual(
+                (apps / "catalog.json").read_bytes(),
+                (dest_apps / "catalog.json").read_bytes(),
+            )
+            self.assertTrue((dest_apps / "empty-slot").is_dir())
+            self.assertEqual("dev-only", dev_keep.read_text(encoding="utf-8"))
+            source_after = {
+                path.relative_to(apps).as_posix(): path.read_bytes()
+                for path in apps.rglob("*")
+                if path.is_file()
+            }
+            self.assertEqual(source_before, source_after)
+
+            again = apply_catalog_to_roots(apps, [yandex, mail])
+            self.assertEqual([], again[0].copied)
+            self.assertEqual([], again[0].removed)
+
+    def test_set_apk_rewrite_removes_previous_apk_on_second_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            yandex_apps = root / "yandex" / "release" / "apps"
+            mail_root = root / "mail"
+            yandex_apps.mkdir(parents=True)
+            upsert_meta(
+                yandex_apps,
+                AppMeta(id="demo", packageName="vad.dashing.demo", title="Demo", hu=["a9"]),
+            )
+            first = root / "demo-1.apk"
+            second = root / "demo-2.apk"
+            first.write_bytes(b"apk-v1")
+            second.write_bytes(b"apk-v2-longer")
+            set_apk(
+                yandex_apps,
+                "demo",
+                first,
+                version_code=1,
+                version_name="1",
+                flavor="default",
+                extract_icon_from_apk=False,
+            )
+            apply_catalog_to_roots(yandex_apps, [yandex_apps.parent.parent, mail_root])
+            self.assertTrue((mail_root / "release" / "apps" / "demo" / "demo-1.apk").is_file())
+
+            set_apk(
+                yandex_apps,
+                "demo",
+                second,
+                version_code=2,
+                version_name="2",
+                flavor="default",
+                extract_icon_from_apk=False,
+            )
+            self.assertFalse((yandex_apps / "demo" / "demo-1.apk").exists())
+            reports = apply_catalog_to_roots(yandex_apps, [yandex_apps.parent.parent, mail_root])
+            dest = mail_root / "release" / "apps"
+            self.assertFalse((dest / "demo" / "demo-1.apk").exists())
+            self.assertEqual(b"apk-v2-longer", (dest / "demo" / "demo-2.apk").read_bytes())
+            self.assertTrue(any(name.endswith("demo-1.apk") for name in reports[0].removed))
+
+            delete_app(yandex_apps, "demo", remove_files=True)
+            apply_catalog_to_roots(yandex_apps, [yandex_apps.parent.parent, mail_root])
+            self.assertFalse((dest / "demo").exists())
+            self.assertFalse((yandex_apps / "demo").exists())
+
+    def test_apply_refuses_to_wipe_when_source_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "empty-apps"
+            dest = Path(tmp) / "mail-apps"
+            source.mkdir()
+            dest.mkdir()
+            kept = dest / "catalog.json"
+            kept.write_text("real", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                mirror_apps_tree(source, dest)
+            self.assertEqual("real", kept.read_text(encoding="utf-8"))
+
+    def test_apply_appstore_root_skips_channel_without_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "yandex"
+            mail = Path(tmp) / "mail"
+            release = yandex / "release" / "apps"
+            release.mkdir(parents=True)
+            (release / "catalog.json").write_text("{}\n", encoding="utf-8")
+            (yandex / "dev" / "apps").mkdir(parents=True)
+            mail_dev = mail / "dev" / "apps" / "local.txt"
+            mail_dev.parent.mkdir(parents=True)
+            mail_dev.write_text("leave-me", encoding="utf-8")
+
+            reports = apply_appstore_root(yandex, [yandex, mail])
+            self.assertEqual(1, len(reports))
+            self.assertTrue((mail / "release" / "apps" / "catalog.json").is_file())
+            self.assertEqual("leave-me", mail_dev.read_text(encoding="utf-8"))
+
+    def test_nested_destination_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "apps"
+            source.mkdir()
+            (source / "catalog.json").write_text("{}\n", encoding="utf-8")
+            nested = source / "nested"
+            nested.mkdir()
+            with self.assertRaises(RuntimeError):
+                mirror_apps_tree(source, nested)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@
       catalog.meta.json   # опционально: sections + apps[]
 
 Public key: https://disk.yandex.ru/d/KDaHLxbFtPAjYA
-Зеркало:   https://cloud.mail.ru/public/voi3/4Lx1RhqV9
+Зеркало:   https://cloud.mail.ru/public/o49B/3BR5ZvGXA
 
 GUI для наполнения: tools/appstore_manager/ (Запуск.cmd).
 
