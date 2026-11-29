@@ -3,4 +3,7 @@
     <!-- Keep in sync with background / primary in ui/theme/Theme.kt. -->
     <color name="store_window_background">#FFEEF1F6</color>
     <color name="store_accent">#FF1A73E8</color>
+    <!-- Launcher adaptive-icon background (variant A: teal bag + car). -->
+    <color name="ic_launcher_background">#FF007F83</color>
 </resources>
+
