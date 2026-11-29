@@ -3119,6 +3119,7 @@
     <string name="elm327_terminal_section_title">ELM327 terminal</string>
     <string name="elm327_terminal_section_desc">Raw adapter commands: AT commands and hex frames. Uses the same Bluetooth session as PID polling; commands run between polls.</string>
     <string name="elm327_terminal_setup_button">Set up 74A bus</string>
+    <string name="elm327_terminal_reset_button">Reset adapter (ATZ + init)</string>
     <string name="elm327_terminal_setup_desc">MCU bus setup: %1$s</string>
     <string name="elm327_terminal_setup_done">sent</string>
     <string name="elm327_terminal_setup_not_done">not sent</string>

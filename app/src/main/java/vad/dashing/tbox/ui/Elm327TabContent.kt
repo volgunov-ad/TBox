@@ -1101,6 +1101,10 @@ private fun RawTerminalSection(
     var setupSent by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    LaunchedEffect(connected) {
+        if (!connected) setupSent = false
+    }
+
     fun sendCommand(cmd: String) {
         val trimmed = cmd.trim()
         if (trimmed.isEmpty() || rawBusy) return
@@ -1156,6 +1160,16 @@ private fun RawTerminalSection(
         style = MaterialTheme.typography.tboxCaption,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Button(
+        onClick = {
+            setupSent = false
+            ObdInterestAggregator.requestAdapterReset()
+        },
+        enabled = enabled && connected && !rawBusy,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.elm327_terminal_reset_button))
+    }
 
     McuConfigBlock(enabled = enabled, connected = connected, rawBusy = rawBusy, timeFormat = timeFormat)
 

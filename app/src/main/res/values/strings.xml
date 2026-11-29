@@ -3140,6 +3140,7 @@
     <string name="elm327_terminal_section_title">ELM327-терминал</string>
     <string name="elm327_terminal_section_desc">Сырые команды адаптеру: AT-команды и hex-кадры. Используется та же Bluetooth-сессия, что и для опроса PID; команды выполняются между опросами.</string>
     <string name="elm327_terminal_setup_button">Настроить шину 74A</string>
+    <string name="elm327_terminal_reset_button">Сбросить адаптер (ATZ + init)</string>
     <string name="elm327_terminal_setup_desc">Настройка MCU-шины: %1$s</string>
     <string name="elm327_terminal_setup_done">отправлена</string>
     <string name="elm327_terminal_setup_not_done">не отправлена</string>

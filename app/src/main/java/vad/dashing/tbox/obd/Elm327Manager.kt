@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.coroutineContext
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -70,6 +71,7 @@ class Elm327Manager(
     private val vinRequestPending = AtomicBoolean(false)
     private val diagPackRequestPending = AtomicBoolean(false)
     private val mcuConfigRequestPending = AtomicBoolean(false)
+    private val adapterResetPending = AtomicBoolean(false)
     private val rawQueue = ArrayDeque<String>()
     private val rawQueueLock = Any()
 
@@ -240,6 +242,15 @@ class Elm327Manager(
         mcuConfigRequestPending.set(true)
     }
 
+    /** Re-init the live session. [Elm327Protocol.INIT_COMMANDS] already starts with ATZ. */
+    fun requestAdapterReset() {
+        if (!ObdRepository.connected.value) {
+            ObdRepository.setLastError("not_connected")
+            return
+        }
+        adapterResetPending.set(true)
+    }
+
     /**
      * Queue a raw ELM command (AT or hex). Executed by [runLoop] between polls;
      * raw response is appended to [ObdRepository.rawLog]. Empty lines are ignored.
@@ -296,7 +307,8 @@ class Elm327Manager(
             monitorStatusRequestPending.get() ||
             vinRequestPending.get() ||
             diagPackRequestPending.get() ||
-            mcuConfigRequestPending.get()
+            mcuConfigRequestPending.get() ||
+            adapterResetPending.get()
 
     private suspend fun runLoop() {
         while (scope.isActive && running) {
@@ -308,6 +320,9 @@ class Elm327Manager(
                 }
                 if (mcuConfigRequestPending.getAndSet(false)) {
                     runReadMcuConfig(sess)
+                }
+                if (adapterResetPending.getAndSet(false)) {
+                    runAdapterReset(sess)
                 }
                 if (discoveryRequestPending.getAndSet(false)) {
                     runPidDiscovery(sess)
@@ -775,6 +790,8 @@ class Elm327Manager(
      * search) and the clone ELM answers UNABLE TO CONNECT on the quiet bus
      * without the explicit protocol. UDS payload: `62 DE AD` + 38 bytes;
      * anything shorter is a truncated transfer, not a success.
+     * Every exit, including errors, restores OBD defaults (`ATCRA`, `ATFC SM 0`,
+     * `ATSH 7DF`, `ATSP0`) so Mode 01/09 polling is not left on the MCU filter.
      */
     private suspend fun runReadMcuConfig(sess: Elm327BluetoothSession) {
         ObdRepository.setMcuConfigReading(true)
@@ -846,10 +863,55 @@ class Elm327Manager(
             }
             val configBytes = payload.drop(3)
             ObdRepository.setMcuConfigSuccess(configBytes.map { it.toByte() }.toByteArray())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setMcuConfigError(e.message ?: e.javaClass.simpleName)
         } finally {
-            ObdRepository.setMcuConfigReading(false)
+            try {
+                if (running && coroutineContext.isActive) {
+                    restoreObdAdapterDefaults(sess)
+                }
+            } finally {
+                ObdRepository.setMcuConfigReading(false)
+            }
+        }
+    }
+
+    /** Clear the MCU receive filter and flow-control header left by [runReadMcuConfig]. */
+    private suspend fun restoreObdAdapterDefaults(sess: Elm327BluetoothSession) {
+        val steps = listOf("ATCRA", "ATFC SM 0", "ATSH 7DF", "ATSP0")
+        for (cmd in steps) {
+            if (!running) return
+            val raw = withContext(Dispatchers.IO) {
+                timedTransact(sess, cmd, timeoutMs = RAW_AT_TIMEOUT_MS)
+            }
+            ObdRepository.appendRawLog("> $cmd")
+            ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
+        }
+    }
+
+    private suspend fun runAdapterReset(sess: Elm327BluetoothSession) {
+        ObdRepository.setRawBusy(true)
+        try {
+            for (cmd in Elm327Protocol.INIT_COMMANDS) {
+                if (!running) return
+                val timeoutMs = if (cmd.equals("ATZ", ignoreCase = true)) 8_000L else RAW_AT_TIMEOUT_MS
+                ObdRepository.appendRawLog("> $cmd")
+                val raw = withContext(Dispatchers.IO) {
+                    timedTransact(sess, cmd, timeoutMs = timeoutMs)
+                }
+                ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
+                if (cmd.equals("ATZ", ignoreCase = true)) delay(800)
+            }
+            refreshProtocolInfo(sess)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ObdRepository.appendRawLog("!! ${e.message ?: e.javaClass.simpleName}")
+            if (e is Elm327DeadLinkException) throw e
+        } finally {
+            ObdRepository.setRawBusy(false)
         }
     }
 
@@ -980,6 +1042,12 @@ object ObdInterestAggregator {
     fun requestMcuConfig() {
         synchronized(lock) {
             manager?.requestMcuConfig()
+        }
+    }
+
+    fun requestAdapterReset() {
+        synchronized(lock) {
+            manager?.requestAdapterReset()
         }
     }
 
