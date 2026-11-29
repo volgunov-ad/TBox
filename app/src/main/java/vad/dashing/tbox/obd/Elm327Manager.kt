@@ -522,6 +522,20 @@ class Elm327Manager(
         }
     }
 
+    private suspend fun transactMode02(
+        sess: Elm327BluetoothSession,
+        pid: Int,
+        timeoutMs: Long,
+    ): String {
+        val raw = withContext(Dispatchers.IO) {
+            timedTransact(sess, Elm327Protocol.mode02Request(pid), timeoutMs = timeoutMs)
+        }
+        if (!Elm327Protocol.mode02ShouldRetryLegacy(raw)) return raw
+        return withContext(Dispatchers.IO) {
+            timedTransact(sess, Elm327Protocol.mode02LegacyRequest(pid), timeoutMs = timeoutMs)
+        }
+    }
+
     private fun timedTransact(
         sess: Elm327BluetoothSession,
         command: String,
@@ -657,13 +671,11 @@ class Elm327Manager(
         ObdRepository.setFreezeFrameReading(true)
         ObdRepository.setFreezeFrameError(null)
         try {
-            val dtcRaw = withContext(Dispatchers.IO) {
-                timedTransact(
-                    sess,
-                    Elm327Protocol.mode02Request(Elm327Protocol.FREEZE_FRAME_DTC_PID),
-                    timeoutMs = 8_000L,
-                )
-            }
+            val dtcRaw = transactMode02(
+                sess,
+                Elm327Protocol.FREEZE_FRAME_DTC_PID,
+                timeoutMs = 8_000L,
+            )
             val dtc = Elm327Protocol.parseFreezeFrameDtc(dtcRaw).getOrElse { e ->
                 ObdRepository.setFreezeFrameError(e.message ?: "ff_dtc_failed")
                 return
@@ -687,9 +699,7 @@ class Elm327Manager(
             for (modePid in toRead) {
                 if (!running) break
                 val obdPid = knownByModePid[modePid] ?: continue
-                val raw = withContext(Dispatchers.IO) {
-                    timedTransact(sess, Elm327Protocol.mode02Request(modePid), timeoutMs = 6_000L)
-                }
+                val raw = transactMode02(sess, modePid, timeoutMs = 6_000L)
                 val data = Elm327Protocol.parseMode02DataBytes(raw, modePid) ?: continue
                 val value = obdPid.decodeMode01(data) ?: continue
                 values[obdPid.id] = value
@@ -715,13 +725,7 @@ class Elm327Manager(
         var pages = 0
         while (running && pages < 8) {
             pages++
-            val raw = withContext(Dispatchers.IO) {
-                timedTransact(
-                    sess,
-                    Elm327Protocol.mode02Request(bitfieldPid),
-                    timeoutMs = 8_000L,
-                )
-            }
+            val raw = transactMode02(sess, bitfieldPid, timeoutMs = 8_000L)
             val page = Elm327Protocol.parseMode02PidSupportBitfield(raw, bitfieldPid).getOrElse {
                 return if (pages == 1) null else supported
             }

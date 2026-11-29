@@ -257,8 +257,18 @@ class Elm327ProtocolTest {
 
     @Test
     fun mode02Request_format() {
-        assertEquals("020C", Elm327Protocol.mode02Request(0x0C))
-        assertEquals("0202", Elm327Protocol.mode02Request(Elm327Protocol.FREEZE_FRAME_DTC_PID))
+        assertEquals("020C00", Elm327Protocol.mode02Request(0x0C))
+        assertEquals("020200", Elm327Protocol.mode02Request(Elm327Protocol.FREEZE_FRAME_DTC_PID))
+        assertEquals("020C", Elm327Protocol.mode02LegacyRequest(0x0C))
+    }
+
+    @Test
+    fun mode02ShouldRetryLegacy_noDataOrNegative() {
+        assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("NO DATA"))
+        assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("7F0213"))
+        assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("7F 02 22"))
+        assertTrue(!Elm327Protocol.mode02ShouldRetryLegacy("42 0C 00 1A F8"))
+        assertTrue(!Elm327Protocol.mode02ShouldRetryLegacy("SEARCHING...\r42 0C 00 1A F8\r>"))
     }
 
     @Test

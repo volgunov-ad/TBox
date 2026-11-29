@@ -28,9 +28,19 @@ object Elm327Protocol {
     fun mode01Request(pid: Int): String =
         "01" + "%02X".format(pid and 0xFF)
 
-    /** Mode 02 freeze-frame request for [pid] (frame 0 implied on most ELM clones). */
+    /** Mode 02 freeze-frame request for [pid], frame 0 (`02 PID 00`). */
     fun mode02Request(pid: Int): String =
+        "02" + "%02X".format(pid and 0xFF) + "00"
+
+    /** Two-byte Mode 02 form for ECUs that reject the frame byte. */
+    fun mode02LegacyRequest(pid: Int): String =
         "02" + "%02X".format(pid and 0xFF)
+
+    /** Retry [mode02LegacyRequest] when the frame-0 request got NO DATA or a `7F` NRC. */
+    fun mode02ShouldRetryLegacy(raw: String): Boolean {
+        if (normalizeResponse(raw).uppercase().contains("NO DATA")) return true
+        return assembleObdResponseFrames(raw).any { frame -> frame.size >= 3 && frame[0] == 0x7F }
+    }
 
     fun mode09Request(pid: Int): String =
         "09" + "%02X".format(pid and 0xFF)
