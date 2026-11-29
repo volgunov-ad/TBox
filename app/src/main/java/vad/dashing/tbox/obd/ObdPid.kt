@@ -1,5 +1,6 @@
 package vad.dashing.tbox.obd
 
+import android.util.Log
 import androidx.annotation.StringRes
 import vad.dashing.tbox.R
 
@@ -352,11 +353,23 @@ enum class ObdPid(
     }
 
     companion object {
+        private const val TAG = "ObdPid"
         private val byId: Map<String, ObdPid> = entries.associateBy { it.id }
+        private val unknownLogged = mutableSetOf<String>()
 
         fun fromId(id: String): ObdPid? = byId[id.trim()]
 
-        fun fromIdOrDefault(id: String): ObdPid = fromId(id) ?: RPM
+        fun fromIdOrDefault(id: String): ObdPid {
+            val key = id.trim()
+            fromId(key)?.let { return it }
+            synchronized(unknownLogged) {
+                if (unknownLogged.add(key)) {
+                    // android.util.Log throws in plain JVM tests; the fallback must still return.
+                    runCatching { Log.w(TAG, "unknown obdPidId '$key', using ${RPM.id}") }
+                }
+            }
+            return RPM
+        }
 
         fun normalizeId(id: String): String = fromIdOrDefault(id).id
     }
