@@ -38,6 +38,11 @@ object VoiceInvokePlanner {
             return Plan.Fail(CommandMatch.NEGATION_HOLD)
         }
         if (action.actionType == "set_hu_day_night_theme") {
+            if (CommandMatch.isThemeStatusQuestion(phrase) ||
+                CommandMatch.rejectsNamedThemeWrite(phrase)
+            ) {
+                return Plan.Fail(CommandMatch.NEGATION_HOLD)
+            }
             val mode = CommandMatch.huDayNightValue(phrase)
                 ?: return Plan.Fail("Уточните: дневная или ночная тема")
             val type = action.actionType

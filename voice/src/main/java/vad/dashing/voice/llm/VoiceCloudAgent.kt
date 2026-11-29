@@ -204,6 +204,17 @@ class VoiceCloudAgent(
                 ) {
                     return null
                 }
+                if (action.actionType == "set_hu_day_night_theme" && phrase.isNotBlank()) {
+                    if (CommandMatch.isThemeStatusQuestion(phrase)) {
+                        val signal = catalog.signals.firstOrNull { it.id == "app_theme" }
+                            ?: catalog.signals.firstOrNull { it.id == "app_theme_mode" }
+                            ?: return null
+                        return CloudAgentOutcome.Intent(
+                            VoiceIntent.QuerySignal(signal, matchedAlias = "cloud", score = 900),
+                        )
+                    }
+                    if (CommandMatch.rejectsNamedThemeWrite(phrase)) return null
+                }
                 if (CommandMatch.isSteeringHeat(action) && CommandMatch.rejectsWheelTarget(phrase)) {
                     return null
                 }

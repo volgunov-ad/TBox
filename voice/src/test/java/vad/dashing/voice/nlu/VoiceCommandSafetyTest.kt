@@ -748,6 +748,55 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun trailingBareLeave_keepsTheSeatAndDoesNotWriteTheWheel() {
+        val seatOn = listOf(
+            "включи подогрев сиденья, оставь",
+            "включи подогрев сиденья оставь",
+            "включи обогрев сиденья, оставь",
+            "включи подогрев кресла, оставь",
+            "включи подогрев сиденья пусть так",
+            "включи подогрев сиденья оставь так",
+        )
+        for (phrase in seatOn) {
+            assertImmediate(phrase, SEAT, 2)
+            assertNotProperty(phrase, STEER)
+            assertNotProperty(phrase, PASSENGER_SEAT)
+            val wheel = VoiceInvokePlanner.plan(
+                phrase,
+                catalog.actionTypes.first { it.propertyId == STEER },
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Binary(true),
+            )
+            assertTrue("«$phrase» wheel $wheel", wheel is VoiceInvokePlanner.Plan.Fail)
+        }
+        val seatOff = listOf(
+            "выключи подогрев сиденья, оставь",
+            "выключи подогрев сиденья оставь",
+        )
+        for (phrase in seatOff) {
+            assertImmediate(phrase, SEAT, 1)
+            assertNotProperty(phrase, STEER)
+            assertNotProperty(phrase, PASSENGER_SEAT)
+        }
+        assertNotProperty("оставь", STEER)
+        assertImmediate("оставь подогрев сиденья, включи руль", STEER, "on")
+        assertNotProperty("оставь подогрев сиденья, включи руль", SEAT)
+        assertImmediate("включи подогрев руля и оставь сиденье", STEER, "on")
+        assertNotProperty("включи подогрев руля и оставь сиденье", SEAT)
+        assertImmediate("оставь сиденье, включи руль", STEER, "on")
+        assertNotProperty("оставь сиденье, включи руль", SEAT)
+        assertImmediate("выключи подогрев, сиденье оставь", STEER, "off")
+        assertNotProperty("выключи подогрев, сиденье оставь", SEAT)
+        assertImmediate("не подогревай сиденье, включи руль", STEER, "on")
+        assertNotProperty("не подогревай сиденье, включи руль", SEAT)
+        assertNotProperty("не подогревай сиденье, включи руль", PASSENGER_SEAT)
+        assertFalse(CommandMatch.isStatusInquiry("когда холодно включи подогрев руля"))
+        assertImmediate("когда холодно включи подогрев руля", STEER, "on")
+        assertNotProperty("когда холодно включи подогрев руля", SEAT)
+        assertTrue(CommandMatch.isStatusInquiry("когда включать подогрев руля"))
+    }
+
+    @Test
     fun negatedHeatImperative_queriesAndDoesNotWrite() {
         for (phrase in listOf(
             "не подогревай руль",
@@ -912,6 +961,46 @@ class VoiceCommandSafetyTest {
             )
             assertTrue("«$phrase» $plan", plan is VoiceInvokePlanner.Plan.Fail)
         }
+        val huAction = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val dismissed = listOf(
+            "выключи ночную тему",
+            "выключи тёмную тему",
+            "убери ночную тему",
+            "убери тёмную тему",
+            "отмени ночную тему",
+            "отмени тёмную тему",
+            "выключи дневную тему",
+        )
+        for (phrase in dismissed) {
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            val plan = VoiceInvokePlanner.plan(phrase, huAction, catalog)
+            assertTrue("«$phrase» $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+        assertQuery("сейчас ночная тема?", "app_theme")
+        val asked = VoiceInvokePlanner.plan("сейчас ночная тема?", huAction, catalog)
+        assertTrue(asked is VoiceInvokePlanner.Plan.Fail)
+        val app = resolve("смени тему приложения на тёмную")
+        assertTrue("app theme → $app", app is VoiceIntent.InvokeAction)
+        assertEquals(
+            "toggle_app_day_night_theme",
+            (app as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val appPlan = VoiceInvokePlanner.plan("смени тему приложения на тёмную", app.action, catalog)
+        assertTrue(appPlan is VoiceInvokePlanner.Plan.Immediate)
+        assertNotEquals(
+            "dark",
+            (appPlan as VoiceInvokePlanner.Plan.Immediate).payload.optString("stringValue"),
+        )
+        val huOnly = resolve("переключи тему гу")
+        assertTrue("hu theme → $huOnly", huOnly is VoiceIntent.InvokeAction)
+        assertEquals(
+            "set_hu_day_night_theme",
+            (huOnly as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val huPlan = VoiceInvokePlanner.plan("переключи тему гу", huOnly.action, catalog)
+        assertTrue("«переключи тему гу» $huPlan", huPlan is VoiceInvokePlanner.Plan.Fail)
+        assertTrue((huPlan as VoiceInvokePlanner.Plan.Fail).message.contains("ночн"))
     }
 
     @Test
@@ -1334,6 +1423,7 @@ class VoiceCommandSafetyTest {
                 listOf("кондиционер", "климат"),
             ),
             signal("door_front_left", "Дверь: передняя левая", listOf("дверь водителя")),
+            signal("app_theme", "Тема приложения: сейчас", listOf("тема приложения сейчас")),
         ),
         actionTypes = listOf(
             command(

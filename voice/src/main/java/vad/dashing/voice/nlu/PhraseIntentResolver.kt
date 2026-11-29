@@ -119,12 +119,24 @@ internal object PhraseIntentResolver {
 
     /**
      * «авто тема» / «автотема» enables auto theme.
-     * «смени тему» and «тема приложения» toggle the app theme.
-     * «тема гу день» and «ночная тема» set the head-unit theme.
+     * «смени тему» and «тема приложения» toggle the app theme,
+     * including «смени тему приложения на тёмную».
+     * «тема гу» and «ночная тема» set the head-unit theme.
+     * «переключи тему гу» stays on that path even without день/ночь.
+     * «выключи ночную/дневную тему» does not set that mode.
+     * «сейчас ночная тема?» reads the theme.
      * «выключи авто тему» does not enable auto theme.
      */
     private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
         if (!CommandMatch.mentionsThemeWord(phrase)) return null
+        if (CommandMatch.isThemeStatusQuestion(phrase)) {
+            val signal = catalog.signals.firstOrNull { it.id == "app_theme" }
+                ?: catalog.signals.firstOrNull { it.id == "app_theme_mode" }
+            if (signal != null) {
+                return VoiceIntent.QuerySignal(signal, matchedAlias = "тема", score = 900)
+            }
+            return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+        }
         if (CommandMatch.mentionsTheme(phrase)) {
             if (CommandMatch.isNegatedCommand(phrase) ||
                 CommandMatch.isStatusInquiry(phrase) ||
@@ -140,6 +152,9 @@ internal object PhraseIntentResolver {
                     AliasNluMatcher.isVoiceInvokable(candidate)
             } ?: return null
             return VoiceIntent.InvokeAction(action, matchedAlias = "автотема", score = 900)
+        }
+        if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
+            return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
         }
         if (CommandMatch.isNegatedCommand(phrase) ||
             CommandMatch.isStatusInquiry(phrase) ||
