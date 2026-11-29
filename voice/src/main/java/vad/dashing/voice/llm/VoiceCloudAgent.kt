@@ -200,8 +200,11 @@ class VoiceCloudAgent(
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
                 if (action.actionType == "enable_head_unit_auto_theme" &&
                     phrase.isNotBlank() &&
-                    !CommandMatch.mentionsTheme(phrase)
+                    (!CommandMatch.mentionsTheme(phrase) || CommandMatch.binaryOn(phrase) == false)
                 ) {
+                    return null
+                }
+                if (CommandMatch.isSteeringHeat(action) && CommandMatch.rejectsWheelTarget(phrase)) {
                     return null
                 }
                 if (CommandMatch.isUserCancel(phrase) || CommandMatch.isNegatedCommand(phrase)) {

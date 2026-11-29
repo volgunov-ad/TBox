@@ -1208,6 +1208,182 @@ class VoiceCloudAgentTest {
     }
 
     @Test
+    fun mapToolCall_leaveNegationReasonAndTheme_doNotWriteTheWrongTool() {
+        val seats = listOf(138, 139, 318, 319)
+        val wheelOn = listOf(
+            "оставь подогрев сиденья, включи руль",
+            "оставь вентиляцию сиденья, включи руль",
+            "включи подогрев руля и оставь сиденье",
+            "включи подогрев руля, оставь сиденье",
+            "включи подогрев руля, а сиденье пусть так",
+            "включи подогрев руля, а сиденье пусть остаётся",
+            "включи подогрев руля, а сиденье пусть будет как есть",
+        )
+        for (phrase in wheelOn) {
+            for (id in seats) {
+                assertEquals("«$phrase» seat $id", null, cabinInvoke(phrase, id, heatOn(id)))
+                assertEquals(
+                    "«$phrase» seat off $id",
+                    null,
+                    cabinInvoke(
+                        phrase,
+                        id,
+                        """{"type":"can_command","bus":"vehicle","propertyId":$id,"value":"off"}""",
+                    ),
+                )
+            }
+            val wheel = cabinInvoke(phrase, 188)
+            val action = (wheel?.intent as? VoiceIntent.InvokeAction)?.action
+            assertEquals("«$phrase» wheel", 188, action?.propertyId)
+            val plan = VoiceInvokePlanner.plan(
+                phrase,
+                action!!,
+                cabinCatalog(),
+                (wheel.intent as VoiceIntent.InvokeAction).slotOverride,
+            )
+            assertEquals("on", (plan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        }
+        val wheelOff = listOf(
+            "выключи подогрев руля но оставь сиденье",
+            "оставь подогрев сиденья, выключи руль",
+            "выключи подогрев руля и оставь подогрев сиденья",
+            "выключи подогрев, сиденье оставь",
+            "выключи только руль, не сиденье",
+            "выключи руль, только не сиденье",
+            "выключи подогрев руля, сиденье не трогай",
+        )
+        for (phrase in wheelOff) {
+            for (id in seats) {
+                assertEquals("«$phrase» seat $id", null, cabinInvoke(phrase, id, heatOn(id)))
+                assertEquals(
+                    "«$phrase» model off $id",
+                    null,
+                    cabinInvoke(
+                        phrase,
+                        id,
+                        """{"type":"can_command","bus":"vehicle","propertyId":$id,"value":"off"}""",
+                    ),
+                )
+            }
+            val wheel = cabinInvoke(
+                phrase,
+                188,
+                """{"type":"can_command","bus":"vehicle","propertyId":188,"value":"on"}""",
+            )
+            val action = (wheel?.intent as? VoiceIntent.InvokeAction)?.action
+            assertEquals("«$phrase» wheel", 188, action?.propertyId)
+            val plan = VoiceInvokePlanner.plan(
+                phrase,
+                action!!,
+                cabinCatalog(),
+                (wheel.intent as VoiceIntent.InvokeAction).slotOverride,
+            )
+            assertEquals(
+                "off",
+                (plan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"),
+            )
+        }
+        for (phrase in listOf(
+            "не подогревай руль",
+            "не обогревай руль",
+            "не согревай руль",
+            "не прогревай руль",
+            "не разогревай сиденье",
+            "не торопись включать подогрев руля",
+        )) {
+            assertEquals("«$phrase» wheel", null, cabinInvoke(phrase, 188))
+            assertEquals("«$phrase» seat", null, cabinInvoke(phrase, 138, heatOn(138)))
+        }
+        for (phrase in listOf(
+            "руль нагревается",
+            "руль подогревается",
+            "для чего включать подогрев руля",
+            "когда включать подогрев руля",
+        )) {
+            assertEquals("«$phrase» seat", null, cabinInvoke(phrase, 138, heatOn(138)))
+            val query = cabinInvoke(
+                phrase,
+                188,
+                """{"type":"can_command","bus":"vehicle","propertyId":188,"value":"on"}""",
+            )
+            assertEquals(
+                "steering_wheel_heat",
+                (query?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+            )
+        }
+        assertEquals(null, cabinInvoke("включи подогрев, кроме руля", 188))
+        for (phrase in listOf(
+            "включи подогрев сиденья",
+            "включи музыку",
+            "громче",
+            "включи авто",
+            "стоп",
+        )) {
+            assertEquals("«$phrase»", null, cabinInvoke(phrase, 188))
+        }
+        val theme = CatalogAction(
+            type = "builtin",
+            actionType = "enable_head_unit_auto_theme",
+            label = "Автотема ГУ",
+            voiceAliasesRu = listOf("автотема гу"),
+        )
+        val themeCatalog = cabinCatalog().copy(actionTypes = cabinCatalog().actionTypes + theme)
+        for (phrase in listOf("выключи авто тему", "выключи автотему", "смени тему", "включи тему")) {
+            val outcome = agent.mapToolCall(
+                CloudToolCall(
+                    "1",
+                    VoiceAgentTools.INVOKE_ACTION,
+                    """{"type":"builtin","actionType":"enable_head_unit_auto_theme"}""",
+                ),
+                themeCatalog,
+                emptyList(),
+                phrase = phrase,
+            )
+            assertEquals("«$phrase»", null, outcome)
+        }
+    }
+
+    @Test
+    fun continueClarify_heatHoldReply_doesNotWrite() {
+        for (reply in listOf("не подогревай", "не торопись")) {
+            server.enqueue(
+                MockResponse().setBody(
+                    """
+                    {
+                      "choices": [{
+                        "finish_reason": "tool_calls",
+                        "message": {
+                          "role": "assistant",
+                          "content": null,
+                          "tool_calls": [{
+                            "id": "call_seat",
+                            "type": "function",
+                            "function": {
+                              "name": "invoke_action",
+                              "arguments": "{\"type\":\"can_command\",\"bus\":\"vehicle\",\"propertyId\":138,\"value\":\"heat_1\"}"
+                            }
+                          }]
+                        }
+                      }]
+                    }
+                    """.trimIndent(),
+                ),
+            )
+            val session = ClarifySession(
+                history = listOf(
+                    CloudChatMessage(role = "system", content = "sys"),
+                    CloudChatMessage(role = "user", content = "включи подогрев сиденья"),
+                    CloudChatMessage(role = "assistant", content = "Какое сиденье?"),
+                ),
+                originalPhrase = "включи подогрев сиденья",
+            )
+            val outcome = agent.continueClarify(reply, session, configuredSettings(), cabinCatalog(), emptyList())
+            assertTrue("«$reply» → $outcome", outcome is CloudAgentOutcome.Speak)
+            assertFalse(outcome is CloudAgentOutcome.Intent)
+        }
+    }
+
+    @Test
     fun continueClarify_cancelReply_doesNotWrite() {
         val replies = listOf("нет спасибо", "ничего", "забудь", "отбой", "передумал", "хватит", "стоп")
         for (reply in replies) {

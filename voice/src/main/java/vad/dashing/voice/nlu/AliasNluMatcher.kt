@@ -279,6 +279,7 @@ class AliasNluMatcher(
         fun isBuiltinVoiceInvokable(actionType: String?, hasWrite: Boolean): Boolean {
             val type = actionType?.takeIf { it.isNotBlank() } ?: return false
             if (type == START_VAD_VOICE) return false
+            if (type == "set_hu_day_night_theme") return true
             if (hasWrite) return true
             return type in PARAM_FREE_BUILTINS
         }

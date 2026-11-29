@@ -32,7 +32,8 @@ internal object PhraseIntentResolver {
         if (CommandMatch.isUserCancel(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD), SOURCE_ALIAS)
         }
-        autoTheme(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
+        themeIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
+        negatedHeatQuery(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         contrastWheel(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         bareCabinHeat(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
@@ -117,19 +118,94 @@ internal object PhraseIntentResolver {
     }
 
     /**
-     * «авто тема» / «включи авто тему» is the theme builtin.
-     * «авто» alone is not. «выключи авто тему» does not enable it.
+     * «авто тема» / «автотема» enables auto theme.
+     * «смени тему» and «тема приложения» toggle the app theme.
+     * «тема гу день» and «ночная тема» set the head-unit theme.
+     * «выключи авто тему» does not enable auto theme.
      */
-    private fun autoTheme(phrase: String, catalog: ApiCatalog): VoiceIntent? {
-        if (!CommandMatch.mentionsTheme(phrase)) return null
-        if (CommandMatch.isNegatedCommand(phrase) || CommandMatch.isStatusInquiry(phrase)) return null
-        if (CommandMatch.binaryOn(phrase) == false) return null
-        val action = catalog.actionTypes.firstOrNull { candidate ->
-            candidate.actionType == "enable_head_unit_auto_theme" &&
-                AliasNluMatcher.isVoiceInvokable(candidate)
-        } ?: return null
-        return VoiceIntent.InvokeAction(action, matchedAlias = "автотема", score = 900)
+    private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (!CommandMatch.mentionsThemeWord(phrase)) return null
+        if (CommandMatch.mentionsTheme(phrase)) {
+            if (CommandMatch.isNegatedCommand(phrase) ||
+                CommandMatch.isStatusInquiry(phrase) ||
+                CommandMatch.isUserCancel(phrase)
+            ) {
+                return null
+            }
+            if (CommandMatch.binaryOn(phrase) == false) {
+                return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+            }
+            val action = catalog.actionTypes.firstOrNull { candidate ->
+                candidate.actionType == "enable_head_unit_auto_theme" &&
+                    AliasNluMatcher.isVoiceInvokable(candidate)
+            } ?: return null
+            return VoiceIntent.InvokeAction(action, matchedAlias = "автотема", score = 900)
+        }
+        if (CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isUserCancel(phrase)
+        ) {
+            return null
+        }
+        if (CommandMatch.isHuDayNightPhrase(phrase)) {
+            val action = catalog.actionTypes.firstOrNull { candidate ->
+                candidate.actionType == "set_hu_day_night_theme"
+            } ?: return null
+            return VoiceIntent.InvokeAction(action, matchedAlias = "тема гу", score = 900)
+        }
+        if (CommandMatch.isAppThemePhrase(phrase)) {
+            val action = catalog.actionTypes.firstOrNull { candidate ->
+                candidate.actionType == "toggle_app_day_night_theme" &&
+                    AliasNluMatcher.isVoiceInvokable(candidate)
+            } ?: return null
+            return VoiceIntent.InvokeAction(action, matchedAlias = "тема", score = 900)
+        }
+        return null
     }
+
+    /**
+     * «не подогревай руль» / «не разогревай сиденье» / «не торопись включать …»
+     * read the device. They do not write it.
+     */
+    private fun negatedHeatQuery(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (!CommandMatch.isNegatedHeatHold(phrase)) return null
+        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        val seat = tokens.any { it.startsWith("сиден") || it.startsWith("кресл") }
+        val wheel = tokens.any { token ->
+            token.startsWith("рул") &&
+                !token.startsWith("рулон") &&
+                !token.startsWith("рулет") &&
+                token.length <= 6
+        }
+        if (wheel && !seat) {
+            val signal = catalog.signals.firstOrNull { it.id == "steering_wheel_heat" }
+                ?: catalog.signals.firstOrNull { candidate ->
+                    val text = TextNormalizer.normalize(
+                        listOf(candidate.label).plus(candidate.voiceAliasesRu).joinToString(" "),
+                    )
+                    text.contains("рул")
+                }
+                ?: return null
+            return VoiceIntent.QuerySignal(signal, matchedAlias = "heat", score = 800)
+        }
+        if (seat || SeatGate.mentionsSeat(phrase)) {
+            val choice = SeatGate.choose(phrase, catalog)
+            if (SeatGate.sidesOf(phrase).any() && choice !is SeatGate.Choice.Unique) {
+                return VoiceIntent.Clarify(SeatGate.CLARIFY)
+            }
+            val action = (choice as? SeatGate.Choice.Unique)?.action ?: driverSeat(catalog)
+                ?: return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+            return seatQuery(action, catalog)
+        }
+        return null
+    }
+
+    private fun driverSeat(catalog: ApiCatalog): CatalogAction? =
+        catalog.actionTypes.firstOrNull { action ->
+            if (!SeatGate.isSeat(action)) return@firstOrNull false
+            val sides = SeatGate.actionSides(action)
+            sides.left && sides.front && !sides.right && !sides.rear
+        }
 
     /**
      * Seat heat is chosen by side, not by the generic «подогрев сиденья» alias.

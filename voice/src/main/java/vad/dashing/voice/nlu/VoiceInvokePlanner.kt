@@ -32,6 +32,20 @@ object VoiceInvokePlanner {
         if (CommandMatch.rejectsDrivePhrase(action, phrase)) {
             return Plan.Fail(CommandMatch.DRIVE_CLARIFY)
         }
+        if (action.actionType == "enable_head_unit_auto_theme" &&
+            (!CommandMatch.mentionsTheme(phrase) || CommandMatch.binaryOn(phrase) == false)
+        ) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
+        if (action.actionType == "set_hu_day_night_theme") {
+            val mode = CommandMatch.huDayNightValue(phrase)
+                ?: return Plan.Fail("Уточните: дневная или ночная тема")
+            val type = action.actionType
+            return Plan.Immediate(InvokeActionPayloadBuilder.buildBuiltin(type, stringValue = mode))
+        }
+        if (CommandMatch.isSteeringHeat(action) && CommandMatch.rejectsWheelTarget(phrase)) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
         if (!InvokeActionPayloadBuilder.needsValue(action)) {
             return InvokeActionPayloadBuilder.build(action).fold(
                 onSuccess = { Plan.Immediate(it) },
@@ -41,6 +55,10 @@ object VoiceInvokePlanner {
 
         if (CommandMatch.contrastRejects(action, phrase)) {
             return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
+        // «оставь сиденье, включи руль»: model off must not become heat_1 via «включи».
+        if (SeatGate.isSeat(action) && CommandMatch.seatObjectNegated(phrase)) {
+            return Plan.Fail(CommandMatch.SEAT_HOLD)
         }
         if (CommandMatch.isUserCancel(phrase) ||
             CommandMatch.isNegatedCommand(phrase) ||
@@ -182,11 +200,15 @@ object VoiceInvokePlanner {
                 VoiceSlotParser.hasExtreme(phrase)
             // «выключи» must not apply a model heat_1. A spoken level beats heat_1.
             // «включи» must not apply a model off: the phrase wins, as it does for the wheel.
+            // A left-alone seat («оставь сиденье, включи руль») is not that «включи».
             // A model level (intValue 3) still wins over heat_1 when the phrase has no number.
             if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
                 return planClosedOption(action, write)
             }
             if (CommandMatch.binaryOn(phrase) == true && !spokenLevel && slotCloses(slot)) {
+                if (CommandMatch.seatObjectNegated(phrase)) {
+                    return Plan.Fail(CommandMatch.SEAT_HOLD)
+                }
                 return planActiveOption(action, write, phrase)
             }
             if (spokenLevel) {
