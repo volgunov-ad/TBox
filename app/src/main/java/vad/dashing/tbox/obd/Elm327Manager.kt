@@ -59,6 +59,8 @@ class Elm327Manager(
     private var bondAttemptIndex = 0
     private var silentFailureStreak = 0
     private var lastGoodTransactMs = 0L
+    /** Consecutive NO DATA / UNABLE TO CONNECT replies across polled PIDs. */
+    private var noDataStreak = 0
     private var lastPairingAttemptMs = 0L
     private val interestedPidIds = AtomicReference<Set<String>>(emptySet())
     private val dtcRequestPending = AtomicBoolean(false)
@@ -104,6 +106,7 @@ class Elm327Manager(
         reopenFailureStreak = 0
         bondAttemptIndex = 0
         lastPairingAttemptMs = 0L
+        noDataStreak = 0
         running = true
         ObdRepository.setLastError(null)
         ObdRepository.setStatus("starting")
@@ -355,7 +358,9 @@ class Elm327Manager(
                     throw Elm327DeadLinkException("no ELM response x$silentFailureStreak")
                 }
                 pollInterested(sess)
-                delay(POLL_IDLE_MS)
+                if (ObdPollBackoff.roundDelayMs(noDataStreak) == 0L) {
+                    delay(POLL_IDLE_MS)
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -444,6 +449,7 @@ class Elm327Manager(
             reopenFailureStreak = 0
             hadSuccessfulLink = true
             silentFailureStreak = 0
+            noDataStreak = 0
             lastGoodTransactMs = System.currentTimeMillis()
             ObdRepository.setConnected(true)
             ObdRepository.setStatus("connected")
@@ -493,6 +499,11 @@ class Elm327Manager(
     private suspend fun pollInterested(sess: Elm327BluetoothSession) {
         val ids = interestedPidIds.get()
         if (ids.isEmpty()) return
+        val backoffMs = ObdPollBackoff.roundDelayMs(noDataStreak)
+        if (backoffMs > 0L) {
+            delay(backoffMs)
+            if (!running || hasHighPriorityRequest()) return
+        }
         for (id in ids) {
             if (!running || hasHighPriorityRequest()) {
                 return
@@ -507,14 +518,25 @@ class Elm327Manager(
                             ObdRepository.setAdapterVoltage(v)
                             ObdRepository.putValue(pid.id, v)
                         }
+                        noDataStreak = ObdPollBackoff.nextStreak(
+                            noDataStreak,
+                            noDataOrUnable = v == null && ObdPollBackoff.isNoDataOrUnable(raw),
+                            goodData = v != null,
+                        )
                     }
                     else -> {
                         val modePid = pid.mode01Pid ?: return@withContext
                         val raw = timedTransact(sess, Elm327Protocol.mode01Request(modePid))
                         val data = Elm327Protocol.parseMode01DataBytes(raw, modePid)
-                            ?: return@withContext
-                        val value = pid.decodeMode01(data) ?: return@withContext
-                        ObdRepository.putValue(pid.id, value)
+                        val value = data?.let { pid.decodeMode01(it) }
+                        if (value != null) {
+                            ObdRepository.putValue(pid.id, value)
+                        }
+                        noDataStreak = ObdPollBackoff.nextStreak(
+                            noDataStreak,
+                            noDataOrUnable = value == null && ObdPollBackoff.isNoDataOrUnable(raw),
+                            goodData = value != null,
+                        )
                     }
                 }
             }
@@ -923,6 +945,7 @@ class Elm327Manager(
                 ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
                 if (cmd.equals("ATZ", ignoreCase = true)) delay(800)
             }
+            noDataStreak = 0
             refreshProtocolInfo(sess)
         } catch (e: CancellationException) {
             throw e

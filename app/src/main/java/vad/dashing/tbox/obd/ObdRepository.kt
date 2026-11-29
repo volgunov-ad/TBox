@@ -42,6 +42,10 @@ object ObdRepository {
     private val _values = MutableStateFlow<Map<String, Double>>(emptyMap())
     val values: StateFlow<Map<String, Double>> = _values.asStateFlow()
 
+    /** [ObdPid.id] → time the value in [values] was stored. */
+    private val _valueAtMs = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val valueAtMs: StateFlow<Map<String, Long>> = _valueAtMs.asStateFlow()
+
     private val _dtcCodes = MutableStateFlow<List<ObdDtc>>(emptyList())
     val dtcCodes: StateFlow<List<ObdDtc>> = _dtcCodes.asStateFlow()
 
@@ -245,12 +249,14 @@ object ObdRepository {
         _protocolNumber.value = null
     }
 
-    fun putValue(pidId: String, value: Double) {
+    fun putValue(pidId: String, value: Double, atMs: Long = System.currentTimeMillis()) {
         _values.update { it + (pidId to value) }
+        _valueAtMs.update { it + (pidId to atMs) }
     }
 
     fun clearValues() {
         _values.value = emptyMap()
+        _valueAtMs.value = emptyMap()
         _adapterVoltage.value = null
         _adapterVersion.value = null
     }
