@@ -774,7 +774,8 @@ class AppStoreDualRootTest(unittest.TestCase):
             self.assertEqual(yandex, loaded.yandex_root)
             self.assertEqual(mail, loaded.mail_root)
             raw = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(["mailRoot", "yandexRoot"], sorted(raw))
+            self.assertEqual(["mailHold", "mailRoot", "yandexRoot"], sorted(raw))
+            self.assertEqual([], loaded.mail_hold)
             self.assertIn("каталог", path.read_text(encoding="utf-8"))
 
             save_manager_settings(
@@ -801,6 +802,31 @@ class AppStoreDualRootTest(unittest.TestCase):
             coerced = load_manager_settings(path)
             self.assertEqual("", coerced.yandex_root)
             self.assertEqual("", coerced.mail_root)
+            self.assertEqual([], coerced.mail_hold)
+
+    def test_settings_round_trip_mail_hold(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "appstore_manager.json"
+            save_manager_settings(
+                ManagerSettings(
+                    yandex_root=r"D:\Yandex",
+                    mail_root=r"E:\Mail",
+                    mail_hold=["release", "nope", "release", "dev"],
+                ),
+                path,
+            )
+            loaded = load_manager_settings(path)
+            self.assertEqual(["release", "dev"], loaded.mail_hold)
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(["release", "dev"], raw["mailHold"])
+
+            path.write_text(
+                json.dumps({"yandexRoot": r"D:\Yandex", "mailRoot": r"E:\Mail"}),
+                encoding="utf-8",
+            )
+            self.assertEqual([], load_manager_settings(path).mail_hold)
+            path.write_text(json.dumps({"mailHold": "release"}), encoding="utf-8")
+            self.assertEqual([], load_manager_settings(path).mail_hold)
 
     def test_default_settings_path_uses_appdata(self) -> None:
         import os
@@ -1215,6 +1241,33 @@ class AppStoreDualRootTest(unittest.TestCase):
                 "new on yandex",
                 (dest / "extra.txt").read_text(encoding="utf-8"),
             )
+
+    def test_skip_channels_leaves_published_mail_intact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "Yandex" / "AppStore"
+            mail = Path(tmp) / "Mail" / "AppStore"
+            apps = yandex / "release" / "apps"
+            apps.mkdir(parents=True)
+            (apps / "catalog.json").write_text('{"n":1}\n', encoding="utf-8")
+            (apps / "catalog.meta.json").write_text('{"apps":[]}\n', encoding="utf-8")
+            published = mail / "release" / "apps"
+            (published / "monitor").mkdir(parents=True)
+            (published / "catalog.json").write_text('{"real":1}\n', encoding="utf-8")
+            (published / "monitor" / "version.json").write_text("{}\n", encoding="utf-8")
+            (published / "monitor" / "tbox-1.2.apk").write_bytes(b"apk" * 100)
+
+            reports = apply_appstore_root(yandex, [yandex, mail], skip_channels=["release"])
+            self.assertEqual([], reports)
+            self.assertEqual(b"apk" * 100, (published / "monitor" / "tbox-1.2.apk").read_bytes())
+            self.assertTrue((published / "monitor" / "version.json").is_file())
+            self.assertEqual(
+                '{"real":1}\n',
+                (published / "catalog.json").read_text(encoding="utf-8"),
+            )
+
+            apply_appstore_root(yandex, [yandex, mail])
+            self.assertFalse((published / "monitor" / "version.json").exists())
+            self.assertEqual('{"n":1}\n', (published / "catalog.json").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

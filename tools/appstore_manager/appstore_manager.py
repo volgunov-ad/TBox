@@ -113,6 +113,7 @@ class AppStoreManagerApp:
         self._pending_publish = False
         self._mail_stale = False
         self._seed_only_channels: set[str] = set()
+        self._mail_hold: set[str] = set()
         self._write_actions: list = []
 
         self._build_ui()
@@ -135,9 +136,9 @@ class AppStoreManagerApp:
     def _show_status(self, text: str) -> None:
         marker = "Mail.ru не обновлена"
         text = text.replace(f" · {marker}", "").replace(marker, "").strip(" ·")
-        if self._mail_stale and text:
+        if (self._mail_stale or self._mail_hold) and text:
             text = f"{text} · {marker}"
-        elif self._mail_stale:
+        elif self._mail_stale or self._mail_hold:
             text = marker
         self.status.set(text)
 
@@ -552,6 +553,7 @@ class AppStoreManagerApp:
             ManagerSettings(
                 yandex_root="" if self.yandex_root is None else str(self.yandex_root),
                 mail_root="" if self.mail_root is None else str(self.mail_root),
+                mail_hold=sorted(self._mail_hold),
             ),
             self._settings_path,
         )
@@ -560,6 +562,8 @@ class AppStoreManagerApp:
         settings = load_manager_settings(self._settings_path)
         self.yandex_root = Path(settings.yandex_root) if settings.yandex_root else None
         self.mail_root = Path(settings.mail_root) if settings.mail_root else None
+        self._mail_hold = set(settings.mail_hold)
+        self._mail_stale = bool(self._mail_hold)
         self._refresh_path_labels()
         primary = self._primary_root()
         if primary is None:
@@ -618,18 +622,27 @@ class AppStoreManagerApp:
         ``True`` allows mirroring a still-unpublished source.
         """
         channel = channel_of_apps_dir(apps_dir) or self.channel.get()
-        if channel not in self._seed_only_channels or self.mail_root is None:
+        if channel not in ("release", "dev") or self.mail_root is None:
+            return False
+        if channel not in self._seed_only_channels and channel not in self._mail_hold:
             return False
         if not channel_is_published(self.mail_root / channel / "apps"):
             self._seed_only_channels.discard(channel)
+            if channel in self._mail_hold:
+                self._mail_hold.discard(channel)
+                self._save_roots()
             return False
         overwrite = messagebox.askyesno(
             "Mail.ru",
             "На Mail.ru есть каталог, на Яндекс.Диске его нет. Перезаписать Mail.ru?",
         )
         if not overwrite:
+            self._mail_hold.add(channel)
+            self._save_roots()
             return None
         self._seed_only_channels.discard(channel)
+        self._mail_hold.discard(channel)
+        self._save_roots()
         return True
 
     def _publish_current(self, apps_dir: Path | None = None) -> str:
@@ -651,7 +664,7 @@ class AppStoreManagerApp:
         except Exception:
             self._mail_stale = True
             raise
-        self._mail_stale = False
+        self._mail_stale = bool(self._mail_hold)
         return self._format_publish_note(reports)
 
     def _publish_all_channels(self) -> str:
@@ -661,11 +674,15 @@ class AppStoreManagerApp:
             return ""
         try:
             self._require_distinct_roots()
-            reports = apply_appstore_root(self.yandex_root, [self.yandex_root, self.mail_root])
+            reports = apply_appstore_root(
+                self.yandex_root,
+                [self.yandex_root, self.mail_root],
+                skip_channels=self._mail_hold,
+            )
         except Exception:
             self._mail_stale = True
             raise
-        self._mail_stale = False
+        self._mail_stale = bool(self._mail_hold)
         return self._format_publish_note(reports)
 
     def _reconcile_mail(self) -> None:
@@ -718,6 +735,9 @@ class AppStoreManagerApp:
             if which == "yandex":
                 self.yandex_root = root
             else:
+                if self.mail_root is None or self.mail_root.resolve() != root.resolve():
+                    self._mail_hold.clear()
+                    self._mail_stale = False
                 self.mail_root = root
             self._save_roots()
             self._refresh_path_labels()

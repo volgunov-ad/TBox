@@ -25,6 +25,7 @@ CHANNELS = ("release", "dev")
 class ManagerSettings:
     yandex_root: str = ""
     mail_root: str = ""
+    mail_hold: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -54,6 +55,16 @@ def _as_path_str(value: Any) -> str:
     return value.strip()
 
 
+def _as_hold(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    held: list[str] = []
+    for item in value:
+        if isinstance(item, str) and item in CHANNELS and item not in held:
+            held.append(item)
+    return held
+
+
 def load_manager_settings(path: Path | None = None) -> ManagerSettings:
     settings_path = Path(path) if path is not None else default_settings_path()
     if not settings_path.is_file():
@@ -67,6 +78,7 @@ def load_manager_settings(path: Path | None = None) -> ManagerSettings:
     return ManagerSettings(
         yandex_root=_as_path_str(raw.get("yandexRoot")),
         mail_root=_as_path_str(raw.get("mailRoot")),
+        mail_hold=_as_hold(raw.get("mailHold")),
     )
 
 
@@ -76,6 +88,7 @@ def save_manager_settings(settings: ManagerSettings, path: Path | None = None) -
     payload = {
         "yandexRoot": settings.yandex_root,
         "mailRoot": settings.mail_root,
+        "mailHold": _as_hold(settings.mail_hold),
     }
     settings_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
@@ -381,19 +394,29 @@ def iter_channel_apps(root: Path) -> list[Path]:
     return found
 
 
-def apply_appstore_root(source_root: Path, dest_roots: list[Path]) -> list[ApplyReport]:
+def apply_appstore_root(
+    source_root: Path,
+    dest_roots: list[Path],
+    *,
+    skip_channels: list[str] | tuple[str, ...] | set[str] | None = None,
+) -> list[ApplyReport]:
     """
     Mirror every channel that already has a catalog onto ``dest_roots``.
 
     An empty ``dev`` next to a filled ``release`` is left untouched, so
     connecting the second folder does not wipe a channel the manager has
-    not published.
+    not published. ``skip_channels`` is the user's hold: those channels stay
+    as they are on the destination.
     """
     source_root = source_root.expanduser().resolve()
     if not source_root.is_dir():
         raise NotADirectoryError(f"Папка AppStore не найдена: {source_root}")
+    skipped = {item for item in (skip_channels or ()) if item in CHANNELS}
     reports: list[ApplyReport] = []
     for apps in iter_channel_apps(source_root):
+        channel = channel_of_apps_dir(apps)
+        if channel in skipped:
+            continue
         if _has_catalog_payload(apps):
             reports.extend(apply_catalog_to_roots(apps, dest_roots))
     return reports
