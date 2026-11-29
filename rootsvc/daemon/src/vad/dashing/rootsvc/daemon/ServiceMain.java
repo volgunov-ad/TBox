@@ -43,6 +43,7 @@ public final class ServiceMain {
     /** Wall-clock start of this daemon process (for {@code status} uptimeMs). */
     static final long STARTED_AT_MS = System.currentTimeMillis();
 
+    private static final int REQUEST_READ_TIMEOUT_MS = 1_000;
     private static final AtomicInteger WORKER = new AtomicInteger();
     private static final Semaphore SCRIPT_LOCK = new Semaphore(1);
     private static final ExecutorService POOL = new ThreadPoolExecutor(
@@ -132,6 +133,8 @@ public final class ServiceMain {
         boolean acked = false;
         try {
             int uid = peerUid(socket);
+            // Single accept thread: a peer that never sends '\n' must not stall other clients.
+            socket.setSoTimeout(REQUEST_READ_TIMEOUT_MS);
             String line = readLine(socket.getInputStream());
             JSONObject req;
             try {

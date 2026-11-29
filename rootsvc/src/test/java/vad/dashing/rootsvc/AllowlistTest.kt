@@ -33,6 +33,18 @@ class AllowlistTest {
     }
 
     @Test
+    fun dclGetsHomeButtonWindowModes() {
+        for (cmd in listOf(
+            RootSvcProtocol.CMD_WM_MOVE_TO_BACK,
+            RootSvcProtocol.CMD_WM_SET_WINDOWING_MODE,
+            RootSvcProtocol.CMD_WM_RESTORE_FREEFORM,
+        )) {
+            assertTrue(cmd, Allowlist.allows(listOf(Allowlist.PKG_DCL), cmd))
+            assertTrue(cmd, Allowlist.allKnownCommands().contains(cmd))
+        }
+    }
+
+    @Test
     fun pingAlwaysAllowed() {
         assertTrue(Allowlist.allows(emptyList(), RootSvcProtocol.CMD_PING))
         assertTrue(Allowlist.allows(listOf("com.unknown.app"), RootSvcProtocol.CMD_PING))
