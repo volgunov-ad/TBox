@@ -39,6 +39,19 @@ object VoiceInvokePlanner {
             )
         }
 
+        if (CommandMatch.contrastRejects(action, phrase)) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
+        if (CommandMatch.isUserCancel(phrase) ||
+            CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isStatusInquiry(phrase)
+        ) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
+        if (SeatGate.isSeat(action) && CommandMatch.rejectsSeatTarget(phrase)) {
+            return Plan.Fail(CommandMatch.SEAT_HOLD)
+        }
+
         val write = action.write
             ?: return Plan.Fail("У действия нет схемы записи")
         if (RelativeAdjustSolver.hasSeatModes(write) && CommandMatch.blocksSeatWrite(phrase)) {
@@ -102,6 +115,13 @@ object VoiceInvokePlanner {
         phrase: String,
     ): Plan {
         if (CommandMatch.featureNegated(action, phrase)) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
+        // A model on/off must not override a negation, a question, or a cancel.
+        if (CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isUserCancel(phrase)
+        ) {
             return Plan.Fail(CommandMatch.NEGATION_HOLD)
         }
         if (CommandMatch.isInvertedOff(action)) {
@@ -189,9 +209,19 @@ object VoiceInvokePlanner {
                 }
                 val solved = RelativeAdjustSolver.absolute(slot.value, write)
                     ?: return Plan.Fail("Значение вне диапазона")
+                if (RelativeAdjustSolver.hasSeatModes(write) &&
+                    seatModeConflicts(phrase, solved.state.orEmpty())
+                ) {
+                    return planActiveOption(action, write, phrase)
+                }
                 valuedPayload(action, solved.invokeValue)
             }
             is VoiceSlotParser.Slot.Option -> {
+                if (RelativeAdjustSolver.hasSeatModes(write) &&
+                    seatModeConflicts(phrase, slot.state)
+                ) {
+                    return planActiveOption(action, write, phrase)
+                }
                 val solved = RelativeAdjustSolver.optionByToken(slot.state, write)
                     ?: return Plan.Fail("Нет положения «${slot.state}»")
                 valuedPayload(action, solved.invokeValue)
@@ -243,6 +273,17 @@ object VoiceInvokePlanner {
             VoiceSlotParser.Slot.RepeatLast ->
                 Plan.Fail("Скажите «открой», «закрой» или число")
         }
+    }
+
+    /** Heat in the phrase must not be stored as vent, and the reverse. */
+    private fun seatModeConflicts(phrase: String, state: String): Boolean {
+        val token = state.lowercase()
+        val optionVent = token.startsWith("vent")
+        val optionHeat = token.startsWith("heat")
+        val phraseVent = RelativeAdjustSolver.mentionsVent(phrase)
+        val phraseHeat = RelativeAdjustSolver.mentionsHeat(phrase)
+        if (optionVent && phraseHeat && !phraseVent) return true
+        return optionHeat && phraseVent && !phraseHeat
     }
 
     private fun planClosedOption(action: CatalogAction, write: CatalogWriteSchema): Plan {

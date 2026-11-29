@@ -29,6 +29,9 @@ internal object PhraseIntentResolver {
         classifier: LocalIntentClassifier,
         aliases: AliasNluMatcher,
     ): Resolved {
+        if (CommandMatch.isUserCancel(phrase)) {
+            return Resolved(VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD), SOURCE_ALIAS)
+        }
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         bareCabinHeat(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         if (!localEnabled) {

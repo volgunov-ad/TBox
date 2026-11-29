@@ -98,7 +98,10 @@ class AliasNluMatcher(
         actions: List<CatalogAction>,
     ): Pair<VoiceIntent, Int>? {
         val bestByAction = LinkedHashMap<String, ActionHit>()
-        if (CommandMatch.isStatusInquiry(phrase) || CommandMatch.isNegatedCommand(phrase)) {
+        if (CommandMatch.isUserCancel(phrase) ||
+            CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isNegatedCommand(phrase)
+        ) {
             return null
         }
         for (action in actions) {

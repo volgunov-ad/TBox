@@ -36,19 +36,26 @@ internal object SeatGate {
     }
 
     /**
-     * Heat or vent of a seat: the noun «сиденье» / «кресло», or a heat word
-     * plus a side, row, or «всех». Steering-wheel heat and glass heat are not seats.
+     * Heat or vent of a seat: the noun «сиденье» / «кресло», a heat or vent word
+     * plus a side, or a seat noun on its own («сиденье пассажира включено»).
+     * A seat noun that is only the negated side of a contrast («а не сиденья»)
+     * is not a seat command. Steering-wheel heat and glass heat are not seats.
      */
     fun mentionsSeat(phrase: String): Boolean {
         val tokens = tokensOf(phrase)
         if (tokens.isEmpty()) return false
-        val seatWord = tokens.any { isSeatNoun(it) }
+        val negated = CommandMatch.contrastNegatedTokens(phrase)
+        val positiveSeat = tokens.any { isSeatNoun(it) && it !in negated }
         val heat = tokens.any { CommandMatch.isHeatWord(it) }
-        val vent = tokens.any { it.startsWith("вентиляц") || it.startsWith("вентил") }
-        if (seatWord && (heat || vent)) return true
-        if (!seatWord && tokens.any { isNonSeatHeatTarget(it) }) return false
-        if (heat && (sidesOf(phrase).any() || wantsAllSeats(phrase))) return true
-        return false
+        val vent = tokens.any { isVentWord(it) }
+        val positiveNonSeat = tokens.any { isNonSeatHeatTarget(it) && it !in negated }
+        if (!positiveSeat && positiveNonSeat) return false
+        if (positiveSeat && (heat || vent)) return true
+        if ((heat || vent) && (sidesOf(phrase).any() || wantsAllSeats(phrase))) return true
+        // «сиденье пассажира включено» names a seat without a heat word.
+        // A lone «сиденье» does not: a tool slot still applies to that phrase.
+        if (positiveSeat && sidesOf(phrase).any()) return true
+        return positiveSeat && CommandMatch.isStatusInquiry(phrase)
     }
 
     fun sidesOf(raw: String): Sides {
@@ -158,8 +165,8 @@ internal object SeatGate {
             return when (choose(phrase, catalog)) {
                 is Choice.Unique -> null
                 Choice.Ambiguous -> CLARIFY
-                Choice.None ->
-                    if (sidesOf(phrase).any() || wantsAllSeats(phrase)) CLARIFY else null
+                // A status or a bare noun never authorizes a write, even with no side.
+                Choice.None -> CLARIFY
             }
         }
         if (!isSeat(action)) return CLARIFY
@@ -226,6 +233,9 @@ internal object SeatGate {
 
     private fun isSeatNoun(token: String): Boolean =
         token.startsWith("сиден") || token.startsWith("кресл")
+
+    private fun isVentWord(token: String): Boolean =
+        token.startsWith("вентиляц") || token.startsWith("вентил")
 
     /** Glass, wheel, and mirror heat are not a seat even if a side word is nearby. */
     private fun isNonSeatHeatTarget(token: String): Boolean =

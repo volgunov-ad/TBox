@@ -30,9 +30,8 @@ class NgramLocalIntentClassifier(
         val phraseVec = ngramVector(normalized, ngramSize)
         val commandCue = hasCommandCue(normalized)
         val levelCue = VoiceSlotParser.hasLevelCue(phrase)
-        val preferQuery = AliasNluMatcher.hasQuestionCue(normalized) ||
-            hasLooseQuestionCue(normalized) ||
-            CommandMatch.isStatusInquiry(phrase)
+        val preferQuery = CommandMatch.isStatusInquiry(phrase) ||
+            hasLooseQuestionCue(normalized)
         // A level («на три», «на максимум») is a command even without включи.
         // A question still wins over that («сколько бензина» stays a query).
         val imperative = (commandCue || levelCue) && !preferQuery
@@ -65,7 +64,9 @@ class NgramLocalIntentClassifier(
             }
         }
 
-        val skipInvoke = CommandMatch.isStatusInquiry(phrase) || CommandMatch.isNegatedCommand(phrase)
+        val skipInvoke = CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isUserCancel(phrase)
         for (action in catalog.actionTypes) {
             if (skipInvoke) break
             if (!AliasNluMatcher.isVoiceInvokable(action)) continue
@@ -144,7 +145,12 @@ class NgramLocalIntentClassifier(
      */
     private fun allowsLooseConfirm(action: CatalogAction, phrase: String): Boolean {
         if (action.safety == "dangerous") return false
-        if (CommandMatch.isStatusInquiry(phrase) || CommandMatch.isNegatedCommand(phrase)) return false
+        if (CommandMatch.isUserCancel(phrase) ||
+            CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isNegatedCommand(phrase)
+        ) {
+            return false
+        }
         if (CommandMatch.isInvertedOff(action)) {
             val gate = CommandMatch.invertedSwitch(action, phrase)
             if (gate != CommandMatch.InvertedSwitch.On &&

@@ -159,45 +159,96 @@ internal object CommandMatch {
         return tokens.isNotEmpty() && tokens.all { isHeatWord(it) }
     }
 
-    /** Tokens between «не» and contrastive «а», when that «а» introduces another object. */
-    internal fun contrastNegatedTokens(phrase: String): Set<String> {
-        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
-        val negated = LinkedHashSet<String>()
-        var index = 0
-        while (index < tokens.size) {
-            if (tokens[index] != "не") {
-                index++
-                continue
-            }
-            var cursor = index + 1
-            val objectTokens = ArrayList<String>()
-            while (cursor < tokens.size &&
-                tokens[cursor] != "а" &&
-                tokens[cursor] !in CONJUNCTIONS &&
-                verbPolarity(tokens[cursor]) == null
-            ) {
-                if (keepObjectToken(tokens[cursor])) objectTokens.add(tokens[cursor])
-                cursor++
-            }
-            if (cursor < tokens.size && tokens[cursor] == "а" && objectTokens.isNotEmpty()) {
-                negated.addAll(objectTokens)
-            }
-            index++
+    /**
+     * Tokens under a contrastive negation:
+     * «не X а Y», trailing «а не X» / «но не X» / «и не X», and «без X».
+     */
+    internal fun contrastNegatedTokens(phrase: String): Set<String> = contrastParts(phrase).negated
+
+    /**
+     * The tool action has to name the positive side of a contrast.
+     * «выключи не подогрев сиденья а музыку» does not turn the wheel.
+     * «включи подогрев руля а не сиденья» does not write a seat.
+     */
+    internal fun contrastRejects(action: CatalogAction, phrase: String): Boolean {
+        val parts = contrastParts(phrase)
+        if (parts.negated.isEmpty() && parts.positive.isEmpty()) return false
+        val described = describedTokens(action)
+        val posHead = contrastHead(parts.positive)
+        val negHead = contrastHead(parts.negated)
+        val describedHead = contrastHead(described)
+        val hitsPos = if (posHead.isNotEmpty()) {
+            overlaps(posHead, describedHead.ifEmpty { described })
+        } else if (parts.positive.isNotEmpty()) {
+            overlaps(parts.positive, described)
+        } else {
+            false
         }
-        return negated
+        val hitsNeg = if (negHead.isNotEmpty()) {
+            overlaps(negHead, describedHead.ifEmpty { described })
+        } else {
+            false
+        }
+        if (hitsNeg && !hitsPos) return true
+        return (posHead.isNotEmpty() || parts.positive.isNotEmpty()) && !hitsPos
     }
 
     /**
-     * Question or a state report («работает», «выключен»), not an imperative.
-     * «выключи» stays a command.
+     * A seat tool for a phrase that names a different object («включи музыку»).
+     * Heat-only, a side, or a seat word still belongs to the seat path.
+     */
+    internal fun rejectsSeatTarget(phrase: String): Boolean {
+        if (SeatGate.mentionsSeat(phrase)) return false
+        if (SeatGate.sidesOf(phrase).any() || SeatGate.wantsAllSeats(phrase)) return false
+        if (VoiceSlotParser.parse(phrase) is VoiceSlotParser.Slot.Relative) return false
+        val tokens = contentTokens(phrase)
+        if (tokens.isEmpty()) return false
+        if (tokens.any { isSeatNoun(it) }) return false
+        // «вентиляцию на два» and bare heat stay on the seat row the planner already chose.
+        return !tokens.all { isHeatWord(it) || isVentToken(it) }
+    }
+
+    private fun isSeatNoun(token: String): Boolean =
+        token.startsWith("сиден") || token.startsWith("кресл")
+
+    private fun isVentToken(token: String): Boolean =
+        token.startsWith("вентиляц") || token.startsWith("вентил") ||
+            token.startsWith("охлаж") || token == "vent"
+
+    /** «авто» is not «автотема». The theme builtin needs the theme word itself. */
+    fun mentionsTheme(phrase: String): Boolean =
+        TextNormalizer.normalize(phrase).split(' ').any { token ->
+            token.startsWith("автотем") || token.startsWith("тема")
+        }
+
+    /**
+     * The latest answer cancels the command: «нет», «отмена».
+     * «нет, включи …» is a correction and stays a command.
+     */
+    fun isUserCancel(phrase: String): Boolean {
+        val words = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return false
+        val marker = words.indexOfLast { isCancelWord(it) }
+        if (marker < 0) return false
+        val after = words.subList(marker + 1, words.size)
+        if (after.any { isImperativeCue(it) }) return false
+        return after.all { it in CANCEL_TAIL || it in NEGATION_GLUE || it in DROP }
+    }
+
+    /**
+     * Question or a state report («работает», «выключен», «кто включил»), not an imperative.
+     * «выключи» stays a command. «включи … почему жарко» keeps the command:
+     * a reason word does not cancel an imperative. «зачем включил» stays a question.
      */
     fun isStatusInquiry(phrase: String): Boolean {
         val normalized = TextNormalizer.normalize(phrase)
         if (normalized.isEmpty()) return false
-        if (AliasNluMatcher.hasQuestionCue(normalized)) return true
-        val words = normalized.split(' ')
+        val words = normalized.split(' ').filter { it.isNotEmpty() }
+        if (words.any { it == "кто" || it == "кого" || it == "кому" || it == "кем" }) return true
         if ("ли" in words) return true
-        val imperative = words.any { isCommandVerb(it) || verbPolarity(it) != null }
+        if (hasAskingCue(normalized)) return true
+        val imperative = words.any { isImperativeCue(it) }
+        if (!imperative && hasReasonCue(normalized)) return true
         if (imperative) return false
         if (words.any { it == "работает" || it == "работают" || it == "работал" || it == "работала" }) {
             return true
@@ -278,7 +329,7 @@ internal object CommandMatch {
      * phrase names both the feature and the off-word. «включи стабилизацию» does not.
      */
     fun allowsInvokeAlias(action: CatalogAction, phrase: String, alias: String): Boolean {
-        if (isStatusInquiry(phrase) || isNegatedCommand(phrase)) return false
+        if (isUserCancel(phrase) || isStatusInquiry(phrase) || isNegatedCommand(phrase)) return false
         if (featureNegated(action, phrase)) return false
         if (isExact(phrase, alias)) return !blocksSeatWrite(phrase)
         if (isInvertedOff(action)) {
@@ -413,10 +464,14 @@ internal object CommandMatch {
             // «вентиляция» must not become «автоматическая вентиляция», and
             // «обогрев» must not become «обогрев сиденья». A side word
             // («водителя») or a heat word on the alias («обогрев руля» for «руля»)
-            // still matches.
+            // still matches. «климата» still matches «автоматический режим».
+            // «автоматическая» does not match bare «вентиляция».
             if (unmatchedAlias.isNotEmpty() && unmatchedSpoken.isEmpty()) {
                 val onlyQualifier = unmatchedAlias.all { token ->
-                    sideFamily(token) != null || isHeatWord(token) || token.startsWith("отключен")
+                    sideFamily(token) != null ||
+                        isHeatWord(token) ||
+                        token.startsWith("отключен") ||
+                        token.startsWith("климат")
                 }
                 if (!onlyQualifier) return false
                 // «вентиляция» is not «вентиляция водителя».
@@ -633,9 +688,10 @@ internal object CommandMatch {
             shorter = right
             longer = left
         }
+        // Inflection adds 1..3 letters. «авто» is not «автотема».
         if (shorter.length >= 4 &&
             longer.startsWith(shorter) &&
-            longer.length - shorter.length <= 6
+            longer.length - shorter.length <= 3
         ) {
             return true
         }
@@ -660,8 +716,153 @@ internal object CommandMatch {
         if (token == "стоит" || token.startsWith("стоил")) return true
         if (token.startsWith("став") || token.startsWith("дела") || token.startsWith("сдела")) return true
         if (token.startsWith("буд")) return true
+        if (token.startsWith("вздум")) return true
+        if (token.startsWith("трог") || token.startsWith("трон")) return true
         return false
     }
+
+    private fun isCancelWord(token: String): Boolean =
+        token == "нет" || token == "неа" || token == "отмена" ||
+            token.startsWith("отмен") || token == "отставь" || token.startsWith("отстав")
+
+    /** Imperative «включи» / «выключи», not the past «включил». */
+    private fun isPastTense(token: String): Boolean {
+        if (token.endsWith("тся") || token.endsWith("ться")) return false
+        if (token.endsWith("ла") || token.endsWith("ли") || token.endsWith("ло")) return true
+        return token.endsWith("л") && token.length >= 5
+    }
+
+    private fun isImperativeCue(token: String): Boolean {
+        if (isPastTense(token)) return false
+        return isCommandVerb(token) || verbPolarity(token) != null
+    }
+
+    private fun hasAskingCue(phrase: String): Boolean =
+        ASKING_CUES.any { phrase.contains(it) }
+
+    private fun hasReasonCue(phrase: String): Boolean =
+        REASON_CUES.any { phrase.contains(it) }
+
+    private data class ContrastParts(val negated: Set<String>, val positive: Set<String>)
+
+    private data class ObjectScan(val tokens: List<String>, val next: Int, val foundA: Boolean)
+
+    private fun contrastParts(phrase: String): ContrastParts {
+        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        val negated = LinkedHashSet<String>()
+        val positive = LinkedHashSet<String>()
+        var sawContrast = false
+        var index = 0
+        while (index < tokens.size) {
+            val token = tokens[index]
+            if (token == "без") {
+                val obj = readObject(tokens, index + 1, stopAtA = false)
+                if (obj.tokens.isNotEmpty()) {
+                    negated.addAll(obj.tokens)
+                    sawContrast = true
+                    index = obj.next
+                } else {
+                    index++
+                }
+                continue
+            }
+            if (token == "не" && trailingNegation(tokens, index)) {
+                val obj = readObject(tokens, index + 1, stopAtA = false)
+                if (obj.tokens.isNotEmpty()) {
+                    negated.addAll(obj.tokens)
+                    sawContrast = true
+                    index = obj.next
+                } else {
+                    index++
+                }
+                continue
+            }
+            if (token == "не") {
+                val obj = readObject(tokens, index + 1, stopAtA = true)
+                if (obj.foundA && obj.tokens.isNotEmpty()) {
+                    negated.addAll(obj.tokens)
+                    val pos = readObject(tokens, obj.next, stopAtA = false)
+                    positive.addAll(pos.tokens)
+                    sawContrast = true
+                    index = pos.next
+                    continue
+                }
+            }
+            index++
+        }
+        if (sawContrast && positive.isEmpty()) {
+            for (token in tokens) {
+                if (token in negated || token == "без" || token in CONJUNCTIONS) continue
+                if (!keepObjectToken(token)) continue
+                if (isCommandVerb(token) || verbPolarity(token) != null || isNegationTarget(token)) continue
+                positive.add(token)
+            }
+        }
+        return ContrastParts(negated, positive)
+    }
+
+    private fun readObject(tokens: List<String>, from: Int, stopAtA: Boolean): ObjectScan {
+        val obj = ArrayList<String>()
+        var cursor = from
+        while (cursor < tokens.size) {
+            val token = tokens[cursor]
+            if (stopAtA && token == "а") {
+                return ObjectScan(obj, cursor + 1, foundA = true)
+            }
+            if (token in CONJUNCTIONS || token == "не" || token == "без") break
+            if (verbPolarity(token) != null) break
+            if (isNegationTarget(token)) {
+                cursor++
+                continue
+            }
+            if (keepObjectToken(token)) obj.add(token)
+            cursor++
+        }
+        return ObjectScan(obj, cursor, foundA = false)
+    }
+
+    private fun trailingNegation(tokens: List<String>, neIndex: Int): Boolean {
+        var back = neIndex - 1
+        while (back >= 0 && tokens[back] in NEGATION_GLUE) back--
+        // «а» and «и» are dropped as filler elsewhere; here they mark «а не X».
+        return back >= 0 && (tokens[back] == "а" || tokens[back] == "но" || tokens[back] == "и")
+    }
+
+    private fun contrastHead(tokens: Collection<String>): List<String> =
+        tokens.filter { token ->
+            token.length >= 3 &&
+                !isHeatWord(token) &&
+                !isGeneric(token) &&
+                !isNegationTarget(token)
+        }
+
+    private fun overlaps(left: Collection<String>, right: Collection<String>): Boolean =
+        left.any { token -> right.any { sameStem(it, token) } }
+
+    private val ASKING_CUES = listOf(
+        "сколько",
+        "какая",
+        "какой",
+        "какие",
+        "какое",
+        "каков",
+        "есть ли",
+    )
+
+    private val REASON_CUES = listOf(
+        "зачем",
+        "почему",
+        "отчего",
+    )
+
+    private val CANCEL_TAIL = setOf(
+        "нет",
+        "неа",
+        "отмена",
+        "отменить",
+        "отмени",
+        "отставь",
+    )
 
     private val NEGATION_GLUE = setOf(
         "очень",

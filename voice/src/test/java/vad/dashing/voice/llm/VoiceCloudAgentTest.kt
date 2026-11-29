@@ -857,6 +857,193 @@ class VoiceCloudAgentTest {
         assertEquals(1, (offPlan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
 
+    @Test
+    fun mapToolCall_contrastStatusAndNegation_doNotWriteTheWrongTool() {
+        val seats = listOf(138, 139, 318, 319)
+        for (phrase in listOf(
+            "включи не подогрев а руля",
+            "включи подогрев не сиденья а руля",
+        )) {
+            for (id in seats) {
+                assertEquals("«$phrase» seat $id", null, cabinInvoke(phrase, id))
+            }
+            val wheel = cabinInvoke(phrase, 188)
+            val action = (wheel?.intent as? VoiceIntent.InvokeAction)?.action
+            assertEquals(188, action?.propertyId)
+            val plan = VoiceInvokePlanner.plan(phrase, action!!, cabinCatalog())
+            assertEquals("on", (plan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        }
+        for (phrase in listOf(
+            "сиденье пассажира включено",
+            "работает ли вентиляция пассажира",
+            "вентиляция пассажира",
+        )) {
+            val outcome = cabinInvoke(phrase, 138, heatOn(138))
+            val signal = (outcome?.intent as? VoiceIntent.QuerySignal)?.signal
+            assertEquals("front_right_seat_mode", signal?.id)
+        }
+        val rearVent = cabinInvoke("включена ли вентиляция заднего правого", 138, heatOn(138))
+        assertEquals(
+            "rear_right_seat_mode",
+            (rearVent?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+        )
+        val driverVent = cabinInvoke("вентиляция водителя включена", 139, heatOn(139))
+        assertEquals(
+            "front_left_seat_mode",
+            (driverVent?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+        )
+        for (phrase in listOf(
+            "не включай подогрев",
+            "не надо подогрев",
+            "не хочу обогрев",
+            "не включай обогрев",
+            "не включай подогрев руля",
+            "подогрев руля не нужен",
+            "включи подогрев не надо",
+            "включи подогрев нет",
+            "включи подогрев отмена",
+            "не вздумай включить подогрев сиденья",
+        )) {
+            assertEquals("«$phrase» seat", null, cabinInvoke(phrase, 138, heatOn(138)))
+            assertEquals("«$phrase» wheel", null, cabinInvoke(phrase, 188))
+        }
+        for (phrase in listOf(
+            "подогрев руля включен",
+            "зачем включил подогрев руля",
+            "какой подогрев руля",
+        )) {
+            assertEquals(null, cabinInvoke(phrase, 138, heatOn(138)))
+            val query = cabinInvoke(phrase, 188)
+            assertEquals(
+                "steering_wheel_heat",
+                (query?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+            )
+        }
+        val who = cabinInvoke("кто включил подогрев сиденья", 138, heatOn(138))
+        assertEquals(
+            "front_left_seat_mode",
+            (who?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+        )
+        for (phrase in listOf(
+            "включи подогрев руля а не сиденья",
+            "включи подогрев руля но не сиденья",
+            "включи подогрев руля без сиденья",
+            "включи подогрев руля и не трогай сиденье",
+        )) {
+            assertEquals(null, cabinInvoke(phrase, 138, heatOn(138)))
+            assertEquals(188, (cabinInvoke(phrase, 188)?.intent as? VoiceIntent.InvokeAction)?.action?.propertyId)
+        }
+        assertEquals(null, cabinInvoke("выключи подогрев руля а не сиденья", 138, heatOn(138)))
+        val wheelOff = cabinInvoke("выключи подогрев руля а не сиденья", 188)
+        val offAction = (wheelOff?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(188, offAction?.propertyId)
+        val offPlan = VoiceInvokePlanner.plan(
+            "выключи подогрев руля а не сиденья",
+            offAction!!,
+            cabinCatalog(),
+            (wheelOff.intent as VoiceIntent.InvokeAction).slotOverride,
+        )
+        assertEquals("off", (offPlan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+        assertEquals(null, cabinInvoke("выключи не подогрев сиденья а музыку", 188))
+        assertEquals(null, cabinInvoke("включи не подогрев сиденья а вентиляцию", 188))
+        assertEquals(null, cabinInvoke("включи музыку", 138, heatOn(138)))
+        val bareHeat = cabinInvoke("включи подогрев", 138, """{"type":"can_command","bus":"vehicle","propertyId":138,"value":"vent_1"}""")
+        assertEquals(null, bareHeat)
+        val heatNotVent = cabinInvoke(
+            "включи подогрев сиденья",
+            138,
+            """{"type":"can_command","bus":"vehicle","propertyId":138,"value":"vent_1"}""",
+        )
+        val heatAction = (heatNotVent?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(138, heatAction?.propertyId)
+        val heatPlan = VoiceInvokePlanner.plan(
+            "включи подогрев сиденья",
+            heatAction!!,
+            cabinCatalog(),
+            (heatNotVent.intent as VoiceIntent.InvokeAction).slotOverride,
+        )
+        assertEquals(2, (heatPlan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val theme = CatalogAction(
+            type = "builtin",
+            actionType = "enable_head_unit_auto_theme",
+            label = "Автотема ГУ",
+            voiceAliasesRu = listOf("автотема гу"),
+        )
+        val themeCatalog = cabinCatalog().copy(actionTypes = cabinCatalog().actionTypes + theme)
+        for (phrase in listOf("включи авто", "включи режим авто", "режим авто", "выключи авто")) {
+            val outcome = agent.mapToolCall(
+                CloudToolCall(
+                    "1",
+                    VoiceAgentTools.INVOKE_ACTION,
+                    """{"type":"builtin","actionType":"enable_head_unit_auto_theme"}""",
+                ),
+                themeCatalog,
+                emptyList(),
+                phrase = phrase,
+            )
+            assertEquals("«$phrase» theme", null, outcome)
+        }
+        val namedTheme = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"builtin","actionType":"enable_head_unit_auto_theme"}""",
+            ),
+            themeCatalog,
+            emptyList(),
+            phrase = "включи автотему",
+        )
+        assertEquals(
+            "enable_head_unit_auto_theme",
+            (namedTheme?.intent as? VoiceIntent.InvokeAction)?.action?.actionType,
+        )
+    }
+
+    private fun heatOn(propertyId: Int): String =
+        """{"type":"can_command","bus":"vehicle","propertyId":$propertyId,"value":"heat_1"}"""
+
+    private fun cabinInvoke(
+        phrase: String,
+        propertyId: Int,
+        arguments: String =
+            """{"type":"can_command","bus":"vehicle","propertyId":$propertyId,"value":"on"}""",
+    ): CloudAgentOutcome.Intent? =
+        agent.mapToolCall(
+            CloudToolCall("1", VoiceAgentTools.INVOKE_ACTION, arguments),
+            cabinCatalog(),
+            emptyList(),
+            phrase = phrase,
+        )
+
+    private fun cabinCatalog(): ApiCatalog {
+        val seats = seatCatalog()
+        val binary = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_BINARY,
+            options = listOf(
+                CatalogWriteOption("off", "off"),
+                CatalogWriteOption("on", "on"),
+            ),
+        )
+        val wheel = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 188,
+            label = "Обогрев руля",
+            voiceAliasesRu = listOf("подогрев руля", "обогрев руля"),
+            operations = listOf("set"),
+            signalId = "steering_wheel_heat",
+            write = binary,
+        )
+        return seats.copy(
+            signals = seats.signals + seatSignal(
+                "steering_wheel_heat",
+                "Обогрев руля",
+                listOf("подогрев руля", "обогрев руля", "руль греется"),
+            ),
+            actionTypes = seats.actionTypes + wheel,
+        )
+    }
+
     private fun seatInvoke(
         phrase: String,
         propertyId: Int,

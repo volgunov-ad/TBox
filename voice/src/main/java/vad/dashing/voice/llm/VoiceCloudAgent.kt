@@ -195,16 +195,30 @@ class VoiceCloudAgent(
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
-                if (CommandMatch.isBareCabinHeat(phrase) && SeatGate.isSeat(action)) return null
-                val contrastTarget = CommandMatch.seatObjectNegated(phrase) && !SeatGate.isSeat(action)
-                if (SeatGate.mentionsSeat(phrase) &&
-                    CommandMatch.blocksSeatWrite(phrase) &&
-                    !contrastTarget
+                if (action.actionType == "enable_head_unit_auto_theme" &&
+                    phrase.isNotBlank() &&
+                    !CommandMatch.mentionsTheme(phrase)
                 ) {
+                    return null
+                }
+                if (CommandMatch.isUserCancel(phrase) || CommandMatch.isNegatedCommand(phrase)) {
+                    return null
+                }
+                if (CommandMatch.contrastRejects(action, phrase)) return null
+                if (CommandMatch.isBareCabinHeat(phrase) && SeatGate.isSeat(action)) return null
+                if (SeatGate.isSeat(action) && CommandMatch.rejectsSeatTarget(phrase)) return null
+                val contrastTarget = CommandMatch.seatObjectNegated(phrase) && !SeatGate.isSeat(action)
+                val seatRead = !contrastTarget &&
+                    (CommandMatch.blocksSeatWrite(phrase) || CommandMatch.isStatusInquiry(phrase)) &&
+                    (SeatGate.mentionsSeat(phrase) || SeatGate.isSeat(action))
+                if (seatRead) {
                     val seatQuery = SeatGate.querySignal(phrase, catalog) ?: return null
                     return CloudAgentOutcome.Intent(
                         VoiceIntent.QuerySignal(seatQuery, matchedAlias = "cloud", score = 900),
                     )
+                }
+                if (CommandMatch.isStatusInquiry(phrase)) {
+                    return statusQuery(action, catalog, phrase)
                 }
                 if (SeatGate.writeRejection(phrase, action, catalog) != null) return null
                 if (CommandMatch.featureNegated(action, phrase)) return null
@@ -380,6 +394,28 @@ class VoiceCloudAgent(
             ?: return null
         val action = resolveAction(args, catalog.actionTypes) ?: return null
         return WindowGate.rejection(phrase, action, catalog)
+    }
+
+    /**
+     * A status question reads the action's signal when the phrase names that object.
+     * A mismatched tool (seat for «подогрев руля») is not a write and not that query.
+     */
+    private fun statusQuery(
+        action: CatalogAction,
+        catalog: ApiCatalog,
+        phrase: String,
+    ): CloudAgentOutcome.Intent? {
+        val signalId = action.signalId ?: return null
+        val signal = catalog.signals.firstOrNull { it.id == signalId } ?: return null
+        val texts = ArrayList<String>()
+        action.label?.let { texts.add(it) }
+        texts.addAll(action.voiceAliasesRu)
+        texts.add(signal.label)
+        texts.addAll(signal.voiceAliasesRu)
+        if (texts.none { CommandMatch.aligns(phrase, it) }) return null
+        return CloudAgentOutcome.Intent(
+            VoiceIntent.QuerySignal(signal, matchedAlias = "cloud", score = 900),
+        )
     }
 
     private fun seatClarification(
