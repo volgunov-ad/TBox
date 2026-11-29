@@ -201,6 +201,7 @@ class VoiceCloudAgent(
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
                 if (phrase.isNotBlank() && CommandMatch.ambiguousHeatLeave(phrase)) return null
+                if (phrase.isNotBlank() && CommandMatch.bareHeatAfterSeatLeave(phrase)) return null
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
                 if (action.actionType == "enable_head_unit_auto_theme" &&
                     phrase.isNotBlank() &&
@@ -210,13 +211,17 @@ class VoiceCloudAgent(
                 }
                 if (action.actionType == "toggle_app_day_night_theme" && phrase.isNotBlank()) {
                     if (CommandMatch.rejectsNamedThemeWrite(phrase) ||
-                        CommandMatch.isHuDayNightPhrase(phrase)
+                        CommandMatch.isHuDayNightPhrase(phrase) ||
+                        CommandMatch.isStatusInquiry(phrase)
                     ) {
                         return null
                     }
                 }
                 if (action.actionType == "set_hu_day_night_theme" && phrase.isNotBlank()) {
                     if (CommandMatch.isAppThemePhrase(phrase)) return null
+                    if (CommandMatch.isStatusInquiry(phrase) && !CommandMatch.isThemeStatusQuestion(phrase)) {
+                        return null
+                    }
                     if (CommandMatch.isThemeStatusQuestion(phrase)) {
                         val signal = catalog.signals.firstOrNull { it.id == "app_theme" }
                             ?: catalog.signals.firstOrNull { it.id == "app_theme_mode" }
@@ -441,7 +446,8 @@ class VoiceCloudAgent(
         texts.addAll(action.voiceAliasesRu)
         texts.add(signal.label)
         texts.addAll(signal.voiceAliasesRu)
-        if (texts.none { CommandMatch.aligns(phrase, it) }) return null
+        val aligned = texts.any { CommandMatch.aligns(phrase, it) }
+        if (!aligned && !CommandMatch.mentionsStatusStem(phrase, texts)) return null
         return CloudAgentOutcome.Intent(
             VoiceIntent.QuerySignal(signal, matchedAlias = "cloud", score = 900),
         )

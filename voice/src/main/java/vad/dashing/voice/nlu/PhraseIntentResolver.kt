@@ -3,6 +3,7 @@ package vad.dashing.voice.nlu
 import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
+import vad.dashing.voice.api.CatalogSignal
 
 /**
  * Local NLU order when the cloud is not preferred.
@@ -35,9 +36,13 @@ internal object PhraseIntentResolver {
         if (CommandMatch.ambiguousHeatLeave(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.HEAT_CLARIFY), SOURCE_ALIAS)
         }
+        if (CommandMatch.bareHeatAfterSeatLeave(phrase)) {
+            return Resolved(VoiceIntent.Clarify(CommandMatch.HEAT_CLARIFY), SOURCE_ALIAS)
+        }
         themeIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         negatedHeatQuery(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
+        statusInquiry(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         contrastWheel(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         bareCabinHeat(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         if (!localEnabled) {
@@ -266,6 +271,37 @@ internal object PhraseIntentResolver {
                     null
                 }
         }
+    }
+
+    /**
+     * A past report whose object is only inside a longer label
+     * («стабилизация отключилась» vs «Отключение ESP (стабилизация)»).
+     * A tie (two heaters sharing «подогрев») stays on the alias path.
+     */
+    private fun statusInquiry(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (!CommandMatch.isStatusInquiry(phrase) || !CommandMatch.hasPastReport(phrase)) return null
+        val spoken = CommandMatch.statusContentTokens(phrase)
+        if (spoken.isEmpty()) return null
+        var best: CatalogSignal? = null
+        var bestScore = 0
+        var tie = false
+        for (signal in catalog.signals) {
+            val text = TextNormalizer.normalize(
+                listOf(signal.label).plus(signal.voiceAliasesRu).joinToString(" "),
+            )
+            val tokens = text.split(' ').filter { it.length >= 4 }
+            val score = spoken.count { word -> tokens.any { CommandMatch.sameStem(it, word) } }
+            if (score == 0) continue
+            if (score > bestScore) {
+                best = signal
+                bestScore = score
+                tie = false
+            } else if (score == bestScore && best?.id != signal.id) {
+                tie = true
+            }
+        }
+        if (best == null || tie) return null
+        return VoiceIntent.QuerySignal(best, matchedAlias = "status", score = 800)
     }
 
     private fun seatQuery(action: CatalogAction, catalog: ApiCatalog): VoiceIntent {
