@@ -86,6 +86,56 @@ private enum class Elm327Section {
     Terminal,
 }
 
+private val ELM327_NRC_CONDITIONS = Regex("""(?i)7F\s*[0-9A-F]{2}\s*22""")
+
+@Composable
+fun elm327ErrorText(code: String): String {
+    val trimmed = code.trim()
+    if (ELM327_NRC_CONDITIONS.containsMatchIn(trimmed)) {
+        return stringResource(R.string.elm327_err_conditions)
+    }
+    if (trimmed.startsWith("Bluetooth connect timeout", ignoreCase = true)) {
+        return stringResource(R.string.elm327_err_bt_connect_timeout)
+    }
+    val res = when (trimmed) {
+        "no_device" -> R.string.elm327_err_no_device
+        "not_connected" -> R.string.elm327_err_not_connected
+        "not_elm327" -> R.string.elm327_err_not_elm327
+        "Bluetooth disabled" -> R.string.elm327_err_bt_disabled
+        "bt_off" -> R.string.elm327_status_bt_off
+        "fc_setup_failed" -> R.string.elm327_err_fc_setup_failed
+        "session_open_failed" -> R.string.elm327_err_session_open_failed
+        "read_failed" -> R.string.elm327_err_read_failed
+        "unexpected_response" -> R.string.elm327_err_unexpected_response
+        "truncated_response" -> R.string.elm327_err_truncated_response
+        "no_bitfield" -> R.string.elm327_err_no_bitfield
+        "short_bitfield" -> R.string.elm327_err_short_bitfield
+        "no_monitor_data" -> R.string.elm327_err_no_monitor_data
+        "short_monitor" -> R.string.elm327_err_short_monitor
+        "empty" -> R.string.elm327_err_empty
+        "no hex" -> R.string.elm327_err_no_hex
+        "no_vin_payload" -> R.string.elm327_err_no_vin_payload
+        "dtc_failed" -> R.string.elm327_err_dtc_failed
+        "clear_failed" -> R.string.elm327_err_clear_failed
+        else -> null
+    }
+    return if (res != null) stringResource(res) else trimmed
+}
+
+@Composable
+private fun Elm327SectionBanner(enabled: Boolean, connected: Boolean) {
+    val text = when {
+        !enabled -> stringResource(R.string.elm327_section_disabled)
+        !connected -> stringResource(R.string.elm327_section_not_connected)
+        else -> return
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
 @Composable
 fun Elm327Tab(
     settingsViewModel: SettingsViewModel,
@@ -296,13 +346,13 @@ fun Elm327TabContent(
     val statusLabel = when {
         !enabled -> stringResource(R.string.elm327_status_stopped)
         selectedAddress.isBlank() -> stringResource(R.string.elm327_status_no_device)
-        !bluetoothEnabled && status != "enabling_bt" ->
+        status == "bt_off" || (!bluetoothEnabled && status != "enabling_bt") ->
             stringResource(R.string.elm327_status_bt_off)
         status == "enabling_bt" -> stringResource(R.string.elm327_status_enabling_bt)
         connected -> stringResource(R.string.elm327_status_connected)
         status == "pairing" -> stringResource(R.string.elm327_status_pairing)
-        status == "connecting" || status == "starting" ->
-            stringResource(R.string.elm327_status_connecting)
+        status == "starting" -> stringResource(R.string.elm327_status_starting)
+        status == "connecting" -> stringResource(R.string.elm327_status_connecting)
         status == "reconnecting" -> stringResource(R.string.elm327_status_reconnecting)
         else -> stringResource(R.string.elm327_status_disconnected)
     }
@@ -411,7 +461,7 @@ fun Elm327TabContent(
                     )
                     StatusRow(
                         stringResource(R.string.elm327_last_error),
-                        lastError?.ifBlank { "—" } ?: "—",
+                        lastError?.takeIf { it.isNotBlank() }?.let { elm327ErrorText(it) } ?: "—",
                     )
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -444,15 +494,29 @@ fun Elm327TabContent(
                         .sortedBy { it.name.ifBlank { it.address }.lowercase(Locale.US) }
                     if (knownDevices.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.elm327_device_none),
+                            text = stringResource(R.string.elm327_device_list_empty),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            text = stringResource(R.string.elm327_bt_permission_needed),
-                            style = MaterialTheme.typography.tboxCaption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (!bluetoothEnabled) {
+                            Text(
+                                text = stringResource(R.string.elm327_status_bt_off),
+                                style = MaterialTheme.typography.tboxCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val btConnectMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.BLUETOOTH_CONNECT,
+                            ) != PackageManager.PERMISSION_GRANTED
+                        if (btConnectMissing) {
+                            Text(
+                                text = stringResource(R.string.elm327_bt_permission_needed),
+                                style = MaterialTheme.typography.tboxCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     } else {
                         knownDevices.forEach { device ->
                             val selected = device.address.equals(selectedAddress, ignoreCase = true)
@@ -535,6 +599,7 @@ fun Elm327TabContent(
 
                 }
                 Elm327Section.Diagnostics -> {
+                    Elm327SectionBanner(enabled = enabled, connected = connected)
                     Text(
                         text = stringResource(R.string.elm327_monitor_section_title),
                         style = MaterialTheme.typography.tboxTitle,
@@ -571,7 +636,7 @@ fun Elm327TabContent(
                     )
                     if (diagPackError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_diag_pack_error, diagPackError!!),
+                            text = stringResource(R.string.elm327_diag_pack_error, elm327ErrorText(diagPackError!!)),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -591,7 +656,7 @@ fun Elm327TabContent(
                     }
                     if (monitorError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_monitor_error, monitorError!!),
+                            text = stringResource(R.string.elm327_monitor_error, elm327ErrorText(monitorError!!)),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -744,7 +809,7 @@ fun Elm327TabContent(
                     }
                     if (dtcError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_dtc_error, dtcError!!),
+                            text = stringResource(R.string.elm327_dtc_error, elm327ErrorText(dtcError!!)),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -884,7 +949,7 @@ fun Elm327TabContent(
                     )
                     if (vinError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_vin_error, vinError!!),
+                            text = stringResource(R.string.elm327_vin_error, elm327ErrorText(vinError!!)),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -941,7 +1006,7 @@ fun Elm327TabContent(
                     )
                     if (freezeFrameError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_ff_error, freezeFrameError!!),
+                            text = stringResource(R.string.elm327_ff_error, elm327ErrorText(freezeFrameError!!)),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -1003,6 +1068,7 @@ fun Elm327TabContent(
 
                 }
                 Elm327Section.Pid -> {
+                    Elm327SectionBanner(enabled = enabled, connected = connected)
                     Text(
                         text = stringResource(R.string.elm327_discovery_section_title),
                         style = MaterialTheme.typography.tboxTitle,
@@ -1040,7 +1106,7 @@ fun Elm327TabContent(
                     }
                     if (discoveryError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_discovery_error, discoveryError!!),
+                            text = stringResource(R.string.elm327_discovery_error, elm327ErrorText(discoveryError!!)),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -1144,6 +1210,7 @@ private fun RawTerminalSection(
         }
     }
 
+    Elm327SectionBanner(enabled = enabled, connected = connected)
     Text(
         text = stringResource(R.string.elm327_terminal_section_title),
         style = MaterialTheme.typography.tboxTitle,
@@ -1318,7 +1385,7 @@ private fun McuConfigBlock(
     }
     mcuConfigError?.let { err ->
         Text(
-            text = stringResource(R.string.elm327_mcu_config_error, err),
+            text = stringResource(R.string.elm327_mcu_config_error, elm327ErrorText(err)),
             style = MaterialTheme.typography.tboxCaption,
             color = MaterialTheme.colorScheme.error,
         )
