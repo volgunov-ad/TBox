@@ -81,6 +81,7 @@ class AliasNluMatcher(
         for (signal in signals) {
             val aliases = (signal.voiceAliasesRu + signal.label).map { TextNormalizer.normalize(it) }
             for (alias in aliases) {
+                if (!CommandMatch.aligns(phrase, alias)) continue
                 val score = scoreAlias(phrase, alias) ?: continue
                 val total = score + questionBoost
                 val candidate = VoiceIntent.QuerySignal(signal, alias, total)
@@ -292,6 +293,9 @@ class AliasNluMatcher(
             "какие",
             "какое",
             "есть ли",
+            "зачем",
+            "почему",
+            "отчего",
         )
 
         private val RUN_CUES = listOf(

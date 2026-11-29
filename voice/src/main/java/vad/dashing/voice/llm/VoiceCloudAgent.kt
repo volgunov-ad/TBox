@@ -6,6 +6,7 @@ import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
 import vad.dashing.voice.nlu.AliasNluMatcher
 import vad.dashing.voice.nlu.CommandMatch
+import vad.dashing.voice.nlu.RelativeAdjustSolver
 import vad.dashing.voice.nlu.SeatGate
 import vad.dashing.voice.nlu.TextNormalizer
 import vad.dashing.voice.nlu.VoiceIntent
@@ -119,7 +120,10 @@ class VoiceCloudAgent(
                 )
             }
             val seatMessage = seatClarification(toolCall, catalog, phrase)
-            if (seatMessage != null) {
+            // «включи не подогрев а руля»: refusing the seat must not swallow the contrast.
+            val seatContrast = seatMessage == CommandMatch.NEGATION_HOLD &&
+                CommandMatch.seatObjectNegated(phrase)
+            if (seatMessage != null && !seatContrast) {
                 if (seatMessage == SeatGate.CLARIFY && allowClarify) {
                     val history = messages + CloudChatMessage(role = "assistant", content = seatMessage)
                     return CloudAgentOutcome.Clarify(
@@ -191,7 +195,12 @@ class VoiceCloudAgent(
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
-                if (SeatGate.mentionsSeat(phrase) && CommandMatch.blocksSeatWrite(phrase)) {
+                if (CommandMatch.isBareCabinHeat(phrase) && SeatGate.isSeat(action)) return null
+                val contrastTarget = CommandMatch.seatObjectNegated(phrase) && !SeatGate.isSeat(action)
+                if (SeatGate.mentionsSeat(phrase) &&
+                    CommandMatch.blocksSeatWrite(phrase) &&
+                    !contrastTarget
+                ) {
                     val seatQuery = SeatGate.querySignal(phrase, catalog) ?: return null
                     return CloudAgentOutcome.Intent(
                         VoiceIntent.QuerySignal(seatQuery, matchedAlias = "cloud", score = 900),
@@ -274,6 +283,19 @@ class VoiceCloudAgent(
                     val requestedOn = slot is VoiceSlotParser.Slot.Binary && slot.on
                     if (requestedOn) return SlotDecision(blocked = true, slot = null)
                 }
+            }
+        }
+        val write = action.write
+        if (write != null && RelativeAdjustSolver.hasSeatModes(write)) {
+            val spokenLevel = VoiceSlotParser.hasLevelCue(phrase)
+            if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
+                return SlotDecision(blocked = false, slot = VoiceSlotParser.Slot.Binary(false))
+            }
+            if (spokenLevel &&
+                !CommandMatch.isNegatedCommand(phrase) &&
+                !CommandMatch.isStatusInquiry(phrase)
+            ) {
+                return SlotDecision(blocked = false, slot = null)
             }
         }
         return SlotDecision(blocked = false, slot = slot)

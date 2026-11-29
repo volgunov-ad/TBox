@@ -18,6 +18,7 @@ import vad.dashing.voice.api.CatalogSignal
 import vad.dashing.voice.api.CatalogWriteOption
 import vad.dashing.voice.api.CatalogWriteSchema
 import vad.dashing.voice.nlu.VoiceIntent
+import vad.dashing.voice.nlu.VoiceInvokePlanner
 import vad.dashing.voice.nlu.VoiceSlotParser
 
 @RunWith(RobolectricTestRunner::class)
@@ -775,6 +776,101 @@ class VoiceCloudAgentTest {
     }
 
     @Test
+    fun mapToolCall_seatSideWithoutSeatWord_rejectsWrongSeat() {
+        val seats = seatCatalog()
+        assertEquals(null, seatInvoke("включи подогрев пассажира", 138))
+        assertEquals(null, seatInvoke("подогрев пассажира на три", 138))
+        val bareChair = seatInvoke("подогрев кресла пассажира", 138)
+        assertEquals(
+            "front_right_seat_mode",
+            (bareChair?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+        )
+        assertEquals(null, seatInvoke("подогрев сзади", 138))
+        assertEquals(null, seatInvoke("подогрев сзади", 319))
+        assertEquals(null, seatInvoke("включи подогрев сзади", 318))
+        assertEquals(null, seatInvoke("подогрев второго ряда на три", 138))
+        assertEquals(null, seatInvoke("подогрев всех сидений", 138))
+        assertEquals(null, seatInvoke("пассажира", 138))
+        assertEquals(null, seatInvoke("заднее правое", 138))
+        assertEquals(null, seatInvoke("не хочу подогрев пассажира", 139))
+        assertEquals(null, seatInvoke("не включать подогрев пассажира", 139))
+        assertEquals(null, seatInvoke("выключи подогрев", 138, """{"type":"can_command","bus":"vehicle","propertyId":138,"value":"heat_1"}"""))
+
+        val passenger = seatInvoke("включи подогрев пассажира", 139)
+        assertEquals(139, (passenger?.intent as? VoiceIntent.InvokeAction)?.action?.propertyId)
+        val beside = seatInvoke("включи подогрев сиденья рядом с водителем", 139)
+        assertEquals(139, (beside?.intent as? VoiceIntent.InvokeAction)?.action?.propertyId)
+        val behindDriver = seatInvoke("подогрев сиденья за водителем на три", 318)
+        val behindAction = (behindDriver?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(318, behindAction?.propertyId)
+        val behindPlan = VoiceInvokePlanner.plan(
+            "подогрев сиденья за водителем на три",
+            behindAction!!,
+            seats,
+            behindDriver?.intent.let { (it as VoiceIntent.InvokeAction).slotOverride },
+        )
+        assertEquals(4, (behindPlan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val behindPassenger = seatInvoke("включи подогрев сиденья за пассажиром", 319)
+        assertEquals(319, (behindPassenger?.intent as? VoiceIntent.InvokeAction)?.action?.propertyId)
+        val followPassenger = seatInvoke("пассажира", 139)
+        assertEquals(139, (followPassenger?.intent as? VoiceIntent.InvokeAction)?.action?.propertyId)
+        val followRear = seatInvoke("заднее правое", 319)
+        assertEquals(319, (followRear?.intent as? VoiceIntent.InvokeAction)?.action?.propertyId)
+
+        val bare = seatInvoke("подогрев пассажира", 139)
+        assertEquals(
+            "front_right_seat_mode",
+            (bare?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+        )
+        val why = seatInvoke("зачем включил подогрев пассажира", 139, """{"type":"can_command","bus":"vehicle","propertyId":139,"value":"heat_1"}""")
+        assertEquals(
+            "front_right_seat_mode",
+            (why?.intent as? VoiceIntent.QuerySignal)?.signal?.id,
+        )
+        val level = seatInvoke(
+            "подогрев пассажира на три",
+            139,
+            """{"type":"can_command","bus":"vehicle","propertyId":139,"value":"heat_1"}""",
+        )
+        val levelAction = (level?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(139, levelAction?.propertyId)
+        val levelPlan = VoiceInvokePlanner.plan(
+            "подогрев пассажира на три",
+            levelAction!!,
+            seats,
+            (level.intent as VoiceIntent.InvokeAction).slotOverride,
+        )
+        assertEquals(4, (levelPlan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val turnedOff = seatInvoke(
+            "выключи подогрев сиденья",
+            138,
+            """{"type":"can_command","bus":"vehicle","propertyId":138,"value":"heat_1"}""",
+        )
+        val offAction = (turnedOff?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(138, offAction?.propertyId)
+        val offPlan = VoiceInvokePlanner.plan(
+            "выключи подогрев сиденья",
+            offAction!!,
+            seats,
+            (turnedOff.intent as VoiceIntent.InvokeAction).slotOverride,
+        )
+        assertEquals(1, (offPlan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    private fun seatInvoke(
+        phrase: String,
+        propertyId: Int,
+        arguments: String =
+            """{"type":"can_command","bus":"vehicle","propertyId":$propertyId,"intValue":2}""",
+    ): CloudAgentOutcome.Intent? =
+        agent.mapToolCall(
+            CloudToolCall("1", VoiceAgentTools.INVOKE_ACTION, arguments),
+            seatCatalog(),
+            emptyList(),
+            phrase = phrase,
+        )
+
+    @Test
     fun continueClarify_negation_doesNotDisableEsp() {
         server.enqueue(
             MockResponse().setBody(
@@ -1083,6 +1179,16 @@ class VoiceCloudAgentTest {
         )
     }
 
+    private fun seatSignal(id: String, label: String, aliases: List<String>): CatalogSignal =
+        CatalogSignal(
+            id = id,
+            label = label,
+            unit = "",
+            valueType = "state",
+            sources = listOf("head_unit"),
+            voiceAliasesRu = aliases,
+        )
+
     private fun seatCatalog(): ApiCatalog {
         fun seat(
             propertyId: Int,
@@ -1110,27 +1216,29 @@ class VoiceCloudAgentTest {
         return ApiCatalog(
             catalogVersion = 1,
             signals = listOf(
-                CatalogSignal(
-                    id = "front_left_seat_mode",
-                    label = "Левое переднее сиденье",
-                    unit = "",
-                    valueType = "state",
-                    sources = listOf("head_unit"),
-                    voiceAliasesRu = listOf("подогрев сиденья"),
-                ),
+                seatSignal("front_left_seat_mode", "Левое переднее сиденье", listOf("подогрев сиденья")),
+                seatSignal("front_right_seat_mode", "Правое переднее сиденье", listOf("подогрев пассажира")),
+                seatSignal("rear_left_seat_mode", "Левое заднее сиденье", listOf("подогрев заднего левого сиденья")),
+                seatSignal("rear_right_seat_mode", "Правое заднее сиденье", listOf("подогрев заднего правого сиденья")),
             ),
             actionTypes = listOf(
                 seat(
                     138,
                     "front_left_seat_mode",
                     "Левое переднее сиденье",
-                    listOf("подогрев сиденья", "обогрев сиденья"),
+                    listOf("подогрев сиденья водителя", "подогрев сиденья", "обогрев сиденья"),
                 ),
                 seat(
                     139,
                     "front_right_seat_mode",
                     "Правое переднее сиденье",
-                    listOf("подогрев правого сиденья"),
+                    listOf("подогрев сиденья пассажира", "подогрев правого сиденья"),
+                ),
+                seat(
+                    318,
+                    "rear_left_seat_mode",
+                    "Левое заднее сиденье",
+                    listOf("подогрев заднего левого сиденья", "подогрев левого заднего сиденья"),
                 ),
                 seat(
                     319,

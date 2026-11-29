@@ -7,8 +7,9 @@ import vad.dashing.voice.api.CatalogSignal
 /**
  * Side check for seat heat and ventilation.
  * «подогрев сиденья» may mean the driver seat. A named side
- * (passenger, rear, right, left) must hit that seat, or be refused
- * when the side is ambiguous or missing from the catalog.
+ * (passenger, rear, right, left, second row, behind / beside the driver)
+ * must hit that seat, or be refused when the side is ambiguous or missing.
+ * «подогрев пассажира» and «подогрев кресла» count even without «сиденье».
  */
 internal object SeatGate {
     const val CLARIFY = "Уточните какое сиденье"
@@ -34,35 +35,68 @@ internal object SeatGate {
         data object None : Choice()
     }
 
+    /**
+     * Heat or vent of a seat: the noun «сиденье» / «кресло», or a heat word
+     * plus a side, row, or «всех». Steering-wheel heat and glass heat are not seats.
+     */
     fun mentionsSeat(phrase: String): Boolean {
-        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
-        val seat = tokens.any { it.startsWith("сиден") }
-        if (!seat) return false
-        return tokens.any {
-            it.startsWith("подогрев") ||
-                it.startsWith("обогрев") ||
-                it.startsWith("нагрев") ||
-                it.startsWith("вентиляц") ||
-                it.startsWith("вентил")
-        }
+        val tokens = tokensOf(phrase)
+        if (tokens.isEmpty()) return false
+        val seatWord = tokens.any { isSeatNoun(it) }
+        val heat = tokens.any { CommandMatch.isHeatWord(it) }
+        val vent = tokens.any { it.startsWith("вентиляц") || it.startsWith("вентил") }
+        if (seatWord && (heat || vent)) return true
+        if (!seatWord && tokens.any { isNonSeatHeatTarget(it) }) return false
+        if (heat && (sidesOf(phrase).any() || wantsAllSeats(phrase))) return true
+        return false
     }
 
     fun sidesOf(raw: String): Sides {
-        val tokens = TextNormalizer.normalize(raw).split(' ').filter { it.isNotEmpty() }
+        val tokens = tokensOf(raw)
+        val skip = BooleanArray(tokens.size)
         var front = false
         var rear = false
         var left = false
         var right = false
-        var passenger = false
+        var index = 0
+        while (index < tokens.size) {
+            val relation = relationOf(tokens[index])
+            val person = if (relation == null) null else personIndex(tokens, index + 1)
+            if (relation != null && person != null) {
+                skip[index] = true
+                skip[person] = true
+                val driver = tokens[person].startsWith("водител")
+                when (relation) {
+                    Relation.Behind -> {
+                        rear = true
+                        if (driver) left = true else right = true
+                    }
+                    Relation.Beside -> {
+                        front = true
+                        if (driver) right = true else left = true
+                    }
+                }
+                index = person + 1
+                continue
+            }
+            index++
+        }
         var driver = false
-        for (token in tokens) {
-            when (CommandMatch.sideFamily(token)) {
+        var passenger = false
+        for (at in tokens.indices) {
+            if (skip[at]) continue
+            when (CommandMatch.sideFamily(tokens[at])) {
                 "left" -> left = true
                 "right" -> right = true
                 "rear" -> rear = true
                 "front" -> front = true
                 "passenger" -> passenger = true
                 "driver" -> driver = true
+            }
+            when (rowAt(tokens, at)) {
+                Row.Second -> rear = true
+                Row.First -> front = true
+                null -> Unit
             }
         }
         if (driver) {
@@ -76,11 +110,22 @@ internal object SeatGate {
         return Sides(front = front, rear = rear, left = left, right = right)
     }
 
+    /** «всех сидений» / «оба сиденья» — every seat, not the driver alone. */
+    fun wantsAllSeats(phrase: String): Boolean {
+        val tokens = tokensOf(phrase)
+        if (tokens.none { isSeatNoun(it) }) return false
+        return tokens.any { isAllWord(it) }
+    }
+
     fun choose(phrase: String, catalog: ApiCatalog): Choice {
-        if (!mentionsSeat(phrase)) return Choice.None
         val seats = catalog.actionTypes.filter { isSeat(it) }
+        if (seats.isEmpty()) return Choice.None
+        if (wantsAllSeats(phrase)) {
+            return if (seats.size == 1) Choice.Unique(seats.first()) else Choice.Ambiguous
+        }
         val want = sidesOf(phrase)
         if (!want.any()) {
+            if (!unsidedSeatHeat(phrase)) return Choice.None
             val drivers = seats.filter { isDriver(it) }
             return when (drivers.size) {
                 1 -> Choice.Unique(drivers.first())
@@ -98,17 +143,23 @@ internal object SeatGate {
 
     /**
      * Null when [action] may be written for [phrase].
-     * A status question or a bare unsided noun is not a write rejection:
-     * the caller turns those into a query.
+     * A status question or a bare noun (with or without a side) is not a write:
+     * the caller turns a unique seat into a query.
+     * A side named without the word «сиденье» («пассажира», «заднее правое»)
+     * still rejects a different seat.
      */
     fun writeRejection(phrase: String, action: CatalogAction, catalog: ApiCatalog): String? {
-        if (!mentionsSeat(phrase)) return null
+        if (!aboutSeat(phrase, action)) return null
+        if (CommandMatch.seatObjectNegated(phrase)) {
+            return if (isSeat(action)) CommandMatch.NEGATION_HOLD else null
+        }
         if (CommandMatch.isNegatedCommand(phrase)) return CommandMatch.NEGATION_HOLD
         if (CommandMatch.isStatusInquiry(phrase) || CommandMatch.blocksSeatWrite(phrase)) {
-            return when (val choice = choose(phrase, catalog)) {
+            return when (choose(phrase, catalog)) {
                 is Choice.Unique -> null
                 Choice.Ambiguous -> CLARIFY
-                Choice.None -> if (sidesOf(phrase).any()) CLARIFY else null
+                Choice.None ->
+                    if (sidesOf(phrase).any() || wantsAllSeats(phrase)) CLARIFY else null
             }
         }
         if (!isSeat(action)) return CLARIFY
@@ -119,10 +170,10 @@ internal object SeatGate {
         }
     }
 
-    /** Status or bare «подогрев сиденья» reads this seat instead of writing heat_1. */
+    /** Status or a bare seat noun reads this seat instead of writing heat_1. */
     fun querySignal(phrase: String, catalog: ApiCatalog): CatalogSignal? {
         if (!mentionsSeat(phrase)) return null
-        if (CommandMatch.isNegatedCommand(phrase)) return null
+        if (CommandMatch.isNegatedCommand(phrase) || CommandMatch.seatObjectNegated(phrase)) return null
         if (!CommandMatch.isStatusInquiry(phrase) && !CommandMatch.blocksSeatWrite(phrase)) return null
         val action = (choose(phrase, catalog) as? Choice.Unique)?.action ?: return null
         val signalId = action.signalId ?: return null
@@ -146,6 +197,16 @@ internal object SeatGate {
         )
     }
 
+    private fun aboutSeat(phrase: String, action: CatalogAction): Boolean {
+        if (mentionsSeat(phrase) || wantsAllSeats(phrase)) return true
+        return isSeat(action) && sidesOf(phrase).any()
+    }
+
+    private fun unsidedSeatHeat(phrase: String): Boolean {
+        if (sidesOf(phrase).any() || wantsAllSeats(phrase)) return false
+        return mentionsSeat(phrase)
+    }
+
     private fun isDriver(action: CatalogAction): Boolean {
         val sides = actionSides(action)
         return sides.left && sides.front && !sides.right && !sides.rear
@@ -159,4 +220,77 @@ internal object SeatGate {
 
     private fun textOf(action: CatalogAction): String =
         listOfNotNull(action.label).plus(action.voiceAliasesRu).joinToString(" ")
+
+    private fun tokensOf(raw: String): List<String> =
+        TextNormalizer.normalize(raw).split(' ').filter { it.isNotEmpty() }
+
+    private fun isSeatNoun(token: String): Boolean =
+        token.startsWith("сиден") || token.startsWith("кресл")
+
+    /** Glass, wheel, and mirror heat are not a seat even if a side word is nearby. */
+    private fun isNonSeatHeatTarget(token: String): Boolean =
+        token.startsWith("рул") ||
+            CommandMatch.isGlassWord(token) ||
+            token.startsWith("лоб") ||
+            token.startsWith("зеркал")
+
+    private enum class Relation { Behind, Beside }
+
+    private enum class Row { First, Second }
+
+    private fun relationOf(token: String): Relation? = when {
+        token == "за" || token == "позади" || token == "сзади" -> Relation.Behind
+        token == "рядом" || token == "около" || token == "возле" -> Relation.Beside
+        else -> null
+    }
+
+    /** Person after «за» / «рядом с», skipping the preposition «с». */
+    private fun personIndex(tokens: List<String>, from: Int): Int? {
+        var index = from
+        var hops = 0
+        while (index < tokens.size && hops < 3) {
+            val token = tokens[index]
+            if (token == "с" || token == "со" || token == "у" || token == "от") {
+                index++
+                hops++
+                continue
+            }
+            if (token.startsWith("водител") || token.startsWith("пассажир")) return index
+            return null
+        }
+        return null
+    }
+
+    /** «второго ряда» is the rear bench. «рядом» is beside, not a row. */
+    private fun rowAt(tokens: List<String>, index: Int): Row? {
+        if (!isRowNoun(tokens[index])) return null
+        val from = (index - 2).coerceAtLeast(0)
+        val to = (index + 3).coerceAtMost(tokens.size)
+        val window = tokens.subList(from, to)
+        val second = window.any { it.startsWith("втор") || it.startsWith("задн") }
+        val first = window.any { it.startsWith("перв") || it.startsWith("передн") }
+        return when {
+            second -> Row.Second
+            first -> Row.First
+            else -> null
+        }
+    }
+
+    private fun isRowNoun(token: String): Boolean = token in ROW_NOUNS
+
+    private fun isAllWord(token: String): Boolean =
+        token == "все" || token == "всех" || token == "всем" || token == "всеми" ||
+            token == "оба" || token.startsWith("обоих") || token.startsWith("обоим") ||
+            token.startsWith("кажд")
+
+    private val ROW_NOUNS = setOf(
+        "ряд",
+        "ряда",
+        "ряду",
+        "ряде",
+        "ряды",
+        "рядов",
+        "рядам",
+        "рядами",
+    )
 }

@@ -49,6 +49,13 @@ class VoiceCommandSafetyTest {
         assertFalse(CommandMatch.aligns("обогрев сиденья пассажира", "подогрев сиденья"))
         assertTrue(CommandMatch.aligns("обогрев сиденья пассажира", "подогрев сиденья пассажира"))
         assertTrue(CommandMatch.aligns("подогрев сидений на три", "подогрев сиденья"))
+        assertFalse(CommandMatch.aligns("включи вентиляцию", "автоматическая вентиляция"))
+        assertFalse(CommandMatch.aligns("выключи вентиляцию", "автоматическая вентиляция"))
+        assertFalse(CommandMatch.aligns("включи вентиляцию", "вентиляция сиденья"))
+        assertFalse(CommandMatch.aligns("включи обогрев", "обогрев сиденья"))
+        assertFalse(CommandMatch.aligns("включи обогрев", "обогрев руля"))
+        assertTrue(CommandMatch.aligns("включи автоматическую вентиляцию", "автоматическая вентиляция"))
+        assertTrue(CommandMatch.aligns("включи обогрев руля", "обогрев руля"))
     }
 
     @Test
@@ -292,7 +299,9 @@ class VoiceCommandSafetyTest {
         assertClarifySeat("подогрев сиденья справа на два")
         assertImmediate("включи подогрев заднего левого сиденья", REAR_LEFT_SEAT, 2)
         assertNotProperty("обогрев сиденья пассажира", SEAT)
-        assertImmediate("обогрев сиденья пассажира", PASSENGER_SEAT, 2)
+        assertQuery("обогрев сиденья пассажира", "front_right_seat_mode")
+        assertQuery("подогрев сиденья пассажира", "front_right_seat_mode")
+        assertImmediate("включи обогрев сиденья пассажира", PASSENGER_SEAT, 2)
         assertImmediate("подогрев сиденья на три", SEAT, 4)
     }
 
@@ -314,6 +323,106 @@ class VoiceCommandSafetyTest {
         assertTrue(negated is VoiceInvokePlanner.Plan.Fail)
         assertImmediate("включи подогрев сиденья на три", SEAT, 4)
         assertImmediate("выключи подогрев сиденья", SEAT, 1)
+    }
+
+    @Test
+    fun seatRowRelationAndBareSide_doNotWriteDriver() {
+        for (phrase in listOf(
+            "подогрев сиденья второго ряда",
+            "подогрев сиденья второго ряда на три",
+            "подогрев второго ряда",
+            "подогрев второго ряда на три",
+            "включи подогрев второго ряда",
+            "подогрев сзади",
+            "включи подогрев сзади",
+            "подогрев всех сидений",
+            "включи подогрев всех сидений",
+        )) {
+            assertNotProperty(phrase, SEAT)
+            assertNotProperty(phrase, PASSENGER_SEAT)
+            assertNotProperty(phrase, REAR_LEFT_SEAT)
+            assertNotProperty(phrase, REAR_RIGHT_SEAT)
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            assertEquals(SeatGate.CLARIFY, (intent as VoiceIntent.Clarify).message)
+        }
+        assertQuery("подогрев сиденья за водителем", "rear_left_seat_mode")
+        assertQuery("подогрев сиденья рядом с водителем", "front_right_seat_mode")
+        assertQuery("подогрев сиденья за пассажиром", "rear_right_seat_mode")
+        assertImmediate("включи подогрев сиденья за водителем", REAR_LEFT_SEAT, 2)
+        assertImmediate("подогрев сиденья за водителем на три", REAR_LEFT_SEAT, 4)
+        assertImmediate("включи подогрев сиденья рядом с водителем", PASSENGER_SEAT, 2)
+        assertImmediate("подогрев сиденья рядом с водителем на три", PASSENGER_SEAT, 4)
+        assertImmediate("включи подогрев сиденья за пассажиром", REAR_RIGHT_SEAT, 2)
+        assertImmediate("подогрев сиденья за пассажиром на три", REAR_RIGHT_SEAT, 4)
+        assertImmediate("включи подогрев пассажира", PASSENGER_SEAT, 2)
+        assertImmediate("подогрев пассажира на три", PASSENGER_SEAT, 4)
+        assertImmediate("подогрев кресла пассажира на три", PASSENGER_SEAT, 4)
+        assertQuery("подогрев кресла пассажира", "front_right_seat_mode")
+    }
+
+    @Test
+    fun seatNegationQuestionAndContrast_doNotWriteHeat() {
+        for (phrase in listOf(
+            "не хочу подогрев сиденья пассажира",
+            "не включать подогрев сиденья пассажира",
+            "подогрев сиденья пассажира не включать",
+            "не стоит включать подогрев сиденья пассажира",
+            "не ставь подогрев сиденья пассажира на три",
+            "не делай подогрев сиденья на максимум",
+            "не хочу подогрев пассажира",
+            "не включать подогрев пассажира",
+        )) {
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            assertEquals(CommandMatch.NEGATION_HOLD, (intent as VoiceIntent.Clarify).message)
+            assertTrue(
+                VoiceInvokePlanner.plan(phrase, seatAction(), catalog) is VoiceInvokePlanner.Plan.Fail,
+            )
+        }
+        assertQuery("зачем включил подогрев сиденья", "front_left_seat_mode")
+        assertQuery("зачем включил подогрев пассажира", "front_right_seat_mode")
+        assertNotProperty("зачем включил подогрев сиденья", SEAT)
+        assertImmediate("включи не подогрев сиденья а руля", STEER, "on")
+        assertNotProperty("включи не подогрев сиденья а руля", SEAT)
+        val music = resolve("выключи не подогрев сиденья а музыку")
+        assertTrue("contrast → $music", music is VoiceIntent.InvokeAction)
+        assertEquals("media_play_pause", (music as VoiceIntent.InvokeAction).action.actionType)
+        assertNotProperty("выключи не подогрев сиденья а музыку", SEAT)
+        assertNotProperty("выключи не подогрев сиденья а музыку", PASSENGER_SEAT)
+    }
+
+    @Test
+    fun bareHeatAndVentilation_doNotHitTheWrongActuator() {
+        assertImmediate("включи обогрев", STEER, "on")
+        assertImmediate("выключи обогрев", STEER, "off")
+        assertEquals(VoiceIntent.Unknown, resolve("включи вентиляцию"))
+        assertEquals(VoiceIntent.Unknown, resolve("выключи вентиляцию"))
+        assertImmediate("включи автоматическую вентиляцию", AUTO_VENT, "on")
+        assertImmediate("выключи автоматическую вентиляцию", AUTO_VENT, "off")
+        val seat = seatAction()
+        val off = VoiceInvokePlanner.plan(
+            "выключи подогрев",
+            seat,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+        )
+        assertTrue(off is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals(1, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val level = VoiceInvokePlanner.plan(
+            "подогрев сиденья на три",
+            seat,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+        )
+        assertEquals(4, (level as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val raw = VoiceInvokePlanner.plan(
+            "подогрев пассажира на три",
+            catalog.actionTypes.first { it.propertyId == PASSENGER_SEAT },
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.AbsoluteNumber(2.0),
+        )
+        assertEquals(4, (raw as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
 
     @Test
@@ -761,6 +870,13 @@ class VoiceCommandSafetyTest {
                 ),
             ),
             command(
+                propertyId = AUTO_VENT,
+                label = "Автоматическая вентиляция",
+                aliases = listOf("автоматическая вентиляция"),
+                signalId = "hvac_auto_ventilation",
+                write = binary,
+            ),
+            command(
                 propertyId = FAN,
                 label = "Скорость вентилятора",
                 aliases = listOf("вентилятор", "обдув", "скорость вентилятора"),
@@ -955,6 +1071,7 @@ class VoiceCommandSafetyTest {
         const val STEER = 55
         const val DRIVE = 70
         const val FAN = 91
+        const val AUTO_VENT = 141
         const val BLOW = 92
         const val SEAT = 138
         const val PASSENGER_SEAT = 139

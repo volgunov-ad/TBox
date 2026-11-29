@@ -33,7 +33,7 @@ internal object CommandMatch {
 
     /** On → true, off → false, neither (including «включится») → null. */
     fun binaryOn(phrase: String): Boolean? {
-        if (isNegatedCommand(phrase)) return null
+        if (isNegatedCommand(phrase) || isStatusInquiry(phrase)) return null
         val normalized = TextNormalizer.normalize(phrase)
         if (normalized.isEmpty()) return null
         val words = normalized.split(' ')
@@ -102,16 +102,89 @@ internal object CommandMatch {
         return spoken.any { it == "не" }
     }
 
-    /** «не включай», «не нужен» — the command itself is refused. */
+    /**
+     * The command itself is refused: «не включай», «не хочу», «не стоит включать»,
+     * «не ставь», «не делай», including when the verb is not the next word.
+     * «включи не подогрев а руля» is a contrast, not a refusal of the whole phrase.
+     */
     fun isNegatedCommand(phrase: String): Boolean {
+        if (seatObjectNegated(phrase)) return false
         val words = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
         for (index in words.indices) {
-            if (words[index] != "не") continue
-            val next = words.getOrNull(index + 1) ?: return true
-            if (verbPolarity(next) != null || isCommandVerb(next)) return true
-            if (next.startsWith("нуж") || next.startsWith("надо")) return true
+            if (words[index] != "не" && words[index] != "ни") continue
+            if (index == words.lastIndex) return true
+            var look = index + 1
+            var steps = 0
+            while (look < words.size && steps < 4) {
+                val next = words[look]
+                if (next in NEGATION_GLUE) {
+                    look++
+                    steps++
+                    continue
+                }
+                if (isNegationTarget(next)) return true
+                break
+            }
         }
         return false
+    }
+
+    /**
+     * «включи не подогрев сиденья а руля»: the seat/heat object is under «не … а».
+     * The contrast target stays a command. Wheel heat under «не» is not a seat.
+     */
+    internal fun seatObjectNegated(phrase: String): Boolean {
+        val negated = contrastNegatedTokens(phrase)
+        if (negated.isEmpty()) return false
+        val seat = negated.any {
+            it.startsWith("сиден") || it.startsWith("кресл") || sideFamily(it) != null
+        }
+        if (seat) return true
+        if (negated.any { it.startsWith("рул") }) return false
+        return negated.any {
+            isHeatWord(it) || it.startsWith("вентиляц") || it.startsWith("вентил")
+        }
+    }
+
+    /**
+     * «включи обогрев» / «выключи обогрев» names no seat, glass, or wheel.
+     * It must not fall through to the driver seat.
+     */
+    internal fun isBareCabinHeat(phrase: String): Boolean {
+        if (binaryOn(phrase) == null) return false
+        if (isStatusInquiry(phrase)) return false
+        if (SeatGate.mentionsSeat(phrase)) return false
+        if (VoiceSlotParser.hasLevelCue(phrase)) return false
+        val tokens = contentTokens(phrase)
+        return tokens.isNotEmpty() && tokens.all { isHeatWord(it) }
+    }
+
+    /** Tokens between «не» and contrastive «а», when that «а» introduces another object. */
+    internal fun contrastNegatedTokens(phrase: String): Set<String> {
+        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        val negated = LinkedHashSet<String>()
+        var index = 0
+        while (index < tokens.size) {
+            if (tokens[index] != "не") {
+                index++
+                continue
+            }
+            var cursor = index + 1
+            val objectTokens = ArrayList<String>()
+            while (cursor < tokens.size &&
+                tokens[cursor] != "а" &&
+                tokens[cursor] !in CONJUNCTIONS &&
+                verbPolarity(tokens[cursor]) == null
+            ) {
+                if (keepObjectToken(tokens[cursor])) objectTokens.add(tokens[cursor])
+                cursor++
+            }
+            if (cursor < tokens.size && tokens[cursor] == "а" && objectTokens.isNotEmpty()) {
+                negated.addAll(objectTokens)
+            }
+            index++
+        }
+        return negated
     }
 
     /**
@@ -133,14 +206,15 @@ internal object CommandMatch {
     }
 
     /**
-     * Seat heat must not be written: a question, a negation, or a bare
-     * «подогрев сиденья» with no side, verb, or level.
+     * Seat heat must not be written: a question, a negation, a contrast that
+     * names the seat under «не … а», or a bare noun with or without a side.
+     * «подогрев сиденья пассажира» is a query. A level or «включи» may write.
      */
     fun blocksSeatWrite(phrase: String): Boolean {
         if (!SeatGate.mentionsSeat(phrase)) return false
-        if (isStatusInquiry(phrase) || isNegatedCommand(phrase)) return true
+        if (isStatusInquiry(phrase) || isNegatedCommand(phrase) || seatObjectNegated(phrase)) return true
         if (hasCommandCue(phrase) || VoiceSlotParser.hasLevelCue(phrase)) return false
-        return !SeatGate.sidesOf(phrase).any()
+        return true
     }
 
     /** «приоткрой» is a crack, not a full open. */
@@ -214,7 +288,7 @@ internal object CommandMatch {
         if (!verbsAgree(phrase, alias)) return false
         if (!aligns(phrase, alias)) return false
         if (rejectsDrivePhrase(action, phrase)) return false
-        if (blocksSeatWrite(phrase)) return false
+        if (blocksSeatWrite(phrase) && SeatGate.isSeat(action)) return false
         return true
     }
 
@@ -312,7 +386,8 @@ internal object CommandMatch {
      * («стабилизац») does not cover «отключение esp».
      */
     fun aligns(phrase: String, alias: String): Boolean {
-        val spoken = contentTokens(phrase)
+        val negated = contrastNegatedTokens(phrase)
+        val spoken = contentTokens(phrase).filter { it !in negated }
         val aliasTokens = contentTokens(alias)
         if (aliasTokens.isEmpty()) {
             return spoken.isEmpty() && isExact(phrase, alias)
@@ -324,8 +399,10 @@ internal object CommandMatch {
         val spokenSpecific = spoken.filter { isSpecific(it) }
         if (aliasSpecific.isNotEmpty() && spokenSpecific.isNotEmpty()) {
             // «подогрев руля» vs «подогрев сиденья»: the shared word is not the object.
-            // Extra words on only one side are fine («свет» vs «ближний свет»,
-            // «подогрев сиденья водителя» vs «подогрев сиденья»).
+            // Extra words on the phrase are fine («ближний свет» vs «свет»).
+            // Extra words on the alias are fine when they are a side («водителя»)
+            // or a heat word («обогрев» on «руля»). A mode word is not
+            // («автоматическая вентиляция» vs «вентиляция»).
             val unmatchedAlias = aliasSpecific.filter { token ->
                 spokenSpecific.none { sameStem(it, token) }
             }
@@ -333,6 +410,25 @@ internal object CommandMatch {
                 aliasSpecific.none { sameStem(it, token) }
             }
             if (unmatchedAlias.isNotEmpty() && unmatchedSpoken.isNotEmpty()) return false
+            // «вентиляция» must not become «автоматическая вентиляция», and
+            // «обогрев» must not become «обогрев сиденья». A side word
+            // («водителя») or a heat word on the alias («обогрев руля» for «руля»)
+            // still matches.
+            if (unmatchedAlias.isNotEmpty() && unmatchedSpoken.isEmpty()) {
+                val onlyQualifier = unmatchedAlias.all { token ->
+                    sideFamily(token) != null || isHeatWord(token) || token.startsWith("отключен")
+                }
+                if (!onlyQualifier) return false
+                // «вентиляция» is not «вентиляция водителя».
+                // A side on the alias still matches a seat noun («сиденья» + «водителя»)
+                // or a glass phrase that already named a side («заднее стекло» + «левое»).
+                if (unmatchedAlias.any { sideFamily(it) != null }) {
+                    val phraseSeat = spoken.any { it.startsWith("сиден") || it.startsWith("кресл") }
+                    val phraseGlassSide = spoken.any { isGlassWord(it) } &&
+                        spoken.any { sideFamily(it) != null }
+                    if (!phraseSeat && !phraseGlassSide) return false
+                }
+            }
         }
         // «подогрев сиденья» must not swallow «левого» / «пассажира» / «справа».
         // Extra words on the alias («водителя») still match a bare phrase.
@@ -555,8 +651,28 @@ internal object CommandMatch {
         return index
     }
 
-    private fun isHeatWord(token: String): Boolean =
+    internal fun isHeatWord(token: String): Boolean =
         token.startsWith("подогрев") || token.startsWith("обогрев") || token.startsWith("нагрев")
+
+    private fun isNegationTarget(token: String): Boolean {
+        if (verbPolarity(token) != null || isCommandVerb(token)) return true
+        if (token.startsWith("хоч") || token.startsWith("нуж") || token.startsWith("надо")) return true
+        if (token == "стоит" || token.startsWith("стоил")) return true
+        if (token.startsWith("став") || token.startsWith("дела") || token.startsWith("сдела")) return true
+        if (token.startsWith("буд")) return true
+        return false
+    }
+
+    private val NEGATION_GLUE = setOf(
+        "очень",
+        "так",
+        "уж",
+        "уже",
+        "просто",
+        "сейчас",
+        "мне",
+        "вообще",
+    )
 
     private fun isSpecific(token: String): Boolean =
         token.length >= 3 && !VoiceSlotParser.isQuantityToken(token) && !isGeneric(token)
@@ -614,6 +730,7 @@ internal object CommandMatch {
         "включи",
         "включай",
         "включить",
+        "включать",
         "включил",
         "активируй",
     )
@@ -622,9 +739,11 @@ internal object CommandMatch {
         "выключи",
         "выключай",
         "выключить",
+        "выключать",
         "отключи",
         "отключай",
         "отключить",
+        "отключать",
         "вырубил",
         "останови",
     )

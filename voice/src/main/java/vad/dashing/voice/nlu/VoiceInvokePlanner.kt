@@ -157,6 +157,19 @@ object VoiceInvokePlanner {
         catalog: ApiCatalog,
         phrase: String,
     ): Plan {
+        if (RelativeAdjustSolver.hasSeatModes(write)) {
+            val spokenLevel = VoiceSlotParser.extractAbsoluteNumber(phrase) != null ||
+                VoiceSlotParser.hasExtreme(phrase)
+            // «выключи» must not apply a model heat_1. A spoken level beats heat_1.
+            if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
+                return planClosedOption(action, write)
+            }
+            if (spokenLevel) {
+                RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
+                    return valuedPayload(action, it.invokeValue)
+                }
+            }
+        }
         return when (slot) {
             is VoiceSlotParser.Slot.AbsoluteNumber -> {
                 if (RelativeAdjustSolver.hasSeatModes(write)) {

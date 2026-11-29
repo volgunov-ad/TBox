@@ -30,6 +30,7 @@ internal object PhraseIntentResolver {
         aliases: AliasNluMatcher,
     ): Resolved {
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
+        bareCabinHeat(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         if (!localEnabled) {
             return Resolved(aliases.match(phrase, catalog, automations), SOURCE_ALIAS)
         }
@@ -71,11 +72,35 @@ internal object PhraseIntentResolver {
     }
 
     /**
+     * «включи обогрев» / «выключи обогрев» is the steering wheel when the
+     * catalog has one. A seat word or a level stays on the seat path.
+     */
+    private fun bareCabinHeat(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (!CommandMatch.isBareCabinHeat(phrase)) return null
+        val steer = catalog.actionTypes.firstOrNull { action ->
+            AliasNluMatcher.isVoiceInvokable(action) && isSteeringHeat(action)
+        } ?: return null
+        return VoiceIntent.InvokeAction(steer, matchedAlias = "обогрев", score = 900)
+    }
+
+    private fun isSteeringHeat(action: CatalogAction): Boolean {
+        val id = action.signalId?.lowercase().orEmpty()
+        if (id.contains("steering") && id.contains("heat")) return true
+        val text = listOfNotNull(action.label).plus(action.voiceAliasesRu).joinToString(" ")
+        val tokens = TextNormalizer.normalize(text).split(' ')
+        val wheel = tokens.any { it.startsWith("рул") }
+        val heat = tokens.any { CommandMatch.isHeatWord(it) }
+        return wheel && heat
+    }
+
+    /**
      * Seat heat is chosen by side, not by the generic «подогрев сиденья» alias.
-     * Questions and a bare noun read the seat. A named side is written.
-     * Negation does not write.
+     * Questions and a bare noun (with or without a side) read the seat.
+     * A named side with a level or «включи» is written. Negation does not write.
+     * «не подогрев … а руля» leaves the seat and lets the contrast target match.
      */
     private fun seatIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (CommandMatch.seatObjectNegated(phrase)) return null
         if (!SeatGate.mentionsSeat(phrase)) return null
         if (CommandMatch.isNegatedCommand(phrase)) {
             return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
