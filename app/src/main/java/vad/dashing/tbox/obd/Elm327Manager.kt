@@ -33,6 +33,13 @@ class Elm327Manager(
 
         /** Open-but-silent session is dropped after this window while polling is active. */
         private const val STALE_LINK_MS = 30_000L
+
+        private const val RAW_QUEUE_LIMIT = 16
+        private const val RAW_AT_TIMEOUT_MS = 4_000L
+        private const val RAW_OBD_TIMEOUT_MS = 10_000L
+
+        /** Full UDS payload: `62 DE AD` header + 38 config bytes. */
+        private const val MCU_CONFIG_PAYLOAD_BYTES = 41
     }
 
     /** Transact timed out / got no prompt repeatedly — the RFCOMM link is silently dead. */
@@ -62,6 +69,9 @@ class Elm327Manager(
     private val monitorStatusRequestPending = AtomicBoolean(false)
     private val vinRequestPending = AtomicBoolean(false)
     private val diagPackRequestPending = AtomicBoolean(false)
+    private val mcuConfigRequestPending = AtomicBoolean(false)
+    private val rawQueue = ArrayDeque<String>()
+    private val rawQueueLock = Any()
 
     /**
      * Invoked on IO after a successful Mode 01 support discovery.
@@ -209,6 +219,73 @@ class Elm327Manager(
         diagPackRequestPending.set(true)
     }
 
+    /**
+     * Full read of the MCU software configuration (UDS `22 DE AD` on the
+     * functional address). Mirrors the proven manual sequence: configure the
+     * clone ELM flow control first (`ATFC SH 74A` / `ATFC SD 300000` /
+     * `ATFC SM 1` — the clone ships in `ATFC SM 0` and never sends flow
+     * control, so ISO-TP multiframes are cut off after the first frame
+     * regardless of the request header), physically open the diagnostic
+     * session on the tester ID pair (`ATSH 74A` → `ATCRA 75A` → `10 03`),
+     * switch to the functional `ATSH 7DF` and run the functional `22 DE AD`
+     * read. Tight chain without UI-paced gaps: the MCU S3 session times out
+     * in ~5 s. Assembles the ISO-TP multiframe (`62 DE AD` + 38 bytes) and
+     * stores the result.
+     */
+    fun requestMcuConfig() {
+        if (!ObdRepository.connected.value) {
+            ObdRepository.setMcuConfigError("not_connected")
+            return
+        }
+        mcuConfigRequestPending.set(true)
+    }
+
+    /**
+     * Queue a raw ELM command (AT or hex). Executed by [runLoop] between polls;
+     * raw response is appended to [ObdRepository.rawLog]. Empty lines are ignored.
+     */
+    fun enqueueRawCommand(command: String) {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty()) return
+        synchronized(rawQueueLock) {
+            if (rawQueue.size >= RAW_QUEUE_LIMIT) rawQueue.removeFirst()
+            rawQueue.addLast(trimmed)
+        }
+    }
+
+    private fun pollRawQueue(): List<String> {
+        val drained = mutableListOf<String>()
+        synchronized(rawQueueLock) {
+            while (rawQueue.isNotEmpty()) drained += rawQueue.removeFirst()
+        }
+        return drained
+    }
+
+    private suspend fun runRawCommands(sess: Elm327BluetoothSession) {
+        for (command in pollRawQueue()) {
+            if (!running) return
+            ObdRepository.setRawBusy(true)
+            ObdRepository.appendRawLog("> $command")
+            try {
+                val timeoutMs = if (command.startsWith("AT", ignoreCase = true)) {
+                    RAW_AT_TIMEOUT_MS
+                } else {
+                    RAW_OBD_TIMEOUT_MS
+                }
+                val raw = withContext(Dispatchers.IO) {
+                    timedTransact(sess, command, timeoutMs = timeoutMs)
+                }
+                ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ObdRepository.appendRawLog("!! ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                ObdRepository.setRawBusy(false)
+            }
+        }
+    }
+
     private fun hasHighPriorityRequest(): Boolean =
         dtcRequestPending.get() ||
             pendingDtcRequestPending.get() ||
@@ -218,7 +295,8 @@ class Elm327Manager(
             freezeFrameRequestPending.get() ||
             monitorStatusRequestPending.get() ||
             vinRequestPending.get() ||
-            diagPackRequestPending.get()
+            diagPackRequestPending.get() ||
+            mcuConfigRequestPending.get()
 
     private suspend fun runLoop() {
         while (scope.isActive && running) {
@@ -227,6 +305,9 @@ class Elm327Manager(
                 val sess = sessionMutex.withLock { session } ?: continue
                 if (diagPackRequestPending.getAndSet(false)) {
                     runDiagPack(sess)
+                }
+                if (mcuConfigRequestPending.getAndSet(false)) {
+                    runReadMcuConfig(sess)
                 }
                 if (discoveryRequestPending.getAndSet(false)) {
                     runPidDiscovery(sess)
@@ -252,6 +333,7 @@ class Elm327Manager(
                 if (vinRequestPending.getAndSet(false)) {
                     readVin(sess)
                 }
+                runRawCommands(sess)
                 // On-demand handlers swallow exceptions into their own error flows;
                 // re-check the dead-link streak here so the loop still reconnects.
                 if (silentFailureStreak >= SILENT_FAILURE_LIMIT) {
@@ -681,6 +763,97 @@ class Elm327Manager(
     }
 
     /**
+     * MCU software configuration read: configure the clone ELM ISO-TP flow
+     * control (`ATFC SH 74A` — FC frames from the physical tester ID; `ATFC SD
+     * 300000` — BS 0 / ST 0; `ATFC SM 1` — auto-FC on First Frame; the clone
+     * ships in SM 0 and never sends FC, so multiframe answers are cut off
+     * after the first frame regardless of the request header), then open the
+     * UDS session physically (`ATSP6` → `ATSH 74A` → `ATCRA 75A` → `10 03`),
+     * switch to the functional `ATSH 7DF` and send `22 DE AD` (S3 timeout ~5 s
+     * forbids UI-paced gaps), ISO-TP multiframe assembly, per-line raw log into
+     * the terminal. `ATSP6` is required: the app init leaves `ATSP0` (auto
+     * search) and the clone ELM answers UNABLE TO CONNECT on the quiet bus
+     * without the explicit protocol. UDS payload: `62 DE AD` + 38 bytes;
+     * anything shorter is a truncated transfer, not a success.
+     */
+    private suspend fun runReadMcuConfig(sess: Elm327BluetoothSession) {
+        ObdRepository.setMcuConfigReading(true)
+        ObdRepository.setMcuConfigError(null)
+        try {
+            val setupSteps = listOf(
+                "ATSP6" to RAW_AT_TIMEOUT_MS,
+                "ATSH 74A" to RAW_AT_TIMEOUT_MS,
+                "ATCRA 75A" to RAW_AT_TIMEOUT_MS,
+                "ATFC SH 74A" to RAW_AT_TIMEOUT_MS,
+                "ATFC SD 300000" to RAW_AT_TIMEOUT_MS,
+                "ATFC SM 1" to RAW_AT_TIMEOUT_MS,
+            )
+            for ((cmd, timeoutMs) in setupSteps) {
+                val raw = withContext(Dispatchers.IO) {
+                    timedTransact(sess, cmd, timeoutMs = timeoutMs)
+                }
+                ObdRepository.appendRawLog("> $cmd")
+                ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
+                if (Elm327Protocol.isElmError(raw)) {
+                    ObdRepository.setMcuConfigError("fc_setup_failed")
+                    return
+                }
+            }
+            var sessionOpened = withContext(Dispatchers.IO) {
+                timedTransact(sess, "10 03", timeoutMs = RAW_OBD_TIMEOUT_MS)
+            }
+            ObdRepository.appendRawLog("> 10 03")
+            ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(sessionOpened).ifBlank { "(no response)" })
+            if (Elm327Protocol.isElmError(sessionOpened)) {
+                // First attempt doubles as bus init; on a sleeping bus the clone ELM
+                // answers UNABLE TO CONNECT — one immediate retry usually brings it up.
+                sessionOpened = withContext(Dispatchers.IO) {
+                    timedTransact(sess, "10 03", timeoutMs = RAW_OBD_TIMEOUT_MS)
+                }
+                ObdRepository.appendRawLog("> 10 03 (retry)")
+                ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(sessionOpened).ifBlank { "(no response)" })
+                if (Elm327Protocol.isElmError(sessionOpened)) {
+                    ObdRepository.setMcuConfigError("session_open_failed")
+                    return
+                }
+            }
+            // Functional read: the MCU replies on 75A regardless of the request
+            // header, but flow control must come from the physical tester ID.
+            val switchHeader = withContext(Dispatchers.IO) {
+                timedTransact(sess, "ATSH 7DF", timeoutMs = RAW_AT_TIMEOUT_MS)
+            }
+            ObdRepository.appendRawLog("> ATSH 7DF")
+            ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(switchHeader).ifBlank { "(no response)" })
+            val rawLines = withContext(Dispatchers.IO) {
+                sess.transactLines("22 DE AD", timeoutMs = RAW_OBD_TIMEOUT_MS)
+            }
+            ObdRepository.appendRawLog("> 22 DE AD")
+            for (line in rawLines) ObdRepository.appendRawLog(line)
+            val joined = rawLines.joinToString("\n")
+            if (Elm327Protocol.isElmError(joined)) {
+                ObdRepository.setMcuConfigError("read_failed")
+                return
+            }
+            val payload = Elm327Protocol.parseIsoTpMultiframe(joined)
+            if (payload == null || payload.size < 3 || payload[0] != 0x62 || payload[1] != 0xDE || payload[2] != 0xAD) {
+                ObdRepository.setMcuConfigError("unexpected_response")
+                return
+            }
+            if (payload.size < MCU_CONFIG_PAYLOAD_BYTES) {
+                // Parser only saw the first frame — continuation frames were lost.
+                ObdRepository.setMcuConfigError("truncated_response")
+                return
+            }
+            val configBytes = payload.drop(3)
+            ObdRepository.setMcuConfigSuccess(configBytes.map { it.toByte() }.toByteArray())
+        } catch (e: Exception) {
+            ObdRepository.setMcuConfigError(e.message ?: e.javaClass.simpleName)
+        } finally {
+            ObdRepository.setMcuConfigReading(false)
+        }
+    }
+
+    /**
      * Full diagnostic snapshot for service / export: monitors, all DTC lists, freeze frame, VIN.
      */
     private suspend fun runDiagPack(sess: Elm327BluetoothSession) {
@@ -795,6 +968,18 @@ object ObdInterestAggregator {
     fun requestDiagPack() {
         synchronized(lock) {
             manager?.requestDiagPack()
+        }
+    }
+
+    fun enqueueRawCommand(command: String) {
+        synchronized(lock) {
+            manager?.enqueueRawCommand(command)
+        }
+    }
+
+    fun requestMcuConfig() {
+        synchronized(lock) {
+            manager?.requestMcuConfig()
         }
     }
 

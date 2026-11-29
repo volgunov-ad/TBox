@@ -7,6 +7,87 @@ import org.junit.Test
 
 class Elm327ProtocolTest {
     @Test
+    fun parseIsoTp_singleFrame_ats0() {
+        val payload = Elm327Protocol.parseIsoTpMultiframe("0: 62 DE AD 01 02 03")!!
+        assertEquals(listOf(0x62, 0xDE, 0xAD, 0x01, 0x02, 0x03), payload)
+    }
+
+    @Test
+    fun parseIsoTp_multiframe_ats0_linesWithLengthMarker() {
+        // Real ELM327 v1.4 + ATS0 shape (live `22 DE AD` response): `026` marker
+        // (38 data bytes), then indexed payload lines of 7 bytes each.
+        val raw = "026\r\n" +
+            "0: 62 DE AD 00 00 00 00\r\n" +
+            "1: 00 00 00 00 00 11 22\r\n" +
+            "2: 33 44 55 66 77 88 99\r\n" +
+            "3: AA BB CC DD EE FF 01\r\n" +
+            "4: 02 03 04 05 06 07 08\r\n" +
+            "5: 09 0A 0B 0C 0D 0E\r\n" +
+            ">"
+        val payload = Elm327Protocol.parseIsoTpMultiframe(raw)!!
+        assertEquals(0x62, payload[0])
+        assertEquals(0xDE, payload[1])
+        assertEquals(0xAD, payload[2])
+        assertEquals(41, payload.size) // 3 header + 38 data bytes
+    }
+
+    @Test
+    fun parseIsoTp_multiframe_ath1_canIdForm() {
+        // ATH1 shape: CAN ID + PCI + data (FF carries the total-length byte after PCI).
+        val raw = "7EA 10 26 62 DE AD 00 00 00\r\n" +
+            "7EA 21 00 00 00 00 00 11 22\r\n" +
+            "7EA 22 33 44 55 66 77 88 99\r\n" +
+            "7EA 23 AA BB CC DD EE FF 01\r\n" +
+            "7EA 24 02 03 04 05 06 07 08\r\n" +
+            "7EA 25 09 0A 0B 00 00 00 00\r\n" +
+            ">"
+        val payload = Elm327Protocol.parseIsoTpMultiframe(raw)!!
+        assertEquals(0x62, payload[0])
+        assertEquals(41, payload.size) // 3 header + 38 data bytes
+    }
+
+    @Test
+    fun parseIsoTp_singleFrameInline_ats0() {
+        val payload = Elm327Protocol.parseIsoTpMultiframe("62 DE AD 55")!!
+        assertEquals(listOf(0x62, 0xDE, 0xAD, 0x55), payload)
+    }
+
+    @Test
+    fun parseIsoTp_multiframe_ats0_nospaceIndexedLines() {
+        // Live clone shape: indexed lines with no spaces after the index
+        // (`0:62DEAD…`) and no spaces between payload bytes.
+        val raw = "026\r\n" +
+            "0:62DEAD0000000000\r\n" +
+            "1:0000000000112233\r\n" +
+            "2:445566778899AABB\r\n" +
+            "3:CCDDEEFF01020304\r\n" +
+            "4:05060708090A0B0C\r\n" +
+            "5:0D\r\n" +
+            ">"
+        val payload = Elm327Protocol.parseIsoTpMultiframe(raw)!!
+        assertEquals(0x62, payload[0])
+        assertEquals(0xDE, payload[1])
+        assertEquals(0xAD, payload[2])
+        assertEquals(41, payload.size) // 3 header + 38 data bytes
+    }
+
+    @Test
+    fun parseIsoTp_negativeResponseNospaceIndexedIsNull() {
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("0:7F2231"))
+    }
+
+    @Test
+    fun parseIsoTp_negativeResponseIsNull() {
+        // `7F 22 31` is a UDS negative response, not ISO-TP framing.
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("0: 7F 22 31"))
+    }
+
+    @Test
+    fun parseIsoTp_noDataIsNull() {
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("NO DATA"))
+    }
+
+    @Test
     fun decodeMode01_rpm() {
         val data = byteArrayOf(0x1A.toByte(), 0xF8.toByte()) // 6904/4 = 1726
         assertEquals(1726.0, Elm327Protocol.decodeMode01Pid(0x0C, data)!!, 0.01)

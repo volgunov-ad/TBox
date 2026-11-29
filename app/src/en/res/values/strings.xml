@@ -3115,6 +3115,25 @@
     <string name="elm327_tab_connection">Connection</string>
     <string name="elm327_tab_diagnostics">Diagnostics</string>
     <string name="elm327_tab_pid">PID</string>
+    <string name="elm327_tab_terminal">Terminal</string>
+    <string name="elm327_terminal_section_title">ELM327 terminal</string>
+    <string name="elm327_terminal_section_desc">Raw adapter commands: AT commands and hex frames. Uses the same Bluetooth session as PID polling; commands run between polls.</string>
+    <string name="elm327_terminal_setup_button">Set up 74A bus</string>
+    <string name="elm327_terminal_setup_desc">MCU bus setup: %1$s</string>
+    <string name="elm327_terminal_setup_done">sent</string>
+    <string name="elm327_terminal_setup_not_done">not sent</string>
+    <string name="elm327_terminal_clear">Clear</string>
+    <string name="elm327_terminal_input_label">Command (AT / hex)</string>
+    <string name="elm327_terminal_send">Send</string>
+    <string name="elm327_terminal_busy">Busy…</string>
+    <string name="elm327_terminal_quick_title">Quick commands (UDS to MCU: 0x74A→0x75A)</string>
+    <string name="elm327_mcu_config_title">MCU configuration</string>
+    <string name="elm327_mcu_config_desc">Full read of the MCU configuration code (UDS 22 DE AD, 38 bytes, ISO-TP multiframe). Tight chain: ATFC SH 74A / ATFC SD 300000 / ATFC SM 1 (the clone ships in SM 0 and never sends flow control — multiframe gets cut off after the first frame) → ATSH 74A → ATCRA 75A → 10 03 → ATSH 7DF → 22 DE AD, and it closes after ~5 s.</string>
+    <string name="elm327_mcu_config_read_button">Read MCU configuration</string>
+    <string name="elm327_mcu_config_reading">Reading… (bus busy with the ATFC → 74A → 10 03 → 7DF → 22 DE AD chain)</string>
+    <string name="elm327_mcu_config_error">Read error: %1$s (truncated_response = multiframe cut off after the first frame)</string>
+    <string name="elm327_mcu_config_read_at">Read at: %1$s</string>
+    <string name="elm327_mcu_config_size">Bytes: %1$d (after the 62 DE AD header)</string>
     <string name="elm327_enabled_title">ELM327 connection</string>
     <string name="elm327_enabled_desc">Bluetooth SPP to an OBD-II (ELM327) adapter. Pairing is handled by the app; set the PIN below if needed. Mode 01 PIDs for widgets, Mode 02 freeze frame, and fault-code reading.</string>
     <string name="elm327_bluetooth_title">Bluetooth</string>

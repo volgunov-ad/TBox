@@ -142,6 +142,30 @@ class Elm327BluetoothSession(
     /** Send [command] (without CR) and read until `>` prompt or timeout. */
     @Synchronized
     fun transact(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): String {
+        val collected = StringBuilder()
+        readUntilPrompt(command, timeoutMs) { c ->
+            if (c != '>') collected.append(c)
+        }
+        return collected.toString()
+    }
+
+    /**
+     * Like [transact] but preserves line structure: returns the response split
+     * into non-empty trimmed lines (needed for ISO-TP multiframe assembly).
+     */
+    @Synchronized
+    fun transactLines(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): List<String> {
+        val collected = StringBuilder()
+        readUntilPrompt(command, timeoutMs) { c ->
+            if (c != '>') collected.append(c)
+        }
+        return collected.toString()
+            .split('\n', '\r')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    private fun readUntilPrompt(command: String, timeoutMs: Long, onChar: (Char) -> Unit) {
         check(isOpen) { "session closed" }
         val w = writer ?: error("no writer")
         val r = reader ?: error("no reader")
@@ -152,19 +176,17 @@ class Elm327BluetoothSession(
         w.write("\r")
         w.flush()
         val deadline = System.currentTimeMillis() + timeoutMs
-        val sb = StringBuilder()
         while (System.currentTimeMillis() < deadline) {
             if (r.ready()) {
                 val ch = r.read()
                 if (ch < 0) break
                 val c = ch.toChar()
                 if (c == '>') break
-                sb.append(c)
+                onChar(c)
             } else {
                 Thread.sleep(15)
             }
         }
-        return sb.toString()
     }
 
     fun runInit(): String {

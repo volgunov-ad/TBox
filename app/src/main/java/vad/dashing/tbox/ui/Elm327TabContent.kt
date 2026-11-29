@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -52,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vad.dashing.tbox.R
+import vad.dashing.tbox.ruEn
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.obd.Elm327BluetoothPower
 import vad.dashing.tbox.obd.Elm327Protocol
@@ -78,6 +83,7 @@ private enum class Elm327Section {
     Connection,
     Diagnostics,
     Pid,
+    Terminal,
 }
 
 @Composable
@@ -330,6 +336,7 @@ fun Elm327TabContent(
                         Elm327Section.Connection -> R.string.elm327_tab_connection
                         Elm327Section.Diagnostics -> R.string.elm327_tab_diagnostics
                         Elm327Section.Pid -> R.string.elm327_tab_pid
+                        Elm327Section.Terminal -> R.string.elm327_tab_terminal
                     },
                 )
             },
@@ -1045,6 +1052,13 @@ fun Elm327TabContent(
                     }
 
                 }
+                Elm327Section.Terminal -> {
+                    RawTerminalSection(
+                        enabled = enabled,
+                        connected = connected,
+                        timeFormat = timeFormat,
+                    )
+                }
             }
         }
     }
@@ -1072,6 +1086,299 @@ fun Elm327TabContent(
         )
     }
 }
+
+@Composable
+private fun RawTerminalSection(
+    enabled: Boolean,
+    connected: Boolean,
+    timeFormat: SimpleDateFormat,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val rawLog by ObdRepository.rawLog.collectAsStateWithLifecycle()
+    val rawBusy by ObdRepository.rawBusy.collectAsStateWithLifecycle()
+    var commandInput by rememberSaveable { mutableStateOf("") }
+    var setupSent by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    fun sendCommand(cmd: String) {
+        val trimmed = cmd.trim()
+        if (trimmed.isEmpty() || rawBusy) return
+        ObdInterestAggregator.enqueueRawCommand(trimmed)
+        commandInput = ""
+    }
+
+    suspend fun sendSetupSequence() {
+        for (cmd in SETUP_COMMANDS) {
+            ObdInterestAggregator.enqueueRawCommand(cmd)
+            kotlinx.coroutines.delay(250)
+        }
+    }
+
+    Text(
+        text = stringResource(R.string.elm327_terminal_section_title),
+        style = MaterialTheme.typography.tboxTitle,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        text = stringResource(R.string.elm327_terminal_section_desc),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+                setupSent = true
+                scope.launch { sendSetupSequence() }
+            },
+            enabled = enabled && connected && !rawBusy,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(stringResource(R.string.elm327_terminal_setup_button))
+        }
+        Button(
+            onClick = { ObdRepository.clearRawLog() },
+            enabled = rawLog.isNotEmpty(),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(stringResource(R.string.elm327_terminal_clear))
+        }
+    }
+    Text(
+        text = stringResource(
+            R.string.elm327_terminal_setup_desc,
+            if (setupSent) {
+                stringResource(R.string.elm327_terminal_setup_done)
+            } else {
+                stringResource(R.string.elm327_terminal_setup_not_done)
+            },
+        ),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    McuConfigBlock(enabled = enabled, connected = connected, rawBusy = rawBusy, timeFormat = timeFormat)
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 220.dp)
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items(rawLog.size) { index ->
+            val line = rawLog[index]
+            val isCommand = line.startsWith("> ")
+            Text(
+                text = line,
+                style = MaterialTheme.typography.tboxCaption,
+                color = when {
+                    isCommand -> MaterialTheme.colorScheme.primary
+                    line.startsWith("!!") -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(rawLog.size) {
+        if (rawLog.isNotEmpty()) {
+            listState.animateScrollToItem(rawLog.size - 1)
+        }
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = commandInput,
+            onValueChange = { commandInput = it.uppercase(Locale.US) },
+            label = { Text(stringResource(R.string.elm327_terminal_input_label)) },
+            singleLine = true,
+            enabled = enabled && connected && !rawBusy,
+            modifier = Modifier.weight(1f),
+        )
+        Button(
+            onClick = { sendCommand(commandInput) },
+            enabled = enabled && connected && !rawBusy && commandInput.isNotBlank(),
+        ) {
+            Text(stringResource(R.string.elm327_terminal_send))
+        }
+    }
+    if (rawBusy) {
+        Text(
+            text = stringResource(R.string.elm327_terminal_busy),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    Text(
+        text = stringResource(R.string.elm327_terminal_quick_title),
+        style = MaterialTheme.typography.tboxTitle,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    QUICK_COMMANDS.forEach { cmd ->
+        Button(
+            onClick = { sendCommand(cmd.command) },
+            enabled = enabled && connected && !rawBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(cmd.command)
+                Text(
+                    text = cmd.hint,
+                    style = MaterialTheme.typography.tboxCaption,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
+                )
+            }
+        }
+    }
+}
+
+private data class QuickCommand(val command: String, val hint: String)
+
+@Composable
+private fun McuConfigBlock(
+    enabled: Boolean,
+    connected: Boolean,
+    rawBusy: Boolean,
+    timeFormat: SimpleDateFormat,
+) {
+    val mcuConfigBytes by ObdRepository.mcuConfigBytes.collectAsStateWithLifecycle()
+    val mcuConfigReading by ObdRepository.mcuConfigReading.collectAsStateWithLifecycle()
+    val mcuConfigError by ObdRepository.mcuConfigError.collectAsStateWithLifecycle()
+    val mcuConfigLastReadAtMs by ObdRepository.mcuConfigLastReadAtMs.collectAsStateWithLifecycle()
+
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    Text(
+        text = stringResource(R.string.elm327_mcu_config_title),
+        style = MaterialTheme.typography.tboxTitle,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        text = stringResource(R.string.elm327_mcu_config_desc),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Button(
+        onClick = { ObdInterestAggregator.requestMcuConfig() },
+        enabled = enabled && connected && !rawBusy && !mcuConfigReading,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.elm327_mcu_config_read_button))
+    }
+    if (mcuConfigReading) {
+        Text(
+            text = stringResource(R.string.elm327_mcu_config_reading),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    mcuConfigError?.let { err ->
+        Text(
+            text = stringResource(R.string.elm327_mcu_config_error, err),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    val bytes = mcuConfigBytes
+    if (bytes != null && bytes.isNotEmpty()) {
+        val lastRead = mcuConfigLastReadAtMs
+        if (lastRead > 0L) {
+            Text(
+                text = stringResource(R.string.elm327_mcu_config_read_at, timeFormat.format(java.util.Date(lastRead))),
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val hexGroups = bytes.toHexStringGroups()
+        val asciiLine = bytes.toAsciiLine()
+        Text(
+            text = stringResource(
+                R.string.elm327_mcu_config_size,
+                bytes.size,
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        hexGroups.forEach { row ->
+            Text(
+                text = row,
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            text = asciiLine,
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 16 bytes per row, hex pairs space-separated, offset prefix `0000:`. */
+private fun ByteArray.toHexStringGroups(): List<String> =
+    this.toList().chunked(16).mapIndexed { index, chunk ->
+        val offset = "%04X".format(index * 16)
+        val hex = chunk.joinToString(" ") { "%02X".format(it) }
+        "$offset: $hex"
+    }
+
+/** Printable-ASCII view of the bytes (`.` for non-printable). */
+private fun ByteArray.toAsciiLine(): String =
+    this.joinToString("") { b ->
+        val v = b.toInt() and 0xFF
+        if (v in 0x20..0x7E) v.toChar().toString() else "·"
+    }
+
+private val SETUP_COMMANDS = listOf(
+    "ATE0",
+    "ATL0",
+    "ATS0",
+    "ATSP6",
+    "ATSH 74A",
+    "ATCRA 75A",
+    "10 03",
+)
+
+private fun quickCommandHint(cmd: String): String = ruEn(
+    ru = when (cmd) {
+        "ATDP" -> "показать активный протокол"
+        "ATSH 74A" -> "заголовок: физический запрос MCU (ответ 75A)"
+        "ATSH 7DF" -> "заголовок: функциональный запрос (трансляция)"
+        "10 03" -> "UDS: diagnostic session — extended"
+        "10 01" -> "UDS: diagnostic session — default"
+        "22 DE AD" -> "UDS: читать код конфигурации MCU (38 байт, мультифрейм)"
+        "27 03" -> "UDS: security access — запросить seed"
+        "27 01" -> "UDS: security access — seed уровня 1"
+        else -> ""
+    },
+    en = when (cmd) {
+        "ATDP" -> "show active protocol"
+        "ATSH 74A" -> "header: physical MCU request (resp 75A)"
+        "ATSH 7DF" -> "header: functional request (broadcast)"
+        "10 03" -> "UDS: diagnostic session — extended"
+        "10 01" -> "UDS: diagnostic session — default"
+        "22 DE AD" -> "UDS: read MCU software config (38 bytes, multiframe)"
+        "27 03" -> "UDS: security access — request seed"
+        "27 01" -> "UDS: security access — level 1 seed"
+        else -> ""
+    },
+)
+
+private val QUICK_COMMANDS = listOf(
+    "ATDP",
+    "ATSH 74A",
+    "ATSH 7DF",
+    "10 03",
+    "10 01",
+    "22 DE AD",
+    "27 03",
+    "27 01",
+).map { QuickCommand(it, quickCommandHint(it)) }
 
 @Composable
 private fun DtcCodeRow(dtc: ObdDtc, catalogReady: Boolean) {

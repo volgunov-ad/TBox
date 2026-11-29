@@ -100,6 +100,114 @@ object Elm327Protocol {
         return even.chunked(2).mapNotNull { pair -> pair.toIntOrNull(16) }
     }
 
+    /**
+     * Parse an ELM327 multiframe ISO-TP response into UDS payload bytes.
+     *
+ * Accepted textual shapes (ELM v1.4, `ATS0`, headers off — the app default):
+ *  - `026`-style standalone total-length marker line (skipped);
+ *  - `0: …` / `1: …` indexed lines where the payload bytes follow directly
+ *    (FF on line 0, CF on lines 1+ — no PCI bytes in the data); the clone
+ *    prints the same shape with no spaces after the index (`0:62DEAD…`);
+     *  - plain `62 DE AD …` single-frame line;
+     * and with `ATH1`: `7EA 10 …` / `7EA 21 …` lines — CAN ID, then PCI (SF/FF/CF)
+     * and data. CF sequence numbers are ignored (arrival-order concatenation).
+     *
+     * Returns null when nothing recognizable is present (NO DATA, prompts,
+     * negative `7F` response, flow-control frames).
+     */
+    fun parseIsoTpMultiframe(raw: String): List<Int>? {
+        val lines = raw.uppercase()
+            .split('\n')
+            .map { it.replace('\r', ' ').trim() }
+            .filter { it.isNotEmpty() }
+        // Parse each line into (pci: Int?, data: List<Int>) — pci is null when the
+        // line shape carries no PCI (ATS0 indexed / marker-free payload lines).
+        data class Line(val pci: Int?, val data: List<Int>)
+        val lines2 = mutableListOf<Line>()
+        for (line in lines) {
+            // Standalone total-length marker (`026` = 38 bytes) some clones print.
+            if (Regex("^\\d{3}$").matches(line)) continue
+            // `0:62DEAD…` / `1:0000…` — indexed lines without spaces after the
+            // index (real clone shape); same payload-only semantics as spaced form.
+            val nospace = Regex("^([0-9A-F]):(.+)$").find(line)
+            if (nospace != null) {
+                val data = nospace.groupValues[2]
+                    .replace(" ", "")
+                    .chunked(2)
+                    .mapNotNull { pair -> pair.takeIf { it.length == 2 }?.toIntOrNull(16) }
+                    .filter { it != null }
+                    .map { it!! }
+                if (data.isNotEmpty()) lines2 += Line(null, data)
+                continue
+            }
+            val tokens = line.split(" ", "\t").filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) continue
+            val first = tokens.first()
+            if (first.length == 2 && first.endsWith(":") && first[0] in '0'..'F') {
+                // `0: 62 DE AD …` — payload bytes only, no PCI.
+                val data = tokens.drop(1)
+                    .mapNotNull { tok -> tok.takeIf { it.length == 2 }?.toIntOrNull(16) }
+                    .filter { it != null }
+                    .map { it!! }
+                if (data.isNotEmpty()) lines2 += Line(null, data)
+                continue
+            }
+            if (first.length == 3 && first.all { it in '0'..'9' || it in 'A'..'F' } && tokens.size >= 2) {
+                // ATH1 form: `7EA 10 …` / `7EA 21 …` — CAN ID + PCI + data.
+                val pciTok = tokens[1]
+                val pci = if (pciTok.length == 2) pciTok.toIntOrNull(16) else null
+                val data = tokens.drop(2)
+                    .mapNotNull { tok -> tok.takeIf { it.length == 2 }?.toIntOrNull(16) }
+                    .filter { it != null }
+                    .map { it!! }
+                if (pci != null) {
+                    // First Frame carries the total length byte right after the PCI.
+                    val payloadData = if (pci.and(0xF0) == 0x10 && data.isNotEmpty()) data.drop(1) else data
+                    lines2 += Line(pci, payloadData)
+                    continue
+                }
+            }
+            // Fallback: whole line is hex byte pairs (`62 DE AD 00 …`).
+            val data = tokens
+                .mapNotNull { tok -> tok.takeIf { it.length == 2 }?.toIntOrNull(16) }
+                .filter { it != null }
+                .map { it!! }
+            if (data.isNotEmpty()) lines2 += Line(null, data)
+        }
+        if (lines2.isEmpty()) return null
+        // UDS negative response (7F SID NRC) — not config payload.
+        if (lines2.any { it.pci == null && it.data.firstOrNull() == 0x7F }) return null
+        val payload = mutableListOf<Int>()
+        var expectingCf = false
+        for (l in lines2) {
+            val pci = l.pci
+            if (pci == null) {
+                // ATS0 indexed/marker-free shape: line 0 already has FF/SF stripped by
+                // the adapter, so everything is payload.
+                payload += l.data
+                continue
+            }
+            when (pci.and(0xF0)) {
+                0x00 -> {
+                    payload += l.data
+                    expectingCf = false
+                }
+                0x10 -> {
+                    payload += l.data
+                    expectingCf = true
+                }
+                0x20 -> {
+                    payload += l.data
+                }
+                0x30 -> {
+                    // Flow control from us echoed back — stop.
+                    if (expectingCf) return null
+                }
+            }
+        }
+        return payload.takeIf { it.isNotEmpty() }
+    }
+
     fun parseMode01DataBytes(raw: String, pid: Int): ByteArray? {
         if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("41")) {
             return null

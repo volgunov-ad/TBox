@@ -144,6 +144,55 @@ object ObdRepository {
     private val _monitorReadEverSucceeded = MutableStateFlow(false)
     val monitorReadEverSucceeded: StateFlow<Boolean> = _monitorReadEverSucceeded.asStateFlow()
 
+    /** Raw ELM terminal log, oldest first. Capped. */
+    private val _rawLog = MutableStateFlow<List<String>>(emptyList())
+    val rawLog: StateFlow<List<String>> = _rawLog.asStateFlow()
+
+    private val _rawBusy = MutableStateFlow(false)
+    val rawBusy: StateFlow<Boolean> = _rawBusy.asStateFlow()
+
+    fun appendRawLog(line: String) {
+        _rawLog.update { current ->
+            val next = current + line
+            if (next.size > RAW_LOG_MAX_LINES) next.takeLast(RAW_LOG_MAX_LINES) else next
+        }
+    }
+
+    fun setRawBusy(busy: Boolean) {
+        _rawBusy.value = busy
+    }
+
+    fun clearRawLog() {
+        _rawLog.value = emptyList()
+    }
+
+    /** Full MCU software configuration (`22 DE AD` payload after `62 DE AD`), 38 bytes. */
+    private val _mcuConfigBytes = MutableStateFlow<ByteArray?>(null)
+    val mcuConfigBytes: StateFlow<ByteArray?> = _mcuConfigBytes.asStateFlow()
+
+    private val _mcuConfigReading = MutableStateFlow(false)
+    val mcuConfigReading: StateFlow<Boolean> = _mcuConfigReading.asStateFlow()
+
+    private val _mcuConfigError = MutableStateFlow<String?>(null)
+    val mcuConfigError: StateFlow<String?> = _mcuConfigError.asStateFlow()
+
+    private val _mcuConfigLastReadAtMs = MutableStateFlow(0L)
+    val mcuConfigLastReadAtMs: StateFlow<Long> = _mcuConfigLastReadAtMs.asStateFlow()
+
+    fun setMcuConfigSuccess(bytes: ByteArray) {
+        _mcuConfigBytes.value = bytes
+        _mcuConfigError.value = null
+        _mcuConfigLastReadAtMs.value = System.currentTimeMillis()
+    }
+
+    fun setMcuConfigReading(value: Boolean) {
+        _mcuConfigReading.value = value
+    }
+
+    fun setMcuConfigError(value: String?) {
+        _mcuConfigError.value = value
+    }
+
     fun setConnected(value: Boolean) {
         _connected.value = value
     }
@@ -374,5 +423,9 @@ object ObdRepository {
         _discoveryError.value = null
         clearFreezeFrame()
         clearMonitorStatus()
+        clearRawLog()
+        _rawBusy.value = false
     }
 }
+
+private const val RAW_LOG_MAX_LINES = 400
