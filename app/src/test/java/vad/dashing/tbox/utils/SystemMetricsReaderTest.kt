@@ -262,9 +262,9 @@ class SystemMetricsReaderTest {
             writeZone(dir, "thermal_zone1", "aoss-usr", 48200)
             val zones = SystemMetricsReader.scanThermalZones(dir.absolutePath)
             assertEquals(2, zones.size)
-            assertEquals("aoss-usr", zones[1].type)
-            assertEquals(48.2f, zones[1].temperatureCelsius!!, 0.001f)
-            assertNull(zones[0].temperatureCelsius)
+            val byType = zones.associateBy { it.type }
+            assertNull(byType.getValue("soc").temperatureCelsius)
+            assertEquals(48.2f, byType.getValue("aoss-usr").temperatureCelsius!!, 0.001f)
         } finally {
             dir.deleteRecursively()
         }

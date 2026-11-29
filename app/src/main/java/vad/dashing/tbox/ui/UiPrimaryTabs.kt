@@ -1670,10 +1670,6 @@ fun SettingsTabContent(
             autoCompile = appDexoptAuto,
             onAutoCompileChange = settingsViewModel::saveAppDexoptAuto,
         )
-        if (headUnitCanMode == HeadUnitCanMode.Android9MbCan) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            RootSvcSettingsCard(headUnitCanMode = headUnitCanMode)
-        }
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         CamdKeepAvmSystemSwitch()
         SettingsTitle(stringResource(R.string.settings_expert_section_title))
@@ -4237,6 +4233,7 @@ fun InfoTabContent(
     val hwVersion by settingsViewModel.hwVersion.collectAsStateWithLifecycle()
     val vinCode by settingsViewModel.vinCode.collectAsStateWithLifecycle()
     val isExpertModeEnabled by settingsViewModel.isExpertModeEnabled.collectAsStateWithLifecycle()
+    val headUnitCanMode by settingsViewModel.headUnitCanMode.collectAsStateWithLifecycle()
     var updateVersionButtonEnabled by remember { mutableStateOf(true) }
     var udaDtcDialogVisible by remember { mutableStateOf(false) }
 
@@ -4253,7 +4250,10 @@ fun InfoTabContent(
             .padding(18.dp)
     ) {
         LazyColumn(modifier = Modifier.weight(1f)) {
+            item { SettingsTitle(stringResource(R.string.info_device_section)) }
+            item { HuTemperaturesSection(headUnitCanMode = headUnitCanMode) }
             item { HuSystemLoadSection() }
+            item { RootSvcSettingsCard(headUnitCanMode = headUnitCanMode) }
             item { HuSystemNetworksSection() }
             item { HuUsbDevicesSection() }
             item { MqttStatusInfoSection() }

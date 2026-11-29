@@ -2094,6 +2094,10 @@
     <string name="location_geo_debug_log_recording">Идёт запись… тиков: %1$d</string>
     <string name="location_geo_debug_log_idle">Запись не идёт</string>
 
+    <string name="info_device_section">Устройство</string>
+    <string name="info_hu_temp_cpu">CPU</string>
+    <string name="info_hu_temp_gpu">GPU</string>
+    <string name="info_hu_temp_soc">SoC</string>
     <string name="info_system_load_section">Загрузка</string>
     <string name="info_system_load_core">cpu%1$d</string>
     <string name="info_system_load_memory">Память</string>
