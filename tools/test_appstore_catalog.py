@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -18,9 +20,11 @@ from appstore_sync import (  # noqa: E402
     ManagerSettings,
     apply_appstore_root,
     apply_catalog_to_roots,
+    classify_dest_files,
     default_settings_path,
     load_manager_settings,
     mirror_apps_tree,
+    resolve_channel_apps_dir,
     save_manager_settings,
 )
 from appstore_catalog import (  # noqa: E402
@@ -839,6 +843,9 @@ class AppStoreDualRootTest(unittest.TestCase):
             (stale_demo / "demo-1.apk").write_bytes(b"old-apk")
             # Same length as new-apk-bytes so equality is by hash, not size.
             (stale_demo / "demo-2.apk").write_bytes(b"old-apk-bytes")
+            now = time.time()
+            os.utime(demo / "demo-2.apk", (now, now))
+            os.utime(stale_demo / "demo-2.apk", (now - 30, now - 30))
             (stale_demo / "version.json").write_text("old", encoding="utf-8")
             (stale_demo / "files").mkdir()
             (stale_demo / "files" / "keep.txt").write_text("keep", encoding="utf-8")
@@ -974,6 +981,134 @@ class AppStoreDualRootTest(unittest.TestCase):
             nested.mkdir()
             with self.assertRaises(RuntimeError):
                 mirror_apps_tree(source, nested)
+
+    def test_flat_root_is_not_treated_as_apps_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "YandexDisk"
+            mail = Path(tmp) / "MailAppStore"
+            (yandex / "Docs").mkdir(parents=True)
+            (yandex / "Docs" / "taxes.pdf").write_bytes(b"pdf")
+            (mail / "photos").mkdir(parents=True)
+            (mail / "photos" / "car.jpg").write_bytes(b"jpg")
+            apps = mail / "release" / "apps"
+            (apps / "monitor").mkdir(parents=True)
+            (apps / "catalog.json").write_text("{}\n", encoding="utf-8")
+            (apps / "monitor" / "tbox.apk").write_bytes(b"apk")
+
+            with self.assertRaises(RuntimeError) as caught:
+                apply_catalog_to_roots(yandex, [yandex, mail])
+            self.assertIn("release", str(caught.exception))
+            self.assertEqual([], apply_appstore_root(yandex, [yandex, mail]))
+            self.assertEqual(b"jpg", (mail / "photos" / "car.jpg").read_bytes())
+            self.assertEqual(b"apk", (apps / "monitor" / "tbox.apk").read_bytes())
+            self.assertTrue((apps / "catalog.json").is_file())
+            self.assertFalse((mail / "Docs").exists())
+
+            with self.assertRaises(RuntimeError) as channel:
+                resolve_channel_apps_dir(yandex, "release")
+            self.assertEqual(
+                "В папке нет release\\ или dev\\ — выберите корень AppStore",
+                str(channel.exception),
+            )
+            self.assertTrue((yandex / "Docs" / "taxes.pdf").is_file())
+
+    def test_channel_mirror_leaves_files_outside_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "Yandex" / "AppStore"
+            mail = Path(tmp) / "Mail" / "AppStore"
+            apps = yandex / "release" / "apps"
+            apps.mkdir(parents=True)
+            (apps / "catalog.json").write_text('{"n":1}\n', encoding="utf-8")
+            (mail / "photos").mkdir(parents=True)
+            (mail / "photos" / "car.jpg").write_bytes(b"jpg")
+            stale = mail / "release" / "apps"
+            stale.mkdir(parents=True)
+            (stale / "old.txt").write_text("old", encoding="utf-8")
+
+            apply_catalog_to_roots(apps, [yandex, mail])
+            self.assertEqual(b"jpg", (mail / "photos" / "car.jpg").read_bytes())
+            self.assertFalse((stale / "old.txt").exists())
+            self.assertEqual('{"n":1}\n', (stale / "catalog.json").read_text(encoding="utf-8"))
+
+    def test_empty_root_creates_both_channels(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            root.mkdir()
+            apps = resolve_channel_apps_dir(root, "dev")
+            self.assertEqual((root / "dev" / "apps").resolve(), apps)
+            self.assertTrue((root / "release" / "apps").is_dir())
+
+    def test_same_size_and_mtime_skips_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "src"
+            dest = Path(tmp) / "dst"
+            source.mkdir()
+            dest.mkdir()
+            (source / "catalog.json").write_bytes(b"new-apk-bytes")
+            (dest / "catalog.json").write_bytes(b"old-apk-bytes")
+            now = time.time()
+            os.utime(source / "catalog.json", (now, now))
+            os.utime(dest / "catalog.json", (now - 1, now - 1))
+            report = mirror_apps_tree(source, dest)
+            self.assertEqual([], report.copied)
+            self.assertEqual(b"old-apk-bytes", (dest / "catalog.json").read_bytes())
+
+            os.utime(dest / "catalog.json", (now - 30, now - 30))
+            report = mirror_apps_tree(source, dest)
+            self.assertEqual(["catalog.json"], report.copied)
+            self.assertEqual(b"new-apk-bytes", (dest / "catalog.json").read_bytes())
+
+    def test_partial_files_are_not_copied_and_dest_leftovers_are_removed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "src"
+            dest = Path(tmp) / "dst"
+            source.mkdir()
+            dest.mkdir()
+            (source / "catalog.json").write_text("{}\n", encoding="utf-8")
+            (source / "crash.apk.tboxpart").write_bytes(b"crash")
+            (dest / "leftover.apk.tboxpart").write_bytes(b"leftover")
+            (dest / "gone.txt").write_text("x", encoding="utf-8")
+            report = mirror_apps_tree(source, dest)
+            self.assertFalse((dest / "leftover.apk.tboxpart").exists())
+            self.assertFalse((dest / "crash.apk.tboxpart").exists())
+            self.assertFalse((dest / "gone.txt").exists())
+            self.assertTrue((dest / "catalog.json").is_file())
+            self.assertNotIn("crash.apk.tboxpart", report.copied)
+            self.assertIn("leftover.apk.tboxpart", report.removed)
+
+    def test_classify_dest_files_treats_case_rename_separately(self) -> None:
+        original = os.path.normcase
+        os.path.normcase = str.casefold
+        try:
+            renames, obsolete = classify_dest_files(
+                {"demo/foo.apk"},
+                {"demo/Foo.apk", "extra.txt"},
+            )
+        finally:
+            os.path.normcase = original
+        self.assertEqual(["demo/Foo.apk"], renames)
+        self.assertEqual(["extra.txt"], obsolete)
+
+    def test_case_rename_is_unlinked_before_copy(self) -> None:
+        original = os.path.normcase
+        os.path.normcase = str.casefold
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "src"
+                dest = Path(tmp) / "dst"
+                (source / "demo").mkdir(parents=True)
+                (source / "demo" / "foo.apk").write_bytes(b"new-name")
+                (dest / "demo").mkdir(parents=True)
+                (dest / "demo" / "Foo.apk").write_bytes(b"OLD-NAME")
+                (dest / "extra.txt").write_bytes(b"x")
+                report = mirror_apps_tree(source, dest)
+                self.assertEqual(b"new-name", (dest / "demo" / "foo.apk").read_bytes())
+                self.assertFalse((dest / "demo" / "Foo.apk").exists())
+                self.assertFalse((dest / "extra.txt").exists())
+                self.assertNotIn("demo/Foo.apk", report.removed)
+                self.assertIn("extra.txt", report.removed)
+        finally:
+            os.path.normcase = original
 
 
 if __name__ == "__main__":

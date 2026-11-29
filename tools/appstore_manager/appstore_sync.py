@@ -91,29 +91,67 @@ def channel_of_apps_dir(apps_dir: Path) -> str | None:
     return None
 
 
-def destination_apps_dir(root: Path, source_apps: Path) -> Path:
-    """
-    Map an AppStore root to the apps dir that corresponds to source_apps.
+# Coarse filesystems (FAT) store mtime in 2-second steps. copy2 keeps mtime,
+# so a gap inside this window with the same size is treated as unchanged.
+_MTIME_SLACK_NS = 2_000_000_000
+_PARTIAL_SUFFIX = ".tboxpart"
 
-    ``.../release/apps`` is written to ``<root>/release/apps``. A root that
-    already is an ``apps`` directory (or a bare folder used as one) is the
-    destination itself.
-    """
+
+def destination_apps_dir(root: Path, source_apps: Path) -> Path:
+    """Map an AppStore root to ``<root>/<release|dev>/apps`` for ``source_apps``."""
     root = root.expanduser().resolve()
     source_apps = source_apps.expanduser().resolve()
     channel = channel_of_apps_dir(source_apps)
-    if channel is not None and root.name != "apps" and root != source_apps:
-        return root / channel / "apps"
-    return root
+    if channel is None:
+        raise RuntimeError(
+            "Каталог можно копировать только из release\\apps или dev\\apps "
+            f"({source_apps})",
+        )
+    return root / channel / "apps"
 
 
-def _files_by_rel(root: Path) -> dict[str, Path]:
+def resolve_channel_apps_dir(primary: Path, channel: str, *, create: bool = True) -> Path:
+    """
+    Return ``<primary>/<channel>/apps``.
+
+    An empty primary gets ``release/apps`` and ``dev/apps`` when ``create`` is
+    set. A non-empty folder without ``release`` or ``dev`` is refused so it is
+    never treated as the apps tree itself.
+    """
+    primary = primary.expanduser().resolve()
+    if channel not in CHANNELS:
+        raise ValueError(f"Неизвестный канал: {channel}")
+    if not primary.is_dir():
+        raise NotADirectoryError(f"Папка не найдена: {primary}")
+    has_channel = (primary / "release").exists() or (primary / "dev").exists()
+    if has_channel:
+        apps = primary / channel / "apps"
+        if create:
+            apps.mkdir(parents=True, exist_ok=True)
+        elif not apps.is_dir():
+            raise FileNotFoundError(f"Нет папки канала: {apps}")
+        return apps
+    if create and not any(primary.iterdir()):
+        (primary / "release" / "apps").mkdir(parents=True, exist_ok=True)
+        (primary / "dev" / "apps").mkdir(parents=True, exist_ok=True)
+        return primary / channel / "apps"
+    raise RuntimeError("В папке нет release\\ или dev\\ — выберите корень AppStore")
+
+
+def _is_partial(path: Path) -> bool:
+    return path.name.endswith(_PARTIAL_SUFFIX)
+
+
+def _files_by_rel(root: Path, *, include_partials: bool = False) -> dict[str, Path]:
     if not root.is_dir():
         return {}
     out: dict[str, Path] = {}
     for path in root.rglob("*"):
-        if path.is_file():
-            out[path.relative_to(root).as_posix()] = path
+        if not path.is_file():
+            continue
+        if not include_partials and _is_partial(path):
+            continue
+        out[path.relative_to(root).as_posix()] = path
     return out
 
 
@@ -142,11 +180,34 @@ def _is_nested(left: Path, right: Path) -> bool:
 
 def _same_file(left: Path, right: Path) -> bool:
     try:
-        if left.stat().st_size != right.stat().st_size:
-            return False
+        left_stat = left.stat()
+        right_stat = right.stat()
     except OSError:
         return False
+    if left_stat.st_size != right_stat.st_size:
+        return False
+    if abs(left_stat.st_mtime_ns - right_stat.st_mtime_ns) <= _MTIME_SLACK_NS:
+        return True
     return sha256_file(left) == sha256_file(right)
+
+
+def classify_dest_files(src_rels: set[str], dest_rels: set[str]) -> tuple[list[str], list[str]]:
+    """
+    Split destination paths into case-only renames and files missing from source.
+
+    On Windows ``os.path.normcase`` folds case, so ``Foo.apk`` is a rename of
+    ``foo.apk`` and must not be deleted after the new name is written.
+    """
+    src_norm = {os.path.normcase(rel): rel for rel in src_rels}
+    renames: list[str] = []
+    obsolete: list[str] = []
+    for rel in dest_rels:
+        canonical = src_norm.get(os.path.normcase(rel))
+        if canonical is None:
+            obsolete.append(rel)
+        elif canonical != rel:
+            renames.append(rel)
+    return sorted(renames), sorted(obsolete)
 
 
 def _copy_file(src: Path, dest: Path) -> None:
@@ -183,12 +244,16 @@ def mirror_apps_tree(source: Path, dest: Path) -> ApplyReport:
     src_files = _files_by_rel(source)
     src_dirs = _dirs_by_rel(source)
     dest_files = _files_by_rel(dest)
-    if not src_files and dest_files:
+    if not src_files and _files_by_rel(dest, include_partials=True):
         raise RuntimeError(
             f"Папка каталога пуста ({source}). Вторая папка не очищена: {dest}",
         )
 
     dest.mkdir(parents=True, exist_ok=True)
+    renames, _obsolete = classify_dest_files(set(src_files), set(dest_files))
+    for rel in renames:
+        dest_files[rel].unlink()
+
     for rel in sorted(src_dirs, key=lambda item: item.count("/")):
         path = dest / rel
         if path.exists() and not path.is_dir():
@@ -207,18 +272,22 @@ def mirror_apps_tree(source: Path, dest: Path) -> ApplyReport:
         copied.append(rel)
 
     removed: list[str] = []
-    for rel, path in list(_files_by_rel(dest).items()):
-        if rel not in src_files:
+    current = _files_by_rel(dest, include_partials=True)
+    obsolete = classify_dest_files(set(src_files), set(current))[1]
+    for rel in obsolete:
+        path = current[rel]
+        if path.exists():
             path.unlink()
             removed.append(rel)
 
+    src_dir_norm = {os.path.normcase(rel) for rel in src_dirs}
     for path in sorted(
         (p for p in dest.rglob("*") if p.is_dir()),
         key=lambda item: len(item.parts),
         reverse=True,
     ):
         rel = path.relative_to(dest).as_posix()
-        if rel not in src_dirs and path.exists():
+        if os.path.normcase(rel) not in src_dir_norm and path.exists():
             shutil.rmtree(path)
 
     return ApplyReport(dest=dest, copied=copied, removed=sorted(removed))
@@ -278,12 +347,7 @@ def apply_appstore_root(source_root: Path, dest_roots: list[Path]) -> list[Apply
     if not source_root.is_dir():
         raise NotADirectoryError(f"Папка AppStore не найдена: {source_root}")
     reports: list[ApplyReport] = []
-    channels = iter_channel_apps(source_root)
-    if channels:
-        for apps in channels:
-            if _has_catalog_payload(apps):
-                reports.extend(apply_catalog_to_roots(apps, dest_roots))
-        return reports
-    if _has_catalog_payload(source_root):
-        reports.extend(apply_catalog_to_roots(source_root, dest_roots))
+    for apps in iter_channel_apps(source_root):
+        if _has_catalog_payload(apps):
+            reports.extend(apply_catalog_to_roots(apps, dest_roots))
     return reports
