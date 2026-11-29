@@ -56,7 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vad.dashing.tbox.R
-import vad.dashing.tbox.ruEn
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.obd.Elm327BluetoothPower
 import vad.dashing.tbox.obd.Elm327Protocol
@@ -1190,6 +1189,7 @@ private fun RawTerminalSection(
     val rawBusy by ObdRepository.rawBusy.collectAsStateWithLifecycle()
     var commandInput by rememberSaveable { mutableStateOf("") }
     var setupSent by rememberSaveable { mutableStateOf(false) }
+    var pendingDangerous by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(connected) {
@@ -1199,6 +1199,10 @@ private fun RawTerminalSection(
     fun sendCommand(cmd: String) {
         val trimmed = cmd.trim()
         if (trimmed.isEmpty() || rawBusy) return
+        if (Elm327Protocol.isDangerousTerminalCommand(trimmed)) {
+            pendingDangerous = trimmed
+            return
+        }
         ObdInterestAggregator.enqueueRawCommand(trimmed)
         commandInput = ""
     }
@@ -1326,7 +1330,7 @@ private fun RawTerminalSection(
         style = MaterialTheme.typography.tboxTitle,
         color = MaterialTheme.colorScheme.onSurface,
     )
-    QUICK_COMMANDS.forEach { cmd ->
+    quickCommands().forEach { cmd ->
         Button(
             onClick = { sendCommand(cmd.command) },
             enabled = enabled && connected && !rawBusy,
@@ -1341,6 +1345,29 @@ private fun RawTerminalSection(
                 )
             }
         }
+    }
+    pendingDangerous?.let { command ->
+        AlertDialog(
+            onDismissRequest = { pendingDangerous = null },
+            title = { AppAlertDialogTitle(stringResource(R.string.elm327_terminal_danger_title)) },
+            text = { AppAlertDialogText(stringResource(R.string.elm327_terminal_danger_body, command)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDangerous = null
+                        ObdInterestAggregator.enqueueRawCommand(command)
+                        commandInput = ""
+                    },
+                ) {
+                    AppAlertDialogButtonLabel(stringResource(R.string.elm327_terminal_danger_send))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDangerous = null }) {
+                    AppAlertDialogButtonLabel(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -1450,41 +1477,17 @@ private val SETUP_COMMANDS = listOf(
     "10 03",
 )
 
-private fun quickCommandHint(cmd: String): String = ruEn(
-    ru = when (cmd) {
-        "ATDP" -> "показать активный протокол"
-        "ATSH 74A" -> "заголовок: физический запрос MCU (ответ 75A)"
-        "ATSH 7DF" -> "заголовок: функциональный запрос (трансляция)"
-        "10 03" -> "UDS: diagnostic session — extended"
-        "10 01" -> "UDS: diagnostic session — default"
-        "22 DE AD" -> "UDS: читать код конфигурации MCU (38 байт, мультифрейм)"
-        "27 03" -> "UDS: security access — запросить seed"
-        "27 01" -> "UDS: security access — seed уровня 1"
-        else -> ""
-    },
-    en = when (cmd) {
-        "ATDP" -> "show active protocol"
-        "ATSH 74A" -> "header: physical MCU request (resp 75A)"
-        "ATSH 7DF" -> "header: functional request (broadcast)"
-        "10 03" -> "UDS: diagnostic session — extended"
-        "10 01" -> "UDS: diagnostic session — default"
-        "22 DE AD" -> "UDS: read MCU software config (38 bytes, multiframe)"
-        "27 03" -> "UDS: security access — request seed"
-        "27 01" -> "UDS: security access — level 1 seed"
-        else -> ""
-    },
+@Composable
+private fun quickCommands(): List<QuickCommand> = listOf(
+    QuickCommand("ATDP", stringResource(R.string.elm327_quick_atdp)),
+    QuickCommand("ATSH 74A", stringResource(R.string.elm327_quick_atsh_74a)),
+    QuickCommand("ATSH 7DF", stringResource(R.string.elm327_quick_atsh_7df)),
+    QuickCommand("10 03", stringResource(R.string.elm327_quick_1003)),
+    QuickCommand("10 01", stringResource(R.string.elm327_quick_1001)),
+    QuickCommand("22 DE AD", stringResource(R.string.elm327_quick_22dead)),
+    QuickCommand("27 03", stringResource(R.string.elm327_quick_2703)),
+    QuickCommand("27 01", stringResource(R.string.elm327_quick_2701)),
 )
-
-private val QUICK_COMMANDS = listOf(
-    "ATDP",
-    "ATSH 74A",
-    "ATSH 7DF",
-    "10 03",
-    "10 01",
-    "22 DE AD",
-    "27 03",
-    "27 01",
-).map { QuickCommand(it, quickCommandHint(it)) }
 
 @Composable
 private fun DtcCodeRow(dtc: ObdDtc, catalogReady: Boolean) {

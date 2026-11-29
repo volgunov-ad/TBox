@@ -271,6 +271,16 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun isDangerousTerminalCommand_serviceBytes() {
+        for (cmd in listOf("04", "14", "27 01", "27 03", "2E D0 09", "31 01", "11 01", "28 00", "85 02")) {
+            assertTrue(cmd, Elm327Protocol.isDangerousTerminalCommand(cmd))
+        }
+        for (cmd in listOf("ATZ", "ATSH 74A", "atdp", "010C", "22 DE AD", "10 03", "", "   ")) {
+            assertTrue(cmd, !Elm327Protocol.isDangerousTerminalCommand(cmd))
+        }
+    }
+
+    @Test
     fun mode02ShouldRetryLegacy_noDataOrNegative() {
         assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("NO DATA"))
         assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("7F0213"))

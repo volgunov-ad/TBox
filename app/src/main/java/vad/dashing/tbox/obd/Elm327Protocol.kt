@@ -36,6 +36,20 @@ object Elm327Protocol {
     fun mode02LegacyRequest(pid: Int): String =
         "02" + "%02X".format(pid and 0xFF)
 
+    /**
+     * First service byte of a non-AT terminal command that can clear codes,
+     * reset a module, or write ECU data.
+     */
+    fun isDangerousTerminalCommand(command: String): Boolean {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("AT", ignoreCase = true)) return false
+        val compact = trimmed.replace(" ", "").uppercase()
+        if (compact.length < 2) return false
+        if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return false
+        val service = compact.substring(0, 2).toIntOrNull(16) ?: return false
+        return service in DANGEROUS_TERMINAL_SERVICES
+    }
+
     /** Retry [mode02LegacyRequest] when the frame-0 request got NO DATA or a `7F` NRC. */
     fun mode02ShouldRetryLegacy(raw: String): Boolean {
         if (normalizeResponse(raw).uppercase().contains("NO DATA")) return true
@@ -833,6 +847,10 @@ object Elm327Protocol {
         if (even.isEmpty()) return emptyList()
         return even.chunked(2).map { it.toInt(16) }
     }
+
+    private val DANGEROUS_TERMINAL_SERVICES: Set<Int> = setOf(
+        0x04, 0x11, 0x14, 0x27, 0x28, 0x2E, 0x31, 0x85,
+    )
 
     private val LENGTH_MARKER: Regex = Regex("""^[0-9A-F]{3}$""")
     private val INDEXED_LINE: Regex = Regex("""^([0-9A-F]):\s*([0-9A-F][0-9A-F\s]*)$""")

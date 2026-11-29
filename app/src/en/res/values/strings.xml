@@ -3126,10 +3126,21 @@
     <string name="elm327_terminal_clear">Clear</string>
     <string name="elm327_terminal_input_label">Command (AT / hex)</string>
     <string name="elm327_terminal_send">Send</string>
+    <string name="elm327_terminal_danger_title">Confirm command</string>
+    <string name="elm327_terminal_danger_body">Command %1$s can clear fault codes, reset a module, or change ECU data. Send it?</string>
+    <string name="elm327_terminal_danger_send">Send</string>
+    <string name="elm327_quick_atdp">show active protocol</string>
+    <string name="elm327_quick_atsh_74a">header: physical MCU request (resp 75A)</string>
+    <string name="elm327_quick_atsh_7df">header: functional request (broadcast)</string>
+    <string name="elm327_quick_1003">UDS: diagnostic session — extended</string>
+    <string name="elm327_quick_1001">UDS: diagnostic session — default</string>
+    <string name="elm327_quick_22dead">UDS: read MCU software config (38 bytes, multiframe)</string>
+    <string name="elm327_quick_2703">UDS: security access — request seed</string>
+    <string name="elm327_quick_2701">UDS: security access — level 1 seed</string>
     <string name="elm327_terminal_busy">Busy…</string>
     <string name="elm327_terminal_quick_title">Quick commands (UDS to MCU: 0x74A→0x75A)</string>
     <string name="elm327_mcu_config_title">MCU configuration</string>
-    <string name="elm327_mcu_config_desc">Full read of the MCU configuration code (UDS 22 DE AD, 38 bytes, ISO-TP multiframe). Tight chain: ATFC SH 74A / ATFC SD 300000 / ATFC SM 1 (the clone ships in SM 0 and never sends flow control — multiframe gets cut off after the first frame) → ATSH 74A → ATCRA 75A → 10 03 → ATSH 7DF → 22 DE AD, and it closes after ~5 s.</string>
+    <string name="elm327_mcu_config_desc">Full read of the MCU configuration code (UDS 22 DE AD, 38 bytes, ISO-TP multiframe). Tight chain: ATSP6 → ATSH 74A → ATCRA 75A → ATFC SH 74A → ATFC SD 300000 → ATFC SM 1 (the clone ships in SM 0 and never sends flow control — multiframe gets cut off after the first frame) → 10 03 → ATSH 7DF → 22 DE AD. The adapter is then restored for OBD polling: ATCRA, ATFC SM 0, ATSH 7DF, ATSP0. The MCU session closes after ~5 s.</string>
     <string name="elm327_mcu_config_read_button">Read MCU configuration</string>
     <string name="elm327_mcu_config_reading">Reading… (bus busy with the ATFC → 74A → 10 03 → 7DF → 22 DE AD chain)</string>
     <string name="elm327_mcu_config_error">Read error: %1$s (truncated_response = multiframe cut off after the first frame)</string>
