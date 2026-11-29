@@ -603,6 +603,8 @@ class Elm327Manager(
                 },
                 onFailure = { e -> ObdRepository.setDtcError(e.message ?: "dtc_failed") },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDtcError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -620,6 +622,8 @@ class Elm327Manager(
                 onSuccess = { ObdRepository.clearDtcListsAfterSuccessfulClear() },
                 onFailure = { e -> ObdRepository.setDtcError(e.message ?: "clear_failed") },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDtcError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -657,6 +661,8 @@ class Elm327Manager(
             Log.i(TAG, "PID discovery: ${supported.size} pids")
             onPidDiscoverySuccess?.invoke(supported, atMs)
             ObdRepository.setDiscoveryError(null)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDiscoveryError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -708,6 +714,8 @@ class Elm327Manager(
 
             Log.i(TAG, "freeze frame: dtc=${dtc?.code} values=${values.size}")
             ObdRepository.setFreezeFrameSuccess(dtc = dtc, values = values)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setFreezeFrameError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -759,6 +767,8 @@ class Elm327Manager(
                 "monitor: mil=${since.milOn} dtcCount=${since.confirmedDtcCount} spark=${since.sparkIgnition} cycle=${cycle != null}",
             )
             ObdRepository.setMonitorSuccess(sinceCleared = since, thisCycle = cycle)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setMonitorError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -776,6 +786,8 @@ class Elm327Manager(
                 onSuccess = { ObdRepository.setVinSuccess(it) },
                 onFailure = { e -> ObdRepository.setVinError(e.message ?: "vin_failed") },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setVinError(e.message ?: e.javaClass.simpleName)
         }
@@ -944,8 +956,11 @@ class Elm327Manager(
             readVin(sess)
             ObdRepository.setDiagPackCompleted()
             Log.i(TAG, "diag pack completed")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDiagPackError(e.message ?: e.javaClass.simpleName)
+        } finally {
             ObdRepository.setDiagPackRunning(false)
         }
     }

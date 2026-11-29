@@ -90,6 +90,9 @@ object ObdRepository {
     private val _vinError = MutableStateFlow<String?>(null)
     val vinError: StateFlow<String?> = _vinError.asStateFlow()
 
+    private val _vinReading = MutableStateFlow(false)
+    val vinReading: StateFlow<Boolean> = _vinReading.asStateFlow()
+
     private val _diagPackRunning = MutableStateFlow(false)
     val diagPackRunning: StateFlow<Boolean> = _diagPackRunning.asStateFlow()
 
@@ -296,6 +299,10 @@ object ObdRepository {
         _vinError.value = message
     }
 
+    fun setVinReading(reading: Boolean) {
+        _vinReading.value = reading
+    }
+
     fun setDiagPackRunning(running: Boolean) {
         _diagPackRunning.value = running
     }
@@ -394,6 +401,15 @@ object ObdRepository {
         _connected.value = false
         clearValues()
         resetBusStats()
+        _diagPackRunning.value = false
+        _dtcReading.value = false
+        _dtcClearing.value = false
+        _discoveryRunning.value = false
+        _freezeFrameReading.value = false
+        _monitorReading.value = false
+        _mcuConfigReading.value = false
+        _rawBusy.value = false
+        _vinReading.value = false
     }
 
     fun resetAll() {
@@ -416,6 +432,7 @@ object ObdRepository {
         _vinLastReadAtMs.value = 0L
         _vinReadEverSucceeded.value = false
         _vinError.value = null
+        _vinReading.value = false
         _diagPackRunning.value = false
         _diagPackError.value = null
         _diagPackLastCompletedAtMs.value = 0L
