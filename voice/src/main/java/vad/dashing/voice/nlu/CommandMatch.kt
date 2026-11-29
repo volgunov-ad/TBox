@@ -455,7 +455,9 @@ internal object CommandMatch {
      * «дневной свет» and «ходовые огни» are lights, not this dismissal.
      * «зачем/почему/когда ночная тема, спорт режим» has no dismiss verb.
      * «включи/поставь/сделай спорт» after that question names the mode.
-     * A bare «включи» / «включи её» still revives the theme.
+     * «включи люк» / «поставь музыку» / «открой люк» / «сделай климат»
+     * name that catalog device instead. A bare «включи» / «включи её»
+     * still revives the theme.
      * «не спорт» and «тема и спорт» without that enable do not write.
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
@@ -498,6 +500,101 @@ internal object CommandMatch {
         if (catalog == null) return false
         return catalogNamesNonThemeDevice(objects, catalog)
     }
+
+    /**
+     * «зачем/почему/когда ночная тема, включи люк»: the later finite command
+     * names something other than the theme, so the head-unit theme must not be written.
+     * A bare «включи» / «включи её» and a drive-mode tail stay on their own paths.
+     */
+    internal fun skipsHuThemeForDeviceCommand(phrase: String): Boolean {
+        if (reasonIndex(spokenTokens(phrase)) < 0) return false
+        if (!namesDismissableTheme(phrase)) return false
+        if (themeQuestionDriveTail(phrase) != DriveTail.None) return false
+        return finiteCommandNamesForeignObject(phrase)
+    }
+
+    /**
+     * The catalog action named by that later command.
+     * Aliases are External API `voiceAliasesRu`. «климат» matches «включи климат»,
+     * not «режим климата»: an unspoken «режим» is not the object.
+     * Two different devices at the same score are not a choice.
+     */
+    internal fun themeQuestionDevice(phrase: String, catalog: ApiCatalog): CatalogAction? {
+        if (!skipsHuThemeForDeviceCommand(phrase)) return null
+        val span = lastFiniteSpan(phrase) ?: return null
+        val objectTokens = deviceObjectTokens(span)
+        if (objectTokens.isEmpty()) return null
+        val text = objectTokens.joinToString(" ")
+        val hits = LinkedHashMap<String, Pair<CatalogAction, Int>>()
+        for (action in catalog.actionTypes) {
+            if (!AliasNluMatcher.isVoiceInvokable(action)) continue
+            if (isThemeCatalogAction(action) || isDriveMode(action)) continue
+            var best = -1
+            for (alias in actionTexts(action)) {
+                if (!aliasFitsObject(objectTokens, alias)) continue
+                if (!finiteVerbAgrees(span, alias)) continue
+                val score = objectAliasScore(text, alias)
+                if (score > best) best = score
+            }
+            if (best >= 0) hits[actionKey(action)] = action to best
+        }
+        if (hits.isEmpty()) return null
+        val ranked = hits.values.sortedByDescending { it.second }
+        if (ranked.size > 1 && ranked[0].second == ranked[1].second) return null
+        return ranked.first().first
+    }
+
+    /** The finite command names an object that is not the theme and not «её». */
+    private fun finiteCommandNamesForeignObject(phrase: String): Boolean {
+        val last = lastFiniteSpan(phrase) ?: return false
+        if (objectIsThemeOrAnaphora(last.tokens)) return false
+        return deviceObjectTokens(last).isNotEmpty()
+    }
+
+    /** Theme words in the same span belong to the question, not the device. */
+    private fun deviceObjectTokens(span: Span): List<String> =
+        commandObjectTokens(span.tokens).filter { token ->
+            !isThemeObjectWord(token) && !isSpokenThemeMode(token)
+        }
+
+    /**
+     * «режим климата» adds «режим» the driver did not say.
+     * «включи климат» does not. «передний климат» fails [aligns] on the side word.
+     */
+    private fun aliasFitsObject(objectTokens: List<String>, alias: String): Boolean {
+        if (objectTokens.isEmpty()) return false
+        val text = objectTokens.joinToString(" ")
+        if (!objectHitsDevice(text, listOf(alias))) return false
+        return contentTokens(alias).none { token ->
+            isGeneric(token) && objectTokens.none { spoken -> sameStem(spoken, token) }
+        }
+    }
+
+    private fun finiteVerbAgrees(span: Span, alias: String): Boolean {
+        val verb = aliasVerb(alias) ?: return true
+        return verb == span.on
+    }
+
+    private fun objectAliasScore(objectText: String, alias: String): Int {
+        val spoken = TextNormalizer.normalize(objectText)
+        val norm = TextNormalizer.normalize(alias)
+        if (spoken.isEmpty() || norm.isEmpty()) return 0
+        return when {
+            spoken == norm -> 1000 + norm.length
+            spoken.contains(norm) -> 100 + norm.length * 3
+            norm.contains(spoken) -> 50 + spoken.length
+            else -> 10
+        }
+    }
+
+    private fun actionKey(action: CatalogAction): String =
+        listOf(
+            action.type,
+            action.actionType.orEmpty(),
+            action.bus.orEmpty(),
+            action.propertyId?.toString().orEmpty(),
+            action.signalId.orEmpty(),
+        ).joinToString("|")
 
     /**
      * «зачем включать дневные ходовые, выключи музыку»: the later command
@@ -869,10 +966,13 @@ internal object CommandMatch {
             return false
         }
         if (action.actionType == "set_hu_day_night_theme" &&
-            (isThemeStatusQuestion(phrase) || rejectsNamedThemeWrite(phrase))
+            (isThemeStatusQuestion(phrase) ||
+                rejectsNamedThemeWrite(phrase) ||
+                skipsHuThemeForDeviceCommand(phrase))
         ) {
             return false
         }
+        if (isDriveMode(action) && negatedDriveMode(phrase)) return false
         if (action.actionType == "toggle_app_day_night_theme" &&
             (isHuDayNightPhrase(phrase) || rejectsNamedThemeWrite(phrase))
         ) {
@@ -1033,6 +1133,37 @@ internal object CommandMatch {
         val to = maxOf(themeAt, modeAt)
         if (from >= to) return false
         return words.subList(from, to).any { it == "и" || it == "или" }
+    }
+
+    /**
+     * Every spoken drive mode sits under «не».
+     * «не спорт» and «не спорт режим» do. «включи спорт» and «не спорт а эко» do not.
+     */
+    internal fun negatedDriveMode(phrase: String): Boolean =
+        driveModeTailNegated(spokenTokens(phrase))
+
+    /**
+     * Bare «не спорт» / «не спорт режим» / «не в спорт».
+     * A later object («не спорт, включи люк») is not this phrase.
+     */
+    internal fun refusesNegatedDriveMode(phrase: String): Boolean {
+        if (!negatedDriveMode(phrase)) return false
+        val content = spokenTokens(phrase).filter { token ->
+            token !in DROP &&
+                token != "не" &&
+                token != "ни" &&
+                token !in NEGATION_GLUE &&
+                token !in ANAPHORA &&
+                token !in REASON_WORDS &&
+                token != "чего" &&
+                !isRequestFiller(token) &&
+                !isCommandVerb(token) &&
+                !isThemeObjectWord(token) &&
+                !isSpokenThemeMode(token)
+        }
+        return content.isNotEmpty() && content.all { token ->
+            isSpokenDriveMode(token) || isDriveModeWord(token) || token.startsWith("режим")
+        }
     }
 
     /** «не спорт режим» / «не в спорт». «не» before the infinitive is not this. */
@@ -1410,11 +1541,18 @@ internal object CommandMatch {
             !VoiceSlotParser.isQuantityToken(token) &&
             !isRequestFiller(token)
 
-    /** Past «включил» is a report. It must not flip a switch. */
+    /**
+     * Past «включил» is a report. It must not flip a switch.
+     * «поставь» / «сделай» / «открой» are finite commands, same as «включи»:
+     * a theme question must see the object that follows them.
+     */
     private fun verbPolarity(token: String): Boolean? {
         if (isPastTense(token)) return null
         if (isLiveCue(token, OFF_CUES)) return false
         if (isLiveCue(token, ON_CUES)) return true
+        if (isLiveCue(token, CLOSE_CUES)) return false
+        if (isLiveCue(token, OPEN_CUES)) return true
+        if (isLiveCue(token, SET_CUES)) return true
         return null
     }
 
@@ -2441,6 +2579,14 @@ internal object CommandMatch {
         "открыть",
         "приоткрой",
         "приоткрыть",
+    )
+
+    /** «поставь музыку» / «сделай климат» name a device the same way «включи» does. */
+    private val SET_CUES = listOf(
+        "поставь",
+        "поставить",
+        "сделай",
+        "сделать",
     )
 
     private val CLOSE_CUES = listOf(

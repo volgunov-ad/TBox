@@ -30,7 +30,7 @@ internal object PhraseIntentResolver {
         classifier: LocalIntentClassifier,
         aliases: AliasNluMatcher,
     ): Resolved {
-        if (CommandMatch.isUserCancel(phrase)) {
+        if (CommandMatch.isUserCancel(phrase) || CommandMatch.refusesNegatedDriveMode(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD), SOURCE_ALIAS)
         }
         if (CommandMatch.ambiguousHeatLeave(phrase)) {
@@ -140,6 +140,7 @@ internal object PhraseIntentResolver {
      * «выключи авто тему» does not enable auto theme.
      * «включи спорт режим» / «климат» after that dismissal is that device, not dark.
      * «зачем ночная тема, спорт режим» and «зачем ночная тема, включи спорт» are that mode.
+     * «зачем ночная тема, включи люк» / «поставь музыку» / «сделай климат» are that device.
      * A bare «включи» / «включи её» stays the theme. «не спорт» and «тема и спорт» hold.
      */
     private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
@@ -191,6 +192,15 @@ internal object PhraseIntentResolver {
             CommandMatch.isUserCancel(phrase)
         ) {
             return null
+        }
+        // «зачем ночная тема, включи люк» is the sunroof. A bare «включи» stays the theme.
+        if (CommandMatch.skipsHuThemeForDeviceCommand(phrase)) {
+            val device = CommandMatch.themeQuestionDevice(phrase, catalog) ?: return null
+            return VoiceIntent.InvokeAction(
+                device,
+                matchedAlias = device.label.orEmpty(),
+                score = 900,
+            )
         }
         if (CommandMatch.isHuDayNightPhrase(phrase)) {
             val action = catalog.actionTypes.firstOrNull { candidate ->

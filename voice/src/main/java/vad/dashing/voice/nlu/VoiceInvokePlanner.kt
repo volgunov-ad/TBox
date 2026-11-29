@@ -29,6 +29,9 @@ object VoiceInvokePlanner {
         catalog: ApiCatalog,
         slotOverride: VoiceSlotParser.Slot? = null,
     ): Plan {
+        if (CommandMatch.isDriveMode(action) && CommandMatch.negatedDriveMode(phrase)) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
         if (CommandMatch.rejectsDrivePhrase(action, phrase)) {
             return Plan.Fail(CommandMatch.DRIVE_CLARIFY)
         }
@@ -57,7 +60,8 @@ object VoiceInvokePlanner {
             if (CommandMatch.isAppThemePhrase(phrase) ||
                 CommandMatch.isThemeStatusQuestion(phrase) ||
                 CommandMatch.isStatusInquiry(phrase) ||
-                CommandMatch.rejectsNamedThemeWrite(phrase)
+                CommandMatch.rejectsNamedThemeWrite(phrase) ||
+                CommandMatch.skipsHuThemeForDeviceCommand(phrase)
             ) {
                 return Plan.Fail(CommandMatch.NEGATION_HOLD)
             }

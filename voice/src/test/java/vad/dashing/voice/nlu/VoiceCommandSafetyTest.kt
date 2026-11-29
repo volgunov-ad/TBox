@@ -1796,6 +1796,136 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun themeQuestionThenNamedDevice_writesThatDeviceNotDark() {
+        // Collisions from the real External API catalog: «режим климата»,
+        // «передний климат», beam height, and «громкость музыки».
+        val source = catalog.copy(
+            actionTypes = catalog.actionTypes + listOf(
+                command(
+                    propertyId = 201,
+                    label = "Режим климата",
+                    aliases = listOf("режим климата"),
+                    signalId = "hvac_custom",
+                    write = binary,
+                ),
+                command(
+                    propertyId = 111,
+                    label = "Передний климат",
+                    aliases = listOf("передний климат"),
+                    signalId = "hvac_front_off",
+                    write = binary,
+                ),
+                CatalogAction(
+                    type = "builtin",
+                    actionType = "set_media_volume",
+                    label = "Громкость медиа",
+                    safety = "safe",
+                    voiceAliasesRu = listOf("громкость музыки", "громкость"),
+                    write = CatalogWriteSchema(
+                        kind = CatalogWriteSchema.KIND_NUMBER,
+                        min = 0.0,
+                        max = 31.0,
+                        step = 1.0,
+                    ),
+                ),
+            ),
+        )
+        val hu = source.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val sunroof = listOf(
+            "зачем ночная тема, включи люк",
+            "почему ночная тема, включи люк",
+            "когда ночная тема, включи люк",
+            "зачем ночная тема, открой люк",
+            "почему ночная тема, открой люк",
+            "когда ночная тема, открой люк",
+            "зачем ночная тема, люк включи",
+            "зачем ночная тема и включи люк",
+            "зачем ночная тема, включите люк",
+        )
+        for (phrase in sunroof) {
+            assertTrue("«$phrase»", CommandMatch.skipsHuThemeForDeviceCommand(phrase))
+            assertImmediate(phrase, SUNROOF, 11, source)
+            assertThemePlanFails(phrase, hu, source)
+        }
+        for (phrase in listOf(
+            "зачем ночная тема, включи музыку",
+            "почему ночная тема, включи музыку",
+            "когда ночная тема, включи музыку",
+            "зачем ночная тема, поставь музыку",
+            "почему ночная тема, поставь музыку",
+        )) {
+            assertMediaPlay(phrase, source)
+            assertThemePlanFails(phrase, hu, source)
+        }
+        for (phrase in listOf(
+            "зачем ночная тема, включи климат",
+            "почему ночная тема, включи климат",
+            "когда ночная тема, включи климат",
+            "зачем ночная тема, включи кондиционер",
+            "почему ночная тема, включи кондиционер",
+            "зачем ночная тема, сделай климат",
+            "когда ночная тема, сделай климат",
+        )) {
+            assertImmediate(phrase, HVAC_POWER, "on", source)
+            assertThemePlanFails(phrase, hu, source)
+        }
+        for (phrase in listOf(
+            "зачем ночная тема, включи ближний свет",
+            "почему ночная тема, включи ближний свет",
+            "когда ночная тема, включи ближний свет",
+        )) {
+            assertImmediate(phrase, LIGHT, 3, source)
+            assertThemePlanFails(phrase, hu, source)
+        }
+        for (phrase in listOf(
+            "зачем ночная тема, включи подогрев руля",
+            "почему ночная тема, включи подогрев руля",
+            "когда ночная тема, включи подогрев руля",
+        )) {
+            assertImmediate(phrase, STEER, "on", source)
+            assertThemePlanFails(phrase, hu, source)
+        }
+        for (phrase in listOf(
+            "зачем ночная тема, включи",
+            "зачем ночная тема, включи её",
+            "зачем выключать ночную тему, включи",
+        )) {
+            assertFalse("«$phrase»", CommandMatch.skipsHuThemeForDeviceCommand(phrase))
+            val enabled = resolve(phrase, source)
+            assertEquals(
+                "set_hu_day_night_theme",
+                (enabled as VoiceIntent.InvokeAction).action.actionType,
+            )
+            val dark = VoiceInvokePlanner.plan(phrase, enabled.action, source)
+            assertEquals(
+                "dark",
+                (dark as VoiceInvokePlanner.Plan.Immediate).payload.getString("stringValue"),
+            )
+        }
+        assertImmediate("зачем ночная тема, включи спорт", DRIVE, 1, source)
+        assertImmediate("почему ночная тема, включи эко", DRIVE, 2, source)
+        assertImmediate("выключи ночную тему, включи люк", SUNROOF, 11, source)
+        assertHoldsThemeAndDrive("зачем ночная тема, не спорт", CommandMatch.NEGATION_HOLD)
+        assertHoldsThemeAndDrive("зачем ночная тема, не спорт режим", CommandMatch.NEGATION_HOLD)
+    }
+
+    @Test
+    fun bareNotSport_doesNotWriteSport() {
+        for (phrase in listOf("не спорт", "не спорт режим", "не в спорт")) {
+            assertTrue("«$phrase»", CommandMatch.refusesNegatedDriveMode(phrase))
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            assertEquals(CommandMatch.NEGATION_HOLD, (intent as VoiceIntent.Clarify).message)
+            val drive = catalog.actionTypes.first { it.propertyId == DRIVE }
+            val plan = VoiceInvokePlanner.plan(phrase, drive, catalog)
+            assertTrue("«$phrase» $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+        assertFalse(CommandMatch.refusesNegatedDriveMode("включи спорт"))
+        assertImmediate("включи спорт", DRIVE, 1)
+        assertImmediate("включи спорт режим", DRIVE, 1)
+    }
+
+    @Test
     fun negatedDriveTail_doesNotWriteSport() {
         for (phrase in listOf(
             "зачем выключать ночную тему, не спорт режим",
@@ -2180,12 +2310,31 @@ class VoiceCommandSafetyTest {
         assertEquals(value, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
 
-    private fun assertImmediate(phrase: String, propertyId: Int, value: Any) {
-        val intent = resolve(phrase)
+    private fun assertThemePlanFails(phrase: String, hu: CatalogAction, source: ApiCatalog) {
+        val theme = VoiceInvokePlanner.plan(phrase, hu, source)
+        assertTrue("«$phrase» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    private fun assertMediaPlay(phrase: String, source: ApiCatalog) {
+        val intent = resolve(phrase, source)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        intent as VoiceIntent.InvokeAction
+        assertEquals("media_play", intent.action.actionType)
+        val plan = VoiceInvokePlanner.plan(phrase, intent.action, source)
+        assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Immediate)
+    }
+
+    private fun assertImmediate(
+        phrase: String,
+        propertyId: Int,
+        value: Any,
+        source: ApiCatalog = catalog,
+    ) {
+        val intent = resolve(phrase, source)
         assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
         intent as VoiceIntent.InvokeAction
         assertEquals("«$phrase» property via «${intent.matchedAlias}»", propertyId, intent.action.propertyId)
-        val plan = VoiceInvokePlanner.plan(phrase, intent.action, catalog)
+        val plan = VoiceInvokePlanner.plan(phrase, intent.action, source)
         assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Immediate)
         plan as VoiceInvokePlanner.Plan.Immediate
         when (value) {

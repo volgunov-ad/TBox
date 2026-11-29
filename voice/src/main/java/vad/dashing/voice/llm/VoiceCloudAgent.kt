@@ -251,6 +251,10 @@ class VoiceCloudAgent(
                         )
                     }
                     if (CommandMatch.rejectsNamedThemeWrite(phrase)) return null
+                    if (CommandMatch.skipsHuThemeForDeviceCommand(phrase)) return null
+                }
+                if (CommandMatch.isDriveMode(action) && CommandMatch.negatedDriveMode(phrase)) {
+                    return null
                 }
                 if (CommandMatch.isSteeringHeat(action) && CommandMatch.rejectsWheelTarget(phrase)) {
                     return null
@@ -504,6 +508,7 @@ class VoiceCloudAgent(
         if (CommandMatch.isThemeStatusQuestion(phrase) ||
             CommandMatch.isStatusInquiry(phrase) ||
             CommandMatch.rejectsNamedThemeWrite(phrase) ||
+            CommandMatch.skipsHuThemeForDeviceCommand(phrase) ||
             CommandMatch.isNegatedCommand(phrase) ||
             CommandMatch.isUserCancel(phrase)
         ) {
