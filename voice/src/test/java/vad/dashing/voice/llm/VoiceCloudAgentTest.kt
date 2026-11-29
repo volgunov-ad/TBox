@@ -327,6 +327,29 @@ class VoiceCloudAgentTest {
     }
 
     @Test
+    fun resolve_httpErrorIsFailedNotFallback() {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":"boom"}"""))
+        val outcome = agent.resolve(
+            "сколько градусов",
+            configuredSettings(),
+            catalog,
+            automations,
+        )
+        assertTrue(outcome is CloudAgentOutcome.Failed)
+        assertTrue((outcome as CloudAgentOutcome.Failed).message.contains("500"))
+    }
+
+    @Test
+    fun mapToolCall_skipsDisabledAutomation() {
+        val outcome = agent.mapToolCall(
+            CloudToolCall("1", VoiceAgentTools.RUN_AUTOMATION, """{"name":"Климат"}"""),
+            catalog,
+            automations.map { it.copy(enabled = false) },
+        )
+        assertEquals(null, outcome)
+    }
+
+    @Test
     fun catalogPrompt_includesSignalAndWritableCanCommand() {
         val text = CatalogPromptBuilder.build(catalog, automations)
         assertTrue(text.contains("outside_temperature"))

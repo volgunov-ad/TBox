@@ -19,6 +19,9 @@ sealed class CloudAgentOutcome {
     data class Speak(val text: String) : CloudAgentOutcome()
     data class Clarify(val question: String, val session: ClarifySession) : CloudAgentOutcome()
     data object Fallback : CloudAgentOutcome()
+
+    /** Transport / HTTP / parse failure. Distinct from [Fallback], which means "try local NLU". */
+    data class Failed(val message: String) : CloudAgentOutcome()
 }
 
 /**
@@ -96,7 +99,9 @@ class VoiceCloudAgent(
             model = settings.model,
             messages = messages,
             tools = VoiceAgentTools.definitions(),
-        ).getOrElse { return CloudAgentOutcome.Fallback }
+        ).getOrElse { error ->
+            return CloudAgentOutcome.Failed(error.message ?: error.javaClass.simpleName)
+        }
 
         val toolCall = chat.message.toolCalls.firstOrNull()
         if (toolCall != null) {
@@ -251,10 +256,10 @@ class VoiceCloudAgent(
     ): AutomationSummary? {
         val id = args.optString("automationId").trim()
         if (id.isNotBlank()) {
-            automations.firstOrNull { it.id == id }?.let { return it }
+            automations.firstOrNull { it.enabled && it.id == id }?.let { return it }
         }
         val name = TextNormalizer.normalize(args.optString("name"))
         if (name.isBlank()) return null
-        return automations.firstOrNull { TextNormalizer.normalize(it.name) == name }
+        return automations.firstOrNull { it.enabled && TextNormalizer.normalize(it.name) == name }
     }
 }

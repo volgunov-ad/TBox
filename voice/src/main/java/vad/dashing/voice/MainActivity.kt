@@ -1,5 +1,6 @@
 package vad.dashing.voice
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,34 +14,51 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import vad.dashing.voice.ui.VoiceHomeScreen
 import vad.dashing.voice.ui.VoiceHomeViewModel
 import vad.dashing.voice.ui.VoiceHomeViewModelFactory
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : ComponentActivity() {
+    private val listenIds = AtomicLong()
+    private val listenRequests = MutableStateFlow<ListenRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val listenSource = if (intent?.action == VoiceIntents.ACTION_LISTEN) {
-            intent.getStringExtra(VoiceIntents.EXTRA_SOURCE) ?: VoiceIntents.SOURCE_UI
-        } else {
-            null
-        }
+        publishListenIntent(intent)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val vm: VoiceHomeViewModel = viewModel(
                         factory = VoiceHomeViewModelFactory(application),
                     )
-                    var pendingListen by rememberSaveable { mutableStateOf(listenSource) }
+                    val request by listenRequests.collectAsStateWithLifecycle()
+                    var consumedId by rememberSaveable { mutableStateOf(0L) }
+                    val pending = request?.takeIf { it.id != consumedId }?.source
                     VoiceHomeScreen(
                         viewModel = vm,
-                        autoListenSource = pendingListen,
-                        onAutoListenConsumed = { pendingListen = null },
+                        autoListenSource = pending,
+                        onAutoListenConsumed = { consumedId = request?.id ?: consumedId },
                     )
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        publishListenIntent(intent)
+    }
+
+    private fun publishListenIntent(intent: Intent?) {
+        val source = VoiceIntents.listenSource(intent) ?: return
+        listenRequests.value = ListenRequest(id = listenIds.incrementAndGet(), source = source)
+    }
+
+    private data class ListenRequest(val id: Long, val source: String)
 }
