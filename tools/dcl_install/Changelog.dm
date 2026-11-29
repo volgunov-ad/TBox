@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName**; сюда — блок с тем же номером сверху.
 Сборка: `tools/dcl_install/build.ps1` (Windows) или `tools/dcl_install/build.sh` (Linux), не Gradle. Готовый файл — `tools/dcl_install/DclInstall.apk` (версия только в манифесте). После сборки этот APK нужно закоммитить: CI сверяет его versionCode с манифестом.
 
+1.28
+1. Вшитая rootsvc 1.0.6: своя иконка службы (шестерня с `#`).
+
 1.27
 1. Вшитая rootsvc 1.0.5: `wm.*` для DCL через Binder с проверкой результата (`wm.list` на A9 видит задачи), режимы «домой» `wm.move_to_back` / `wm.set_windowing_mode` / `wm.restore_freeform`, клиент без опроса каждые 20 мс.
 
