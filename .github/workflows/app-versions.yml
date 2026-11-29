@@ -5,7 +5,7 @@
 # - versionCode never goes down; a new versionName needs a higher versionCode
 #   (pull request: against the target branch; push: against the previous commit)
 # - unit tests of tools/check_app_versions.py, build_app_release.py,
-#   build_ota_release.py and the app store catalog
+#   build_ota_release.py, the app store catalog and its icon preview helpers
 
 name: App versions
 
@@ -64,7 +64,7 @@ jobs:
 
       - name: Tool tests
         working-directory: tools
-        run: python -m unittest -v test_check_app_versions test_build_app_release test_build_ota_release test_appstore_catalog
+        run: python -m unittest -v test_check_app_versions test_build_app_release test_build_ota_release test_appstore_catalog test_appstore_icon_preview
 
       - name: Set up JDK for DclInstall
         uses: actions/setup-java@v4

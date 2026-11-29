@@ -24,6 +24,7 @@ from tkinter import (
     MULTIPLE,
     Listbox,
     NORMAL,
+    PhotoImage,
     RIGHT,
     StringVar,
     Tk,
@@ -36,6 +37,12 @@ from tkinter import (
     ttk,
 )
 from tkinter.scrolledtext import ScrolledText
+
+try:
+    from PIL import Image, ImageTk
+except ImportError:
+    Image = None
+    ImageTk = None
 
 # Allow `python appstore_manager.py` from this folder or repo root.
 _HERE = Path(__file__).resolve().parent
@@ -88,6 +95,7 @@ from appstore_sync import (  # noqa: E402
     load_manager_settings,
     save_manager_settings,
 )
+from icon_preview import needs_pillow, preview_note, subsample_factor  # noqa: E402
 
 
 class AppStoreManagerApp:
@@ -115,6 +123,11 @@ class AppStoreManagerApp:
         self._seed_only_channels: set[str] = set()
         self._mail_hold: set[str] = set()
         self._write_actions: list = []
+        # Tk drops a PhotoImage that Python no longer references, so the cache owns them.
+        self._icon_photos: dict[tuple, PhotoImage | None] = {}
+        self._card_icon_px = round(72 * float(self.root.tk.call("tk", "scaling")))
+        row_px = int(ttk.Style(self.root).lookup("Treeview", "rowheight") or 20)
+        self._list_icon_px = max(16, row_px - 4)
 
         self._build_ui()
         self._set_form_enabled(False)
@@ -186,7 +199,8 @@ class AppStoreManagerApp:
         body.add(right, weight=2)
 
         cols = ("id", "title", "version", "state")
-        self.tree = ttk.Treeview(left, columns=cols, show="headings", selectmode="browse")
+        self.tree = ttk.Treeview(left, columns=cols, show="tree headings", selectmode="browse")
+        self.tree.column("#0", width=self._list_icon_px + 16, stretch=False, anchor="center")
         self.tree.heading("id", text="id")
         self.tree.heading("title", text="Название")
         self.tree.heading("version", text="Версия")
@@ -229,8 +243,16 @@ class AppStoreManagerApp:
         readonly = {"id", "versionCode", "versionName", "apkInfo", "iconInfo"}
         hu_labels = [label for _, label in HU_CHOICES]
         install_labels = [label for _, label in INSTALL_MODE_CHOICES]
+        # The large icon sits beside the first rows so the card does not grow taller.
+        header = ttk.Frame(form)
+        header.pack(fill=X)
+        self.icon_preview = ttk.Label(header)
+        self.icon_preview.pack(side=RIGHT, anchor="n", padx=(8, 0), pady=2)
+        header_rows = ttk.Frame(header)
+        header_rows.pack(side=LEFT, fill=X, expand=True)
+        header_keys = {"id", "packageName", "title", "publisher"}
         for key, label in rows:
-            row = ttk.Frame(form)
+            row = ttk.Frame(header_rows if key in header_keys else form)
             row.pack(fill=X, pady=2)
             ttk.Label(row, text=label, width=36).pack(side=LEFT)
             var = StringVar()
@@ -795,6 +817,8 @@ class AppStoreManagerApp:
             self.path_label.configure(text=f"Папка apps: {apps_dir}")
             self.records = scan_apps(apps_dir)
             self.tree.delete(*self.tree.get_children())
+            self.icon_preview.configure(image="")
+            self._icon_photos.clear()
             for record in self.records:
                 version = "—"
                 if record.releases:
@@ -819,10 +843,12 @@ class AppStoreManagerApp:
                     state = "телефон"
                 else:
                     state = "ок"
+                list_icon = self._icon_photo(find_icon_file(record.folder), self._list_icon_px)
                 self.tree.insert(
                     "",
                     END,
                     iid=record.meta.id,
+                    image=list_icon or "",
                     values=(record.meta.id, record.meta.title, version, state),
                     tags=("problem",) if problems else (),
                 )
@@ -875,6 +901,7 @@ class AppStoreManagerApp:
         self.sections_list.delete(0, END)
         self._section_ids_order = []
         self.files_tree.delete(*self.files_tree.get_children())
+        self.icon_preview.configure(image="")
         self._loaded_snapshot = None
 
     def on_select(self, _event=None) -> None:
@@ -887,6 +914,32 @@ class AppStoreManagerApp:
                 self.tree.selection_set(self.selected_id)
             return
         self._fill_form(sel[0])
+
+    def _icon_photo(self, path: Path | None, max_px: int) -> PhotoImage | None:
+        if path is None:
+            return None
+        try:
+            stat = path.stat()
+        except OSError:
+            return None
+        key = (str(path), stat.st_mtime_ns, stat.st_size, max_px)
+        if key in self._icon_photos:
+            return self._icon_photos[key]
+        photo = None
+        try:
+            if Image is not None:
+                with Image.open(path) as source:
+                    picture = source.convert("RGBA")
+                picture.thumbnail((max_px, max_px), Image.LANCZOS)
+                photo = ImageTk.PhotoImage(picture, master=self.root)
+            elif not needs_pillow(path):
+                full = PhotoImage(master=self.root, file=str(path))
+                factor = subsample_factor(full.width(), full.height(), max_px)
+                photo = full.subsample(factor) if factor > 1 else full
+        except Exception:
+            photo = None
+        self._icon_photos[key] = photo
+        return photo
 
     def _fill_files_table(self, record: AppRecord) -> None:
         self.files_tree.delete(*self.files_tree.get_children())
@@ -947,8 +1000,14 @@ class AppStoreManagerApp:
             self.fields["versionName"].set("")
             self.fields["apkInfo"].set("нет APK / version.json")
         icon = find_icon_file(record.folder)
+        card_icon = self._icon_photo(icon, self._card_icon_px)
+        self.icon_preview.configure(image=card_icon or "")
         if icon is not None:
-            self.fields["iconInfo"].set(str(icon.name))
+            if card_icon is not None:
+                self.fields["iconInfo"].set(icon.name)
+            else:
+                note = preview_note(icon, pillow_available=Image is not None) or "не удалось открыть"
+                self.fields["iconInfo"].set(f"{icon.name} ({note})")
         elif record.meta.icon:
             self.fields["iconInfo"].set(record.meta.icon)
         else:
