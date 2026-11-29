@@ -81,6 +81,8 @@ from appstore_sync import (  # noqa: E402
     ManagerSettings,
     apply_appstore_root,
     apply_catalog_to_roots,
+    channel_is_published,
+    channel_of_apps_dir,
     default_settings_path,
     resolve_channel_apps_dir,
     load_manager_settings,
@@ -110,6 +112,7 @@ class AppStoreManagerApp:
         self._settings_path = default_settings_path()
         self._pending_publish = False
         self._mail_stale = False
+        self._seed_only_channels: set[str] = set()
         self._write_actions: list = []
 
         self._build_ui()
@@ -601,6 +604,34 @@ class AppStoreManagerApp:
         if self.yandex_root.resolve() == self.mail_root.resolve():
             raise RuntimeError("Папки Яндекс.Диска и Mail.ru совпадают — укажите две разные")
 
+    def _remember_if_seed_only(self, apps_dir: Path) -> None:
+        """Remember a Yandex channel that has no published catalog yet."""
+        channel = channel_of_apps_dir(apps_dir) or self.channel.get()
+        if channel in ("release", "dev") and not channel_is_published(apps_dir):
+            self._seed_only_channels.add(channel)
+
+    def _confirm_overwrite_of_published_mail(self, apps_dir: Path) -> bool | None:
+        """
+        Ask before a seed-only Yandex channel replaces a published Mail.ru channel.
+
+        ``None`` means the user refused and Mail.ru must be left as it is.
+        ``True`` allows mirroring a still-unpublished source.
+        """
+        channel = channel_of_apps_dir(apps_dir) or self.channel.get()
+        if channel not in self._seed_only_channels or self.mail_root is None:
+            return False
+        if not channel_is_published(self.mail_root / channel / "apps"):
+            self._seed_only_channels.discard(channel)
+            return False
+        overwrite = messagebox.askyesno(
+            "Mail.ru",
+            "На Mail.ru есть каталог, на Яндекс.Диске его нет. Перезаписать Mail.ru?",
+        )
+        if not overwrite:
+            return None
+        self._seed_only_channels.discard(channel)
+        return True
+
     def _publish_current(self, apps_dir: Path | None = None) -> str:
         if self.yandex_root is None or self.mail_root is None:
             return ""
@@ -608,7 +639,15 @@ class AppStoreManagerApp:
             self._require_distinct_roots()
             if apps_dir is None:
                 apps_dir = self._current_apps_dir()
-            reports = apply_catalog_to_roots(apps_dir, [self.yandex_root, self.mail_root])
+            allow_unpublished = self._confirm_overwrite_of_published_mail(apps_dir)
+            if allow_unpublished is None:
+                self._mail_stale = True
+                return "На Яндекс.Диске каталог канала не опубликован — Mail.ru не тронута"
+            reports = apply_catalog_to_roots(
+                apps_dir,
+                [self.yandex_root, self.mail_root],
+                allow_unpublished_source=allow_unpublished,
+            )
         except Exception:
             self._mail_stale = True
             raise
@@ -718,6 +757,7 @@ class AppStoreManagerApp:
                 if not apps_dir.is_dir():
                     raise FileNotFoundError(f"Нет папки канала: {apps_dir}")
             else:
+                self._remember_if_seed_only(apps_dir)
                 apps_dir.mkdir(parents=True, exist_ok=True)
                 meta_existed = (apps_dir / META_NAME).is_file()
                 seeded = ensure_seed_meta(apps_dir)
@@ -961,6 +1001,7 @@ class AppStoreManagerApp:
         if not self.selected_id:
             return False
         try:
+            self._remember_if_seed_only(self._current_apps_dir())
             meta = self._meta_from_form()
             if meta.id != self.selected_id:
                 raise ValueError("id менять нельзя (создайте новое приложение)")

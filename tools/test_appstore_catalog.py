@@ -1039,24 +1039,42 @@ class AppStoreDualRootTest(unittest.TestCase):
             self.assertTrue((root / "release" / "apps").is_dir())
 
     def test_same_size_and_mtime_skips_hash(self) -> None:
+        def touch(path: Path, mtime_ns: int) -> None:
+            os.utime(path, ns=(mtime_ns, mtime_ns))
+
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "src"
             dest = Path(tmp) / "dst"
             source.mkdir()
             dest.mkdir()
-            (source / "catalog.json").write_bytes(b"new-apk-bytes")
-            (dest / "catalog.json").write_bytes(b"old-apk-bytes")
-            now = time.time()
-            os.utime(source / "catalog.json", (now, now))
-            os.utime(dest / "catalog.json", (now - 1, now - 1))
+            src_file = source / "catalog.json"
+            dst_file = dest / "catalog.json"
+            fine = 1_700_000_000_500_000_000
+            src_file.write_bytes(b"new-apk-bytes")
+            dst_file.write_bytes(b"old-apk-bytes")
+            touch(src_file, fine)
+            touch(dst_file, fine)
             report = mirror_apps_tree(source, dest)
             self.assertEqual([], report.copied)
-            self.assertEqual(b"old-apk-bytes", (dest / "catalog.json").read_bytes())
+            self.assertEqual(b"old-apk-bytes", dst_file.read_bytes())
 
-            os.utime(dest / "catalog.json", (now - 30, now - 30))
+            touch(dst_file, fine - 1_000_000_000)
             report = mirror_apps_tree(source, dest)
             self.assertEqual(["catalog.json"], report.copied)
-            self.assertEqual(b"new-apk-bytes", (dest / "catalog.json").read_bytes())
+            self.assertEqual(b"new-apk-bytes", dst_file.read_bytes())
+
+            dst_file.write_bytes(b"old-apk-bytes")
+            whole = 1_700_000_000_000_000_000
+            touch(src_file, whole)
+            touch(dst_file, whole - 1_000_000_000)
+            report = mirror_apps_tree(source, dest)
+            self.assertEqual([], report.copied)
+            self.assertEqual(b"old-apk-bytes", dst_file.read_bytes())
+
+            touch(dst_file, whole - 30_000_000_000)
+            report = mirror_apps_tree(source, dest)
+            self.assertEqual(["catalog.json"], report.copied)
+            self.assertEqual(b"new-apk-bytes", dst_file.read_bytes())
 
     def test_partial_files_are_not_copied_and_dest_leftovers_are_removed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1109,6 +1127,94 @@ class AppStoreDualRootTest(unittest.TestCase):
                 self.assertIn("extra.txt", report.removed)
         finally:
             os.path.normcase = original
+
+    def _published_mail(self, root: Path) -> Path:
+        apps = root / "release" / "apps"
+        (apps / "monitor").mkdir(parents=True)
+        (apps / "catalog.json").write_text('{"real":1}\n', encoding="utf-8")
+        (apps / "monitor" / "version.json").write_text("{}\n", encoding="utf-8")
+        (apps / "monitor" / "tbox-1.2.apk").write_bytes(b"apk" * 100)
+        return apps
+
+    def test_seed_only_yandex_does_not_wipe_published_mail(self) -> None:
+        """Repro E: picking an empty Yandex folder must not replace Mail.ru."""
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "Yandex" / "AppStore"
+            mail = Path(tmp) / "Mail" / "AppStore"
+            apps = yandex / "release" / "apps"
+            apps.mkdir(parents=True)
+            (apps / "catalog.meta.json").write_text('{"apps":[]}\n', encoding="utf-8")
+            published = self._published_mail(mail)
+            before = {
+                path.relative_to(mail).as_posix(): path.read_bytes()
+                for path in mail.rglob("*")
+                if path.is_file()
+            }
+
+            reports = apply_appstore_root(yandex, [yandex, mail])
+            self.assertEqual([], reports)
+            after = {
+                path.relative_to(mail).as_posix(): path.read_bytes()
+                for path in mail.rglob("*")
+                if path.is_file()
+            }
+            self.assertEqual(before, after)
+
+            with self.assertRaises(RuntimeError) as caught:
+                apply_catalog_to_roots(apps, [yandex, mail])
+            self.assertIn("Mail.ru не тронута", str(caught.exception))
+            self.assertEqual(b"apk" * 100, (published / "monitor" / "tbox-1.2.apk").read_bytes())
+            self.assertTrue((published / "catalog.json").is_file())
+
+    def test_empty_yandex_channel_does_not_wipe_published_mail(self) -> None:
+        """Repro E2: a re-synced empty Yandex folder must not delete Mail.ru."""
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "Yandex" / "AppStore"
+            mail = Path(tmp) / "Mail" / "AppStore"
+            (yandex / "release" / "apps").mkdir(parents=True)
+            (yandex / "dev" / "apps").mkdir(parents=True)
+            published = self._published_mail(mail)
+            before = sorted(
+                path.relative_to(mail).as_posix() for path in mail.rglob("*") if path.is_file()
+            )
+
+            reports = apply_appstore_root(yandex, [yandex, mail])
+            self.assertEqual([], reports)
+            after = sorted(
+                path.relative_to(mail).as_posix() for path in mail.rglob("*") if path.is_file()
+            )
+            self.assertEqual(before, after)
+            self.assertEqual('{"real":1}\n', (published / "catalog.json").read_text(encoding="utf-8"))
+
+            (yandex / "release" / "apps" / "catalog.meta.json").write_text(
+                '{"apps":[{"id":"tbox-store"}]}\n',
+                encoding="utf-8",
+            )
+            reports = apply_appstore_root(yandex, [yandex, mail])
+            self.assertEqual([], reports)
+            again = sorted(
+                path.relative_to(mail).as_posix() for path in mail.rglob("*") if path.is_file()
+            )
+            self.assertEqual(before, again)
+            self.assertTrue((published / "monitor" / "version.json").is_file())
+
+    def test_published_channel_still_copies_out_of_band_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            yandex = Path(tmp) / "Yandex" / "AppStore"
+            mail = Path(tmp) / "Mail" / "AppStore"
+            apps = yandex / "release" / "apps"
+            apps.mkdir(parents=True)
+            (apps / "catalog.json").write_text('{"n":1}\n', encoding="utf-8")
+            (apps / "extra.txt").write_text("new on yandex", encoding="utf-8")
+            dest = mail / "release" / "apps"
+            dest.mkdir(parents=True)
+            (dest / "catalog.json").write_text('{"n":1}\n', encoding="utf-8")
+
+            apply_appstore_root(yandex, [yandex, mail])
+            self.assertEqual(
+                "new on yandex",
+                (dest / "extra.txt").read_text(encoding="utf-8"),
+            )
 
 
 if __name__ == "__main__":

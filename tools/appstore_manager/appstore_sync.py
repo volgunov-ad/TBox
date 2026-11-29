@@ -91,8 +91,9 @@ def channel_of_apps_dir(apps_dir: Path) -> str | None:
     return None
 
 
-# Coarse filesystems (FAT) store mtime in 2-second steps. copy2 keeps mtime,
-# so a gap inside this window with the same size is treated as unchanged.
+# FAT stores mtime in whole seconds, with a 2-second step. copy2 keeps mtime
+# exactly on NTFS and ext4, so a hash is skipped only for an identical timestamp.
+# The slack applies when either side is a whole-second timestamp.
 _MTIME_SLACK_NS = 2_000_000_000
 _PARTIAL_SUFFIX = ".tboxpart"
 
@@ -178,6 +179,10 @@ def _is_nested(left: Path, right: Path) -> bool:
         return False
 
 
+def _coarse_mtime(mtime_ns: int) -> bool:
+    return mtime_ns % 1_000_000_000 == 0
+
+
 def _same_file(left: Path, right: Path) -> bool:
     try:
         left_stat = left.stat()
@@ -186,7 +191,12 @@ def _same_file(left: Path, right: Path) -> bool:
         return False
     if left_stat.st_size != right_stat.st_size:
         return False
-    if abs(left_stat.st_mtime_ns - right_stat.st_mtime_ns) <= _MTIME_SLACK_NS:
+    delta = abs(left_stat.st_mtime_ns - right_stat.st_mtime_ns)
+    if delta == 0:
+        return True
+    if delta <= _MTIME_SLACK_NS and (
+        _coarse_mtime(left_stat.st_mtime_ns) or _coarse_mtime(right_stat.st_mtime_ns)
+    ):
         return True
     return sha256_file(left) == sha256_file(right)
 
@@ -222,7 +232,31 @@ def _copy_file(src: Path, dest: Path) -> None:
         raise
 
 
-def mirror_apps_tree(source: Path, dest: Path) -> ApplyReport:
+def channel_is_published(apps: Path) -> bool:
+    """True when ``catalog.json`` or any ``<id>/version.json`` is present.
+
+    ``catalog.meta.json`` alone is the manager seed, not a published catalog.
+    """
+    if not apps.is_dir():
+        return False
+    if (apps / "catalog.json").is_file():
+        return True
+    try:
+        children = list(apps.iterdir())
+    except OSError:
+        return False
+    for child in children:
+        if child.is_dir() and (child / "version.json").is_file():
+            return True
+    return False
+
+
+def mirror_apps_tree(
+    source: Path,
+    dest: Path,
+    *,
+    allow_unpublished_source: bool = False,
+) -> ApplyReport:
     """
     Make ``dest`` an exact copy of the apps tree ``source``.
 
@@ -239,6 +273,14 @@ def mirror_apps_tree(source: Path, dest: Path) -> ApplyReport:
         raise RuntimeError(
             "Папки каталога не должны быть вложены друг в друга: "
             f"{source} и {dest}",
+        )
+    if (
+        not allow_unpublished_source
+        and not channel_is_published(source)
+        and channel_is_published(dest)
+    ):
+        raise RuntimeError(
+            "На Яндекс.Диске каталог канала не опубликован — Mail.ru не тронута"
         )
 
     src_files = _files_by_rel(source)
@@ -293,7 +335,12 @@ def mirror_apps_tree(source: Path, dest: Path) -> ApplyReport:
     return ApplyReport(dest=dest, copied=copied, removed=sorted(removed))
 
 
-def apply_catalog_to_roots(source_apps: Path, roots: list[Path]) -> list[ApplyReport]:
+def apply_catalog_to_roots(
+    source_apps: Path,
+    roots: list[Path],
+    *,
+    allow_unpublished_source: bool = False,
+) -> list[ApplyReport]:
     """
     Write the manager's apps tree to every other root.
 
@@ -310,19 +357,18 @@ def apply_catalog_to_roots(source_apps: Path, roots: list[Path]) -> list[ApplyRe
         if dest == source_apps or dest in seen:
             continue
         seen.add(dest)
-        reports.append(mirror_apps_tree(source_apps, dest))
+        reports.append(
+            mirror_apps_tree(
+                source_apps,
+                dest,
+                allow_unpublished_source=allow_unpublished_source,
+            )
+        )
     return reports
 
 
 def _has_catalog_payload(apps: Path) -> bool:
-    if not apps.is_dir():
-        return False
-    if (apps / "catalog.meta.json").is_file() or (apps / "catalog.json").is_file():
-        return True
-    for child in apps.iterdir():
-        if child.is_dir() and (child / "version.json").is_file():
-            return True
-    return False
+    return channel_is_published(apps)
 
 
 def iter_channel_apps(root: Path) -> list[Path]:
