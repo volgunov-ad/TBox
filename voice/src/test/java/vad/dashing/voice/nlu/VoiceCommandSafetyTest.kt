@@ -105,6 +105,7 @@ class VoiceCommandSafetyTest {
     @Test
     fun unnamedHeadlightsAndLane_doNotPickFirstOption() {
         assertClarify("включи фары", LIGHT)
+        assertClarify("поставь фары", LIGHT)
         assertClarify("включи свет", LIGHT)
         assertClarify("включи дальний свет", LIGHT)
         assertClarify("включи полосу", LAS)
@@ -124,7 +125,12 @@ class VoiceCommandSafetyTest {
         assertImmediate("включи подогрев сиденья на три", SEAT, 4)
         assertImmediate("подогрев сиденья на три", SEAT, 4)
         assertImmediate("открой люк", SUNROOF, 11)
+        assertImmediate("поставь люк", SUNROOF, 11)
+        assertImmediate("сделай люк", SUNROOF, 11)
+        assertImmediate("поставь люк на 10", SUNROOF, 2)
         assertImmediate("закрой люк", SUNROOF, 1)
+        assertImmediate("поставь ближний свет", LIGHT, 3)
+        assertImmediate("поставь подогрев руля", STEER, "on")
         assertImmediate("открой багажник", TRUNK, "open")
         assertImmediate("закрой багажник", TRUNK, "close")
     }
@@ -1841,6 +1847,12 @@ class VoiceCommandSafetyTest {
             "зачем ночная тема, люк включи",
             "зачем ночная тема и включи люк",
             "зачем ночная тема, включите люк",
+            "зачем ночная тема, поставь люк",
+            "почему ночная тема, поставь люк",
+            "когда ночная тема, поставь люк",
+            "зачем ночная тема, сделай люк",
+            "почему ночная тема, сделай люк",
+            "когда ночная тема, сделай люк",
         )
         for (phrase in sunroof) {
             assertTrue("«$phrase»", CommandMatch.skipsHuThemeForDeviceCommand(phrase))
@@ -1865,6 +1877,8 @@ class VoiceCommandSafetyTest {
             "почему ночная тема, включи кондиционер",
             "зачем ночная тема, сделай климат",
             "когда ночная тема, сделай климат",
+            "зачем ночная тема, поставь климат",
+            "почему ночная тема, поставь климат",
         )) {
             assertImmediate(phrase, HVAC_POWER, "on", source)
             assertThemePlanFails(phrase, hu, source)
@@ -2122,6 +2136,8 @@ class VoiceCommandSafetyTest {
     fun crackOpen_usesVentOrTilt() {
         assertWindowValue("приоткрой окно водителя", FRONT_LEFT, "vent")
         assertWindowValue("открой окно водителя", FRONT_LEFT, "open")
+        assertWindowValue("поставь окно водителя", FRONT_LEFT, "open")
+        assertWindowValue("сделай стекло водителя", FRONT_LEFT, "open")
         assertWindowValue("приоткрой люк", SUNROOF, "vent")
         assertImmediate("приоткрой люк", SUNROOF, 12)
         assertImmediate("открой люк", SUNROOF, 11)

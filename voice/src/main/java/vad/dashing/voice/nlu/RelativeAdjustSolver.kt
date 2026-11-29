@@ -94,6 +94,21 @@ object RelativeAdjustSolver {
     fun hasSeatModes(write: CatalogWriteSchema): Boolean =
         write.options.any { isHeatState(it.state) || isVentState(it.state) }
 
+    /**
+     * Windows, the sunroof, and the shade: a percent ladder (0%…100%),
+     * sometimes plus tilt or vent. Drive modes, headlights, and seats are not.
+     * True only when a full open (`100%` or `open`) exists, so «поставь» can write it.
+     */
+    fun isPercentPosition(write: CatalogWriteSchema): Boolean {
+        if (write.kind != CatalogWriteSchema.KIND_OPTIONS || hasSeatModes(write)) return false
+        val hasPercent = write.options.any { option ->
+            val number = parseStateNumber(option.state)
+            number != null && number in 0.0..100.0
+        }
+        if (!hasPercent) return false
+        return optionExtreme(active = true, write = write, allowUnnamed = false) != null
+    }
+
     fun mentionsVent(phrase: String): Boolean = ventCueAt(normalizePhrase(phrase)) >= 0
 
     fun mentionsHeat(phrase: String): Boolean = heatCueAt(normalizePhrase(phrase)) >= 0

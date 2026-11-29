@@ -533,6 +533,37 @@ class VoiceInvokePlannerTest {
     }
 
     @Test
+    fun setVerbWithoutPercent_opensSunroof() {
+        // External API sunroof 45: 100% = 11, tilt = 12.
+        val sunroof = optionsAction(
+            propertyId = 45,
+            label = "Люк",
+            options = listOf(
+                CatalogWriteOption("0%", 1),
+                CatalogWriteOption("10%", 2),
+                CatalogWriteOption("100%", 11),
+                CatalogWriteOption("tilt", 12),
+            ),
+        ).copy(voiceAliasesRu = listOf("люк", "открой люк", "закрой люк"), signalId = "sunroof")
+        for (phrase in listOf(
+            "поставь люк",
+            "сделай люк",
+            "зачем ночная тема, поставь люк",
+            "зачем ночная тема, сделай люк",
+        )) {
+            val plan = VoiceInvokePlanner.plan(phrase, sunroof, catalog)
+            assertTrue("«$phrase» $plan", plan is VoiceInvokePlanner.Plan.Immediate)
+            assertEquals(11, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        }
+        val tenth = VoiceInvokePlanner.plan("поставь люк на 10", sunroof, catalog)
+        assertEquals(2, (tenth as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val tilt = VoiceInvokePlanner.plan("приоткрой люк", sunroof, catalog)
+        assertEquals(12, (tilt as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val closed = VoiceInvokePlanner.plan("закрой люк", sunroof, catalog)
+        assertEquals(1, (closed as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    @Test
     fun driveMode_twoNamedStatesClarify() {
         val drive = optionsAction(
             propertyId = 70,

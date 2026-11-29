@@ -368,6 +368,14 @@ object VoiceInvokePlanner {
                 ) {
                     return planActiveOption(action, write, phrase)
                 }
+                // «поставь люк» / «сделай окно» name the pane and no percent.
+                // Same write as «включи» / «открой»: fully open (100%).
+                if (polarity == true &&
+                    !spokenLevel &&
+                    RelativeAdjustSolver.isPercentPosition(write)
+                ) {
+                    return planActiveOption(action, write, phrase)
+                }
                 Plan.Fail("Скажите «открой», «закрой» или число")
             }
             VoiceSlotParser.Slot.RepeatLast ->
