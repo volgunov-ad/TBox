@@ -113,6 +113,14 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun looksLikeElm327_caseInsensitive() {
+        assertTrue(Elm327Protocol.looksLikeElm327("\rELM327 v1.5\r>"))
+        assertTrue(Elm327Protocol.looksLikeElm327("elm327 v2.1"))
+        assertTrue(!Elm327Protocol.looksLikeElm327("OK"))
+        assertTrue(!Elm327Protocol.looksLikeElm327(""))
+    }
+
+    @Test
     fun parseAdapterVoltage() {
         assertEquals(12.6, Elm327Protocol.parseAdapterVoltage("12.6V")!!, 0.01)
         assertEquals(13.1, Elm327Protocol.parseAdapterVoltage("13.1")!!, 0.01)

@@ -61,6 +61,8 @@ class Elm327Manager(
     private var lastGoodTransactMs = 0L
     /** Consecutive NO DATA / UNABLE TO CONNECT replies across polled PIDs. */
     private var noDataStreak = 0
+    /** ATDP/ATDPN already re-read after a real Mode 01 reply on this session. */
+    private var protocolRefreshedAfterData = false
     private var lastPairingAttemptMs = 0L
     private val interestedPidIds = AtomicReference<Set<String>>(emptySet())
     private val dtcRequestPending = AtomicBoolean(false)
@@ -107,6 +109,7 @@ class Elm327Manager(
         bondAttemptIndex = 0
         lastPairingAttemptMs = 0L
         noDataStreak = 0
+        protocolRefreshedAfterData = false
         running = true
         ObdRepository.setLastError(null)
         ObdRepository.setStatus("starting")
@@ -424,6 +427,7 @@ class Elm327Manager(
             reopenFailureStreak,
         )
         try {
+            protocolRefreshedAfterData = false
             withContext(Dispatchers.IO) {
                 s.open(maxAttempts = rfcommAttempts, connectTimeoutMs = connectTimeoutMs)
                 if (!running) {
@@ -432,7 +436,15 @@ class Elm327Manager(
                 }
                 val initRsp = s.runInit()
                 Log.i(TAG, "init: $initRsp")
-                ObdRepository.setAdapterVersion(Elm327Protocol.parseAdapterVersion(initRsp))
+                var identity = initRsp
+                if (!Elm327Protocol.looksLikeElm327(identity)) {
+                    val ati = s.transact("ATI", timeoutMs = 4_000L)
+                    identity = identity + "\n" + ati
+                    if (!Elm327Protocol.looksLikeElm327(ati)) {
+                        error("not_elm327")
+                    }
+                }
+                ObdRepository.setAdapterVersion(Elm327Protocol.parseAdapterVersion(identity))
                 refreshProtocolInfo(s)
             }
             if (!running) {
@@ -582,8 +594,25 @@ class Elm327Manager(
             } else {
                 ObdRepository.noteBusOk(elapsed)
             }
+            maybeRefreshProtocolAfterMode01(sess, command, raw)
         }
         return raw
+    }
+
+    /** ATDP right after ATSP0 still says AUTO. Read it again after real Mode 01 data. */
+    private fun maybeRefreshProtocolAfterMode01(
+        sess: Elm327BluetoothSession,
+        command: String,
+        raw: String,
+    ) {
+        if (protocolRefreshedAfterData) return
+        val compact = command.trim().uppercase().replace(" ", "")
+        if (!compact.startsWith("01")) return
+        if (Elm327Protocol.isElmError(raw)) return
+        val bytes = Elm327Protocol.assembleObdPayloadBytes(raw)
+        if (bytes.windowed(2).none { it[0] == 0x41 }) return
+        protocolRefreshedAfterData = true
+        refreshProtocolInfo(sess)
     }
 
     private fun refreshProtocolInfo(sess: Elm327BluetoothSession) {
@@ -930,6 +959,7 @@ class Elm327Manager(
             ObdRepository.appendRawLog("> $cmd")
             ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
         }
+        protocolRefreshedAfterData = false
     }
 
     private suspend fun runAdapterReset(sess: Elm327BluetoothSession) {
@@ -946,6 +976,7 @@ class Elm327Manager(
                 if (cmd.equals("ATZ", ignoreCase = true)) delay(800)
             }
             noDataStreak = 0
+            protocolRefreshedAfterData = false
             refreshProtocolInfo(sess)
         } catch (e: CancellationException) {
             throw e

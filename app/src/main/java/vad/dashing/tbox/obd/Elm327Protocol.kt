@@ -481,6 +481,10 @@ object Elm327Protocol {
         return match.value.trim().takeIf { it.isNotEmpty() }
     }
 
+    /** True when an ATZ/ATI banner identifies the peer as an ELM327. */
+    fun looksLikeElm327(raw: String): Boolean =
+        raw.contains("ELM327", ignoreCase = true)
+
     /**
      * Result of one Mode 01 PID-support bitfield (`0100`, `0120`, …).
      *
