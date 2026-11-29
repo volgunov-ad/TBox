@@ -108,7 +108,10 @@ class VoiceCloudAgent(
         }
 
         val phrase = userUtterance(messages, originalPhrase)
-        if (CommandMatch.isUserCancel(phrase)) {
+        val latest = messages.lastOrNull { it.role == "user" }?.content.orEmpty()
+        if (CommandMatch.isUserCancel(phrase) ||
+            (latest.isNotBlank() && latest != phrase && CommandMatch.isUserCancel(latest))
+        ) {
             return CloudAgentOutcome.Speak(CommandMatch.NEGATION_HOLD)
         }
         val toolCall = chat.message.toolCalls.firstOrNull()
@@ -197,6 +200,7 @@ class VoiceCloudAgent(
             VoiceAgentTools.INVOKE_ACTION -> {
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
+                if (phrase.isNotBlank() && CommandMatch.ambiguousHeatLeave(phrase)) return null
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
                 if (action.actionType == "enable_head_unit_auto_theme" &&
                     phrase.isNotBlank() &&
@@ -204,7 +208,15 @@ class VoiceCloudAgent(
                 ) {
                     return null
                 }
+                if (action.actionType == "toggle_app_day_night_theme" && phrase.isNotBlank()) {
+                    if (CommandMatch.rejectsNamedThemeWrite(phrase) ||
+                        CommandMatch.isHuDayNightPhrase(phrase)
+                    ) {
+                        return null
+                    }
+                }
                 if (action.actionType == "set_hu_day_night_theme" && phrase.isNotBlank()) {
+                    if (CommandMatch.isAppThemePhrase(phrase)) return null
                     if (CommandMatch.isThemeStatusQuestion(phrase)) {
                         val signal = catalog.signals.firstOrNull { it.id == "app_theme" }
                             ?: catalog.signals.firstOrNull { it.id == "app_theme_mode" }

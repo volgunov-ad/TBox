@@ -32,13 +32,22 @@ object VoiceInvokePlanner {
         if (CommandMatch.rejectsDrivePhrase(action, phrase)) {
             return Plan.Fail(CommandMatch.DRIVE_CLARIFY)
         }
+        if (CommandMatch.ambiguousHeatLeave(phrase)) {
+            return Plan.Fail(CommandMatch.HEAT_CLARIFY)
+        }
         if (action.actionType == "enable_head_unit_auto_theme" &&
             (!CommandMatch.mentionsTheme(phrase) || CommandMatch.binaryOn(phrase) == false)
         ) {
             return Plan.Fail(CommandMatch.NEGATION_HOLD)
         }
+        if (action.actionType == "toggle_app_day_night_theme" &&
+            (CommandMatch.rejectsNamedThemeWrite(phrase) || CommandMatch.isHuDayNightPhrase(phrase))
+        ) {
+            return Plan.Fail(CommandMatch.NEGATION_HOLD)
+        }
         if (action.actionType == "set_hu_day_night_theme") {
-            if (CommandMatch.isThemeStatusQuestion(phrase) ||
+            if (CommandMatch.isAppThemePhrase(phrase) ||
+                CommandMatch.isThemeStatusQuestion(phrase) ||
                 CommandMatch.rejectsNamedThemeWrite(phrase)
             ) {
                 return Plan.Fail(CommandMatch.NEGATION_HOLD)

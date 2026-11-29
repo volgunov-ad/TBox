@@ -32,6 +32,9 @@ internal object PhraseIntentResolver {
         if (CommandMatch.isUserCancel(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD), SOURCE_ALIAS)
         }
+        if (CommandMatch.ambiguousHeatLeave(phrase)) {
+            return Resolved(VoiceIntent.Clarify(CommandMatch.HEAT_CLARIFY), SOURCE_ALIAS)
+        }
         themeIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         negatedHeatQuery(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
@@ -128,7 +131,13 @@ internal object PhraseIntentResolver {
      * «выключи авто тему» does not enable auto theme.
      */
     private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
-        if (!CommandMatch.mentionsThemeWord(phrase)) return null
+        if (!CommandMatch.mentionsThemeWord(phrase)) {
+            // «отключи ночной режим» names no «тема» and must not write a mode.
+            if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
+                return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+            }
+            return null
+        }
         if (CommandMatch.isThemeStatusQuestion(phrase)) {
             val signal = catalog.signals.firstOrNull { it.id == "app_theme" }
                 ?: catalog.signals.firstOrNull { it.id == "app_theme_mode" }

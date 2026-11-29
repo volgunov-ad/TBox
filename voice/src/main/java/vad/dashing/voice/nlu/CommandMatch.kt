@@ -16,6 +16,7 @@ internal object CommandMatch {
     const val DRIVE_CLARIFY = "Уточните: режим движения?"
     const val SEAT_HOLD = "Не меняю подогрев"
     const val NEGATION_HOLD = "Не меняю"
+    const val HEAT_CLARIFY = "Уточните: сиденье или руль?"
 
     fun hasCommandCue(phrase: String): Boolean {
         val normalized = TextNormalizer.normalize(phrase)
@@ -31,12 +32,30 @@ internal object CommandMatch {
      */
     enum class InvertedSwitch { On, Off, Refuse, Absent }
 
-    /** On → true, off → false, neither (including «включится» and past «включил») → null. */
+    /**
+     * On → true, off → false, neither (including «включится» and past «включил») → null.
+     * «зачем включать …, выключи его» takes the later command. Two cues without a
+     * reason word stay on the older off-first scan.
+     */
     fun binaryOn(phrase: String): Boolean? {
         if (isNegatedCommand(phrase) || isStatusInquiry(phrase)) return null
         val normalized = TextNormalizer.normalize(phrase)
         if (normalized.isEmpty()) return null
-        val words = normalized.split(' ')
+        val words = normalized.split(' ').filter { it.isNotEmpty() }
+        var first: Boolean? = null
+        var last: Boolean? = null
+        for (word in words) {
+            val cue = when {
+                isLiveCue(word, OFF_CUES) -> false
+                isLiveCue(word, ON_CUES) -> true
+                else -> null
+            } ?: continue
+            if (first == null) first = cue
+            last = cue
+        }
+        if (first != null && last != null && first != last && reasonIndex(words) >= 0) {
+            return last
+        }
         if (words.any { isLiveCue(it, OFF_CUES) }) return false
         if (normalized.contains("запусти климат")) return true
         if (words.any { isLiveCue(it, ON_CUES) }) return true
@@ -197,20 +216,44 @@ internal object CommandMatch {
     }
 
     /**
-     * Genitive «сиденья» / «кресла» right after a heat or vent word belongs to that word.
-     * «включи подогрев сиденья, оставь» is still the seat. A nominative «сиденье оставь» is not.
+     * Genitive «сиденья» / «кресла» / Vosk «сидения» right after a heat or vent word
+     * belongs to that word. «включи подогрев сиденья, оставь» is still the seat.
+     * Nominative «сиденье» does not: «выключи подогрев, сиденье оставь» leaves the seat.
      */
     private fun heatGovernsSeat(phrase: String): Boolean {
         val tokens = spokenTokens(phrase)
+        val negated = contrastNegatedTokens(phrase)
         for (index in tokens.indices) {
-            if (!isGenitiveSeatForm(tokens[index])) continue
+            if (!isGenitiveSeatForm(tokens[index]) || tokens[index] in negated) continue
             var back = index - 1
-            while (back >= 0 && sideFamily(tokens[back]) != null) back--
+            while (back >= 0 && (sideFamily(tokens[back]) != null || tokens[back] in HEAT_LINKS)) {
+                back--
+            }
             if (back < 0) continue
             val head = tokens[back]
             if (isHeatWord(head) || isSeatVentWord(head)) return true
         }
         return false
+    }
+
+    /**
+     * «выключи подогрев, сиденья оставь»: the comma is gone after normalize, so the
+     * genitive looks glued to «подогрев». That phrase is ambiguous — ask, do not
+     * write the seat or the wheel. Nominative «сиденье оставь» is the wheel.
+     */
+    internal fun ambiguousHeatLeave(phrase: String): Boolean {
+        if (!phrase.contains(',') && !phrase.contains('，')) return false
+        val parts = phrase.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size != 2) return false
+        val left = spokenTokens(parts[0])
+        val right = spokenTokens(parts[1])
+        if (left.any { isSeatNoun(it) || isWheelWord(it) || isGlassWord(it) }) return false
+        if (left.none { isHeatWord(it) || isSeatVentWord(it) }) return false
+        if (left.none { verbPolarity(it) == false }) return false
+        if (right.none { isGenitiveSeatForm(it) }) return false
+        if (right.none { isLeaveVerb(it) }) return false
+        if (right.any { isWheelWord(it) || isGlassWord(it) || verbPolarity(it) != null }) return false
+        return true
     }
 
     /**
@@ -278,9 +321,18 @@ internal object CommandMatch {
     private fun isSeatNoun(token: String): Boolean =
         token.startsWith("сиден") || token.startsWith("кресл")
 
-    /** «сиденья» / «кресла», not the standalone «сиденье» / «кресло». */
+    /**
+     * «сиденья» / «кресла» and the Vosk spelling «сидения».
+     * Not the standalone «сиденье» / «сидение» / «кресло».
+     */
     private fun isGenitiveSeatForm(token: String): Boolean = when (token) {
-        "сиденья", "сидений", "кресла", "кресел" -> true
+        "сиденья", "сидений", "сидения", "кресла", "кресел" -> true
+        else -> false
+    }
+
+    /** Nominative «сиденье» / «сидение» / «кресло». Vosk drops the soft sign. */
+    private fun isNominativeSeatForm(token: String): Boolean = when (token) {
+        "сиденье", "сидение", "кресло" -> true
         else -> false
     }
 
@@ -361,6 +413,7 @@ internal object CommandMatch {
     /**
      * «сейчас ночная тема?» reads the theme. «включи ночную тему» does not.
      * «выключи ночную тему» is a dismissal, not this question.
+     * «почему включилась ночная тема» is a report, not «включи».
      */
     fun isThemeStatusQuestion(phrase: String): Boolean {
         if (!mentionsThemeWord(phrase)) return false
@@ -370,19 +423,29 @@ internal object CommandMatch {
         if (tokens.any { it == "сейчас" }) return true
         val normalized = TextNormalizer.normalize(phrase)
         if (hasAskingCue(normalized)) return true
+        if (reasonIndex(tokens) >= 0 && tokens.any { isPastTense(it) }) return true
         return "ли" in tokens
     }
 
     /**
      * «выключи/убери/отмени ночную/тёмную тему» must not set dark.
      * «выключи дневную тему» must not set light.
+     * «отключи ночной режим» is the same dismissal without the word «тема».
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
-        if (!mentionsThemeWord(phrase) || isThemeStatusQuestion(phrase)) return false
+        if (isThemeStatusQuestion(phrase) || !namesDismissableTheme(phrase)) return false
         val tokens = spokenTokens(phrase)
-        if (tokens.none { isSpokenThemeMode(it) }) return false
         if (tokens.any { isThemeDismissVerb(it) }) return true
         return binaryOn(phrase) == false
+    }
+
+    /** «ночная тема» or «ночной режим», not «спорт режим». */
+    private fun namesDismissableTheme(phrase: String): Boolean {
+        val tokens = spokenTokens(phrase)
+        if (tokens.none { isSpokenThemeMode(it) }) return false
+        if (tokens.any { isSpokenDriveMode(it) }) return false
+        if (mentionsThemeWord(phrase)) return true
+        return tokens.any { it.startsWith("режим") }
     }
 
     /** «выключи», «убери», «отмени». «отключение» is the ESP noun, not this. */
@@ -436,8 +499,12 @@ internal object CommandMatch {
      * The latest answer cancels the command: «нет», «отмена», «хватит», «забудь».
      * «нет, включи …» is a correction and stays a command.
      * Bare «стоп» is media pause. «включи подогрев … стоп» is a cancel.
+     * «оставь» / «оставь так» / «пусть так» / «оставь как есть» / «оставь его»
+     * after a clarify, and «включи подогрев оставь», are the same no-op.
+     * «оставь сиденье, включи руль» is not.
      */
     fun isUserCancel(phrase: String): Boolean {
+        if (isBareLeaveReply(phrase) || isDanglingHeatLeave(phrase)) return true
         val words = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return false
         val marker = words.indexOfLast { isCancelWord(it) }
@@ -447,6 +514,45 @@ internal object CommandMatch {
         if (!after.all { it in CANCEL_TAIL || it in NEGATION_GLUE || it in DROP }) return false
         if (isBareMediaStop(words)) return false
         return true
+    }
+
+    /** «оставь», «оставь так», «пусть так», «оставь как есть», «оставь его». */
+    private fun isBareLeaveReply(phrase: String): Boolean {
+        val words = spokenTokens(phrase)
+        if (words.isEmpty()) return false
+        val leave = words.any { isLeaveVerb(it) } ||
+            (words.first() == "пусть" && words.any { it in LET_LEAVE })
+        if (!leave) return false
+        if (words.any { isFiniteImperative(it) }) return false
+        if (words.any { isDeviceNoun(it) || isHeatWord(it) || isSeatVentWord(it) }) return false
+        return words.all { token ->
+            isLeaveVerb(token) ||
+                token == "пусть" ||
+                token in LET_LEAVE ||
+                token in DROP ||
+                token in NEGATION_GLUE ||
+                token in ANAPHORA
+        }
+    }
+
+    /**
+     * «включи подогрев оставь» / «включи обогрев оставь» names no seat, wheel, or glass.
+     * The trailing leave cancels the bare heat command instead of writing the wheel.
+     */
+    private fun isDanglingHeatLeave(phrase: String): Boolean {
+        val words = spokenTokens(phrase)
+        if (words.none { isLeaveVerb(it) }) return false
+        if (words.any { isDeviceNoun(it) || isSeatVentWord(it) }) return false
+        if (words.none { isHeatWord(it) }) return false
+        val rest = words.filter { token ->
+            !isLeaveVerb(token) &&
+                token != "пусть" &&
+                token !in LET_LEAVE &&
+                token !in DROP &&
+                token !in NEGATION_GLUE &&
+                token !in ANAPHORA
+        }
+        return rest.isNotEmpty() && rest.all { isHeatWord(it) || verbPolarity(it) != null || isCommandVerb(it) }
     }
 
     /**
@@ -862,7 +968,33 @@ internal object CommandMatch {
             }
             spans.add(Span(polarity, obj))
         }
-        return spans
+        return inheritAnaphora(spans)
+    }
+
+    /**
+     * «зачем включать подогрев руля, выключи его»: «его» is the wheel,
+     * and the later command wins. A span that names its own object does not inherit.
+     */
+    private fun inheritAnaphora(spans: List<Span>): List<Span> {
+        if (spans.size < 2) return spans
+        val resolved = ArrayList<Span>(spans.size)
+        for (span in spans) {
+            val meaningful = span.tokens.filter { it !in REASON_WORDS && it != "чего" }
+            val anaphora = meaningful.isNotEmpty() && meaningful.all { it in ANAPHORA }
+            if (!anaphora) {
+                resolved.add(span)
+                continue
+            }
+            val previous = resolved.lastOrNull()?.tokens?.filter { token ->
+                token !in REASON_WORDS && token != "чего" && token !in ANAPHORA
+            }.orEmpty()
+            if (previous.isEmpty()) {
+                resolved.add(span)
+            } else {
+                resolved.add(Span(span.on, previous))
+            }
+        }
+        return resolved
     }
 
     private fun keepObjectToken(token: String): Boolean =
@@ -1045,15 +1177,28 @@ internal object CommandMatch {
     }
 
     /**
-     * Past «включил» / «выключила» / «отключили».
+     * Past «включил» / «выключила» / «отключили» and reflexive
+     * «включился» / «выключилась» / «отключилось» / «включились».
+     * Future «включится» ends with «тся» and is not this.
      * «вырубил» stays a live off-cue: it is the spoken command, not that report.
      */
     private fun isPastTense(token: String): Boolean {
         if (token.endsWith("тся") || token.endsWith("ться")) return false
-        val switch = token.startsWith("включ") || token.startsWith("выключ") || token.startsWith("отключ")
+        val stem = reflexivePastStem(token)
+        val switch = stem.startsWith("включ") || stem.startsWith("выключ") || stem.startsWith("отключ")
         if (!switch) return false
-        if (token.endsWith("ла") || token.endsWith("ли") || token.endsWith("ло")) return true
-        return token.endsWith("л") && token.length >= 5
+        if (stem.endsWith("ла") || stem.endsWith("ли") || stem.endsWith("ло")) return true
+        return stem.endsWith("л") && stem.length >= 5
+    }
+
+    /** «-лся/-лась/-лось/-лись» → the plain past stem. «-тся» is not past. */
+    private fun reflexivePastStem(token: String): String {
+        if (token.endsWith("лся") || token.endsWith("лась") ||
+            token.endsWith("лось") || token.endsWith("лись")
+        ) {
+            return token.dropLast(2)
+        }
+        return token
     }
 
     private fun isImperativeCue(token: String): Boolean = isFiniteImperative(token)
@@ -1100,7 +1245,9 @@ internal object CommandMatch {
                 val forwardScan = readObject(tokens, index + 1, stopAtA = false)
                 val forward = forwardScan.tokens.filter { isLeaveObject(it) }
                 if (forward.isNotEmpty() && hasSeparatePositive(tokens, forward)) {
-                    negated.addAll(forward)
+                    // «оставь подогрев сиденья, включи подогрев»: the seat stays out,
+                    // and the later bare «подогрев» is not that seat.
+                    negated.addAll(leaveTarget(forward))
                     sawContrast = true
                     index = forwardScan.next
                     continue
@@ -1188,7 +1335,10 @@ internal object CommandMatch {
             index++
         }
         if (sawContrast && positive.isEmpty()) {
-            for (token in tokens) {
+            val covered = negationSpans(tokens)
+            for (index in tokens.indices) {
+                if (index in covered) continue
+                val token = tokens[index]
                 if (token in negated || token in CONTRAST_MARKERS || token in CONTRAST_FILLERS) continue
                 if (token in CONJUNCTIONS || token in LET_LEAVE || token == "пусть") continue
                 if (!keepObjectToken(token)) continue
@@ -1213,13 +1363,17 @@ internal object CommandMatch {
         back--
         while (back >= 0) {
             val token = tokens[back]
+            if (token in HEAT_LINKS) {
+                back--
+                continue
+            }
             if (isHeatWord(token) || sideFamily(token) != null || isSeatVentWord(token)) {
                 // «выключи подогрев, сиденье оставь»: the heat word belongs to выключи.
-                // «подогрев сиденья оставь»: genitive «сиденья» stays on that heat noun,
-                // so a bare trailing «оставь» cannot peel the seat off and leave «подогрев».
+                // «подогрев сиденья оставь» and «включи подогрев сиденье оставь» keep the seat.
+                // «включи подогрев на сиденье, оставь» skips the preposition.
                 if ((isHeatWord(token) || isSeatVentWord(token)) &&
                     verbOwns(tokens, back) &&
-                    !containsGenitiveSeat(obj)
+                    !seatStaysOnHeat(tokens, back, obj)
                 ) {
                     break
                 }
@@ -1232,12 +1386,84 @@ internal object CommandMatch {
         return obj
     }
 
-    /** Another device is still named, so the exclusion is a contrast and not the whole command. */
+    /**
+     * Genitive «сиденья» / «сидения» stays on the heat word.
+     * Nominative «сиденье» stays only for «включи подогрев сиденье оставь».
+     * «выключи подогрев, сиденье оставь» peels the seat and leaves bare heat.
+     */
+    private fun seatStaysOnHeat(tokens: List<String>, heatIndex: Int, obj: List<String>): Boolean {
+        if (obj.any { isGenitiveSeatForm(it) }) return true
+        if (obj.none { isNominativeSeatForm(it) }) return false
+        val verb = commandBefore(tokens, heatIndex) ?: return true
+        return verbPolarity(verb) != false
+    }
+
+    private fun commandBefore(tokens: List<String>, index: Int): String? {
+        var back = index - 1
+        while (back >= 0 && tokens[back] in NEGATION_GLUE) back--
+        return tokens.getOrNull(back)
+    }
+
+    /** Heat glued to a seat is the seat being left, not a second heat command. */
+    private fun leaveTarget(forward: List<String>): List<String> {
+        val seat = forward.filter { isSeatNoun(it) || sideFamily(it) != null }
+        val heat = forward.any { isHeatWord(it) || isSeatVentWord(it) }
+        if (seat.isNotEmpty() && heat) return seat
+        return forward
+    }
+
+    /**
+     * Another device is still commanded, so the exclusion is a contrast.
+     * A second «подогрев» after «оставь подогрев сиденья» counts.
+     * «не включай руль» does not: that wheel is itself under «не».
+     */
     private fun hasSeparatePositive(tokens: List<String>, excluded: List<String>): Boolean {
-        val skip = excluded.toSet()
-        return tokens.any { token ->
-            token !in skip && isContrastObject(token)
+        val covered = negationSpans(tokens)
+        val pending = excluded.toMutableList()
+        for (index in tokens.indices) {
+            val token = tokens[index]
+            val at = pending.indexOf(token)
+            if (at >= 0) {
+                pending.removeAt(at)
+                continue
+            }
+            if (index in covered) continue
+            if (isContrastObject(token)) return true
         }
+        return false
+    }
+
+    /**
+     * Tokens under «не» / «ни»: the verb and its object, up to the next «не»
+     * or a finite command that is not itself the negated verb.
+     */
+    private fun negationSpans(tokens: List<String>): Set<Int> {
+        val covered = HashSet<Int>()
+        var index = 0
+        while (index < tokens.size) {
+            if (tokens[index] != "не" && tokens[index] != "ни") {
+                index++
+                continue
+            }
+            covered.add(index)
+            var look = index + 1
+            while (look < tokens.size && tokens[look] in NEGATION_GLUE) {
+                covered.add(look)
+                look++
+            }
+            if (look >= tokens.size) break
+            covered.add(look)
+            look++
+            while (look < tokens.size) {
+                val token = tokens[look]
+                if (token == "не" || token == "ни" || token in CONJUNCTIONS) break
+                if (isFiniteImperative(token)) break
+                covered.add(look)
+                look++
+            }
+            index = look
+        }
+        return covered
     }
 
     /** A seat, wheel, fan, glass, or music noun — not the heat verb «подогревай». */
@@ -1437,6 +1663,25 @@ internal object CommandMatch {
     private val CONTRAST_MARKERS = setOf("без", "кроме", "вместо")
 
     private val CONTRAST_FILLERS = setOf("только")
+
+    /** «подогрев на сиденье» — the preposition is not a new object. */
+    private val HEAT_LINKS = setOf("на", "в", "во")
+
+    private val ANAPHORA = setOf(
+        "его",
+        "ее",
+        "её",
+        "их",
+        "это",
+        "этот",
+        "эта",
+        "эту",
+        "этом",
+        "него",
+        "нее",
+        "неё",
+        "них",
+    )
 
     private val THEME_NOUNS = setOf(
         "тема",
