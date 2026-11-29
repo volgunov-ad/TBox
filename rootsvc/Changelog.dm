@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `rootsvc-<versionName>-<debug|release>.apk`.
 
+1.0.6
+1. Своя иконка (шестерня с `#`, adaptive icon с монохромным слоем) вместо системного замка; `ic_launcher-playstore.png` 512 px для карточки магазина.
+
 1.0.5
 1. `wm.list` на A9 видит задачи (раньше `tasks` был пустым): стеки через Binder `getAllStackInfos()`, запасной путь — разбор настоящего `am stack list`; `visible` из платформы, в ответе прямоугольник стека (`stackLeft`…`stackBottom`).
 2. `wm.resize` / `wm.minimize` / `wm.dismiss` через Binder `resizeStack` / `resizeTask` / `removeStack`, `am` — запасной путь с кодом выхода; результат перечитывается, при несовпадении `failed`. Нет `taskId` → `bad_args`.
