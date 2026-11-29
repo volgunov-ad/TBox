@@ -2573,6 +2573,8 @@
     <string name="data_title_date_widget">Date</string>
     <string name="data_title_app_launcher_widget">App shortcut</string>
     <string name="data_title_app_list_widget">App list</string>
+    <string name="data_title_android_nav_back_widget">Back</string>
+    <string name="data_title_android_nav_home_widget">Home</string>
     <string name="data_title_empty_tile_widget">Empty</string>
     <string name="data_title_external_app_widget">Third-party app widget</string>
     <string name="data_title_hide_floating_panels_widget">Hide floating panels</string>
@@ -2850,6 +2852,8 @@
     <string name="widget_desc_sunroof_position_vertical" formatted="false">Vertical sunroof position control (0…100%, step 10%, no tilt).</string>
     <string name="widget_desc_app_launcher">Shortcut to the selected application.</string>
     <string name="widget_desc_app_list">List of installed apps with open, hide, and uninstall actions.</string>
+    <string name="widget_desc_android_nav_back">System Back action (Android soft navigation, not a hardware key).</string>
+    <string name="widget_desc_android_nav_home">System Home action (Android soft navigation, not a hardware key).</string>
     <string name="widget_desc_http_request">Runs a configured HTTP request or opens an address in the browser.</string>
     <string name="widget_desc_phone_dial">Places an outgoing HFP Bluetooth call to a saved number. Main screen and floating panels only.</string>
     <string name="widget_desc_automation_trigger">A button for automations: activated by the “Automation trigger (widget)” action, while a single or double tap runs automations with the “Widget trigger pressed” trigger (press kind single/double) and a matching id.</string>
@@ -2936,6 +2940,8 @@
     <string name="widget_actions_hud_brightness">Buttons or swipe — change brightness; center tap — HUD auto brightness. Turning auto off writes the current level.</string>
     <string name="widget_actions_app_launcher">Single tap — open the application; double tap — close (ADB force-stop, no relaunch).</string>
     <string name="widget_actions_app_list">Single tap — open the app list.</string>
+    <string name="widget_actions_android_nav_back">Single tap — system Back.</string>
+    <string name="widget_actions_android_nav_home">Single tap — system Home.</string>
     <string name="widget_actions_http_request">Single tap — perform the configured action.</string>
     <string name="widget_actions_phone_dial">Single tap — call the saved number (needs CALL_PHONE and an active HFP link). During dialing / active / held / incoming — hang up.</string>
     <string name="widget_actions_automation_trigger">Single or double tap — run automations with a matching trigger id and press kind. In edit mode — open widget settings.</string>
