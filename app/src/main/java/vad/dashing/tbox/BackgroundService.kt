@@ -5963,21 +5963,19 @@ class BackgroundService : Service() {
             }
 
             launch {
-                elm327Enabled.collect { enabled ->
-                    if (enabled) {
-                        startElm327()
-                    } else {
-                        stopElm327()
-                    }
+                combine(elm327Enabled, elm327DeviceAddress) { enabled, address ->
+                    enabled to address.trim()
                 }
-            }
-
-            launch {
-                elm327DeviceAddress.collect {
-                    if (::elm327Enabled.isInitialized && elm327Enabled.value) {
-                        restartElm327IfNeeded()
+                    .distinctUntilChanged()
+                    .collect { (enabled, _) ->
+                        if (!enabled) {
+                            stopElm327()
+                        } else if (elm327Manager != null) {
+                            restartElm327IfNeeded()
+                        } else {
+                            startElm327()
+                        }
                     }
-                }
             }
 
             launch {

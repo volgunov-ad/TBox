@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vad.dashing.tbox.valueToString
 
 class Elm327ProtocolTest {
     @Test
@@ -113,6 +114,14 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun looksLikeElm327_caseInsensitive() {
+        assertTrue(Elm327Protocol.looksLikeElm327("\rELM327 v1.5\r>"))
+        assertTrue(Elm327Protocol.looksLikeElm327("elm327 v2.1"))
+        assertTrue(!Elm327Protocol.looksLikeElm327("OK"))
+        assertTrue(!Elm327Protocol.looksLikeElm327(""))
+    }
+
+    @Test
     fun parseAdapterVoltage() {
         assertEquals(12.6, Elm327Protocol.parseAdapterVoltage("12.6V")!!, 0.01)
         assertEquals(13.1, Elm327Protocol.parseAdapterVoltage("13.1")!!, 0.01)
@@ -154,6 +163,28 @@ class Elm327ProtocolTest {
         val page = Elm327Protocol.parsePidSupportBitfield(raw, 0x00).getOrThrow()
         assertTrue(0x0C in page.supportedPids)
         assertEquals(0x20, page.nextBitfieldPid)
+    }
+
+    @Test
+    fun parsePidSupportBitfield_twoEcus_areOrTogether() {
+        val raw = "41 00 BE 1F A8 13\r41 00 80 00 00 01\r>"
+        val page = Elm327Protocol.parsePidSupportBitfield(raw, 0x00).getOrThrow()
+        assertTrue(0x0C in page.supportedPids)
+        assertTrue(0x01 in page.supportedPids)
+        assertEquals(0x20, page.nextBitfieldPid)
+        val onlySecond = Elm327Protocol.parsePidSupportBitfield(
+            "41 00 00 00 00 00\r41 00 01 00 00 00\r>",
+            0x00,
+        ).getOrThrow()
+        assertEquals(setOf(0x08), onlySecond.supportedPids)
+    }
+
+    @Test
+    fun parseMode02PidSupportBitfield_twoEcus_areOrTogether() {
+        val raw = "42 00 00 BE 1F A8 13\r42 00 00 01 00 00 00\r>"
+        val page = Elm327Protocol.parseMode02PidSupportBitfield(raw, 0x00).getOrThrow()
+        assertTrue(0x0C in page.supportedPids)
+        assertTrue(0x08 in page.supportedPids)
     }
 
     @Test
@@ -257,8 +288,28 @@ class Elm327ProtocolTest {
 
     @Test
     fun mode02Request_format() {
-        assertEquals("020C", Elm327Protocol.mode02Request(0x0C))
-        assertEquals("0202", Elm327Protocol.mode02Request(Elm327Protocol.FREEZE_FRAME_DTC_PID))
+        assertEquals("020C00", Elm327Protocol.mode02Request(0x0C))
+        assertEquals("020200", Elm327Protocol.mode02Request(Elm327Protocol.FREEZE_FRAME_DTC_PID))
+        assertEquals("020C", Elm327Protocol.mode02LegacyRequest(0x0C))
+    }
+
+    @Test
+    fun isDangerousTerminalCommand_serviceBytes() {
+        for (cmd in listOf("04", "14", "27 01", "27 03", "2E D0 09", "31 01", "11 01", "28 00", "85 02")) {
+            assertTrue(cmd, Elm327Protocol.isDangerousTerminalCommand(cmd))
+        }
+        for (cmd in listOf("ATZ", "ATSH 74A", "atdp", "010C", "22 DE AD", "10 03", "", "   ")) {
+            assertTrue(cmd, !Elm327Protocol.isDangerousTerminalCommand(cmd))
+        }
+    }
+
+    @Test
+    fun mode02ShouldRetryLegacy_noDataOrNegative() {
+        assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("NO DATA"))
+        assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("7F0213"))
+        assertTrue(Elm327Protocol.mode02ShouldRetryLegacy("7F 02 22"))
+        assertTrue(!Elm327Protocol.mode02ShouldRetryLegacy("42 0C 00 1A F8"))
+        assertTrue(!Elm327Protocol.mode02ShouldRetryLegacy("SEARCHING...\r42 0C 00 1A F8\r>"))
     }
 
     @Test
@@ -311,6 +362,128 @@ class Elm327ProtocolTest {
         val misfire = status.monitors.first { it.id == ObdMonitorStatus.SPARK_MISFIRE }
         assertTrue(misfire.available)
         assertTrue(misfire.complete)
+    }
+
+    @Test
+    fun parseVin_canMultiframe_nospaceIndexed() {
+        val raw = "014\r0:490201314731\r1:4A433534343452\r2:37323532333637\r\r>"
+        assertEquals("1G1JC5444R7252367", Elm327Protocol.parseVin(raw).getOrThrow())
+    }
+
+    @Test
+    fun parseVin_canMultiframe_spacedIndexed() {
+        val raw = "014\r0: 49 02 01 31 47 31\r1: 4A 43 35 34 34 34 52\r2: 37 32 35 32 33 36 37\r\r>"
+        assertEquals("1G1JC5444R7252367", Elm327Protocol.parseVin(raw).getOrThrow())
+    }
+
+    @Test
+    fun parseStoredDtcs_canMultiframe_fourCodes() {
+        val raw = "00A\r0:43040133030001\r1:71042000000000\r\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_canSingleFrame_twoCodes() {
+        val codes = Elm327Protocol.parseStoredDtcs("430201330300").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_headerByteInsideDtc_isKept() {
+        // C0300 is 43 00 inside a Mode 03 (0x43) reply. Must not end the frame early.
+        val codes = Elm327Protocol.parseStoredDtcs("4302430001330000").getOrThrow().map { it.code }
+        assertEquals(listOf("C0300", "P0133"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_separateEcuLines() {
+        val raw = "43 01 03 01\r43 01 04 20\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0301", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_legacySixDataBytes_withoutCount() {
+        val codes = Elm327Protocol.parseStoredDtcs("43 01 33 03 00 01 71").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171"), codes)
+    }
+
+    @Test
+    fun parseMode01_busInitDotsOk_doesNotShiftBytes() {
+        val raw = "BUS INIT: ...OK\r410C1AF8\r>"
+        val data = Elm327Protocol.parseMode01DataBytes(raw, 0x0C)!!
+        assertEquals(0x1A, data[0].toInt() and 0xFF)
+        assertEquals(0xF8, data[1].toInt() and 0xFF)
+        assertTrue(!Elm327Protocol.isElmError(raw))
+        assertTrue(!Elm327Protocol.isElmError("BUS INIT: ...OK"))
+    }
+
+    @Test
+    fun assembleObdPayload_ignoresStatusWords() {
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("NO DATA").isEmpty())
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("SEARCHING...").isEmpty())
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("BUS INIT: ...OK").isEmpty())
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("BUS INIT: OK").isEmpty())
+    }
+
+    @Test
+    fun parseStoredDtcs_ath1MultiFrame() {
+        val raw = "7E8 10 0A 43 04 01 33 03 00\r7E8 21 01 71 04 20 00 00 00\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_legacyOneDtc_zeroTail_isNotACount() {
+        val codes = Elm327Protocol.parseStoredDtcs("43 01 33 00 00 00 00\r>").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_canMultiframe_aaPadding() {
+        val raw = "00A\r0:43040133030001\r1:710420AAAAAAAA\r\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_canMultiframe_55PaddingSpaced() {
+        val raw = "00A\r0: 43 04 01 33 03 00 01\r1: 71 04 20 55 55 55 55\r\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_headerCollision_withoutZeroTail() {
+        val codes = Elm327Protocol.parseStoredDtcs("430243000133").getOrThrow().map { it.code }
+        assertEquals(listOf("C0300", "P0133"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_separateShortFrames_andEmpty() {
+        val codes = Elm327Protocol.parseStoredDtcs("43010133\r4300").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133"), codes)
+        assertTrue(Elm327Protocol.parseStoredDtcs("4300").getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun parseStoredDtcs_legacyTwoLines_secondHasZeroTail() {
+        val raw = "43 01 33 03 00 01 71\r43 04 20 00 00 00 00"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parsePendingDtcs_legacyEmpty_isEmpty() {
+        assertTrue(Elm327Protocol.parsePendingDtcs("47 00 00 00 00 00 00").getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun parseStoredDtcs_ath1MultiFrame_aaPadding() {
+        val raw = "7E8 10 0A 43 04 01 33 03 00\r7E8 21 01 71 04 20 AA AA AA"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
     }
 
     @Test
@@ -467,12 +640,21 @@ class ObdDtcExportTest {
         assertTrue(text.contains("Permanent (Mode 0A)"))
         assertTrue(text.contains("(none)"))
         assertTrue(text.contains("Freeze frame (Mode 02)"))
-        assertTrue(text.contains("rpm=1726.0"))
+        assertTrue(text.contains("rpm=1726"))
         assertTrue(text.contains("ELM327 v1.5"))
         assertTrue(text.contains("Monitor status"))
         assertTrue(text.contains("MIL: ON"))
         assertTrue(text.contains("VIN: WVWZZZ1JZ3W386752"))
         ObdDtcCatalog.resetForTests()
+    }
+
+    @Test
+    fun formatFreezeFrameLine_usesAccuracyAndUnit() {
+        val line = ObdDtcExport.formatFreezeFrameLine(ObdPid.MAF.id, 3.449, "g/s")
+        val number = valueToString(3.449, accuracy = ObdPid.MAF.defaultAccuracy)
+        assertEquals("maf=$number g/s", line)
+        val bare = ObdDtcExport.formatFreezeFrameLine("not_a_pid", 1.5, null)
+        assertEquals("not_a_pid=${valueToString(1.5, accuracy = 1)}", bare)
     }
 
     @Test

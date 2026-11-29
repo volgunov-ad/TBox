@@ -26,6 +26,7 @@ This is an Android application (**TBox Monitor** for Jetour Dashing, v1.1.9). Th
 | **Raw decode formulas** | `CanFramesProcess`, `BackgroundService.ans*`, `Android10VhalRepository`, `HvacClimateDomain` | [docs/RAW_VALUE_FORMULAS_RU.md](docs/RAW_VALUE_FORMULAS_RU.md) |
 | **TBox / network** | `TboxRepository`, `BackgroundService`, `TboxProtocol` | [docs/TBOX_PROXY_RU.md](docs/TBOX_PROXY_RU.md), [docs/USER_GUIDE_RU.md](docs/USER_GUIDE_RU.md) |
 | **Dashboard / widgets** | `ui/Dashboard*.kt`, `WidgetConfigCodec.kt` | [docs/PANELS_AND_WIDGETS_RU.md](docs/PANELS_AND_WIDGETS_RU.md) |
+| **ELM327 / OBD** | `obd/`, `ui/Elm327TabContent.kt`, `ui/DashboardObdMetricWidget.kt` | [docs/OBD_ELM327_RU.md](docs/OBD_ELM327_RU.md) |
 | **Boot / autostart** | `BootCompleteReceiver`, `MainScreenBootOpen.kt`, `BackgroundService` | [docs/BOOT_AUTOSTART_DEVICE_RU.md](docs/BOOT_AUTOSTART_DEVICE_RU.md) |
 | **Wi-Fi SoftAP → ESP32 router** | (firmware research, `app_process` helper) | [docs/WIFI_SOFTAP_ESP32_ROUTER_RU.md](docs/WIFI_SOFTAP_ESP32_ROUTER_RU.md) (A9), [docs/WIFI_SOFTAP_A10_RU.md](docs/WIFI_SOFTAP_A10_RU.md) (A10) |
 | **A9 camera preview (AIS)** | `:camview` (processed `*_sharecamera`); `:camd` (clean qcarcam window) | [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md) — `ais_server` sockets, qcarcam XML windows, root-only connect, inputs 0/1/3/4/5/8/9 |

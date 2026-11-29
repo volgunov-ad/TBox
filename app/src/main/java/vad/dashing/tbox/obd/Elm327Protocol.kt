@@ -28,9 +28,33 @@ object Elm327Protocol {
     fun mode01Request(pid: Int): String =
         "01" + "%02X".format(pid and 0xFF)
 
-    /** Mode 02 freeze-frame request for [pid] (frame 0 implied on most ELM clones). */
+    /** Mode 02 freeze-frame request for [pid], frame 0 (`02 PID 00`). */
     fun mode02Request(pid: Int): String =
+        "02" + "%02X".format(pid and 0xFF) + "00"
+
+    /** Two-byte Mode 02 form for ECUs that reject the frame byte. */
+    fun mode02LegacyRequest(pid: Int): String =
         "02" + "%02X".format(pid and 0xFF)
+
+    /**
+     * First service byte of a non-AT terminal command that can clear codes,
+     * reset a module, or write ECU data.
+     */
+    fun isDangerousTerminalCommand(command: String): Boolean {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("AT", ignoreCase = true)) return false
+        val compact = trimmed.replace(" ", "").uppercase()
+        if (compact.length < 2) return false
+        if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return false
+        val service = compact.substring(0, 2).toIntOrNull(16) ?: return false
+        return service in DANGEROUS_TERMINAL_SERVICES
+    }
+
+    /** Retry [mode02LegacyRequest] when the frame-0 request got NO DATA or a `7F` NRC. */
+    fun mode02ShouldRetryLegacy(raw: String): Boolean {
+        if (normalizeResponse(raw).uppercase().contains("NO DATA")) return true
+        return assembleObdResponseFrames(raw).any { frame -> frame.size >= 3 && frame[0] == 0x7F }
+    }
 
     fun mode09Request(pid: Int): String =
         "09" + "%02X".format(pid and 0xFF)
@@ -76,9 +100,103 @@ object Elm327Protocol {
         raw
             .replace(">", "")
             .replace("SEARCHING...", "", ignoreCase = true)
+            .replace(Regex("""(?i)BUS\s*INIT\s*:\s*(?:\.{3}\s*)?OK"""), "")
             .replace("\r", " ")
             .replace("\n", " ")
             .trim()
+
+    /**
+     * OBD payload bytes with ELM CAN framing removed.
+     *
+     * Drops a standalone length-marker line (`014`, `00A`) after using it to
+     * cut the following indexed group (ISO 15765 padding is not payload),
+     * takes `N:` index lines in index order (spaced or `N:AABB`), strips ATH1
+     * PCI (`7E8 10` / `7E8 21`) and cuts that group to the First Frame length,
+     * and keeps plain single-frame lines. Separate single-frame lines stay
+     * separate until [assembleObdPayloadBytes] concatenates them. Status words
+     * (`NO DATA`, `SEARCHING...`, `BUS INIT: ...OK`) contribute no nibbles.
+     */
+    fun assembleObdPayloadBytes(raw: String): List<Int> =
+        assembleObdResponseFrames(raw).flatten()
+
+    /** One list per ECU reply. Indexed / ATH1 multi-frame lines are one reply. */
+    fun assembleObdResponseFrames(raw: String): List<List<Int>> {
+        val frames = mutableListOf<List<Int>>()
+        val indexed = mutableListOf<IndexedObdLine>()
+        val athPayload = mutableListOf<Int>()
+        var athOpen = false
+        var pendingIndexedLength: Int? = null
+        var athLimit: Int? = null
+
+        fun flushIndexed() {
+            if (indexed.isEmpty()) return
+            var bytes = indexed.sortedBy { it.index }.flatMap { it.data }
+            val limit = pendingIndexedLength
+            pendingIndexedLength = null
+            if (limit != null && bytes.size > limit) bytes = bytes.take(limit)
+            indexed.clear()
+            if (bytes.isNotEmpty()) frames += bytes
+        }
+
+        fun flushAth() {
+            if (!athOpen) return
+            var bytes = athPayload.toList()
+            val limit = athLimit
+            if (limit != null && bytes.size > limit) bytes = bytes.take(limit)
+            athPayload.clear()
+            athOpen = false
+            athLimit = null
+            if (bytes.isNotEmpty()) frames += bytes
+        }
+
+        for (rawLine in raw.split('\r', '\n')) {
+            val line = cleanObdLine(rawLine)
+            if (line.isEmpty()) continue
+            if (LENGTH_MARKER.matches(line)) {
+                flushIndexed()
+                flushAth()
+                pendingIndexedLength = line.toIntOrNull(16)
+                continue
+            }
+            val indexedLine = parseIndexedObdLine(line)
+            if (indexedLine != null) {
+                flushAth()
+                if (indexedLine.index == 0 && indexed.isNotEmpty()) flushIndexed()
+                indexed += indexedLine
+                continue
+            }
+            val athLine = parseAthObdLine(line)
+            if (athLine != null) {
+                flushIndexed()
+                when (athLine.pci and 0xF0) {
+                    0x10 -> {
+                        flushAth()
+                        athPayload += athLine.data
+                        athLimit = athLine.declaredLength
+                        athOpen = true
+                    }
+                    0x20 -> {
+                        athPayload += athLine.data
+                        athOpen = true
+                    }
+                    else -> {
+                        flushAth()
+                        if (athLine.data.isNotEmpty()) frames += athLine.data
+                    }
+                }
+                continue
+            }
+            val plain = parsePlainHexLine(line)
+            if (plain != null) {
+                flushIndexed()
+                flushAth()
+                if (plain.isNotEmpty()) frames += plain
+            }
+        }
+        flushIndexed()
+        flushAth()
+        return frames
+    }
 
     /** Human-readable ATDP / ATDPN payload (strip echo/noise). */
     fun parseAtTextResponse(raw: String): String? {
@@ -212,7 +330,7 @@ object Elm327Protocol {
         if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("41")) {
             return null
         }
-        val bytes = extractHexBytes(raw)
+        val bytes = assembleObdPayloadBytes(raw)
         if (bytes.isEmpty()) return null
         val wantPid = pid and 0xFF
         var i = 0
@@ -233,7 +351,7 @@ object Elm327Protocol {
         if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("42")) {
             return null
         }
-        val bytes = extractHexBytes(raw)
+        val bytes = assembleObdPayloadBytes(raw)
         if (bytes.isEmpty()) return null
         val wantPid = pid and 0xFF
         var i = 0
@@ -274,35 +392,10 @@ object Elm327Protocol {
 
     /**
      * Mode 02 support bitfield (`0200` / `0220`…) — same layout as Mode 01, response `42`.
+     * Every ECU frame is OR-ed, same as [parsePidSupportBitfield].
      */
-    fun parseMode02PidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> {
-        val base = bitfieldPid and 0xFF
-        if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("42")) {
-            return Result.failure(IllegalStateException(normalizeResponse(raw).take(80).ifBlank { "elm_error" }))
-        }
-        val data = parseMode02DataBytes(raw, base)
-            ?: return Result.failure(IllegalStateException("no_bitfield"))
-        if (data.size < 4) {
-            return Result.failure(IllegalStateException("short_bitfield"))
-        }
-        val supported = linkedSetOf<Int>()
-        var next: Int? = null
-        val nextMarker = (base + 0x20) and 0xFF
-        for (byteIndex in 0..3) {
-            val b = data[byteIndex].toInt() and 0xFF
-            for (bit in 7 downTo 0) {
-                if ((b shr bit) and 1 == 0) continue
-                val offset = byteIndex * 8 + (7 - bit)
-                val pid = (base + 1 + offset) and 0xFF
-                if (pid == nextMarker) {
-                    next = nextMarker
-                } else {
-                    supported.add(pid)
-                }
-            }
-        }
-        return Result.success(PidSupportBitfield(supportedPids = supported, nextBitfieldPid = next))
-    }
+    fun parseMode02PidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> =
+        parseSupportBitfield(raw, bitfieldPid, service = 0x42)
 
     fun decodeMode01Pid(pid: Int, data: ByteArray): Double? {
         if (data.isEmpty()) return null
@@ -391,6 +484,10 @@ object Elm327Protocol {
         return match.value.trim().takeIf { it.isNotEmpty() }
     }
 
+    /** True when an ATZ/ATI banner identifies the peer as an ELM327. */
+    fun looksLikeElm327(raw: String): Boolean =
+        raw.contains("ELM327", ignoreCase = true)
+
     /**
      * Result of one Mode 01 PID-support bitfield (`0100`, `0120`, …).
      *
@@ -406,25 +503,43 @@ object Elm327Protocol {
     /**
      * Parse `41 xx` support bitfield for [bitfieldPid] (`0x00`, `0x20`, …).
      * Bit A7 → [bitfieldPid]+1, …, bit D0 → [bitfieldPid]+0x20 (next page flag).
+     * Each ECU line is its own frame; the 4 data bytes are OR-ed.
      */
-    fun parsePidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> {
+    fun parsePidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> =
+        parseSupportBitfield(raw, bitfieldPid, service = 0x41)
+
+    private fun parseSupportBitfield(
+        raw: String,
+        bitfieldPid: Int,
+        service: Int,
+    ): Result<PidSupportBitfield> {
         val base = bitfieldPid and 0xFF
-        if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("41")) {
+        val marker = "%02X".format(service and 0xFF)
+        if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains(marker)) {
             return Result.failure(IllegalStateException(normalizeResponse(raw).take(80).ifBlank { "elm_error" }))
         }
-        val data = parseMode01DataBytes(raw, base)
-            ?: return Result.failure(IllegalStateException("no_bitfield"))
-        if (data.size < 4) {
+        val masks = supportMasks(raw, service, base)
+        if (masks.isEmpty()) {
+            return Result.failure(IllegalStateException("no_bitfield"))
+        }
+        val ored = IntArray(4)
+        var any = false
+        for (mask in masks) {
+            if (mask.size < 4) continue
+            any = true
+            for (i in 0..3) ored[i] = ored[i] or (mask[i] and 0xFF)
+        }
+        if (!any) {
             return Result.failure(IllegalStateException("short_bitfield"))
         }
         val supported = linkedSetOf<Int>()
         var next: Int? = null
         val nextMarker = (base + 0x20) and 0xFF
         for (byteIndex in 0..3) {
-            val b = data[byteIndex].toInt() and 0xFF
+            val b = ored[byteIndex]
             for (bit in 7 downTo 0) {
                 if ((b shr bit) and 1 == 0) continue
-                val offset = byteIndex * 8 + (7 - bit) // 0..31
+                val offset = byteIndex * 8 + (7 - bit)
                 val pid = (base + 1 + offset) and 0xFF
                 if (pid == nextMarker) {
                     next = nextMarker
@@ -434,6 +549,24 @@ object Elm327Protocol {
             }
         }
         return Result.success(PidSupportBitfield(supportedPids = supported, nextBitfieldPid = next))
+    }
+
+    /** 4 data bytes of every frame whose reply is [service] [pid]. Mode 02 drops the frame byte. */
+    private fun supportMasks(raw: String, service: Int, pid: Int): List<List<Int>> {
+        val masks = mutableListOf<List<Int>>()
+        for (frame in assembleObdResponseFrames(raw)) {
+            var i = 0
+            while (i + 1 < frame.size) {
+                if (frame[i] == service && frame[i + 1] == pid) {
+                    var data = frame.drop(i + 2)
+                    if (service == 0x42 && data.isNotEmpty()) data = data.drop(1)
+                    masks += data
+                    break
+                }
+                i++
+            }
+        }
+        return masks
     }
 
     /** Persist Mode 01 PID bytes as sorted uppercase hex: `04,0C,0D`. */
@@ -471,39 +604,13 @@ object Elm327Protocol {
         if (isElmError(raw) && !upper.contains(headerHex)) {
             return Result.failure(IllegalStateException(normalized.take(80)))
         }
-        val bytes = extractHexBytes(raw)
-        if (bytes.isEmpty()) {
+        val frames = assembleObdResponseFrames(raw)
+        if (frames.isEmpty()) {
             return Result.failure(IllegalStateException("no hex"))
         }
         val codes = linkedSetOf<ObdDtc>()
-        var i = 0
-        while (i < bytes.size) {
-            if (bytes[i] != header) {
-                i++
-                continue
-            }
-            i++
-            if (i >= bytes.size) break
-            val remaining = bytes.size - i
-            val maybeCount = bytes[i]
-            val payloadStart = if (
-                remaining >= 1 &&
-                maybeCount in 0..16 &&
-                (remaining - 1) >= maybeCount * 2 &&
-                (remaining - 1) % 2 == 0
-            ) {
-                i + 1
-            } else {
-                i
-            }
-            var p = payloadStart
-            while (p + 1 < bytes.size) {
-                if (bytes[p] == header) break
-                val dtc = ObdDtc.fromBytes(bytes[p], bytes[p + 1])
-                if (dtc != null) codes.add(dtc)
-                p += 2
-            }
-            i = p
+        for (frame in frames) {
+            collectDtcsInFrame(frame, header, codes)
         }
         if (codes.isEmpty() && !upper.contains(headerHex) && !isElmError(raw)) {
             return Result.success(emptyList())
@@ -552,7 +659,7 @@ object Elm327Protocol {
         if (isElmError(raw) && !upper.contains("49")) {
             return Result.failure(IllegalStateException(normalized.take(80)))
         }
-        val bytes = extractHexBytes(raw)
+        val bytes = assembleObdPayloadBytes(raw)
         if (bytes.isEmpty()) {
             return Result.failure(IllegalStateException("no hex"))
         }
@@ -666,4 +773,140 @@ object Elm327Protocol {
 
     private fun item(id: String, byte: Int, availBit: Int, incompleteBit: Int): ObdMonitorItem =
         item(id, byte, availBit, byte, incompleteBit)
+
+    /**
+     * A DTC whose high byte equals the response header is kept: lines are already
+     * one frame each, so that byte is not a new header.
+     * Legacy K-line/J1850 is header + 6 bytes and has no count byte.
+     */
+    private fun collectDtcsInFrame(bytes: List<Int>, header: Int, codes: LinkedHashSet<ObdDtc>) {
+        var i = 0
+        while (i < bytes.size) {
+            if (bytes[i] != header) {
+                i++
+                continue
+            }
+            val countIndex = i + 1
+            if (countIndex >= bytes.size) break
+            if (dtcFrameHasCountByte(bytes, countIndex)) {
+                val count = bytes[countIndex]
+                var p = countIndex + 1
+                var n = 0
+                while (n < count && p + 1 < bytes.size) {
+                    ObdDtc.fromBytes(bytes[p], bytes[p + 1])?.let { codes.add(it) }
+                    p += 2
+                    n++
+                }
+                i = p
+            } else {
+                var p = countIndex
+                while (p + 1 < bytes.size) {
+                    ObdDtc.fromBytes(bytes[p], bytes[p + 1])?.let { codes.add(it) }
+                    p += 2
+                }
+                i = bytes.size
+            }
+        }
+    }
+
+    /**
+     * [countIndex] is the first byte after the response header.
+     * A count byte fits when `remaining - 1 == count * 2` (CAN single frame, or a
+     * multi-frame already cut to its length marker / First Frame length), or when
+     * that remainder is even, longer than the counted DTCs, and the extra tail is `00`.
+     * Legacy frames have 6 bytes after the header, so `remaining - 1` is odd and
+     * this returns false.
+     */
+    private fun dtcFrameHasCountByte(bytes: List<Int>, countIndex: Int): Boolean {
+        val count = bytes[countIndex]
+        if (count !in 0..16) return false
+        val afterCount = bytes.size - countIndex - 1
+        val needed = count * 2
+        if (afterCount == needed) return true
+        if (afterCount % 2 != 0 || needed >= afterCount) return false
+        val tailStart = countIndex + 1 + needed
+        for (j in tailStart until bytes.size) {
+            if (bytes[j] != 0) return false
+        }
+        return true
+    }
+
+    private data class IndexedObdLine(val index: Int, val data: List<Int>)
+
+    private data class AthObdLine(val pci: Int, val data: List<Int>, val declaredLength: Int?)
+
+    private fun cleanObdLine(rawLine: String): String {
+        var line = rawLine.uppercase().replace(">", " ")
+        line = line.replace("SEARCHING...", "")
+        line = line.replace(Regex("""BUS\s*INIT\s*:\s*(?:\.{3}\s*)?OK"""), "")
+        line = line.replace(Regex("""NO\s*DATA"""), "")
+        return line.trim()
+    }
+
+    private fun parseIndexedObdLine(line: String): IndexedObdLine? {
+        val match = INDEXED_LINE.matchEntire(line) ?: return null
+        val index = match.groupValues[1].toIntOrNull(16) ?: return null
+        val data = hexPairs(match.groupValues[2]) ?: return null
+        if (data.isEmpty()) return null
+        return IndexedObdLine(index, data)
+    }
+
+    /**
+     * ATH1: `7E8 10 <len> …` / `7E8 21 …` / single-frame `7E8 04 …`.
+     * First Frame length is 12-bit (low nibble of the PCI plus the next byte).
+     * That length byte is not payload. A single frame is cut to the PCI length
+     * so CAN padding is not data.
+     */
+    private fun parseAthObdLine(line: String): AthObdLine? {
+        val match = ATH_LINE.matchEntire(line) ?: return null
+        val pci = match.groupValues[2].toIntOrNull(16) ?: return null
+        val dataTokens = match.groupValues[3]
+        val data = if (dataTokens.isBlank()) {
+            emptyList()
+        } else {
+            hexPairs(dataTokens) ?: return null
+        }
+        return when (pci and 0xF0) {
+            0x10 -> {
+                if (data.isEmpty()) {
+                    AthObdLine(pci, emptyList(), null)
+                } else {
+                    val length = ((pci and 0x0F) shl 8) or data[0]
+                    AthObdLine(pci, data.drop(1), length)
+                }
+            }
+            0x00 -> {
+                val length = pci and 0x0F
+                val payload = if (data.size > length) data.take(length) else data
+                AthObdLine(pci, payload, length)
+            }
+            else -> AthObdLine(pci, data, null)
+        }
+    }
+
+    /** Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) are rejected. */
+    private fun parsePlainHexLine(line: String): List<Int>? {
+        val compact = line.replace(Regex("""\s+"""), "")
+        if (compact.length < 2) return null
+        if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        return hexPairs(compact)
+    }
+
+    private fun hexPairs(text: String): List<Int>? {
+        val compact = text.replace(Regex("""\s+"""), "")
+        if (compact.isEmpty()) return emptyList()
+        if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
+        val even = if (compact.length % 2 == 0) compact else compact.dropLast(1)
+        if (even.isEmpty()) return emptyList()
+        return even.chunked(2).map { it.toInt(16) }
+    }
+
+    private val DANGEROUS_TERMINAL_SERVICES: Set<Int> = setOf(
+        0x04, 0x11, 0x14, 0x27, 0x28, 0x2E, 0x31, 0x85,
+    )
+
+    private val LENGTH_MARKER: Regex = Regex("""^[0-9A-F]{3}$""")
+    private val INDEXED_LINE: Regex = Regex("""^([0-9A-F]):\s*([0-9A-F][0-9A-F\s]*)$""")
+    private val ATH_LINE: Regex =
+        Regex("""^([0-9A-F]{3})\s+([0-9A-F]{2})(?:\s+([0-9A-F]{2}(?:\s+[0-9A-F]{2})*))?$""")
 }

@@ -42,6 +42,10 @@ object ObdRepository {
     private val _values = MutableStateFlow<Map<String, Double>>(emptyMap())
     val values: StateFlow<Map<String, Double>> = _values.asStateFlow()
 
+    /** [ObdPid.id] → time the value in [values] was stored. */
+    private val _valueAtMs = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val valueAtMs: StateFlow<Map<String, Long>> = _valueAtMs.asStateFlow()
+
     private val _dtcCodes = MutableStateFlow<List<ObdDtc>>(emptyList())
     val dtcCodes: StateFlow<List<ObdDtc>> = _dtcCodes.asStateFlow()
 
@@ -89,6 +93,9 @@ object ObdRepository {
 
     private val _vinError = MutableStateFlow<String?>(null)
     val vinError: StateFlow<String?> = _vinError.asStateFlow()
+
+    private val _vinReading = MutableStateFlow(false)
+    val vinReading: StateFlow<Boolean> = _vinReading.asStateFlow()
 
     private val _diagPackRunning = MutableStateFlow(false)
     val diagPackRunning: StateFlow<Boolean> = _diagPackRunning.asStateFlow()
@@ -242,12 +249,14 @@ object ObdRepository {
         _protocolNumber.value = null
     }
 
-    fun putValue(pidId: String, value: Double) {
+    fun putValue(pidId: String, value: Double, atMs: Long = System.currentTimeMillis()) {
         _values.update { it + (pidId to value) }
+        _valueAtMs.update { it + (pidId to atMs) }
     }
 
     fun clearValues() {
         _values.value = emptyMap()
+        _valueAtMs.value = emptyMap()
         _adapterVoltage.value = null
         _adapterVersion.value = null
     }
@@ -294,6 +303,10 @@ object ObdRepository {
 
     fun setVinError(message: String?) {
         _vinError.value = message
+    }
+
+    fun setVinReading(reading: Boolean) {
+        _vinReading.value = reading
     }
 
     fun setDiagPackRunning(running: Boolean) {
@@ -394,6 +407,15 @@ object ObdRepository {
         _connected.value = false
         clearValues()
         resetBusStats()
+        _diagPackRunning.value = false
+        _dtcReading.value = false
+        _dtcClearing.value = false
+        _discoveryRunning.value = false
+        _freezeFrameReading.value = false
+        _monitorReading.value = false
+        _mcuConfigReading.value = false
+        _rawBusy.value = false
+        _vinReading.value = false
     }
 
     fun resetAll() {
@@ -416,6 +438,7 @@ object ObdRepository {
         _vinLastReadAtMs.value = 0L
         _vinReadEverSucceeded.value = false
         _vinError.value = null
+        _vinReading.value = false
         _diagPackRunning.value = false
         _diagPackError.value = null
         _diagPackLastCompletedAtMs.value = 0L

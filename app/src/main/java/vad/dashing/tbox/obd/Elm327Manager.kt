@@ -1,19 +1,31 @@
 package vad.dashing.tbox.obd
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 
 /**
  * Owns ELM327 Bluetooth lifecycle, Mode 01 polling for interested PIDs,
@@ -25,7 +37,6 @@ class Elm327Manager(
 ) {
     companion object {
         private const val TAG = "Elm327Manager"
-        private const val POLL_IDLE_MS = 250L
         private const val BETWEEN_PIDS_MS = 40L
 
         /** Consecutive transacts without an ELM `>` prompt before forcing a reconnect. */
@@ -50,15 +61,24 @@ class Elm327Manager(
     /** In-flight connect/init session; closed immediately on [stop] to abort hung RFCOMM. */
     private val connectingSession = AtomicReference<Elm327BluetoothSession?>(null)
     private var loopJob: Job? = null
+    private val loopGeneration = AtomicInteger(0)
     private var deviceAddress: String = ""
     private var pairingPin: String = ""
-    private var reopenFailureStreak = 0
+    @Volatile private var reopenFailureStreak = 0
     /** True after RFCOMM init succeeded at least once for this [start]. */
-    private var hadSuccessfulLink = false
-    private var bondAttemptIndex = 0
-    private var silentFailureStreak = 0
-    private var lastGoodTransactMs = 0L
-    private var lastPairingAttemptMs = 0L
+    @Volatile private var hadSuccessfulLink = false
+    @Volatile private var bondAttemptIndex = 0
+    @Volatile private var silentFailureStreak = 0
+    @Volatile private var lastGoodTransactMs = 0L
+    /** ATRV keepalive while nothing is polling. At most once per [STALE_LINK_MS]. */
+    @Volatile private var lastKeepaliveMs = 0L
+    /** Consecutive NO DATA / UNABLE TO CONNECT replies across polled PIDs. */
+    @Volatile private var noDataStreak = 0
+    /** ATDP/ATDPN already re-read after a real Mode 01 reply on this session. */
+    @Volatile private var protocolRefreshedAfterData = false
+    /** [Elm327BluetoothPower.ensureEnabled] is used at most once per [start]. */
+    @Volatile private var btAutoEnableUsed = false
+    @Volatile private var lastPairingAttemptMs = 0L
     private val interestedPidIds = AtomicReference<Set<String>>(emptySet())
     private val dtcRequestPending = AtomicBoolean(false)
     private val pendingDtcRequestPending = AtomicBoolean(false)
@@ -70,6 +90,7 @@ class Elm327Manager(
     private val vinRequestPending = AtomicBoolean(false)
     private val diagPackRequestPending = AtomicBoolean(false)
     private val mcuConfigRequestPending = AtomicBoolean(false)
+    private val adapterResetPending = AtomicBoolean(false)
     private val rawQueue = ArrayDeque<String>()
     private val rawQueueLock = Any()
 
@@ -97,16 +118,23 @@ class Elm327Manager(
         }
         if (running && mac == deviceAddress && loopJob?.isActive == true) return
         stopInternal(clearInterest = false)
+        val generation = loopGeneration.incrementAndGet()
         deviceAddress = mac
         hadSuccessfulLink = false
         reopenFailureStreak = 0
         bondAttemptIndex = 0
         lastPairingAttemptMs = 0L
+        silentFailureStreak = 0
+        lastGoodTransactMs = 0L
+        lastKeepaliveMs = 0L
+        noDataStreak = 0
+        protocolRefreshedAfterData = false
+        btAutoEnableUsed = false
         running = true
         ObdRepository.setLastError(null)
         ObdRepository.setStatus("starting")
-        loopJob = scope.launch(Dispatchers.IO) {
-            runLoop()
+        loopJob = scope.launch(Dispatchers.IO + ElmLoopGen(generation)) {
+            runLoop(generation)
         }
     }
 
@@ -124,17 +152,24 @@ class Elm327Manager(
 
     private fun stopInternal(clearInterest: Boolean) {
         running = false
+        loopGeneration.incrementAndGet()
         loopJob?.cancel()
         loopJob = null
         if (clearInterest) {
             interestedPidIds.set(emptySet())
         }
         connectingSession.getAndSet(null)?.close()
-        scope.launch(Dispatchers.IO) {
+        // Detach under the same lock that stores a session, then close only that socket.
+        // The close itself stays off this caller so a hung RFCOMM read cannot block start().
+        val detached = runBlocking {
             sessionMutex.withLock {
-                session?.close()
+                val current = session
                 session = null
+                current
             }
+        }
+        if (detached != null) {
+            scope.launch(Dispatchers.IO) { detached.close() }
         }
         ObdRepository.resetConnectionState()
     }
@@ -240,6 +275,15 @@ class Elm327Manager(
         mcuConfigRequestPending.set(true)
     }
 
+    /** Re-init the live session. [Elm327Protocol.INIT_COMMANDS] already starts with ATZ. */
+    fun requestAdapterReset() {
+        if (!ObdRepository.connected.value) {
+            ObdRepository.setLastError("not_connected")
+            return
+        }
+        adapterResetPending.set(true)
+    }
+
     /**
      * Queue a raw ELM command (AT or hex). Executed by [runLoop] between polls;
      * raw response is appended to [ObdRepository.rawLog]. Empty lines are ignored.
@@ -252,6 +296,9 @@ class Elm327Manager(
             rawQueue.addLast(trimmed)
         }
     }
+
+    private fun rawQueueHasPending(): Boolean =
+        synchronized(rawQueueLock) { rawQueue.isNotEmpty() }
 
     private fun pollRawQueue(): List<String> {
         val drained = mutableListOf<String>()
@@ -296,18 +343,27 @@ class Elm327Manager(
             monitorStatusRequestPending.get() ||
             vinRequestPending.get() ||
             diagPackRequestPending.get() ||
-            mcuConfigRequestPending.get()
+            mcuConfigRequestPending.get() ||
+            adapterResetPending.get()
 
-    private suspend fun runLoop() {
-        while (scope.isActive && running) {
+    private suspend fun runLoop(generation: Int) {
+        while (scope.isActive && running && generation == loopGeneration.get()) {
             try {
-                ensureSession()
-                val sess = sessionMutex.withLock { session } ?: continue
+                ensureSession(generation)
+                if (generation != loopGeneration.get()) return
+                val sess = sessionMutex.withLock { session }
+                if (sess == null) {
+                    delay(ObdPollBackoff.LOOP_IDLE_MS)
+                    continue
+                }
                 if (diagPackRequestPending.getAndSet(false)) {
                     runDiagPack(sess)
                 }
                 if (mcuConfigRequestPending.getAndSet(false)) {
                     runReadMcuConfig(sess)
+                }
+                if (adapterResetPending.getAndSet(false)) {
+                    runAdapterReset(sess)
                 }
                 if (discoveryRequestPending.getAndSet(false)) {
                     runPidDiscovery(sess)
@@ -340,15 +396,18 @@ class Elm327Manager(
                     throw Elm327DeadLinkException("no ELM response x$silentFailureStreak")
                 }
                 pollInterested(sess)
-                delay(POLL_IDLE_MS)
+                maybeIdleKeepalive(sess, generation)
+                delay(ObdPollBackoff.LOOP_IDLE_MS)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
+                if (generation != loopGeneration.get()) return
                 Log.w(TAG, "loop error: ${e.message}")
                 ObdRepository.setConnected(false)
                 ObdRepository.setLastError(e.message ?: e.javaClass.simpleName)
                 ObdRepository.setStatus("reconnecting")
                 sessionMutex.withLock {
+                    if (generation != loopGeneration.get()) return@withLock
                     session?.close()
                     session = null
                 }
@@ -363,7 +422,7 @@ class Elm327Manager(
         }
     }
 
-    private suspend fun ensureSession() {
+    private suspend fun ensureSession(generation: Int) {
         sessionMutex.withLock {
             val existing = session
             if (existing != null && existing.isOpen) {
@@ -381,16 +440,11 @@ class Elm327Manager(
             }
         }
         // Do not hold [sessionMutex] across connect/init — otherwise stop() cannot close a hung socket.
+        if (!awaitConnectPermission(generation)) return
+        ensureBluetoothRadio()
+        if (!running || generation != loopGeneration.get() || !Elm327BluetoothPower.isEnabled()) return
         ObdRepository.setStatus("connecting")
         ObdRepository.setConnected(false)
-        if (!Elm327BluetoothPower.isEnabled()) {
-            ObdRepository.setStatus("enabling_bt")
-            val on = Elm327BluetoothPower.ensureEnabled(context)
-            if (!on) {
-                error("Bluetooth disabled")
-            }
-            if (!running) return
-        }
         maybePairDevice()
         if (!running) return
         val s = Elm327BluetoothSession(deviceAddress)
@@ -404,31 +458,44 @@ class Elm327Manager(
             reopenFailureStreak,
         )
         try {
+            protocolRefreshedAfterData = false
             withContext(Dispatchers.IO) {
                 s.open(maxAttempts = rfcommAttempts, connectTimeoutMs = connectTimeoutMs)
-                if (!running) {
+                if (!running || generation != loopGeneration.get()) {
                     s.close()
                     return@withContext
                 }
                 val initRsp = s.runInit()
                 Log.i(TAG, "init: $initRsp")
-                ObdRepository.setAdapterVersion(Elm327Protocol.parseAdapterVersion(initRsp))
+                var identity = initRsp
+                if (!Elm327Protocol.looksLikeElm327(identity)) {
+                    val ati = s.transact("ATI", timeoutMs = 4_000L)
+                    identity = identity + "\n" + ati
+                    if (!Elm327Protocol.looksLikeElm327(ati)) {
+                        error("not_elm327")
+                    }
+                }
+                ObdRepository.setAdapterVersion(Elm327Protocol.parseAdapterVersion(identity))
                 refreshProtocolInfo(s)
             }
-            if (!running) {
+            if (!running || generation != loopGeneration.get()) {
                 s.close()
                 return
             }
-            sessionMutex.withLock {
-                if (!running) {
+            val stored = sessionMutex.withLock {
+                if (!running || generation != loopGeneration.get()) {
                     s.close()
-                    return
+                    false
+                } else {
+                    session = s
+                    true
                 }
-                session = s
             }
+            if (!stored) return
             reopenFailureStreak = 0
             hadSuccessfulLink = true
             silentFailureStreak = 0
+            noDataStreak = 0
             lastGoodTransactMs = System.currentTimeMillis()
             ObdRepository.setConnected(true)
             ObdRepository.setStatus("connected")
@@ -438,6 +505,53 @@ class Elm327Manager(
             throw e
         } finally {
             connectingSession.compareAndSet(s, null)
+        }
+    }
+
+    /**
+     * API 31+ needs BLUETOOTH_CONNECT. Without it, wait instead of throwing
+     * SecurityException on every reconnect.
+     */
+    private suspend fun awaitConnectPermission(generation: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        if (hasBluetoothConnect()) return true
+        while (scope.isActive && running && generation == loopGeneration.get()) {
+            if (hasBluetoothConnect()) return true
+            ObdRepository.setStatus("no_permission")
+            ObdRepository.setConnected(false)
+            ObdRepository.setLastError("no_permission")
+            delay(5_000L)
+        }
+        return false
+    }
+
+    @SuppressLint("InlinedApi")
+    private fun hasBluetoothConnect(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.BLUETOOTH_CONNECT,
+        ) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * One [Elm327BluetoothPower.ensureEnabled] per [start]. If the radio is still off
+     * (the user switched it off), wait without calling enable() again.
+     */
+    private suspend fun ensureBluetoothRadio() {
+        if (!btAutoEnableUsed) {
+            btAutoEnableUsed = true
+            if (!Elm327BluetoothPower.isEnabled()) {
+                ObdRepository.setStatus("enabling_bt")
+                Elm327BluetoothPower.ensureEnabled(context)
+                if (!running) return
+            }
+        }
+        if (Elm327BluetoothPower.isEnabled()) return
+        ObdRepository.setStatus("bt_off")
+        ObdRepository.setConnected(false)
+        while (scope.isActive && running && !Elm327BluetoothPower.isEnabled()) {
+            withTimeoutOrNull(5_000L) {
+                Elm327BluetoothPower.enabledFlow(context).first { enabled -> enabled }
+            }
         }
     }
 
@@ -477,9 +591,20 @@ class Elm327Manager(
 
     private suspend fun pollInterested(sess: Elm327BluetoothSession) {
         val ids = interestedPidIds.get()
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) {
+            noDataStreak = 0
+            return
+        }
+        if (!awaitPollBackoff(ids)) {
+            if (interestedPidIds.get().isEmpty()) noDataStreak = 0
+            return
+        }
         for (id in ids) {
             if (!running || hasHighPriorityRequest()) {
+                return
+            }
+            if (interestedPidIds.get().isEmpty()) {
+                noDataStreak = 0
                 return
             }
             val pid = ObdPid.fromId(id) ?: continue
@@ -492,14 +617,25 @@ class Elm327Manager(
                             ObdRepository.setAdapterVoltage(v)
                             ObdRepository.putValue(pid.id, v)
                         }
+                        noDataStreak = ObdPollBackoff.nextStreak(
+                            noDataStreak,
+                            noDataOrUnable = v == null && ObdPollBackoff.isNoDataOrUnable(raw),
+                            goodData = v != null,
+                        )
                     }
                     else -> {
                         val modePid = pid.mode01Pid ?: return@withContext
                         val raw = timedTransact(sess, Elm327Protocol.mode01Request(modePid))
                         val data = Elm327Protocol.parseMode01DataBytes(raw, modePid)
-                            ?: return@withContext
-                        val value = pid.decodeMode01(data) ?: return@withContext
-                        ObdRepository.putValue(pid.id, value)
+                        val value = data?.let { pid.decodeMode01(it) }
+                        if (value != null) {
+                            ObdRepository.putValue(pid.id, value)
+                        }
+                        noDataStreak = ObdPollBackoff.nextStreak(
+                            noDataStreak,
+                            noDataOrUnable = value == null && ObdPollBackoff.isNoDataOrUnable(raw),
+                            goodData = value != null,
+                        )
                     }
                 }
             }
@@ -507,14 +643,77 @@ class Elm327Manager(
         }
     }
 
-    private fun timedTransact(
+    /**
+     * [ObdPollBackoff.BACKOFF_MS] in [ObdPollBackoff.LOOP_IDLE_MS] slices.
+     * Returns false when a higher-priority request, the raw queue, a stop, or a
+     * new interest set should run before the rest of the wait.
+     */
+    private suspend fun awaitPollBackoff(idsAtStart: Set<String>): Boolean {
+        var remaining = ObdPollBackoff.roundDelayMs(noDataStreak)
+        while (remaining > 0L) {
+            val slice = minOf(ObdPollBackoff.LOOP_IDLE_MS, remaining)
+            delay(slice)
+            remaining -= slice
+            if (ObdPollBackoff.shouldAbortBackoffWait(
+                    running = running,
+                    highPriority = hasHighPriorityRequest(),
+                    rawQueueNonEmpty = rawQueueHasPending(),
+                    interestUnchanged = interestedPidIds.get() == idsAtStart,
+                )
+            ) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /**
+     * Idle link (no widgets, no pending request) still has to notice a dead socket.
+     * ATRV at most once per [STALE_LINK_MS]; silent timeouts use the usual streak.
+     */
+    private suspend fun maybeIdleKeepalive(sess: Elm327BluetoothSession, generation: Int) {
+        if (generation != loopGeneration.get()) return
+        if (interestedPidIds.get().isNotEmpty()) return
+        if (hasHighPriorityRequest() || rawQueueHasPending()) return
+        val now = System.currentTimeMillis()
+        if (lastGoodTransactMs == 0L) return
+        if (now - lastGoodTransactMs < STALE_LINK_MS) return
+        if (now - lastKeepaliveMs < STALE_LINK_MS) return
+        lastKeepaliveMs = now
+        withContext(Dispatchers.IO) {
+            timedTransact(sess, Elm327Protocol.ADAPTER_VOLTAGE_REQUEST)
+        }
+    }
+
+    private suspend fun transactMode02(
+        sess: Elm327BluetoothSession,
+        pid: Int,
+        timeoutMs: Long,
+    ): String {
+        val raw = withContext(Dispatchers.IO) {
+            timedTransact(sess, Elm327Protocol.mode02Request(pid), timeoutMs = timeoutMs)
+        }
+        if (!Elm327Protocol.mode02ShouldRetryLegacy(raw)) return raw
+        return withContext(Dispatchers.IO) {
+            timedTransact(sess, Elm327Protocol.mode02LegacyRequest(pid), timeoutMs = timeoutMs)
+        }
+    }
+
+    private suspend fun timedTransact(
         sess: Elm327BluetoothSession,
         command: String,
         timeoutMs: Long = 4_000L,
     ): String {
+        val generation = coroutineContext[ElmLoopGen]?.id
+        if (generation != null && generation != loopGeneration.get()) {
+            throw CancellationException("elm loop superseded")
+        }
         val t0 = System.currentTimeMillis()
         val raw = sess.transact(command, timeoutMs = timeoutMs)
         val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(0L)
+        if (generation != null && generation != loopGeneration.get()) {
+            throw CancellationException("elm loop superseded")
+        }
         if (Elm327Protocol.isSilentTimeout(raw, elapsed, timeoutMs)) {
             // No `>` prompt: the adapter never answered. Count it — a silently dead
             // RFCOMM link throws no IOException, so without this the loop hangs forever.
@@ -531,19 +730,46 @@ class Elm327Manager(
             } else {
                 ObdRepository.noteBusOk(elapsed)
             }
+            maybeRefreshProtocolAfterMode01(sess, command, raw)
         }
         return raw
     }
 
-    private fun refreshProtocolInfo(sess: Elm327BluetoothSession) {
-        runCatching {
+    /** ATDP right after ATSP0 still says AUTO. Read it again after real Mode 01 data. */
+    private suspend fun maybeRefreshProtocolAfterMode01(
+        sess: Elm327BluetoothSession,
+        command: String,
+        raw: String,
+    ) {
+        if (protocolRefreshedAfterData) return
+        val compact = command.trim().uppercase().replace(" ", "")
+        if (!compact.startsWith("01")) return
+        if (Elm327Protocol.isElmError(raw)) return
+        val bytes = Elm327Protocol.assembleObdPayloadBytes(raw)
+        if (bytes.windowed(2).none { it[0] == 0x41 }) return
+        protocolRefreshedAfterData = true
+        refreshProtocolInfo(sess)
+    }
+
+    private suspend fun refreshProtocolInfo(sess: Elm327BluetoothSession) {
+        try {
             val desc = timedTransact(sess, Elm327Protocol.PROTOCOL_DESC_REQUEST, timeoutMs = 3_000L)
             ObdRepository.setProtocolDescription(Elm327Protocol.parseAtTextResponse(desc))
-        }.onFailure { if (it is Elm327DeadLinkException) throw it }
-        runCatching {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Elm327DeadLinkException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        try {
             val num = timedTransact(sess, Elm327Protocol.PROTOCOL_NUM_REQUEST, timeoutMs = 3_000L)
             ObdRepository.setProtocolNumber(Elm327Protocol.parseAtTextResponse(num))
-        }.onFailure { if (it is Elm327DeadLinkException) throw it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Elm327DeadLinkException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     private enum class DtcKind { STORED, PENDING, PERMANENT }
@@ -574,6 +800,8 @@ class Elm327Manager(
                 },
                 onFailure = { e -> ObdRepository.setDtcError(e.message ?: "dtc_failed") },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDtcError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -591,6 +819,8 @@ class Elm327Manager(
                 onSuccess = { ObdRepository.clearDtcListsAfterSuccessfulClear() },
                 onFailure = { e -> ObdRepository.setDtcError(e.message ?: "clear_failed") },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDtcError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -628,6 +858,8 @@ class Elm327Manager(
             Log.i(TAG, "PID discovery: ${supported.size} pids")
             onPidDiscoverySuccess?.invoke(supported, atMs)
             ObdRepository.setDiscoveryError(null)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDiscoveryError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -642,13 +874,11 @@ class Elm327Manager(
         ObdRepository.setFreezeFrameReading(true)
         ObdRepository.setFreezeFrameError(null)
         try {
-            val dtcRaw = withContext(Dispatchers.IO) {
-                timedTransact(
-                    sess,
-                    Elm327Protocol.mode02Request(Elm327Protocol.FREEZE_FRAME_DTC_PID),
-                    timeoutMs = 8_000L,
-                )
-            }
+            val dtcRaw = transactMode02(
+                sess,
+                Elm327Protocol.FREEZE_FRAME_DTC_PID,
+                timeoutMs = 8_000L,
+            )
             val dtc = Elm327Protocol.parseFreezeFrameDtc(dtcRaw).getOrElse { e ->
                 ObdRepository.setFreezeFrameError(e.message ?: "ff_dtc_failed")
                 return
@@ -672,9 +902,7 @@ class Elm327Manager(
             for (modePid in toRead) {
                 if (!running) break
                 val obdPid = knownByModePid[modePid] ?: continue
-                val raw = withContext(Dispatchers.IO) {
-                    timedTransact(sess, Elm327Protocol.mode02Request(modePid), timeoutMs = 6_000L)
-                }
+                val raw = transactMode02(sess, modePid, timeoutMs = 6_000L)
                 val data = Elm327Protocol.parseMode02DataBytes(raw, modePid) ?: continue
                 val value = obdPid.decodeMode01(data) ?: continue
                 values[obdPid.id] = value
@@ -683,6 +911,8 @@ class Elm327Manager(
 
             Log.i(TAG, "freeze frame: dtc=${dtc?.code} values=${values.size}")
             ObdRepository.setFreezeFrameSuccess(dtc = dtc, values = values)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setFreezeFrameError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -700,13 +930,7 @@ class Elm327Manager(
         var pages = 0
         while (running && pages < 8) {
             pages++
-            val raw = withContext(Dispatchers.IO) {
-                timedTransact(
-                    sess,
-                    Elm327Protocol.mode02Request(bitfieldPid),
-                    timeoutMs = 8_000L,
-                )
-            }
+            val raw = transactMode02(sess, bitfieldPid, timeoutMs = 8_000L)
             val page = Elm327Protocol.parseMode02PidSupportBitfield(raw, bitfieldPid).getOrElse {
                 return if (pages == 1) null else supported
             }
@@ -740,6 +964,8 @@ class Elm327Manager(
                 "monitor: mil=${since.milOn} dtcCount=${since.confirmedDtcCount} spark=${since.sparkIgnition} cycle=${cycle != null}",
             )
             ObdRepository.setMonitorSuccess(sinceCleared = since, thisCycle = cycle)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setMonitorError(e.message ?: e.javaClass.simpleName)
         } finally {
@@ -748,6 +974,7 @@ class Elm327Manager(
     }
 
     private suspend fun readVin(sess: Elm327BluetoothSession) {
+        ObdRepository.setVinReading(true)
         ObdRepository.setVinError(null)
         try {
             val raw = withContext(Dispatchers.IO) {
@@ -757,8 +984,12 @@ class Elm327Manager(
                 onSuccess = { ObdRepository.setVinSuccess(it) },
                 onFailure = { e -> ObdRepository.setVinError(e.message ?: "vin_failed") },
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setVinError(e.message ?: e.javaClass.simpleName)
+        } finally {
+            ObdRepository.setVinReading(false)
         }
     }
 
@@ -775,6 +1006,8 @@ class Elm327Manager(
      * search) and the clone ELM answers UNABLE TO CONNECT on the quiet bus
      * without the explicit protocol. UDS payload: `62 DE AD` + 38 bytes;
      * anything shorter is a truncated transfer, not a success.
+     * Every exit, including errors, restores OBD defaults (`ATCRA`, `ATFC SM 0`,
+     * `ATSH 7DF`, `ATSP0`) so Mode 01/09 polling is not left on the MCU filter.
      */
     private suspend fun runReadMcuConfig(sess: Elm327BluetoothSession) {
         ObdRepository.setMcuConfigReading(true)
@@ -846,10 +1079,58 @@ class Elm327Manager(
             }
             val configBytes = payload.drop(3)
             ObdRepository.setMcuConfigSuccess(configBytes.map { it.toByte() }.toByteArray())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setMcuConfigError(e.message ?: e.javaClass.simpleName)
         } finally {
-            ObdRepository.setMcuConfigReading(false)
+            try {
+                if (running && coroutineContext.isActive) {
+                    restoreObdAdapterDefaults(sess)
+                }
+            } finally {
+                ObdRepository.setMcuConfigReading(false)
+            }
+        }
+    }
+
+    /** Clear the MCU receive filter and flow-control header left by [runReadMcuConfig]. */
+    private suspend fun restoreObdAdapterDefaults(sess: Elm327BluetoothSession) {
+        val steps = listOf("ATCRA", "ATFC SM 0", "ATSH 7DF", "ATSP0")
+        for (cmd in steps) {
+            if (!running) return
+            val raw = withContext(Dispatchers.IO) {
+                timedTransact(sess, cmd, timeoutMs = RAW_AT_TIMEOUT_MS)
+            }
+            ObdRepository.appendRawLog("> $cmd")
+            ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
+        }
+        protocolRefreshedAfterData = false
+    }
+
+    private suspend fun runAdapterReset(sess: Elm327BluetoothSession) {
+        ObdRepository.setRawBusy(true)
+        try {
+            for (cmd in Elm327Protocol.INIT_COMMANDS) {
+                if (!running) return
+                val timeoutMs = if (cmd.equals("ATZ", ignoreCase = true)) 8_000L else RAW_AT_TIMEOUT_MS
+                ObdRepository.appendRawLog("> $cmd")
+                val raw = withContext(Dispatchers.IO) {
+                    timedTransact(sess, cmd, timeoutMs = timeoutMs)
+                }
+                ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(raw).ifBlank { "(no response)" })
+                if (cmd.equals("ATZ", ignoreCase = true)) delay(800)
+            }
+            noDataStreak = 0
+            protocolRefreshedAfterData = false
+            refreshProtocolInfo(sess)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ObdRepository.appendRawLog("!! ${e.message ?: e.javaClass.simpleName}")
+            if (e is Elm327DeadLinkException) throw e
+        } finally {
+            ObdRepository.setRawBusy(false)
         }
     }
 
@@ -878,11 +1159,19 @@ class Elm327Manager(
             readVin(sess)
             ObdRepository.setDiagPackCompleted()
             Log.i(TAG, "diag pack completed")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ObdRepository.setDiagPackError(e.message ?: e.javaClass.simpleName)
+        } finally {
             ObdRepository.setDiagPackRunning(false)
         }
     }
+}
+
+/** Generation of the [Elm327Manager] loop that is allowed to store a session and bump streaks. */
+private class ElmLoopGen(val id: Int) : AbstractCoroutineContextElement(ElmLoopGen) {
+    companion object Key : CoroutineContext.Key<ElmLoopGen>
 }
 
 /**
@@ -904,11 +1193,9 @@ object ObdInterestAggregator {
 
     fun setSourcePids(sourceId: String, pidIds: Set<String>) {
         synchronized(lock) {
-            if (pidIds.isEmpty()) {
-                sources.remove(sourceId)
-            } else {
-                sources[sourceId] = pidIds.map { ObdPid.normalizeId(it) }.toSet()
-            }
+            val next = sourcesAfterUpdate(sources, sourceId, pidIds)
+            sources.clear()
+            sources.putAll(next)
             pushLocked()
         }
     }
@@ -983,8 +1270,37 @@ object ObdInterestAggregator {
         }
     }
 
+    fun requestAdapterReset() {
+        synchronized(lock) {
+            manager?.requestAdapterReset()
+        }
+    }
+
     private fun pushLocked() {
-        val union = sources.values.flatten().toSet()
-        manager?.setInterestedPids(union)
+        manager?.setInterestedPids(unionPids(sources))
+    }
+
+    internal fun resetForTests() {
+        synchronized(lock) {
+            sources.clear()
+            manager = null
+        }
     }
 }
+
+internal fun sourcesAfterUpdate(
+    sources: Map<String, Set<String>>,
+    sourceId: String,
+    pidIds: Set<String>,
+): Map<String, Set<String>> {
+    val next = sources.toMutableMap()
+    if (pidIds.isEmpty()) {
+        next.remove(sourceId)
+    } else {
+        next[sourceId] = pidIds.map { ObdPid.normalizeId(it) }.toSet()
+    }
+    return next
+}
+
+internal fun unionPids(sources: Map<String, Set<String>>): Set<String> =
+    sources.values.flatten().toSet()

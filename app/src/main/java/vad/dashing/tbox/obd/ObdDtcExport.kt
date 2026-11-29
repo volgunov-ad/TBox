@@ -1,6 +1,8 @@
 package vad.dashing.tbox.obd
 
+import android.content.Context
 import vad.dashing.tbox.ThemeBundleExport
+import vad.dashing.tbox.valueToString
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -71,7 +73,11 @@ object ObdDtcExport {
         return "$FILE_PREFIX$ts.$FILE_EXTENSION"
     }
 
-    fun formatText(snapshot: Snapshot): String {
+    /**
+     * [unitLabels] is pid id → already resolved unit text (`rpm` → `об/мин`).
+     * Missing labels omit the unit. Numbers use the PID's [ObdPid.defaultAccuracy].
+     */
+    fun formatText(snapshot: Snapshot, unitLabels: Map<String, String> = emptyMap()): String {
         val timeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         fun ts(ms: Long): String =
             if (ms > 0L) timeFmt.format(Date(ms)) else "—"
@@ -134,10 +140,8 @@ object ObdDtcExport {
                 ffCode?.let { code ->
                     ObdDtcCatalog.description(code)?.let { appendLine("  $it") }
                 }
-                val byId = ObdPid.entries.associateBy { it.id }
                 for ((id, value) in snapshot.freezeFrameValues.toSortedMap()) {
-                    val label = byId[id]?.id ?: id
-                    appendLine("$label=$value")
+                    appendLine(formatFreezeFrameLine(id, value, unitLabels[id]))
                 }
             }
         }
@@ -177,9 +181,26 @@ object ObdDtcExport {
         }
     }
 
-    fun writeToDownloads(snapshot: Snapshot = snapshotFromRepository()): File {
+    fun formatFreezeFrameLine(id: String, value: Double, unitLabel: String?): String {
+        val pid = ObdPid.fromId(id)
+        val label = pid?.id ?: id
+        val number = valueToString(value, accuracy = pid?.defaultAccuracy ?: 1)
+        val unit = unitLabel?.trim().orEmpty()
+        return if (unit.isEmpty()) "$label=$number" else "$label=$number $unit"
+    }
+
+    fun unitLabels(context: Context): Map<String, String> =
+        ObdPid.entries.mapNotNull { pid ->
+            val res = pid.unitRes ?: return@mapNotNull null
+            pid.id to context.getString(res)
+        }.toMap()
+
+    fun writeToDownloads(
+        context: Context,
+        snapshot: Snapshot = snapshotFromRepository(),
+    ): File {
         val dest = File(ThemeBundleExport.downloadsDir(), fileName(snapshot.exportedAtMs))
-        dest.writeText(formatText(snapshot), Charsets.UTF_8)
+        dest.writeText(formatText(snapshot, unitLabels(context)), Charsets.UTF_8)
         return dest
     }
 }
