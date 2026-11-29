@@ -139,6 +139,7 @@ internal object PhraseIntentResolver {
      * «сейчас ночная тема?» reads the theme.
      * «выключи авто тему» does not enable auto theme.
      * «включи спорт режим» / «климат» after that dismissal is that device, not dark.
+     * «зачем ночная тема, спорт режим» is that mode. «не спорт» and «тема и спорт» hold.
      */
     private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
         if (!CommandMatch.mentionsThemeWord(phrase)) {
@@ -177,16 +178,7 @@ internal object PhraseIntentResolver {
         }
         if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
             if (CommandMatch.finiteCommandSkipsTheme(phrase, catalog)) return null
-            // «зачем выключать ночную тему, спорт режим» has no «включи».
-            // One mode is that drive command. Two modes, or an extra object, ask.
-            // «зачем выключать ночную тему» with nothing after it stays a hold.
-            when (CommandMatch.themeQuestionDriveTail(phrase)) {
-                CommandMatch.DriveTail.Unique -> return null
-                CommandMatch.DriveTail.Ambiguous ->
-                    return VoiceIntent.Clarify(CommandMatch.DRIVE_CLARIFY)
-                CommandMatch.DriveTail.None ->
-                    return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
-            }
+            return themeQuestionTail(phrase, catalog)
         }
         if (CommandMatch.isNegatedCommand(phrase) ||
             CommandMatch.isStatusInquiry(phrase) ||
@@ -208,6 +200,56 @@ internal object PhraseIntentResolver {
             return VoiceIntent.InvokeAction(action, matchedAlias = "тема", score = 900)
         }
         return null
+    }
+
+    /**
+     * «зачем ночная тема, спорт режим» and «зачем выключать ночную тему, спорт режим»
+     * name one drive mode. «не спорт» and «тема и спорт» do not.
+     * The mode comes from the catalog `voiceAliasesRu` list.
+     */
+    private fun themeQuestionTail(phrase: String, catalog: ApiCatalog): VoiceIntent =
+        when (CommandMatch.themeQuestionDriveTail(phrase)) {
+            CommandMatch.DriveTail.Unique ->
+                driveActionForQuestionTail(phrase, catalog)
+                    ?: VoiceIntent.Clarify(CommandMatch.DRIVE_CLARIFY)
+            CommandMatch.DriveTail.Ambiguous ->
+                VoiceIntent.Clarify(CommandMatch.DRIVE_CLARIFY)
+            CommandMatch.DriveTail.Refused,
+            CommandMatch.DriveTail.None ->
+                VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+        }
+
+    /**
+     * One spoken mode selects the drive action whose alias names it.
+     * A second drive action (6DCT) loses when its alias does not name that mode.
+     */
+    private fun driveActionForQuestionTail(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        val normalized = TextNormalizer.normalize(phrase)
+        var bestAction: CatalogAction? = null
+        var bestAlias = ""
+        var bestScore = -1
+        for (action in catalog.actionTypes) {
+            if (!AliasNluMatcher.isVoiceInvokable(action) || !CommandMatch.isDriveMode(action)) {
+                continue
+            }
+            val aliases = ArrayList<String>(action.voiceAliasesRu.size + 1)
+            action.label?.let { aliases.add(it) }
+            aliases.addAll(action.voiceAliasesRu)
+            for (alias in aliases) {
+                if (!CommandMatch.allowsInvokeAlias(action, phrase, alias)) continue
+                val normAlias = TextNormalizer.normalize(alias)
+                if (normAlias.isEmpty()) continue
+                var score = normAlias.length
+                if (normalized.contains(normAlias)) score += 1000
+                if (score > bestScore) {
+                    bestScore = score
+                    bestAction = action
+                    bestAlias = normAlias
+                }
+            }
+        }
+        val action = bestAction ?: return null
+        return VoiceIntent.InvokeAction(action, matchedAlias = bestAlias, score = 900)
     }
 
     /**

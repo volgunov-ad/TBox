@@ -453,12 +453,16 @@ internal object CommandMatch {
      * the «включи» names another device from the catalog. The infinitive
      * «выключать» alone does not cancel a bare follow-up.
      * «дневной свет» and «ходовые огни» are lights, not this dismissal.
+     * «зачем/почему/когда ночная тема, спорт режим» has no dismiss verb.
+     * A mode tail is still not a night-theme write, and neither is
+     * «не спорт» or «тема и спорт».
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
         if (isThemeStatusQuestion(phrase)) return false
         if (namesDismissableTheme(phrase)) {
             if (laterEnableRevivesTheme(phrase)) return false
             if (spokenTokens(phrase).any { isThemeDismissVerb(it) }) return true
+            if (themeQuestionDriveTail(phrase) != DriveTail.None) return true
             return binaryOn(phrase) == false
         }
         return dismissesBareThemeMode(phrase)
@@ -736,8 +740,8 @@ internal object CommandMatch {
         val reasonAt = reasonIndex(words)
         val imperativeAt = words.indexOfFirst { isFiniteImperative(it) }
         if (reasonAt >= 0 && imperativeAt < 0) {
-            // «зачем выключать ночную тему, спорт режим» names a mode.
-            // The infinitive is the question; the mode is the command.
+            // «зачем ночная тема, спорт режим» names one mode.
+            // «не спорт» and «тема и спорт» stay questions.
             if (themeQuestionDriveTail(phrase) == DriveTail.Unique) return false
             return true
         }
@@ -960,14 +964,20 @@ internal object CommandMatch {
     }
 
     /**
-     * After «зачем выключать ночную тему», a drive-mode name with no verb.
-     * [Unique] is one mode («спорт режим»). [Ambiguous] names a mode and
-     * also something else («спорт и эко», «спорт режим руля»).
+     * After a reason-word theme question with no finite command, the drive-mode tail.
+     * [Unique] is one mode («спорт режим»), with or without «выключи».
+     * [Ambiguous] names a mode and also something else («спорт и эко», «спорт режим руля»).
+     * [Refused] is «не спорт» or «и» / «или» tying the theme to the mode.
      * [None] is not that shape: a finite «включи», no mode, or no theme question.
      */
-    internal enum class DriveTail { None, Unique, Ambiguous }
+    internal enum class DriveTail { None, Unique, Ambiguous, Refused }
 
     internal fun themeQuestionDriveTail(phrase: String): DriveTail {
+        val words = spokenTokens(phrase)
+        if (reasonIndex(words) < 0) return DriveTail.None
+        if (words.any { isFiniteImperative(it) }) return DriveTail.None
+        if (!namesDismissableTheme(phrase)) return DriveTail.None
+        if (themeTiedToDriveMode(words) || driveModeTailNegated(words)) return DriveTail.Refused
         val tail = themeDismissTail(phrase) ?: return DriveTail.None
         if (tail.isEmpty() || tail.none { isSpokenDriveMode(it) }) return DriveTail.None
         val modes = tail.mapNotNull { driveModeFamily(it) }.distinct()
@@ -977,9 +987,49 @@ internal object CommandMatch {
     }
 
     /**
+     * «ночная тема и спорт режим» ties the theme and the mode.
+     * «спорт и эко» is two modes: «и» sits after the first mode.
+     */
+    private fun themeTiedToDriveMode(words: List<String>): Boolean {
+        val themeAt = words.indexOfFirst { isThemeWord(it) || isSpokenThemeMode(it) }
+        val modeAt = words.indexOfFirst { isSpokenDriveMode(it) }
+        if (themeAt < 0 || modeAt < 0) return false
+        val from = minOf(themeAt, modeAt) + 1
+        val to = maxOf(themeAt, modeAt)
+        if (from >= to) return false
+        return words.subList(from, to).any { it == "и" || it == "или" }
+    }
+
+    /** «не спорт режим» / «не в спорт». «не» before the infinitive is not this. */
+    private fun driveModeTailNegated(words: List<String>): Boolean {
+        val modes = words.indices.filter { isSpokenDriveMode(words[it]) }
+        if (modes.isEmpty()) return false
+        return modes.all { driveModeNegatedAt(words, it) }
+    }
+
+    private fun driveModeNegatedAt(words: List<String>, modeAt: Int): Boolean {
+        var back = modeAt - 1
+        while (back >= 0) {
+            val token = words[back]
+            if (token == "не" || token == "ни") return true
+            if (token in NEGATION_GLUE || token in ANAPHORA || token.startsWith("режим")) {
+                back--
+                continue
+            }
+            if (token in DROP && token != "и" && token != "или" && token != "а" && token != "но") {
+                back--
+                continue
+            }
+            return false
+        }
+        return false
+    }
+
+    /**
      * Words after a reason-word theme question that has no finite command.
      * Null when this is not that question. «режим» is a theme word here,
      * so «спорт режим» keeps «спорт».
+     * «не» and «и» are dropped by this filter; [themeQuestionDriveTail] judges them first.
      */
     private fun themeDismissTail(phrase: String): List<String>? {
         val words = spokenTokens(phrase)

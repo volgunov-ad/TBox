@@ -1631,6 +1631,121 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun themeQuestionWithoutDismiss_writesDriveModeNotDark() {
+        val driveWrite = catalog.actionTypes.first { it.propertyId == DRIVE }.write
+            ?: error("drive mode write schema")
+        val richer = catalog.copy(
+            signals = listOf(
+                signal(
+                    "drive_mode",
+                    "Режим движения",
+                    listOf("режим езды", "драйв мод", "какой режим"),
+                ),
+            ) + catalog.signals,
+            actionTypes = listOf(
+                command(
+                    propertyId = 149,
+                    label = "Режим движения 6DCT",
+                    aliases = listOf("режим движения 6dct"),
+                    signalId = "drive_mode_6dct",
+                    write = driveWrite,
+                ),
+            ) + catalog.actionTypes,
+        )
+        val hu = richer.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val sport = listOf(
+            "зачем ночная тема, спорт режим",
+            "почему ночная тема, спорт режим",
+            "когда ночная тема, спорт режим",
+            "зачем дневная тема, спорт режим",
+        )
+        val eco = listOf(
+            "почему ночная тема, эко режим",
+            "отчего ночная тема, эко режим",
+        )
+        for (phrase in sport + eco + listOf("когда ночная тема, режим снег")) {
+            assertEquals(
+                "«$phrase»",
+                CommandMatch.DriveTail.Unique,
+                CommandMatch.themeQuestionDriveTail(phrase),
+            )
+            assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            assertFalse("«$phrase»", CommandMatch.isStatusInquiry(phrase))
+            val theme = VoiceInvokePlanner.plan(phrase, hu, richer)
+            assertTrue("«$phrase» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+        }
+        for (phrase in sport) {
+            assertDriveMode(phrase, richer, 1)
+            assertImmediate(phrase, DRIVE, 1)
+        }
+        for (phrase in eco) {
+            assertDriveMode(phrase, richer, 2)
+            assertImmediate(phrase, DRIVE, 2)
+        }
+        assertDriveMode("когда ночная тема, режим снег", richer, 3)
+        val mixed = "зачем ночная тема, спорт и эко"
+        assertEquals(CommandMatch.DriveTail.Ambiguous, CommandMatch.themeQuestionDriveTail(mixed))
+        assertHoldsThemeAndDrive(mixed, CommandMatch.DRIVE_CLARIFY)
+        val asked = "зачем ночная тема"
+        val bareQuestion = resolve(asked)
+        if (bareQuestion is VoiceIntent.InvokeAction) {
+            assertNotEquals("set_hu_day_night_theme", bareQuestion.action.actionType)
+            assertNotEquals(DRIVE, bareQuestion.action.propertyId)
+        }
+        val askedTheme = VoiceInvokePlanner.plan(asked, hu, richer)
+        assertTrue("«$asked» $askedTheme", askedTheme is VoiceInvokePlanner.Plan.Fail)
+        assertHoldsThemeAndDrive("зачем выключать ночную тему", CommandMatch.NEGATION_HOLD)
+        assertDriveMode("зачем выключать ночную тему, спорт режим", richer, 1)
+    }
+
+    @Test
+    fun negatedDriveTail_doesNotWriteSport() {
+        for (phrase in listOf(
+            "зачем выключать ночную тему, не спорт режим",
+            "почему выключать ночную тему, не спорт режим",
+            "когда выключать ночную тему, не эко режим",
+            "зачем выключать ночную тему, не в спорт режим",
+            "зачем ночная тема, не спорт режим",
+        )) {
+            assertEquals(
+                "«$phrase»",
+                CommandMatch.DriveTail.Refused,
+                CommandMatch.themeQuestionDriveTail(phrase),
+            )
+            assertTrue("«$phrase»", CommandMatch.isStatusInquiry(phrase))
+            assertHoldsThemeAndDrive(phrase, CommandMatch.NEGATION_HOLD)
+        }
+    }
+
+    @Test
+    fun themeAndModeConjunction_doesNotWriteSport() {
+        for (phrase in listOf(
+            "зачем выключать ночную тему и спорт режим",
+            "почему ночная тема и спорт режим",
+            "когда ночная тема и эко режим",
+            "зачем выключать ночную тему, и спорт режим",
+        )) {
+            assertEquals(
+                "«$phrase»",
+                CommandMatch.DriveTail.Refused,
+                CommandMatch.themeQuestionDriveTail(phrase),
+            )
+            assertHoldsThemeAndDrive(phrase, CommandMatch.NEGATION_HOLD)
+        }
+        val enabled = "зачем выключать ночную тему и включи спорт режим"
+        assertEquals(CommandMatch.DriveTail.None, CommandMatch.themeQuestionDriveTail(enabled))
+        assertTrue(CommandMatch.rejectsNamedThemeWrite(enabled))
+        val hu = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val theme = VoiceInvokePlanner.plan(enabled, hu, catalog)
+        assertTrue("«$enabled» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+        assertImmediate(enabled, DRIVE, 1)
+        assertEquals(
+            CommandMatch.DriveTail.Ambiguous,
+            CommandMatch.themeQuestionDriveTail("зачем выключать ночную тему, спорт и эко"),
+        )
+    }
+
+    @Test
     fun reasonHeadlightsThenMusicOff_doesNotWriteLights() {
         val phrase = "зачем включать фары, выключи музыку"
         val intent = resolve(phrase)
@@ -1944,6 +2059,28 @@ class VoiceCommandSafetyTest {
         if (intent !is VoiceIntent.InvokeAction || intent.action.propertyId != propertyId) return
         val plan = VoiceInvokePlanner.plan(phrase, intent.action, catalog)
         assertTrue("«$phrase» silently planned $plan", plan is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    private fun assertHoldsThemeAndDrive(phrase: String, message: String) {
+        val intent = resolve(phrase)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+        assertEquals(message, (intent as VoiceIntent.Clarify).message)
+        val hu = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val theme = VoiceInvokePlanner.plan(phrase, hu, catalog)
+        assertTrue("«$phrase» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+        val drive = catalog.actionTypes.first { it.propertyId == DRIVE }
+        val mode = VoiceInvokePlanner.plan(phrase, drive, catalog)
+        assertTrue("«$phrase» drive $mode", mode is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    private fun assertDriveMode(phrase: String, source: ApiCatalog, value: Int) {
+        val intent = resolve(phrase, source)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        intent as VoiceIntent.InvokeAction
+        assertEquals("«$phrase» via «${intent.matchedAlias}»", DRIVE, intent.action.propertyId)
+        val plan = VoiceInvokePlanner.plan(phrase, intent.action, source)
+        assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals(value, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
     }
 
     private fun assertImmediate(phrase: String, propertyId: Int, value: Any) {
