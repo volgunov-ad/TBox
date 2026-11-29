@@ -412,6 +412,58 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun parseStoredDtcs_legacyOneDtc_zeroTail_isNotACount() {
+        val codes = Elm327Protocol.parseStoredDtcs("43 01 33 00 00 00 00\r>").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_canMultiframe_aaPadding() {
+        val raw = "00A\r0:43040133030001\r1:710420AAAAAAAA\r\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_canMultiframe_55PaddingSpaced() {
+        val raw = "00A\r0: 43 04 01 33 03 00 01\r1: 71 04 20 55 55 55 55\r\r>"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_headerCollision_withoutZeroTail() {
+        val codes = Elm327Protocol.parseStoredDtcs("430243000133").getOrThrow().map { it.code }
+        assertEquals(listOf("C0300", "P0133"), codes)
+    }
+
+    @Test
+    fun parseStoredDtcs_separateShortFrames_andEmpty() {
+        val codes = Elm327Protocol.parseStoredDtcs("43010133\r4300").getOrThrow().map { it.code }
+        assertEquals(listOf("P0133"), codes)
+        assertTrue(Elm327Protocol.parseStoredDtcs("4300").getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun parseStoredDtcs_legacyTwoLines_secondHasZeroTail() {
+        val raw = "43 01 33 03 00 01 71\r43 04 20 00 00 00 00"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
+    fun parsePendingDtcs_legacyEmpty_isEmpty() {
+        assertTrue(Elm327Protocol.parsePendingDtcs("47 00 00 00 00 00 00").getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun parseStoredDtcs_ath1MultiFrame_aaPadding() {
+        val raw = "7E8 10 0A 43 04 01 33 03 00\r7E8 21 01 71 04 20 AA AA AA"
+        val codes = Elm327Protocol.parseStoredDtcs(raw).getOrThrow().map { it.code }
+        assertEquals(listOf("P0133", "P0300", "P0171", "P0420"), codes)
+    }
+
+    @Test
     fun parseMonitorStatus_compression_layout() {
         // B3 set → compression; B = 0x08 | 0x07 avail = 0x0F
         val raw = "41 01 00 0F 01 00"

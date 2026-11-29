@@ -108,8 +108,10 @@ object Elm327Protocol {
     /**
      * OBD payload bytes with ELM CAN framing removed.
      *
-     * Drops a standalone length-marker line (`014`, `00A`), takes `N:` index lines
-     * in index order (spaced or `N:AABB`), strips ATH1 PCI (`7E8 10` / `7E8 21`),
+     * Drops a standalone length-marker line (`014`, `00A`) after using it to
+     * cut the following indexed group (ISO 15765 padding is not payload),
+     * takes `N:` index lines in index order (spaced or `N:AABB`), strips ATH1
+     * PCI (`7E8 10` / `7E8 21`) and cuts that group to the First Frame length,
      * and keeps plain single-frame lines. Separate single-frame lines stay
      * separate until [assembleObdPayloadBytes] concatenates them. Status words
      * (`NO DATA`, `SEARCHING...`, `BUS INIT: ...OK`) contribute no nibbles.
@@ -123,18 +125,28 @@ object Elm327Protocol {
         val indexed = mutableListOf<IndexedObdLine>()
         val athPayload = mutableListOf<Int>()
         var athOpen = false
+        var pendingIndexedLength: Int? = null
+        var athLimit: Int? = null
 
         fun flushIndexed() {
             if (indexed.isEmpty()) return
-            val bytes = indexed.sortedBy { it.index }.flatMap { it.data }
-            if (bytes.isNotEmpty()) frames += bytes
+            var bytes = indexed.sortedBy { it.index }.flatMap { it.data }
+            val limit = pendingIndexedLength
+            pendingIndexedLength = null
+            if (limit != null && bytes.size > limit) bytes = bytes.take(limit)
             indexed.clear()
+            if (bytes.isNotEmpty()) frames += bytes
         }
 
         fun flushAth() {
-            if (athOpen && athPayload.isNotEmpty()) frames += athPayload.toList()
+            if (!athOpen) return
+            var bytes = athPayload.toList()
+            val limit = athLimit
+            if (limit != null && bytes.size > limit) bytes = bytes.take(limit)
             athPayload.clear()
             athOpen = false
+            athLimit = null
+            if (bytes.isNotEmpty()) frames += bytes
         }
 
         for (rawLine in raw.split('\r', '\n')) {
@@ -143,6 +155,7 @@ object Elm327Protocol {
             if (LENGTH_MARKER.matches(line)) {
                 flushIndexed()
                 flushAth()
+                pendingIndexedLength = line.toIntOrNull(16)
                 continue
             }
             val indexedLine = parseIndexedObdLine(line)
@@ -159,6 +172,7 @@ object Elm327Protocol {
                     0x10 -> {
                         flushAth()
                         athPayload += athLine.data
+                        athLimit = athLine.declaredLength
                         athOpen = true
                     }
                     0x20 -> {
@@ -750,10 +764,9 @@ object Elm327Protocol {
         item(id, byte, availBit, byte, incompleteBit)
 
     /**
-     * Count byte is present when the bytes after [count] DTCs are empty or `00` padding.
-     * A DTC whose high byte equals the response header is then kept (it is not a new frame).
-     * Legacy K-line frames have no count: the byte after the header is already a DTC,
-     * so the tail is not padding and the pairs are read to the end of the frame.
+     * A DTC whose high byte equals the response header is kept: lines are already
+     * one frame each, so that byte is not a new header.
+     * Legacy K-line/J1850 is header + 6 bytes and has no count byte.
      */
     private fun collectDtcsInFrame(bytes: List<Int>, header: Int, codes: LinkedHashSet<ObdDtc>) {
         var i = 0
@@ -785,13 +798,23 @@ object Elm327Protocol {
         }
     }
 
+    /**
+     * [countIndex] is the first byte after the response header.
+     * A count byte fits when `remaining - 1 == count * 2` (CAN single frame, or a
+     * multi-frame already cut to its length marker / First Frame length), or when
+     * that remainder is even, longer than the counted DTCs, and the extra tail is `00`.
+     * Legacy frames have 6 bytes after the header, so `remaining - 1` is odd and
+     * this returns false.
+     */
     private fun dtcFrameHasCountByte(bytes: List<Int>, countIndex: Int): Boolean {
         val count = bytes[countIndex]
         if (count !in 0..16) return false
-        val dataStart = countIndex + 1
+        val afterCount = bytes.size - countIndex - 1
         val needed = count * 2
-        if (bytes.size - dataStart < needed) return false
-        for (j in dataStart + needed until bytes.size) {
+        if (afterCount == needed) return true
+        if (afterCount % 2 != 0 || needed >= afterCount) return false
+        val tailStart = countIndex + 1 + needed
+        for (j in tailStart until bytes.size) {
             if (bytes[j] != 0) return false
         }
         return true
@@ -799,7 +822,7 @@ object Elm327Protocol {
 
     private data class IndexedObdLine(val index: Int, val data: List<Int>)
 
-    private data class AthObdLine(val pci: Int, val data: List<Int>)
+    private data class AthObdLine(val pci: Int, val data: List<Int>, val declaredLength: Int?)
 
     private fun cleanObdLine(rawLine: String): String {
         var line = rawLine.uppercase().replace(">", " ")
@@ -817,7 +840,12 @@ object Elm327Protocol {
         return IndexedObdLine(index, data)
     }
 
-    /** ATH1: `7E8 10 <len> …` / `7E8 21 …` / single-frame `7E8 04 …`. */
+    /**
+     * ATH1: `7E8 10 <len> …` / `7E8 21 …` / single-frame `7E8 04 …`.
+     * First Frame length is 12-bit (low nibble of the PCI plus the next byte).
+     * That length byte is not payload. A single frame is cut to the PCI length
+     * so CAN padding is not data.
+     */
     private fun parseAthObdLine(line: String): AthObdLine? {
         val match = ATH_LINE.matchEntire(line) ?: return null
         val pci = match.groupValues[2].toIntOrNull(16) ?: return null
@@ -827,8 +855,22 @@ object Elm327Protocol {
         } else {
             hexPairs(dataTokens) ?: return null
         }
-        val payload = if ((pci and 0xF0) == 0x10 && data.isNotEmpty()) data.drop(1) else data
-        return AthObdLine(pci, payload)
+        return when (pci and 0xF0) {
+            0x10 -> {
+                if (data.isEmpty()) {
+                    AthObdLine(pci, emptyList(), null)
+                } else {
+                    val length = ((pci and 0x0F) shl 8) or data[0]
+                    AthObdLine(pci, data.drop(1), length)
+                }
+            }
+            0x00 -> {
+                val length = pci and 0x0F
+                val payload = if (data.size > length) data.take(length) else data
+                AthObdLine(pci, payload, length)
+            }
+            else -> AthObdLine(pci, data, null)
+        }
     }
 
     /** Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) are rejected. */
