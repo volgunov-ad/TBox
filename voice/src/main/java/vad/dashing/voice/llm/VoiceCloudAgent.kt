@@ -107,9 +107,12 @@ class VoiceCloudAgent(
             return CloudAgentOutcome.Failed(error.message ?: error.javaClass.simpleName)
         }
 
+        val phrase = userUtterance(messages, originalPhrase)
+        if (CommandMatch.isUserCancel(phrase)) {
+            return CloudAgentOutcome.Speak(CommandMatch.NEGATION_HOLD)
+        }
         val toolCall = chat.message.toolCalls.firstOrNull()
         if (toolCall != null) {
-            val phrase = userUtterance(messages, originalPhrase)
             val windowMessage = windowClarification(toolCall, catalog, phrase)
             if (windowMessage != null) {
                 if (!allowClarify) return CloudAgentOutcome.Speak(windowMessage)

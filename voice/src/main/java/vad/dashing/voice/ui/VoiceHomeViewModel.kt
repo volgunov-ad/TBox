@@ -27,6 +27,7 @@ import vad.dashing.voice.api.ExternalApiClient
 import vad.dashing.voice.api.ExternalApiHttpException
 import vad.dashing.voice.api.InvokeActionPayloadBuilder
 import vad.dashing.voice.nlu.AliasNluMatcher
+import vad.dashing.voice.nlu.CommandMatch
 import vad.dashing.voice.nlu.LastRelativeAdjust
 import vad.dashing.voice.nlu.LocalIntentClassifier
 import vad.dashing.voice.nlu.NgramLocalIntentClassifier
@@ -531,6 +532,21 @@ class VoiceHomeViewModel(
 
             val cloudSettings = state.cloudSettings()
             val clarify = pendingClarify
+            if (clarify != null) {
+                val joined = VoiceSlotParser.combineClarify(clarify.originalPhrase, state.phrase)
+                if (CommandMatch.isUserCancel(state.phrase) || CommandMatch.isUserCancel(joined)) {
+                    clearClarify()
+                    _uiState.update {
+                        it.copy(
+                            busy = false,
+                            answerMessage = CommandMatch.NEGATION_HOLD,
+                            statusMessage = "intent=clarify-cancel",
+                        )
+                    }
+                    speakAnswer(CommandMatch.NEGATION_HOLD)
+                    return@launch
+                }
+            }
             var cloudFailure: String? = null
 
             suspend fun runCloud(session: ClarifySession?): CloudAgentOutcome =

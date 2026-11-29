@@ -181,8 +181,13 @@ object VoiceInvokePlanner {
             val spokenLevel = VoiceSlotParser.extractAbsoluteNumber(phrase) != null ||
                 VoiceSlotParser.hasExtreme(phrase)
             // «выключи» must not apply a model heat_1. A spoken level beats heat_1.
+            // «включи» must not apply a model off: the phrase wins, as it does for the wheel.
+            // A model level (intValue 3) still wins over heat_1 when the phrase has no number.
             if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
                 return planClosedOption(action, write)
+            }
+            if (CommandMatch.binaryOn(phrase) == true && !spokenLevel && slotCloses(slot)) {
+                return planActiveOption(action, write, phrase)
             }
             if (spokenLevel) {
                 RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
@@ -273,6 +278,17 @@ object VoiceInvokePlanner {
             VoiceSlotParser.Slot.RepeatLast ->
                 Plan.Fail("Скажите «открой», «закрой» или число")
         }
+    }
+
+    /** Model off / close must not override «включи». A spoken level is not a close. */
+    private fun slotCloses(slot: VoiceSlotParser.Slot): Boolean = when (slot) {
+        is VoiceSlotParser.Slot.Binary -> !slot.on
+        is VoiceSlotParser.Slot.Pulse -> !slot.open
+        is VoiceSlotParser.Slot.Option -> {
+            val state = slot.state.lowercase()
+            state == "off" || state == "close" || state == "closed"
+        }
+        else -> false
     }
 
     /** Heat in the phrase must not be stored as vent, and the reverse. */

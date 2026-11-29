@@ -32,7 +32,9 @@ internal object PhraseIntentResolver {
         if (CommandMatch.isUserCancel(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD), SOURCE_ALIAS)
         }
+        autoTheme(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
+        contrastWheel(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         bareCabinHeat(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         if (!localEnabled) {
             return Resolved(aliases.match(phrase, catalog, automations), SOURCE_ALIAS)
@@ -75,6 +77,24 @@ internal object PhraseIntentResolver {
     }
 
     /**
+     * «включи руль а не сиденье» names the wheel without the heat word.
+     * Alias overlap then stays under the score floor, so the contrast picks the wheel.
+     */
+    private fun contrastWheel(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (!CommandMatch.positiveWheelContrast(phrase)) return null
+        if (CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isUserCancel(phrase)
+        ) {
+            return null
+        }
+        val steer = catalog.actionTypes.firstOrNull { action ->
+            AliasNluMatcher.isVoiceInvokable(action) && isSteeringHeat(action)
+        } ?: return null
+        return VoiceIntent.InvokeAction(steer, matchedAlias = "руль", score = 900)
+    }
+
+    /**
      * «включи обогрев» / «выключи обогрев» is the steering wheel when the
      * catalog has one. A seat word or a level stays on the seat path.
      */
@@ -97,12 +117,31 @@ internal object PhraseIntentResolver {
     }
 
     /**
+     * «авто тема» / «включи авто тему» is the theme builtin.
+     * «авто» alone is not. «выключи авто тему» does not enable it.
+     */
+    private fun autoTheme(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (!CommandMatch.mentionsTheme(phrase)) return null
+        if (CommandMatch.isNegatedCommand(phrase) || CommandMatch.isStatusInquiry(phrase)) return null
+        if (CommandMatch.binaryOn(phrase) == false) return null
+        val action = catalog.actionTypes.firstOrNull { candidate ->
+            candidate.actionType == "enable_head_unit_auto_theme" &&
+                AliasNluMatcher.isVoiceInvokable(candidate)
+        } ?: return null
+        return VoiceIntent.InvokeAction(action, matchedAlias = "автотема", score = 900)
+    }
+
+    /**
      * Seat heat is chosen by side, not by the generic «подогрев сиденья» alias.
      * Questions and a bare noun (with or without a side) read the seat.
      * A named side with a level or «включи» is written. Negation does not write.
      * «не подогрев … а руля» leaves the seat and lets the contrast target match.
+     * «включи сиденье» without heat or vent asks which seat.
      */
     private fun seatIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (CommandMatch.bareSeatCommand(phrase)) {
+            return VoiceIntent.Clarify(SeatGate.CLARIFY)
+        }
         if (CommandMatch.seatObjectNegated(phrase)) return null
         if (!SeatGate.mentionsSeat(phrase)) return null
         if (CommandMatch.isNegatedCommand(phrase)) {

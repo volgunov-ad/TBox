@@ -156,6 +156,7 @@ internal object SeatGate {
      * still rejects a different seat.
      */
     fun writeRejection(phrase: String, action: CatalogAction, catalog: ApiCatalog): String? {
+        if (CommandMatch.bareSeatCommand(phrase) && isSeat(action)) return CLARIFY
         if (!aboutSeat(phrase, action)) return null
         if (CommandMatch.seatObjectNegated(phrase)) {
             return if (isSeat(action)) CommandMatch.NEGATION_HOLD else null
@@ -234,8 +235,9 @@ internal object SeatGate {
     private fun isSeatNoun(token: String): Boolean =
         token.startsWith("сиден") || token.startsWith("кресл")
 
+    /** Seat ventilation. «вентилятор» is the cabin fan. */
     private fun isVentWord(token: String): Boolean =
-        token.startsWith("вентиляц") || token.startsWith("вентил")
+        token.startsWith("вентиляц") || token.startsWith("охлаж")
 
     /** Glass, wheel, and mirror heat are not a seat even if a side word is nearby. */
     private fun isNonSeatHeatTarget(token: String): Boolean =

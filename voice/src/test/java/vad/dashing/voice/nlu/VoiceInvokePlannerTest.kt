@@ -367,7 +367,7 @@ class VoiceInvokePlannerTest {
         val vent2 = VoiceInvokePlanner.plan("включи вентиляцию на два", seat, catalog)
         assertEquals(6, (vent2 as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val plainOn = VoiceInvokePlanner.plan("включи сиденье", seat, catalog)
-        assertEquals(2, (plainOn as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        assertTrue(plainOn is VoiceInvokePlanner.Plan.Fail)
         val off = VoiceInvokePlanner.plan("выключи вентиляцию сиденья", seat, catalog)
         assertEquals(1, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val withSeat = catalog.copy(
@@ -380,7 +380,9 @@ class VoiceInvokePlannerTest {
                 voiceAliasesRu = emptyList(),
             ),
         )
-        val topped = VoiceInvokePlanner.plan("потеплее", seat, withSeat)
+        val bareWarmer = VoiceInvokePlanner.plan("потеплее", seat, withSeat)
+        assertTrue(bareWarmer is VoiceInvokePlanner.Plan.Fail)
+        val topped = VoiceInvokePlanner.plan("подогрев сиденья потеплее", seat, withSeat)
         assertTrue(topped is VoiceInvokePlanner.Plan.NeedsSignal)
         val payload = (topped as VoiceInvokePlanner.Plan.NeedsSignal).apply(
             SignalReading("front_left_seat_mode", true, "state", "heat_3"),
@@ -479,7 +481,7 @@ class VoiceInvokePlannerTest {
             ),
         )
         val heat = VoiceInvokePlanner.plan(
-            "сиденье",
+            "включи подогрев сиденья",
             seat,
             catalog,
             slotOverride = VoiceSlotParser.Slot.Option("heat_1"),

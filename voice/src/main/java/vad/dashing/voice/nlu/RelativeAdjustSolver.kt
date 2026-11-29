@@ -381,10 +381,21 @@ object RelativeAdjustSolver {
         phrase.contains("минимум") || phrase.contains("минимальн")
 
     private fun ventCueAt(phrase: String): Int =
-        indexOfAny(phrase, listOf("вентиляц", "вентил", "охлаж", "vent"))
+        indexOfAny(withoutContrastNegation(withoutFan(phrase)), listOf("вентиляц", "охлаж", "vent"))
 
     private fun heatCueAt(phrase: String): Int =
-        indexOfAny(phrase, listOf("подогрев", "обогрев", "нагрев", "heat"))
+        indexOfAny(withoutContrastNegation(phrase), listOf("подогрев", "обогрев", "нагрев", "heat"))
+
+    /** «вентилятор» is cabin fan speed, not seat ventilation. */
+    private fun withoutFan(phrase: String): String =
+        phrase.replace(Regex("вентилятор\\p{L}*"), " ")
+
+    /** «а не подогрев» must not count as a heat request. */
+    private fun withoutContrastNegation(phrase: String): String {
+        val negated = CommandMatch.contrastNegatedTokens(phrase)
+        if (negated.isEmpty()) return phrase
+        return phrase.split(' ').filter { it !in negated }.joinToString(" ")
+    }
 
     private fun indexOfAny(phrase: String, cues: List<String>): Int {
         var best = -1

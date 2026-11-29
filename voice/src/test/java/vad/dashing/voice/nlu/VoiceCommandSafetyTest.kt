@@ -527,6 +527,195 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun wheelExclusion_doesNotWriteSeat() {
+        assertTrue(CommandMatch.sameStem("руль", "руля"))
+        for (phrase in listOf(
+            "включи подогрев руля кроме сиденья",
+            "включи подогрев руля кроме сидений",
+            "включи подогрев руля только не сиденье",
+            "включи подогрев руля вместо сиденья",
+            "включи руль вместо подогрева сиденья",
+            "включи подогрев руля а сиденье оставь",
+            "включи не подогрев а руль",
+            "включи руль а не сиденье",
+            "включи подогрев руля сиденье не трогай",
+            "включи подогрев руля а сиденье не надо",
+        )) {
+            assertImmediate(phrase, STEER, "on")
+            assertNotProperty(phrase, SEAT)
+            assertNotProperty(phrase, PASSENGER_SEAT)
+            val seatPlan = VoiceInvokePlanner.plan(
+                phrase,
+                seatAction(),
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Binary(false),
+            )
+            assertTrue("«$phrase» seat $seatPlan", seatPlan is VoiceInvokePlanner.Plan.Fail)
+        }
+        assertImmediate("выключи подогрев руля кроме сиденья", STEER, "off")
+        assertNotProperty("выключи подогрев руля кроме сиденья", SEAT)
+        val seatOff = VoiceInvokePlanner.plan(
+            "выключи подогрев руля кроме сиденья",
+            seatAction(),
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(false),
+        )
+        assertTrue(seatOff is VoiceInvokePlanner.Plan.Fail)
+        val leaveSeat = VoiceInvokePlanner.plan(
+            "выключи руль а сиденье оставь",
+            seatAction(),
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(false),
+        )
+        assertTrue(leaveSeat is VoiceInvokePlanner.Plan.Fail)
+        assertNotProperty("выключи руль а сиденье оставь", SEAT)
+        assertImmediate("выключи руль а сиденье оставь", STEER, "off")
+        assertNotProperty("только руль не сиденье", SEAT)
+        val onlyWheel = resolve("только руль не сиденье")
+        if (onlyWheel is VoiceIntent.InvokeAction) {
+            assertEquals(STEER, onlyWheel.action.propertyId)
+        }
+        val onlyWheelPlan = VoiceInvokePlanner.plan(
+            "только руль не сиденье",
+            seatAction(),
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(true),
+        )
+        assertTrue(onlyWheelPlan is VoiceInvokePlanner.Plan.Fail)
+    }
+
+    @Test
+    fun negationVerbsAndPast_doNotWrite() {
+        for (phrase in listOf(
+            "не грей руль",
+            "руль не грей",
+            "не грей",
+            "не грей сиденье",
+            "не смей включать подогрев руля",
+            "не смей включать обогрев руля",
+            "не думай включать подогрев руля",
+            "даже не думай включать подогрев руля",
+            "не спеши включать подогрев руля",
+        )) {
+            assertNotProperty(phrase, STEER)
+            assertNotProperty(phrase, SEAT)
+            val on = VoiceInvokePlanner.plan(
+                phrase,
+                catalog.actionTypes.first { it.propertyId == STEER },
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Binary(true),
+            )
+            val off = VoiceInvokePlanner.plan(
+                phrase,
+                catalog.actionTypes.first { it.propertyId == STEER },
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Binary(false),
+            )
+            assertTrue("«$phrase» on $on", on is VoiceInvokePlanner.Plan.Fail)
+            assertTrue("«$phrase» off $off", off is VoiceInvokePlanner.Plan.Fail)
+        }
+        assertQuery("руль греется", "steering_wheel_heat")
+        assertQuery("руль греется?", "steering_wheel_heat")
+        assertQuery("греется руль", "steering_wheel_heat")
+        assertQuery("зачем включать подогрев руля", "steering_wheel_heat")
+        assertTrue(CommandMatch.isStatusInquiry("зачем включать подогрев руля"))
+        assertFalse(CommandMatch.isStatusInquiry("включи кондиционер почему жарко"))
+        assertQuery("подогрев руля включил", "steering_wheel_heat")
+        assertQuery("подогрев руля включил?", "steering_wheel_heat")
+        for (phrase in listOf("я включил подогрев", "включил подогрев")) {
+            val intent = resolve(phrase)
+            assertFalse("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        }
+    }
+
+    @Test
+    fun bareSeatFanAndCancel_doNotWriteTheWrongTarget() {
+        for (phrase in listOf("сиденье", "кресло")) {
+            val intent = resolve(phrase)
+            assertFalse("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        }
+        for (phrase in listOf(
+            "включи сиденье",
+            "включи кресло",
+            "не руль а сиденье",
+            "включи не руль а сиденье",
+        )) {
+            val intent = resolve(phrase)
+            assertFalse("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+            assertNotProperty(phrase, SEAT)
+            val plan = VoiceInvokePlanner.plan(
+                phrase,
+                seatAction(),
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+            )
+            assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+        val fan = resolve("включи вентилятор")
+        assertTrue("«включи вентилятор» → $fan", fan is VoiceIntent.InvokeAction)
+        assertEquals(FAN, (fan as VoiceIntent.InvokeAction).action.propertyId)
+        assertImmediate("включи вентилятор на три", FAN, 3)
+        assertNotProperty("включи вентилятор", SEAT)
+        assertNotProperty("включи вентилятор на три", SEAT)
+        for (phrase in listOf("громче", "потеплее", "включи", "выключи", "на три")) {
+            val plan = VoiceInvokePlanner.plan(
+                phrase,
+                seatAction(),
+                catalog,
+                slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+            )
+            assertTrue("«$phrase» seat $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+        val vent = VoiceInvokePlanner.plan(
+            "включи вентиляцию сиденья а не подогрев",
+            seatAction(),
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+        )
+        assertEquals(5, (vent as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val phraseWins = VoiceInvokePlanner.plan(
+            "включи подогрев сиденья",
+            seatAction(),
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(false),
+        )
+        assertEquals(2, (phraseWins as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        for (phrase in listOf(
+            "нет спасибо",
+            "включи подогрев нет спасибо",
+            "ничего",
+            "забудь",
+            "отбой",
+            "передумал",
+            "хватит",
+            "включи подогрев стоп",
+        )) {
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            assertNotProperty(phrase, SEAT)
+            if (intent is VoiceIntent.InvokeAction) {
+                assertNotEquals("media_play_pause", intent.action.actionType)
+            }
+        }
+        val stop = resolve("стоп")
+        assertTrue("«стоп» → $stop", stop is VoiceIntent.InvokeAction)
+        assertEquals("media_play_pause", (stop as VoiceIntent.InvokeAction).action.actionType)
+        val theme = resolve("авто тема")
+        assertEquals(
+            "enable_head_unit_auto_theme",
+            (theme as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val themeOn = resolve("включи авто тему")
+        assertEquals(
+            "enable_head_unit_auto_theme",
+            (themeOn as VoiceIntent.InvokeAction).action.actionType,
+        )
+        assertTrue(CommandMatch.mentionsTheme("авто тему"))
+        assertTrue(CommandMatch.mentionsTheme("включи авто тему"))
+        assertFalse(CommandMatch.mentionsTheme("включи авто"))
+    }
+
+    @Test
     fun autoTheme_requiresTheThemeWord_andHeatDoesNotSwapToVent() {
         for (phrase in listOf(
             "включи авто",
@@ -1253,7 +1442,8 @@ class VoiceCommandSafetyTest {
         const val HVAC_AUTO = 110
         const val HVAC_POWER = 36
         const val DRIVE = 70
-        const val FAN = 91
+        /** Real cabin fan speed (HVAC_FAN_SPEED). */
+        const val FAN = 38
         const val AUTO_VENT = 141
         const val BLOW = 92
         const val SEAT = 138
