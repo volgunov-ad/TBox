@@ -5,7 +5,7 @@ package vad.dashing.rootsvc.client;
  */
 public final class RootSvcProtocol {
     public static final int PROTO = 1;
-    public static final String SERVER_VERSION = "1.0.4";
+    public static final String SERVER_VERSION = "1.0.5";
     /** Supervisor: refresh dex and restart immediately (not a crash). */
     public static final int EXIT_UPGRADE = 42;
     /** Supervisor: deliberate {@code admin.restart} — reset fail counter, no backoff. */
@@ -85,6 +85,9 @@ public final class RootSvcProtocol {
     public static final String CMD_WM_RESIZE = "wm.resize";
     public static final String CMD_WM_MINIMIZE = "wm.minimize";
     public static final String CMD_WM_DISMISS = "wm.dismiss";
+    public static final String CMD_WM_MOVE_TO_BACK = "wm.move_to_back";
+    public static final String CMD_WM_SET_WINDOWING_MODE = "wm.set_windowing_mode";
+    public static final String CMD_WM_RESTORE_FREEFORM = "wm.restore_freeform";
     public static final String CMD_POWER_REBOOT = "power.reboot";
     public static final String CMD_SCRIPT_RUN = "script.run";
 

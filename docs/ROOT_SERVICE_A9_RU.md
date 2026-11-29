@@ -70,7 +70,7 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 
 ## Команды v1
 
-`ping`, `hello`, `admin.upgrade`, `pkg.*`, `settings.*` (в т.ч. `a11y.add/remove`), `svc.ctl` (`AVMapp`), `usb.unlock`, `wallpaper.set`, `helper.ensure`, `wm.list/resize/minimize/dismiss`, `power.reboot`, `script.run`.
+`ping`, `hello`, `admin.upgrade`, `pkg.*`, `settings.*` (в т.ч. `a11y.add/remove`), `svc.ctl` (`AVMapp`), `usb.unlock`, `wallpaper.set`, `helper.ensure`, `wm.list/resize/minimize/dismiss/move_to_back/set_windowing_mode/restore_freeform`, `power.reboot`, `script.run`.
 
 Авторизация: **только имя пакета** (uid → `pm list packages -U`, кэш 60 с; для `ping` lookup не делается). uid 0 — всегда. `script.run` — у всех пакетов из allowlist, включая DCL (`ras.dashing.tbox.launcher`); на службе сериализован (один одновременно). `stdout`/`stderr` в ответе обрезаются до 4 КиБ с хвоста.
 
@@ -82,7 +82,7 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 
 `MbDaemonChannel`: bind `vad.dashing.mbdaemon.lock` → ждать чужой `autorun.sh` → тело в свой файл → `autorun.sh` = `exec sh <тело>` через rename → флаг + `setprop` → ждать nonce в маркере. **Nonce в маркер пишет само тело скрипта** (`echo … > mark`); канал только ждёт. Скрипт **не** удаляет `$0` / общий флаг / не сбрасывает свойство.
 
-Авторизация пакетов на службе: `pm list packages -U` (не Binder `getPackagesForUid`). Ограничения DCL «appops/a11y/helper только для себя» в v1 **не проверяются**. `wm.*` не проверяет коды выхода `am`.
+Авторизация пакетов на службе: `pm list packages -U` (не Binder `getPackagesForUid`). Ограничения DCL «appops/a11y/helper только для себя» в v1 **не проверяются**. `wm.*` (с 1.0.5) идут Binder-вызовами `IActivityManager`, `am` — запасной путь с проверкой кода выхода; после действия служба перечитывает стеки и отвечает `failed`, если результат не применился.
 
 ## Потребители
 

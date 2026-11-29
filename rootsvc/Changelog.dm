@@ -4,6 +4,13 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `rootsvc-<versionName>-<debug|release>.apk`.
 
+1.0.5
+1. `wm.list` на A9 видит задачи (раньше `tasks` был пустым): стеки через Binder `getAllStackInfos()`, запасной путь — разбор настоящего `am stack list`; `visible` из платформы, в ответе прямоугольник стека (`stackLeft`…`stackBottom`).
+2. `wm.resize` / `wm.minimize` / `wm.dismiss` через Binder `resizeStack` / `resizeTask` / `removeStack`, `am` — запасной путь с кодом выхода; результат перечитывается, при несовпадении `failed`. Нет `taskId` → `bad_args`.
+3. Режимы кнопки «домой» DCL: `wm.move_to_back`, `wm.set_windowing_mode`, `wm.restore_freeform` (в `hello.caps` лаунчера).
+4. Клиент читает ответ блокирующе с `SO_RCVTIMEO` вместо опроса каждые 20 мс; служба ждёт строку запроса не дольше 1 с.
+5. `helper.ensure` находит старый помощник по `/proc/<pid>/cmdline` (dex-помощники видны в `ps` как `app_process`); `Shell` дожидается всего вывода команды.
+
 1.0.4
 1. Re-arm убивает группу процессов супервизора (`kill -9 -"$pid"`), а не только оболочку — иначе `app_process` держал сокет, новый супервизор получал EADDRINUSE и уходил в crashloop.
 

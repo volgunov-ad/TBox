@@ -8,7 +8,7 @@
 
 Платформа: **только Android 9 / mbCAN (Mengbo)**. На A10 службы в v1 нет.
 
-Документ описывает **фактическое** поведение текущего кода, без обещаний плана, которые ещё не реализованы.
+Документ описывает **фактическое** поведение текущего кода (служба 1.0.5), без обещаний плана, которые ещё не реализованы.
 
 ---
 
@@ -16,7 +16,7 @@
 
 | Вердикт | Что это значит |
 |---------|----------------|
-| **Переход со стороны службы возможен** | Root USB unlock, окна (`wm.*`), `helper.ensure`, `settings.a11y.*`, `pkg.appops`, `script.run` уже в allowlist DCL |
+| **Переход со стороны службы возможен** | Root USB unlock, окна (`wm.*`, в т.ч. режимы «домой» с 1.0.5), `helper.ensure`, `settings.a11y.*`, `pkg.appops`, `script.run` уже в allowlist DCL |
 | **Fallback обязателен** | Если сокета нет — DCL работает как сейчас (`RootOrchestrator` + `dclwm`) |
 | **Старый путь тоже правится** | Даже без службы: захват канала `mb_daemon` (§6.2) и хвост `ArmScript` без безусловного `rm`/`setprop ''` |
 
@@ -87,8 +87,9 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 ```
 → {"v":1,"id":"d01","cmd":"hello","client":"ras.dashing.tbox.launcher","clientVersion":"0.8.5"}
 ← {"id":"d01","ack":true}
-← {"id":"d01","ok":true,"server":"1.0.0","proto":1,"hu":"A9","uid":10098,
+← {"id":"d01","ok":true,"server":"1.0.5","proto":1,"hu":"A9","uid":10098,
     "caps":["usb.unlock","wm.list","wm.resize","wm.minimize","wm.dismiss",
+            "wm.move_to_back","wm.set_windowing_mode","wm.restore_freeform",
             "helper.ensure","settings.a11y.add","settings.a11y.remove",
             "pkg.appops","script.run"]}
 
@@ -112,7 +113,7 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | `timeout` | команда не уложилась на стороне службы | по контракту клиента |
 | `failed` | выполнилось с ошибкой (`exit` / `stderr` / `msg`) | **нет** — действие уже было |
 
-Клиентское `UNAVAILABLE` (нет сокета / нет `ACK` за 1 с) в провод не попадает: его выставляет `RootSvcClient`. `ACK` шлёт поток accept до постановки в очередь; при полной очереди после `ACK` приходит `busy`. Сбой **после** `ACK` (в т.ч. ответ длиннее 16 КиБ) — `UNKNOWN_OUTCOME`, не `UNAVAILABLE` (иначе legacy даст двойное выполнение).
+Клиентское `UNAVAILABLE` (нет сокета / нет `ACK` за 1 с) в провод не попадает: его выставляет `RootSvcClient`. Служба ждёт строку запроса не дольше 1 с, потом закрывает соединение. `ACK` шлёт поток accept до постановки в очередь; при полной очереди после `ACK` приходит `busy`. Сбой **после** `ACK` (в т.ч. ответ длиннее 16 КиБ) — `UNKNOWN_OUTCOME`, не `UNAVAILABLE` (иначе legacy даст двойное выполнение).
 
 ### 3.3. Таймауты
 
@@ -123,7 +124,7 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | Результат по умолчанию | 5 с |
 | `helper.ensure` / тяжёлые | 15 с |
 | `script.run` | задаёт клиент, до 120 с |
-| Окно загрузки | **рекомендация:** первые 60 с после boot ждать сокет до 5 с; в общем клиенте **не реализовано** — делать в DCL |
+| Окно загрузки | первые 60 с после boot ждать сокет до 5 с: `RootSvcClient.waitBootWindow()` / `callWithBootWait(...)` |
 | Кэш «службы нет» | 30 с |
 
 ---
@@ -139,6 +140,7 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | `ping` / `hello` | проверка и caps |
 | `usb.unlock` | `setLockScreenShown(false)` + vold secure-keyguard off |
 | `wm.list` / `wm.resize` / `wm.minimize` / `wm.dismiss` | окна (поглощение `dclwm`) |
+| `wm.move_to_back` / `wm.set_windowing_mode` / `wm.restore_freeform` | режимы кнопки «домой» (с 1.0.5) |
 | `helper.ensure` | запуск/проверка помощника по `path` + SHA-256 + версия |
 | `settings.a11y.add` / `settings.a11y.remove` | дописать/убрать component в `enabled_accessibility_services` |
 | `pkg.appops` | `appops set <package> <op> <mode>` |
@@ -175,9 +177,22 @@ DCL с `script.run` и так имеет полный root; это не повы
 ← {"id":"d03","ok":true,"tasks":[
      {"id":406,"stack":4,"pkg":"vad.dashing.tbox",
       "activity":"vad.dashing.tbox.MainActivity","mode":"freeform",
-      "left":344,"top":37,"right":1920,"bottom":1000,"visible":true}
+      "left":344,"top":37,"right":1920,"bottom":1000,
+      "stackLeft":344,"stackTop":37,"stackRight":1920,"stackBottom":1000,
+      "visible":true}
    ]}
 ```
+
+С 1.0.5 служба читает стеки Binder-вызовом `IActivityManager.getAllStackInfos()` (без процесса `am`); если вызов недоступен — разбирает настоящий вывод `am stack list` Android 9 (`Stack id=… bounds=[l,t][r,b]`, `mWindowingMode=…`, `taskId=…: pkg/act bounds=[…] … visible=true|false`). До 1.0.5 `wm.list` на A9 возвращал пустой `tasks`.
+
+| Поле | Что это |
+|------|---------|
+| `left`/`top`/`right`/`bottom` | прямоугольник задачи |
+| `stackLeft`/`stackTop`/`stackRight`/`stackBottom` | прямоугольник стека |
+| `mode` | `mWindowingMode` стека: `freeform`, `fullscreen`, … |
+| `visible` | видимость стека, как печатает платформа; не всегда `true` |
+
+После `wm.minimize` за экран уходит **стек**: проверять `stackLeft >= 2000 || stackTop >= 2000`. Прямоугольник задачи при этом может остаться прежним.
 
 ### 5.2. `wm.resize` / `wm.minimize` / `wm.dismiss`
 
@@ -197,19 +212,57 @@ DCL с `script.run` и так имеет полный root; это не повы
 ← {"id":"d06","ok":true,"exit":0,"ms":…}
 ```
 
-Фактические ответы (не обещания плана):
+С 1.0.5 команды идут Binder-вызовами `IActivityManager` (`resizeStack`, `resizeTask`, `removeStack`). Если метод недоступен — та же команда через `am` с проверкой кода выхода. После действия служба перечитывает стеки (до 3 раз через 50 мс) и отвечает `ok` только если результат применился:
+
+| Команда | Что проверяется |
+|---------|-----------------|
+| `wm.resize` | прямоугольник **задачи** равен запрошенному |
+| `wm.minimize` | прямоугольник **стека** = `2000,2000–2200,2200` |
+| `wm.dismiss` | задачи больше нет в списке |
+
+Ответы:
 
 | Ситуация | Ответ rootsvc |
 |----------|----------------|
+| Нет `taskId`, не число или `taskId < 0` (во всех `wm.*` с задачей) | `"err":"bad_args","msg":"taskId"` |
+| Кривые bounds / нет поля / вне −100…4000 / `left >= right` / `top >= bottom` | `"err":"bad_args","msg":"bounds"` |
 | Нет задачи | `"ok":false,"err":"failed","msg":"not_found"` → у клиента `FAILED` |
-| Задача лаунчера | `"err":"forbidden"` (msg про launcher) |
-| Коды выхода `am stack/task resize/remove` | **игнорируются**; при найденной чужой задаче ответ почти всегда `"ok":true` (в отличие от `dclwm`, где был `ERR am …`) |
-| `wm.resize` с кривыми bounds / без нужных полей | `"err":"bad_args"` |
-| `wm.minimize` / `wm.dismiss` без `taskId` | `taskId` читается как −1 → как «нет задачи»: `failed` / `not_found`, **не** `bad_args` |
+| Задача лаунчера | `"err":"forbidden","msg":"launcher"` |
+| Платформа отказала (например `resizeTask not allowed` для полноэкранной задачи) | `"err":"failed"`, в `msg` текст исключения или первая строка ошибки `am` |
+| Команда прошла, но результат не совпал | `"err":"failed","msg":"bounds"` / `"still_there"` |
 
-Координаты: −100…4000; для `MINIMIZE` off-screen rect `2000,2000–2200,2200` подставляет служба.
+Координаты: −100…4000; для `wm.minimize` off-screen rect `2000,2000–2200,2200` подставляет служба.
 
-### 5.3. Переход с сокета `dclwm`
+### 5.3. Режимы кнопки «домой» (с 1.0.5)
+
+Проверки аргументов и ответы — как в §5.2 (`bad_args` / `not_found` / `launcher`).
+
+**`wm.move_to_back`** — «Сворачивание в фон».
+
+```
+→ {"v":1,"id":"d10","cmd":"wm.move_to_back","args":{"taskId":406}}
+```
+
+Служба сначала ищет OEM-вызов `moveTaskToBack(taskId)`. В стоковом Android 9 его нет, тогда — `IActivityManager.moveTaskToStack(taskId, <её стек>, false)`, то же, что `am stack movetask <taskId> <stackId> false`. Это перемещение внутри своего стека. Когда задача в стеке одна (обычный freeform-запуск на этом ГУ), порядок окон может не измениться. На ГУ не проверено; если окно остаётся спереди — это ограничение платформы, а не ошибка вызова.
+
+**`wm.set_windowing_mode`** — «Фоновый Fullscreen при нажатии Home».
+
+```
+→ {"v":1,"id":"d11","cmd":"wm.set_windowing_mode","args":{"taskId":406,"mode":1}}
+← {"id":"d11","ok":true,"exit":0,"ms":…,"stack":4,"mode":"fullscreen"}
+```
+
+`mode` — 0…15 (`WindowConfiguration`: 1 fullscreen, 5 freeform …), иначе `bad_args`. Необязательный `toTop` (по умолчанию `false`). Вызов `IActivityManager.setTaskWindowingMode(taskId, mode, toTop)`, запасной путь `am task set-windowing-mode <taskId> <mode>`. В ответе актуальные `stack` и `mode` задачи. Для режимов 1…5 служба ждёт, пока задача покажет этот режим, иначе `failed` (`msg: "mode …"`).
+
+**`wm.restore_freeform`** — атомарный возврат из фонового Fullscreen.
+
+```
+→ {"v":1,"id":"d12","cmd":"wm.restore_freeform","args":{"taskId":406,"left":344,"top":37,"right":1920,"bottom":1000}}
+```
+
+Аргументы как у `wm.resize` (+ необязательный `toTop`). Если задача не `freeform` — `setTaskWindowingMode(taskId, 5, toTop)`, затем служба перечитывает стек задачи (на Android 9 он обычно тот же, но номер не предполагается), `resizeStack` + `resizeTask` и проверка прямоугольника задачи. Если задача уже `freeform` — только прямоугольник, как `wm.resize`. Фокус служба не отдаёт: после возврата окно поднимает сам лаунчер, как и после `wm.resize`.
+
+### 5.4. Переход с сокета `dclwm`
 
 Целевой режим после успешного `hello` с `wm.*` в `caps`:
 
@@ -229,11 +282,11 @@ DCL с `script.run` и так имеет полный root; это не повы
 | `forbidden` / `bad_args` / `unknown_cmd` | `REJECTED` | **не** legacy; журнал; сообщить нам |
 | `failed` | `FAILED` | **не** повторять legacy |
 | `ACK` есть, результата нет | `UNKNOWN_OUTCOME` | legacy только для идемпотентных: `usb.unlock`, `pkg.appops`, `helper.ensure`, `settings.a11y.*` |
-| `busy` | `REJECTED` | **сейчас не приходит**; если появится — `shouldFallback` = false, нужен свой retry; не полагаться на общий пример §2.1 |
+| `busy` | `REJECTED` | очередь пула полна (8 запросов, §3.2): `shouldFallback` = false, свой retry; не полагаться на общий пример §2.1 |
 
 ### 6.1. Рекомендуемый порядок
 
-1. При старте процесса и на `BOOT_COMPLETED` (**не** с главного потока): в первые 60 с после загрузки **сами** ждать сокет до ~5 с, затем `hello`.
+1. При старте процесса и на `BOOT_COMPLETED` (**не** с главного потока): `RootSvcClient.waitBootWindow()` (в первые 60 с после загрузки ждёт сокет до 5 с), затем `hello`.
 2. Служба ответила и в `caps` есть нужное → `usb.unlock`, окна через `wm.*`, разовые сценарии — `script.run` / `helper.ensure`. **`autorun.sh` и `dclwm` в этой загрузке не трогать.**
 3. Нет сокета / нет `ACK` / `unsupported`/`proto` → прежний `RootOrchestrator` и `Starter.ensure` + сокет `dclwm`, но с протоколом захвата канала (§6.2). Послать `vad.dashing.rootsvc.ENSURE` и через ~30 с снова `hello`. Если служба поднялась — окна на `wm.*`.
 4. `forbidden`/`bad_args` — не падать на старый путь.
@@ -274,6 +327,8 @@ DCL с `script.run` и так имеет полный root; это не повы
            "mainClass":"vad.dashing.dclwm.Helper"}}
 ```
 
+Перед запуском новой версии служба убивает старый процесс помощника: ищет по `/proc/<pid>/cmdline` (`argv[0]` — файл помощника, для `dex` — аргумент, равный `mainClass`). Так находится и `dclwm`, поднятый раньше через `mb_daemon`. До 1.0.5 поиск шёл через `ps -A | grep <name>` и dex-помощник (`app_process`) не находил.
+
 В целевом режиме с `wm.*` отдельный `dclwm` через `helper.ensure` **не** нужен. Команда остаётся для переходных сборок и своих будущих помощников.
 
 ### 7.3. `settings.a11y.add` / `settings.a11y.remove`
@@ -302,7 +357,7 @@ DCL с `script.run` и так имеет полный root; это не повы
 1. Скопировать `shared/rootsvc/.../client/*.java` в исходники DCL (тот же пакет `vad.dashing.rootsvc.client`).
 2. В манифест: `<queries>` на `vad.dashing.rootsvc`.
 3. На старте / `BOOT_COMPLETED`: `RootSvcClient.waitBootWindow()` или `callWithBootWait` → `hello` → при успехе `usb.unlock` + `wm.*`; иначе legacy с `MbDaemonChannel` (nonce в теле скрипта).
-4. Кнопку «домой» вести через `wm.list`/`wm.minimize` + свой `startActivity` (как в [DCL_WINDOW_HELPER_RU.md](DCL_WINDOW_HELPER_RU.md)). Не полагаться на коды выхода `am` в ответе `wm.*`.
+4. Кнопку «домой» вести через `wm.list` и `wm.minimize` / `wm.move_to_back` / `wm.set_windowing_mode` + свой `startActivity` (как в [DCL_WINDOW_HELPER_RU.md](DCL_WINDOW_HELPER_RU.md)); возврат — `wm.resize` или `wm.restore_freeform`. С 1.0.5 `ok` в `wm.*` значит «применилось»; `failed` — нет. Готовность к режимам проверять по `hello.caps`.
 5. Убрать безусловный `rm -f "$0"` / сброс свойства в хвосте legacy-скрипта; брать блокировку канала.
 6. При `forbidden`/`bad_args` писать в журнал DCL и не маскировать legacy-путём.
 7. На `busy` — свой retry (×3); не рассчитывать на серверную проверку «только свой пакет/путь».

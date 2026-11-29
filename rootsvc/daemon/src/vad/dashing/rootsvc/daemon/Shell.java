@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Process helpers used by command handlers. */
 public final class Shell {
+    private static final long DRAIN_JOIN_MS = 1_000L;
+
     public static final class Result {
         public final int exit;
         public final String stdout;
@@ -29,18 +31,21 @@ public final class Shell {
         Process process = pb.start();
         ByteArrayOutputStream stdout = new ByteArrayOutputStream();
         ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-        drain(process.getInputStream(), stdout);
-        drain(process.getErrorStream(), stderr);
+        Thread outReader = drain(process.getInputStream(), stdout);
+        Thread errReader = drain(process.getErrorStream(), stderr);
         boolean finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
         if (!finished) {
             process.destroy();
             process.waitFor(1, TimeUnit.SECONDS);
-            return new Result(124, stdout.toString("UTF-8"), "timeout", System.currentTimeMillis() - start);
+            return new Result(124, text(stdout), "timeout", System.currentTimeMillis() - start);
         }
+        // Exit can be observed before the readers hit EOF; parsers need the whole output.
+        outReader.join(DRAIN_JOIN_MS);
+        errReader.join(DRAIN_JOIN_MS);
         return new Result(
                 process.exitValue(),
-                stdout.toString("UTF-8"),
-                stderr.toString("UTF-8"),
+                text(stdout),
+                text(stderr),
                 System.currentTimeMillis() - start);
     }
 
@@ -48,7 +53,13 @@ public final class Shell {
         return run(timeoutMs, "/system/bin/sh", "-c", script);
     }
 
-    private static void drain(final InputStream in, final ByteArrayOutputStream out) {
+    private static String text(ByteArrayOutputStream out) throws Exception {
+        synchronized (out) {
+            return out.toString("UTF-8");
+        }
+    }
+
+    private static Thread drain(final InputStream in, final ByteArrayOutputStream out) {
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -67,5 +78,6 @@ public final class Shell {
         }, "rootsvc-drain");
         t.setDaemon(true);
         t.start();
+        return t;
     }
 }

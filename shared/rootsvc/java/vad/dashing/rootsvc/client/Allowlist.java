@@ -45,6 +45,9 @@ public final class Allowlist {
             RootSvcProtocol.CMD_WM_RESIZE,
             RootSvcProtocol.CMD_WM_MINIMIZE,
             RootSvcProtocol.CMD_WM_DISMISS,
+            RootSvcProtocol.CMD_WM_MOVE_TO_BACK,
+            RootSvcProtocol.CMD_WM_SET_WINDOWING_MODE,
+            RootSvcProtocol.CMD_WM_RESTORE_FREEFORM,
             RootSvcProtocol.CMD_POWER_REBOOT,
             RootSvcProtocol.CMD_SCRIPT_RUN);
 
@@ -61,6 +64,9 @@ public final class Allowlist {
             RootSvcProtocol.CMD_WM_RESIZE,
             RootSvcProtocol.CMD_WM_MINIMIZE,
             RootSvcProtocol.CMD_WM_DISMISS,
+            RootSvcProtocol.CMD_WM_MOVE_TO_BACK,
+            RootSvcProtocol.CMD_WM_SET_WINDOWING_MODE,
+            RootSvcProtocol.CMD_WM_RESTORE_FREEFORM,
             RootSvcProtocol.CMD_SCRIPT_RUN);
 
     private static final Set<String> PING_ONLY = unmodifiable(RootSvcProtocol.CMD_PING);

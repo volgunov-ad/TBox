@@ -9,7 +9,9 @@ import android.os.SystemClock;
 
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class RootSvcClient {
     private static final Charset UTF8 = Charset.forName("UTF-8");
+    private static final long READ_TIMEOUT_SLACK_MS = 20L;
     private static final AtomicReference<Cache> CACHE = new AtomicReference<Cache>(Cache.unknown());
 
     private RootSvcClient() {
@@ -132,8 +135,8 @@ public final class RootSvcClient {
             out.write(line.getBytes(UTF8));
             out.flush();
 
-            InputStream in = socket.getInputStream();
-            String ackLine = readLine(in, RootSvcProtocol.ACK_TIMEOUT_MS);
+            InputStream in = new BufferedInputStream(socket.getInputStream(), 1024);
+            String ackLine = readLine(socket, in, RootSvcProtocol.ACK_TIMEOUT_MS);
             if (ackLine == null) {
                 CACHE.set(new Cache(false, true, System.currentTimeMillis()));
                 return RootSvcResult.unavailable("ack_timeout");
@@ -144,7 +147,7 @@ public final class RootSvcClient {
             }
             acked = true;
 
-            String resultLine = readLine(in, timeout);
+            String resultLine = readLine(socket, in, timeout);
             if (resultLine == null) {
                 return RootSvcResult.unknownOutcome(id, "result_timeout");
             }
@@ -198,7 +201,12 @@ public final class RootSvcClient {
         socket.connect(addr);
     }
 
-    private static String readLine(InputStream in, long timeoutMs) throws Exception {
+    /**
+     * Blocking read of one line, bounded by {@code SO_RCVTIMEO}. {@code in} must be the same
+     * buffered stream for the ACK and the result line. Returns null on timeout or empty EOF.
+     */
+    private static String readLine(LocalSocket socket, InputStream in, long timeoutMs)
+            throws Exception {
         long deadline = System.currentTimeMillis() + timeoutMs;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         while (buf.size() < RootSvcProtocol.LINE_LIMIT) {
@@ -206,12 +214,19 @@ public final class RootSvcClient {
             if (left <= 0L) {
                 return null;
             }
-            int available = in.available();
-            if (available <= 0) {
-                Thread.sleep(Math.min(20L, left));
-                continue;
+            if (in.available() <= 0) {
+                socket.setSoTimeout((int) Math.max(1L, Math.min(left, Integer.MAX_VALUE)));
             }
-            int b = in.read();
+            int b;
+            try {
+                b = in.read();
+            } catch (IOException error) {
+                // SO_RCVTIMEO expiry surfaces as a plain IOException (EAGAIN) on LocalSocket.
+                if (System.currentTimeMillis() >= deadline - READ_TIMEOUT_SLACK_MS) {
+                    return null;
+                }
+                throw error;
+            }
             if (b < 0) {
                 break;
             }

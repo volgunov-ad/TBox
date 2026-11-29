@@ -2,11 +2,14 @@ package vad.dashing.rootsvc.daemon;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -51,16 +54,16 @@ public final class HelperRegistry {
                 || !version.equals(read(verFile))
                 || !dest.isFile();
         if (needStart) {
-            killByName(name);
+            if ("dex".equals(kind) && mainClass.length() == 0) {
+                return ServiceMain.errorJson(null, RootSvcProtocol.ERR_BAD_ARGS, "mainClass");
+            }
+            stopOld(existing, dest.getAbsolutePath(), name, "dex".equals(kind) ? mainClass : "");
             copy(src, dest);
             dest.setExecutable(true, false);
             write(verFile, version);
             chmod(verFile.getAbsolutePath(), "644");
             Process process;
             if ("dex".equals(kind)) {
-                if (mainClass.length() == 0) {
-                    return ServiceMain.errorJson(null, RootSvcProtocol.ERR_BAD_ARGS, "mainClass");
-                }
                 ProcessBuilder pb = new ProcessBuilder(
                         "/system/bin/app_process",
                         "/system/bin",
@@ -105,12 +108,101 @@ public final class HelperRegistry {
         return true;
     }
 
-    private static void killByName(String name) {
+    /**
+     * Kill the previous copy of a helper, ours or one started elsewhere (dclwm via mb_daemon).
+     * {@code ps -A} shows dex helpers as {@code app_process}, so match {@code /proc/<pid>/cmdline}:
+     * argv[0] is the helper binary, or any argument is the dex main class.
+     */
+    private static void stopOld(Helper existing, String destPath, String name, String mainClass) {
+        if (existing != null) {
+            existing.process.destroy();
+        }
+        int self = android.os.Process.myPid();
+        List<Integer> killed = new ArrayList<Integer>();
+        File[] entries = new File("/proc").listFiles();
+        if (entries == null) {
+            return;
+        }
+        for (int i = 0; i < entries.length; i++) {
+            int pid = parsePid(entries[i].getName());
+            if (pid <= 0 || pid == self) {
+                continue;
+            }
+            String[] argv = cmdline(pid);
+            if (argv.length > 0 && helperMatches(argv, destPath, name, mainClass)) {
+                android.os.Process.killProcess(pid);
+                killed.add(pid);
+            }
+        }
+        long deadline = System.currentTimeMillis() + 1_000L;
+        for (int i = 0; i < killed.size(); i++) {
+            while (new File("/proc/" + killed.get(i)).exists()
+                    && System.currentTimeMillis() < deadline) {
+                try {
+                    Thread.sleep(20L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
+        if (!killed.isEmpty()) {
+            ServiceLog.info("helper " + name + " killed " + killed);
+        }
+    }
+
+    static boolean helperMatches(String[] argv, String destPath, String name, String mainClass) {
+        String exe = argv[0];
+        if (exe.equals(destPath) || exe.equals(name) || exe.endsWith("/" + name)) {
+            return true;
+        }
+        if (mainClass.length() == 0) {
+            return false;
+        }
+        for (int i = 1; i < argv.length; i++) {
+            if (argv[i].equals(mainClass)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int parsePid(String text) {
+        if (text.length() == 0 || text.length() > 9) {
+            return -1;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) < '0' || text.charAt(i) > '9') {
+                return -1;
+            }
+        }
+        return Integer.parseInt(text);
+    }
+
+    private static String[] cmdline(int pid) {
         try {
-            Shell.sh(3_000L,
-                    "ps -A | grep " + name + " | grep -v grep | while read u p r; do kill -9 $p; done");
-        } catch (Exception ignored) {
-            // best-effort
+            FileInputStream in = new FileInputStream("/proc/" + pid + "/cmdline");
+            try {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[512];
+                int n;
+                while ((n = in.read(chunk)) > 0 && buf.size() < 4096) {
+                    buf.write(chunk, 0, n);
+                }
+                String raw = new String(buf.toByteArray(), "UTF-8");
+                List<String> parts = new ArrayList<String>();
+                String[] split = raw.split("\0");
+                for (int i = 0; i < split.length; i++) {
+                    if (split[i].length() > 0) {
+                        parts.add(split[i]);
+                    }
+                }
+                return parts.toArray(new String[0]);
+            } finally {
+                in.close();
+            }
+        } catch (Exception gone) {
+            return new String[0];
         }
     }
 
