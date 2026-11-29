@@ -165,6 +165,28 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun parsePidSupportBitfield_twoEcus_areOrTogether() {
+        val raw = "41 00 BE 1F A8 13\r41 00 80 00 00 01\r>"
+        val page = Elm327Protocol.parsePidSupportBitfield(raw, 0x00).getOrThrow()
+        assertTrue(0x0C in page.supportedPids)
+        assertTrue(0x01 in page.supportedPids)
+        assertEquals(0x20, page.nextBitfieldPid)
+        val onlySecond = Elm327Protocol.parsePidSupportBitfield(
+            "41 00 00 00 00 00\r41 00 01 00 00 00\r>",
+            0x00,
+        ).getOrThrow()
+        assertEquals(setOf(0x08), onlySecond.supportedPids)
+    }
+
+    @Test
+    fun parseMode02PidSupportBitfield_twoEcus_areOrTogether() {
+        val raw = "42 00 00 BE 1F A8 13\r42 00 00 01 00 00 00\r>"
+        val page = Elm327Protocol.parseMode02PidSupportBitfield(raw, 0x00).getOrThrow()
+        assertTrue(0x0C in page.supportedPids)
+        assertTrue(0x08 in page.supportedPids)
+    }
+
+    @Test
     fun parsePidSupportBitfield_noNextPage() {
         // Only PID 0x05: offset 4 → byte0 bit3 → A = 0x08
         val raw = "41 00 08 00 00 00"

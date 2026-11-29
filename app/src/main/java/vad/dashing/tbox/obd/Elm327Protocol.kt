@@ -392,35 +392,10 @@ object Elm327Protocol {
 
     /**
      * Mode 02 support bitfield (`0200` / `0220`…) — same layout as Mode 01, response `42`.
+     * Every ECU frame is OR-ed, same as [parsePidSupportBitfield].
      */
-    fun parseMode02PidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> {
-        val base = bitfieldPid and 0xFF
-        if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("42")) {
-            return Result.failure(IllegalStateException(normalizeResponse(raw).take(80).ifBlank { "elm_error" }))
-        }
-        val data = parseMode02DataBytes(raw, base)
-            ?: return Result.failure(IllegalStateException("no_bitfield"))
-        if (data.size < 4) {
-            return Result.failure(IllegalStateException("short_bitfield"))
-        }
-        val supported = linkedSetOf<Int>()
-        var next: Int? = null
-        val nextMarker = (base + 0x20) and 0xFF
-        for (byteIndex in 0..3) {
-            val b = data[byteIndex].toInt() and 0xFF
-            for (bit in 7 downTo 0) {
-                if ((b shr bit) and 1 == 0) continue
-                val offset = byteIndex * 8 + (7 - bit)
-                val pid = (base + 1 + offset) and 0xFF
-                if (pid == nextMarker) {
-                    next = nextMarker
-                } else {
-                    supported.add(pid)
-                }
-            }
-        }
-        return Result.success(PidSupportBitfield(supportedPids = supported, nextBitfieldPid = next))
-    }
+    fun parseMode02PidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> =
+        parseSupportBitfield(raw, bitfieldPid, service = 0x42)
 
     fun decodeMode01Pid(pid: Int, data: ByteArray): Double? {
         if (data.isEmpty()) return null
@@ -528,25 +503,43 @@ object Elm327Protocol {
     /**
      * Parse `41 xx` support bitfield for [bitfieldPid] (`0x00`, `0x20`, …).
      * Bit A7 → [bitfieldPid]+1, …, bit D0 → [bitfieldPid]+0x20 (next page flag).
+     * Each ECU line is its own frame; the 4 data bytes are OR-ed.
      */
-    fun parsePidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> {
+    fun parsePidSupportBitfield(raw: String, bitfieldPid: Int): Result<PidSupportBitfield> =
+        parseSupportBitfield(raw, bitfieldPid, service = 0x41)
+
+    private fun parseSupportBitfield(
+        raw: String,
+        bitfieldPid: Int,
+        service: Int,
+    ): Result<PidSupportBitfield> {
         val base = bitfieldPid and 0xFF
-        if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains("41")) {
+        val marker = "%02X".format(service and 0xFF)
+        if (isElmError(raw) && !normalizeResponse(raw).uppercase().contains(marker)) {
             return Result.failure(IllegalStateException(normalizeResponse(raw).take(80).ifBlank { "elm_error" }))
         }
-        val data = parseMode01DataBytes(raw, base)
-            ?: return Result.failure(IllegalStateException("no_bitfield"))
-        if (data.size < 4) {
+        val masks = supportMasks(raw, service, base)
+        if (masks.isEmpty()) {
+            return Result.failure(IllegalStateException("no_bitfield"))
+        }
+        val ored = IntArray(4)
+        var any = false
+        for (mask in masks) {
+            if (mask.size < 4) continue
+            any = true
+            for (i in 0..3) ored[i] = ored[i] or (mask[i] and 0xFF)
+        }
+        if (!any) {
             return Result.failure(IllegalStateException("short_bitfield"))
         }
         val supported = linkedSetOf<Int>()
         var next: Int? = null
         val nextMarker = (base + 0x20) and 0xFF
         for (byteIndex in 0..3) {
-            val b = data[byteIndex].toInt() and 0xFF
+            val b = ored[byteIndex]
             for (bit in 7 downTo 0) {
                 if ((b shr bit) and 1 == 0) continue
-                val offset = byteIndex * 8 + (7 - bit) // 0..31
+                val offset = byteIndex * 8 + (7 - bit)
                 val pid = (base + 1 + offset) and 0xFF
                 if (pid == nextMarker) {
                     next = nextMarker
@@ -556,6 +549,24 @@ object Elm327Protocol {
             }
         }
         return Result.success(PidSupportBitfield(supportedPids = supported, nextBitfieldPid = next))
+    }
+
+    /** 4 data bytes of every frame whose reply is [service] [pid]. Mode 02 drops the frame byte. */
+    private fun supportMasks(raw: String, service: Int, pid: Int): List<List<Int>> {
+        val masks = mutableListOf<List<Int>>()
+        for (frame in assembleObdResponseFrames(raw)) {
+            var i = 0
+            while (i + 1 < frame.size) {
+                if (frame[i] == service && frame[i + 1] == pid) {
+                    var data = frame.drop(i + 2)
+                    if (service == 0x42 && data.isNotEmpty()) data = data.drop(1)
+                    masks += data
+                    break
+                }
+                i++
+            }
+        }
+        return masks
     }
 
     /** Persist Mode 01 PID bytes as sorted uppercase hex: `04,0C,0D`. */
