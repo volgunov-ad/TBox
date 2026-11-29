@@ -1,30 +1,44 @@
 package vad.dashing.voice.stt
 
 import android.content.Context
+import android.content.res.AssetManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.SystemClock
 import android.util.Log
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
 import vad.dashing.voice.tts.AssetTreeCopy
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
 
 /**
- * Vosk small-ru STT. Model is copied from assets to filesDir once
- * (Vosk needs real filesystem paths).
+ * Vosk small-ru STT. The model is copied from assets once (Vosk needs real paths).
+ *
+ * Does not use [org.vosk.android.SpeechService]: its recognizer thread keeps
+ * calling [AudioRecord.read] after a failed startRecording, and `shutdown()`
+ * releases the recorder while that thread is still in `read`, which throws
+ * `RuntimeException("error reading audio buffer")` and crashes the process.
+ * This class owns the recorder loop, treats `nread < 0` as a normal error,
+ * and releases the recorder only after the reader thread has left `read`.
  */
 class VoskVoiceStt(
     context: Context,
 ) : VoiceStt {
     private val appContext = context.applicationContext
-    private val lock = Any()
+    private val modelLock = Any()
+    private val installLock = Any()
+    private val sessionLock = Any()
+    private val sessionGate = ReentrantLock()
 
     @Volatile
     private var model: Model? = null
 
     @Volatile
-    private var speechService: SpeechService? = null
+    private var active: ListenSession? = null
 
     @Volatile
     override var isReady: Boolean = false
@@ -35,33 +49,35 @@ class VoskVoiceStt(
         private set
 
     private val listening = AtomicBoolean(false)
-    private val endedOnce = AtomicBoolean(false)
 
     override fun ensureReady() {
-        synchronized(lock) {
-            if (model != null) {
-                isReady = true
-                return
-            }
-            val assets = appContext.assets
-            if (!AssetTreeCopy.assetExists(assets, VoskModelPaths.MARKER_ASSET)) {
-                lastError = "Модель STT не найдена в APK (gradlew :voice:fetchSttModel)"
-                isReady = false
-                Log.w(TAG, lastError!!)
-                return
-            }
-            try {
-                val modelDir = installModel(assets)
-                model = Model(modelDir)
+        if (model != null) {
+            isReady = true
+            return
+        }
+        val assets = appContext.assets
+        if (!AssetTreeCopy.assetExists(assets, VoskModelPaths.MARKER_ASSET)) {
+            lastError = "Модель STT не найдена в APK (gradlew :voice:fetchSttModel)"
+            isReady = false
+            Log.w(TAG, lastError!!)
+            return
+        }
+        try {
+            // Asset extract uses [installLock], not [modelLock], so release can close
+            // a previous native model without waiting on the copy.
+            val modelDir = installModel(assets)
+            synchronized(modelLock) {
+                if (model == null) {
+                    model = Model(modelDir)
+                }
                 isReady = true
                 lastError = null
                 Log.i(TAG, "Vosk model ready: $modelDir")
-            } catch (t: Throwable) {
-                lastError = t.message ?: t.javaClass.simpleName
-                isReady = false
-                model = null
-                Log.e(TAG, "Failed to init Vosk", t)
             }
+        } catch (t: Throwable) {
+            lastError = t.message ?: t.javaClass.simpleName
+            isReady = false
+            Log.e(TAG, "Failed to init Vosk", t)
         }
     }
 
@@ -71,83 +87,53 @@ class VoskVoiceStt(
         onEnded: (ListenEndReason) -> Unit,
     ) {
         ensureReady()
-        val mdl = synchronized(lock) { model }
+        val mdl = model
         if (mdl == null) {
             onEnded(ListenEndReason.ERROR)
             return
         }
-        stopListeningInternal(cancel = true)
-        endedOnce.set(false)
-        listening.set(true)
+        sessionGate.lock()
         try {
-            val recognizer = Recognizer(mdl, VoskModelPaths.SAMPLE_RATE)
-            val service = SpeechService(recognizer, VoskModelPaths.SAMPLE_RATE)
-            synchronized(lock) {
-                speechService = service
+            cancelActiveAndJoin()
+            val session = try {
+                openSession(mdl, onPartial, onFinal, onEnded)
+            } catch (t: Throwable) {
+                lastError = t.message ?: t.javaClass.simpleName
+                Log.e(TAG, "startListening failed", t)
+                onEnded(ListenEndReason.ERROR)
+                return
             }
-            val listener = object : RecognitionListener {
-                override fun onPartialResult(hypothesis: String?) {
-                    val text = VoskHypothesisParser.extractText(hypothesis.orEmpty())
-                    if (text.isNotEmpty()) onPartial(text)
-                }
-
-                override fun onResult(hypothesis: String?) {
-                    // Intermediate utterance end — keep listening until timeout/stop.
-                    val text = VoskHypothesisParser.extractText(hypothesis.orEmpty())
-                    if (text.isNotEmpty()) onPartial(text)
-                }
-
-                override fun onFinalResult(hypothesis: String?) {
-                    val text = VoskHypothesisParser.extractText(hypothesis.orEmpty())
-                    if (text.isNotEmpty()) onFinal(text)
-                    finish(ListenEndReason.FINAL, onEnded)
-                }
-
-                override fun onError(exception: Exception?) {
-                    lastError = exception?.message ?: "STT error"
-                    Log.e(TAG, "STT error", exception)
-                    finish(ListenEndReason.ERROR, onEnded)
-                }
-
-                override fun onTimeout() {
-                    // Timeout path does not call getFinalResult in SpeechService —
-                    // pull whatever partial we can via a manual stop for final text.
-                    try {
-                        val leftover = VoskHypothesisParser.extractText(
-                            recognizer.finalResult,
-                        )
-                        if (leftover.isNotEmpty()) onFinal(leftover)
-                    } catch (t: Throwable) {
-                        Log.w(TAG, "timeout finalResult failed", t)
-                    }
-                    finish(ListenEndReason.TIMEOUT, onEnded)
-                }
-            }
-            service.startListening(listener, VoskModelPaths.LISTEN_TIMEOUT_MS)
-        } catch (t: Throwable) {
-            lastError = t.message ?: t.javaClass.simpleName
-            Log.e(TAG, "startListening failed", t)
-            listening.set(false)
-            onEnded(ListenEndReason.ERROR)
+            synchronized(sessionLock) { active = session }
+            listening.set(true)
+            session.thread.start()
+        } finally {
+            sessionGate.unlock()
         }
     }
 
     override fun stopListening() {
-        if (!listening.get()) return
-        // Must not run on the main thread: SpeechService.stop() joins AudioRecord.read.
-        val service = synchronized(lock) { speechService } ?: return
-        try {
-            service.stop()
-        } catch (t: Throwable) {
-            Log.w(TAG, "stopListening", t)
-            finish(ListenEndReason.STOPPED) {}
+        if (!trySessionGate()) {
+            requestStop(currentSession())
+            return
         }
-        // onFinalResult from SpeechService should follow on the main handler.
+        try {
+            cancelActiveAndJoin()
+        } finally {
+            sessionGate.unlock()
+        }
     }
 
     override fun release() {
-        stopListeningInternal(cancel = true)
-        synchronized(lock) {
+        if (trySessionGate()) {
+            try {
+                cancelActiveAndJoin()
+            } finally {
+                sessionGate.unlock()
+            }
+        } else {
+            requestStop(currentSession())
+        }
+        synchronized(modelLock) {
             try {
                 model?.close()
             } catch (_: Throwable) {
@@ -157,48 +143,257 @@ class VoskVoiceStt(
         }
     }
 
-    private fun finish(reason: ListenEndReason, onEnded: (ListenEndReason) -> Unit) {
-        if (!endedOnce.compareAndSet(false, true)) return
-        listening.set(false)
-        synchronized(lock) {
+    private fun openSession(
+        mdl: Model,
+        onPartial: (String) -> Unit,
+        onFinal: (String) -> Unit,
+        onEnded: (ListenEndReason) -> Unit,
+    ): ListenSession {
+        val recognizer = Recognizer(mdl, VoskModelPaths.SAMPLE_RATE)
+        val recorder = try {
+            createRecorder()
+        } catch (t: Throwable) {
+            recognizer.close()
+            throw t
+        }
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
             try {
-                speechService?.shutdown()
+                recorder.release()
             } catch (_: Throwable) {
             }
-            speechService = null
+            recognizer.close()
+            lastError = "Микрофон занят"
+            error(lastError!!)
         }
-        onEnded(reason)
+        val session = ListenSession(
+            recognizer = recognizer,
+            recorder = recorder,
+            onPartial = onPartial,
+            onFinal = onFinal,
+            onEnded = onEnded,
+        )
+        val thread = Thread({ runLoop(session) }, "vosk-listen")
+        thread.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, error ->
+            lastError = error.message ?: "STT error"
+            Log.e(TAG, "STT thread crashed", error)
+            finishSession(session, ListenEndReason.ERROR)
+        }
+        session.thread = thread
+        return session
     }
 
-    private fun stopListeningInternal(cancel: Boolean) {
-        synchronized(lock) {
-            val svc = speechService ?: return
+    private fun runLoop(session: ListenSession) {
+        val recorder = session.recorder
+        val recognizer = session.recognizer
+        try {
             try {
-                if (cancel) svc.cancel() else svc.stop()
-            } catch (_: Throwable) {
+                recorder.startRecording()
+            } catch (t: Throwable) {
+                lastError = t.message ?: "Микрофон занят"
+                Log.e(TAG, "startRecording failed", t)
+                finishSession(session, ListenEndReason.ERROR)
+                return
             }
-            try {
-                svc.shutdown()
-            } catch (_: Throwable) {
+            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                lastError = "Микрофон занят"
+                Log.w(TAG, lastError!!)
+                finishSession(session, ListenEndReason.ERROR)
+                return
             }
-            speechService = null
+            val buffer = ShortArray(bufferShorts())
+            val deadline = SystemClock.elapsedRealtime() + VoskModelPaths.LISTEN_TIMEOUT_MS
+            while (!session.stopRequested.get() && !Thread.currentThread().isInterrupted) {
+                if (SystemClock.elapsedRealtime() >= deadline) {
+                    deliverFinal(session)
+                    finishSession(session, ListenEndReason.TIMEOUT)
+                    return
+                }
+                val nread = try {
+                    recorder.read(buffer, 0, buffer.size)
+                } catch (t: Throwable) {
+                    lastError = t.message ?: "AudioRecord read failed"
+                    Log.e(TAG, "AudioRecord.read failed", t)
+                    finishSession(session, ListenEndReason.ERROR)
+                    return
+                }
+                if (session.stopRequested.get()) break
+                if (nread < 0) {
+                    if (session.stopRequested.get()) break
+                    lastError = "AudioRecord read error $nread"
+                    Log.w(TAG, lastError!!)
+                    finishSession(session, ListenEndReason.ERROR)
+                    return
+                }
+                if (nread == 0) continue
+                try {
+                    val hypothesis = if (recognizer.acceptWaveForm(buffer, nread)) {
+                        recognizer.result
+                    } else {
+                        recognizer.partialResult
+                    }
+                    val text = VoskHypothesisParser.extractText(hypothesis)
+                    if (text.isNotEmpty()) session.onPartial(text)
+                } catch (t: Throwable) {
+                    lastError = t.message ?: "STT error"
+                    Log.e(TAG, "acceptWaveForm failed", t)
+                    finishSession(session, ListenEndReason.ERROR)
+                    return
+                }
+            }
+            deliverFinal(session)
+            finishSession(session, ListenEndReason.STOPPED)
+        } catch (t: Throwable) {
+            lastError = t.message ?: "STT error"
+            Log.e(TAG, "listen loop failed", t)
+            finishSession(session, ListenEndReason.ERROR)
         }
-        listening.set(false)
     }
 
-    private fun installModel(assets: android.content.res.AssetManager): String {
+    private fun deliverFinal(session: ListenSession) {
+        try {
+            val text = VoskHypothesisParser.extractText(session.recognizer.finalResult)
+            if (text.isNotEmpty()) session.onFinal(text)
+        } catch (t: Throwable) {
+            Log.w(TAG, "finalResult failed", t)
+        }
+    }
+
+    /**
+     * Releases the recorder only after the caller has left [AudioRecord.read]
+     * (this runs on the reader thread, or after [Thread.join] when the thread
+     * is already dead). [onEnded] runs after release so the UI can start TTS
+     * without the mic still open.
+     */
+    private fun finishSession(session: ListenSession, reason: ListenEndReason) {
+        if (!session.ended.compareAndSet(false, true)) return
+        releaseRecorder(session.recorder)
+        try {
+            session.recognizer.close()
+        } catch (_: Throwable) {
+        }
+        synchronized(sessionLock) {
+            if (active === session) active = null
+        }
+        listening.set(false)
+        try {
+            session.onEnded(reason)
+        } catch (t: Throwable) {
+            Log.w(TAG, "onEnded failed", t)
+        }
+    }
+
+    private fun cancelActiveAndJoin() {
+        val session = currentSession() ?: return
+        requestStop(session)
+        if (Thread.currentThread() !== session.thread && session.thread.isAlive) {
+            try {
+                session.thread.join(JOIN_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        if (!session.ended.get() && !session.thread.isAlive) {
+            finishSession(session, ListenEndReason.STOPPED)
+        }
+    }
+
+    private fun requestStop(session: ListenSession?) {
+        if (session == null) return
+        session.stopRequested.set(true)
+        session.thread.interrupt()
+        try {
+            if (session.recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                session.recorder.stop()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun currentSession(): ListenSession? = synchronized(sessionLock) { active }
+
+    private fun trySessionGate(): Boolean =
+        try {
+            sessionGate.tryLock(JOIN_MS, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+
+    private fun releaseRecorder(recorder: AudioRecord) {
+        try {
+            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                recorder.stop()
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            recorder.release()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun createRecorder(): AudioRecord {
+        val sampleRate = VoskModelPaths.SAMPLE_RATE.toInt()
+        val shorts = bufferShorts()
+        return AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            shorts * 2,
+        )
+    }
+
+    private fun bufferShorts(): Int {
+        val sampleRate = VoskModelPaths.SAMPLE_RATE.toInt()
+        val minBytes = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        val minShorts = if (minBytes > 0) minBytes / 2 else 0
+        val window = (sampleRate * 0.2f).toInt()
+        return maxOf(minShorts, window, 160)
+    }
+
+    private fun installModel(assets: AssetManager): String {
         val destRoot = File(appContext.filesDir, "stt")
-        val marker = File(destRoot, "${VoskModelPaths.MODEL_DIR}/conf/model.conf")
-        if (!marker.isFile) {
-            if (destRoot.exists()) destRoot.deleteRecursively()
-            destRoot.mkdirs()
-            AssetTreeCopy.copyAssetDir(assets, VoskModelPaths.MODEL_DIR, destRoot)
+        val finalDir = File(destRoot, VoskModelPaths.MODEL_DIR)
+        if (SttModelInstall.isInstalled(finalDir)) return finalDir.absolutePath
+        synchronized(installLock) {
+            if (SttModelInstall.isInstalled(finalDir)) return finalDir.absolutePath
+            val stagingParent = File(destRoot, "staging")
+            if (stagingParent.exists()) stagingParent.deleteRecursively()
+            stagingParent.mkdirs()
+            try {
+                AssetTreeCopy.copyAssetDir(assets, VoskModelPaths.MODEL_DIR, stagingParent)
+                val staged = File(stagingParent, VoskModelPaths.MODEL_DIR)
+                if (!File(staged, "conf/model.conf").isFile) {
+                    error("STT model copy incomplete")
+                }
+                SttModelInstall.commit(staged, finalDir)
+            } finally {
+                if (stagingParent.exists()) stagingParent.deleteRecursively()
+            }
         }
-        return File(destRoot, VoskModelPaths.MODEL_DIR).absolutePath
+        return finalDir.absolutePath
+    }
+
+    private class ListenSession(
+        val recognizer: Recognizer,
+        val recorder: AudioRecord,
+        val onPartial: (String) -> Unit,
+        val onFinal: (String) -> Unit,
+        val onEnded: (ListenEndReason) -> Unit,
+    ) {
+        lateinit var thread: Thread
+        val stopRequested = AtomicBoolean(false)
+        val ended = AtomicBoolean(false)
     }
 
     companion object {
         private const val TAG = "VoskVoiceStt"
+        private const val JOIN_MS = 5_000L
 
         fun createOrNoOp(context: Context): VoiceStt {
             val assets = context.applicationContext.assets
