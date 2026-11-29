@@ -442,31 +442,66 @@ internal object CommandMatch {
      * «выключи дневную тему» must not set light.
      * «отключи ночной режим» and «выключи/убери ночную» without «тему»
      * are the same dismissal.
-     * «зачем выключать ночную тему, включи» is the later finite «включи».
-     * The infinitive «выключать» alone does not cancel that command.
+     * «зачем выключать ночную тему, включи» is the later finite «включи»
+     * with an empty object, «её», or the theme itself.
+     * «включи музыку» and «включи подогрев руля» do not revive that write:
+     * the «включи» names another device. The infinitive «выключать» alone
+     * does not cancel a bare follow-up.
      * «дневной свет» and «ходовые огни» are lights, not this dismissal.
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
         if (isThemeStatusQuestion(phrase)) return false
         if (namesDismissableTheme(phrase)) {
-            val tokens = spokenTokens(phrase)
-            if (reasonIndex(tokens) >= 0 && lastFinitePolarity(tokens) == true) return false
-            if (tokens.any { isThemeDismissVerb(it) }) return true
+            if (laterEnableRevivesTheme(phrase)) return false
+            if (spokenTokens(phrase).any { isThemeDismissVerb(it) }) return true
             return binaryOn(phrase) == false
         }
         return dismissesBareThemeMode(phrase)
     }
 
-    /** The last finite «включи» / «выключи». An infinitive does not count. */
-    private fun lastFinitePolarity(tokens: List<String>): Boolean? {
-        var last: Boolean? = null
-        for (token in tokens) {
-            if (!isFiniteImperative(token)) continue
-            val polarity = verbPolarity(token) ?: continue
-            last = polarity
-        }
-        return last
+    /**
+     * A reason word plus a later finite «включи» revives the named theme only
+     * when that command's object is the theme, empty, or an anaphor.
+     */
+    private fun laterEnableRevivesTheme(phrase: String): Boolean {
+        if (reasonIndex(spokenTokens(phrase)) < 0) return false
+        val last = lastFiniteSpan(phrase) ?: return false
+        if (!last.on) return false
+        return objectIsThemeOrAnaphora(last.tokens)
     }
+
+    /**
+     * The finite command names music, the wheel, heat, or another device.
+     * The theme dismissal must not swallow that command.
+     */
+    internal fun finiteCommandSkipsTheme(phrase: String): Boolean {
+        val last = lastFiniteSpan(phrase) ?: return false
+        if (objectIsThemeOrAnaphora(last.tokens)) return false
+        return commandObjectTokens(last.tokens).any { isOtherDeviceToken(it) }
+    }
+
+    private fun lastFiniteSpan(phrase: String): Span? =
+        finiteCommandSpans(phrase).lastOrNull()
+
+    /** Empty and «её» count. A leftover reason word does not. */
+    private fun objectIsThemeOrAnaphora(tokens: List<String>): Boolean {
+        val meaningful = tokens.filter { token ->
+            token !in REASON_WORDS &&
+                token != "чего" &&
+                token !in DROP &&
+                token !in NEGATION_GLUE
+        }
+        if (meaningful.isEmpty()) return true
+        if (meaningful.all { it in ANAPHORA }) return true
+        val objects = meaningful.filter { it !in ANAPHORA }
+        return objects.isNotEmpty() && objects.all { isThemeObjectWord(it) }
+    }
+
+    private fun isThemeObjectWord(token: String): Boolean =
+        isThemeWord(token) ||
+            isSpokenThemeMode(token) ||
+            token == "гу" ||
+            token.startsWith("режим")
 
     /**
      * «выключи ночную» / «убери дневную» names the mode and no «тема».
@@ -799,6 +834,11 @@ internal object CommandMatch {
         ) {
             return false
         }
+        if (action.actionType == "toggle_app_day_night_theme" &&
+            (isHuDayNightPhrase(phrase) || rejectsNamedThemeWrite(phrase))
+        ) {
+            return false
+        }
         if (isSteeringHeat(action) && rejectsWheelTarget(phrase)) return false
         if (isExact(phrase, alias)) return !blocksSeatWrite(phrase)
         if (isInvertedOff(action)) {
@@ -982,6 +1022,14 @@ internal object CommandMatch {
         parts.addAll(action.voiceAliasesRu)
         action.signalId?.let { parts.add(it.replace('_', ' ')) }
         return parts.flatMap { contentTokens(it) }.distinct()
+    }
+
+    /** Label and spoken aliases. The signal id is not an object the driver said. */
+    internal fun actionTexts(action: CatalogAction): List<String> {
+        val parts = ArrayList<String>()
+        action.label?.let { parts.add(it) }
+        parts.addAll(action.voiceAliasesRu)
+        return parts
     }
 
     /** Object words of the action, without the off-switch noun «отключение». */
@@ -1193,6 +1241,69 @@ internal object CommandMatch {
         }
         if (hits.isEmpty()) return null
         return hits.last().on
+    }
+
+    /**
+     * Polarity of the finite command whose object matches [texts].
+     * «зачем включать фары, выключи» inherits «фары» onto the bare «выключи».
+     * «зачем включать фары, выключи музыку» does not: the off command names music.
+     * An infinitive in the reason clause is not a command.
+     */
+    internal fun finitePolarityToward(phrase: String, texts: List<String>): Boolean? {
+        if (texts.isEmpty()) return null
+        if (isNegatedCommand(phrase) || isStatusInquiry(phrase) || isUserCancel(phrase)) return null
+        val hits = finiteCommandSpans(phrase).filter { span ->
+            val obj = commandObjectTokens(span.tokens).joinToString(" ")
+            obj.isNotEmpty() && texts.any { alias -> aligns(obj, alias) }
+        }
+        if (hits.isEmpty()) return null
+        return hits.last().on
+    }
+
+    /**
+     * A finite «выключи» names a different device than [texts].
+     * «выключи музыку» must not force the headlights off.
+     * «выключи» with «фары» or with no object still targets [texts].
+     */
+    internal fun finiteOffNamesOtherDevice(phrase: String, texts: List<String>): Boolean {
+        if (isNegatedCommand(phrase) || isStatusInquiry(phrase) || isUserCancel(phrase)) return false
+        val offSpans = finiteCommandSpans(phrase).filter { span ->
+            !span.on && commandObjectTokens(span.tokens).isNotEmpty()
+        }
+        if (offSpans.isEmpty()) return false
+        val aimedHere = offSpans.any { span ->
+            val obj = commandObjectTokens(span.tokens).joinToString(" ")
+            texts.any { alias -> aligns(obj, alias) }
+        }
+        if (aimedHere) return false
+        return offSpans.any { span ->
+            commandObjectTokens(span.tokens).any { isOtherDeviceToken(it) }
+        }
+    }
+
+    private fun finiteCommandSpans(phrase: String): List<Span> =
+        commandSpans(correctionTail(phrase)).filter { isFiniteImperative(it.verb) }
+
+    private fun commandObjectTokens(tokens: List<String>): List<String> =
+        tokens.filter { token ->
+            token !in REASON_WORDS &&
+                token != "чего" &&
+                token !in ANAPHORA &&
+                token !in DROP &&
+                token !in NEGATION_GLUE
+        }
+
+    /** Music, wheel, heat, lights, and the other devices a theme word must not capture. */
+    private fun isOtherDeviceToken(token: String): Boolean {
+        if (isThemeObjectWord(token)) return false
+        if (token.startsWith("музык") || token.startsWith("радио") || token.startsWith("плеер")) {
+            return true
+        }
+        if (token.startsWith("ходов") || token.startsWith("фар")) return true
+        if (token.startsWith("кондицион") || token.startsWith("климат")) return true
+        if (isWheelWord(token) || isHeatWord(token) || isSeatNoun(token)) return true
+        if (isSeatVentWord(token) || isFanWord(token) || isGlassWord(token)) return true
+        return isExteriorLightNoun(token)
     }
 
     private fun isCommandVerb(token: String): Boolean = wordMatches(token, VERB_STEMS)

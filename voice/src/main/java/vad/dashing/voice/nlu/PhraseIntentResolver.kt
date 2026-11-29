@@ -42,6 +42,7 @@ internal object PhraseIntentResolver {
         if (CommandMatch.bareHeatAfterSeatLeave(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.HEAT_CLARIFY), SOURCE_ALIAS)
         }
+        runningLightsQuery(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         themeIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         negatedHeatQuery(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
         seatIntent(phrase, catalog)?.let { return Resolved(it, SOURCE_ALIAS) }
@@ -141,7 +142,10 @@ internal object PhraseIntentResolver {
     private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
         if (!CommandMatch.mentionsThemeWord(phrase)) {
             // «отключи ночной режим» names no «тема» and must not write a mode.
-            if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
+            // «включи музыку» after that dismissal is the music command.
+            if (CommandMatch.rejectsNamedThemeWrite(phrase) &&
+                !CommandMatch.finiteCommandSkipsTheme(phrase)
+            ) {
                 return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
             }
             return null
@@ -171,6 +175,7 @@ internal object PhraseIntentResolver {
             return VoiceIntent.InvokeAction(action, matchedAlias = "автотема", score = 900)
         }
         if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
+            if (CommandMatch.finiteCommandSkipsTheme(phrase)) return null
             return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
         }
         if (CommandMatch.isNegatedCommand(phrase) ||
@@ -193,6 +198,19 @@ internal object PhraseIntentResolver {
             return VoiceIntent.InvokeAction(action, matchedAlias = "тема", score = 900)
         }
         return null
+    }
+
+    /**
+     * «выключи дневные ходовые» names the DRL signal even without «огни».
+     * «дневной свет» has no «ходовые» and stays the headlights.
+     */
+    private fun runningLightsQuery(phrase: String, catalog: ApiCatalog): VoiceIntent? {
+        if (CommandMatch.mentionsThemeWord(phrase)) return null
+        val tokens = TextNormalizer.normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        val running = tokens.any { it.startsWith("ходов") } && tokens.any { it.startsWith("днев") }
+        if (!running) return null
+        val signal = catalog.signals.firstOrNull { it.id == "drl" } ?: return null
+        return VoiceIntent.QuerySignal(signal, matchedAlias = "ходовые", score = 900)
     }
 
     /**

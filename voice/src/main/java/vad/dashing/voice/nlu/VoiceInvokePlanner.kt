@@ -149,6 +149,21 @@ object VoiceInvokePlanner {
         }
     }
 
+    /**
+     * Action aliases plus the linked signal. Headlights say «свет» on the
+     * action and «свет фар» on the signal.
+     */
+    private fun commandTexts(action: CatalogAction, catalog: ApiCatalog): List<String> {
+        val texts = ArrayList<String>()
+        texts.addAll(CommandMatch.actionTexts(action))
+        val signalId = linkedSignalId(action) ?: return texts
+        catalog.signals.firstOrNull { it.id == signalId }?.let { signal ->
+            texts.add(signal.label)
+            texts.addAll(signal.voiceAliasesRu)
+        }
+        return texts
+    }
+
     private fun planBinary(
         action: CatalogAction,
         write: CatalogWriteSchema,
@@ -221,9 +236,15 @@ object VoiceInvokePlanner {
         val spokenLevel = VoiceSlotParser.extractAbsoluteNumber(phrase) != null ||
             VoiceSlotParser.hasExtreme(phrase)
         // «зачем включать фары, выключи» writes OFF. A model AUTO must not stay.
+        // «зачем включать фары, выключи музыку» names music, not the headlights.
         // A named level («на два») still wins. Windows and the sunroof use 0%,
         // which is not this off row.
         if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
+            if (!RelativeAdjustSolver.hasSeatModes(write) &&
+                CommandMatch.finiteOffNamesOtherDevice(phrase, commandTexts(action, catalog))
+            ) {
+                return Plan.Fail(CommandMatch.NEGATION_HOLD)
+            }
             explicitOff(write)?.let { return valuedPayload(action, it) }
         }
         if (RelativeAdjustSolver.hasSeatModes(write)) {

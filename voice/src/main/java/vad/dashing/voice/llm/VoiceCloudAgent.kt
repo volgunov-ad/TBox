@@ -202,7 +202,7 @@ class VoiceCloudAgent(
                     ) {
                         return null
                     }
-                    liveHuTheme(phrase, catalog)?.let { theme ->
+                    liveHuTheme(phrase, signal, catalog)?.let { theme ->
                         return CloudAgentOutcome.Intent(theme)
                     }
                     commandedWrite(phrase, signal, catalog)?.let { write ->
@@ -490,9 +490,16 @@ class VoiceCloudAgent(
 
     /**
      * «зачем выключать ночную тему, включи» sets the head-unit theme.
+     * Only a theme signal may be promoted. A headlight or seat read stays a read.
      * A past report («сменилась») and a bare «выключи ночную тему» stay reads.
+     * «включи музыку» does not revive the theme.
      */
-    private fun liveHuTheme(phrase: String, catalog: ApiCatalog): VoiceIntent.InvokeAction? {
+    private fun liveHuTheme(
+        phrase: String,
+        signal: CatalogSignal,
+        catalog: ApiCatalog,
+    ): VoiceIntent.InvokeAction? {
+        if (!isThemeSignal(signal)) return null
         if (!CommandMatch.isHuDayNightPhrase(phrase)) return null
         if (CommandMatch.isThemeStatusQuestion(phrase) ||
             CommandMatch.isStatusInquiry(phrase) ||
@@ -509,9 +516,18 @@ class VoiceCloudAgent(
         return VoiceIntent.InvokeAction(action, matchedAlias = "cloud", score = 900)
     }
 
+    /** `app_theme` and a label that actually says «тема». «температура» does not. */
+    private fun isThemeSignal(signal: CatalogSignal): Boolean {
+        if (signal.id.contains("theme", ignoreCase = true)) return true
+        val text = listOf(signal.label).plus(signal.voiceAliasesRu).joinToString(" ")
+        return CommandMatch.mentionsThemeWord(text)
+    }
+
     /**
-     * «зачем включать фары, выключи» must not stay a headlight read.
-     * The later finite command writes that signal's action.
+     * «зачем включать фары, выключи» writes that signal's action.
+     * The finite verb must name the signal: «выключи музыку» does not write
+     * the headlights from the reason clause. Action aliases cover «свет»
+     * when the signal only says «свет фар».
      */
     private fun commandedWrite(
         phrase: String,
@@ -524,14 +540,14 @@ class VoiceCloudAgent(
         ) {
             return null
         }
-        val on = CommandMatch.binaryOn(phrase) ?: return null
-        val texts = ArrayList<String>(signal.voiceAliasesRu.size + 1)
-        texts.add(signal.label)
-        texts.addAll(signal.voiceAliasesRu)
-        if (texts.none { CommandMatch.aligns(phrase, it) }) return null
         val action = catalog.actionTypes.firstOrNull { candidate ->
             candidate.signalId == signal.id && AliasNluMatcher.isVoiceInvokable(candidate)
         } ?: return null
+        val texts = ArrayList<String>(signal.voiceAliasesRu.size + 2)
+        texts.add(signal.label)
+        texts.addAll(signal.voiceAliasesRu)
+        texts.addAll(CommandMatch.actionTexts(action))
+        val on = CommandMatch.finitePolarityToward(phrase, texts) ?: return null
         return VoiceIntent.InvokeAction(
             action = action,
             matchedAlias = "cloud",

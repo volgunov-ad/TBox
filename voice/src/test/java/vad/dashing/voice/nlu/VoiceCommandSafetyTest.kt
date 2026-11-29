@@ -1471,6 +1471,10 @@ class VoiceCommandSafetyTest {
         val intent = resolve(drl)
         assertTrue("«$drl» → $intent", intent !is VoiceIntent.Clarify)
         assertQuery(drl, "drl")
+        val bareDrl = "выключи дневные ходовые"
+        val bare = resolve(bareDrl)
+        assertTrue("«$bareDrl» → $bare", bare is VoiceIntent.QuerySignal)
+        assertEquals("drl", (bare as VoiceIntent.QuerySignal).signal.id)
         for (phrase in listOf("выключи ночную", "убери дневную", "выключи дневную")) {
             assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
             assertTrue(resolve(phrase) is VoiceIntent.Clarify)
@@ -1491,6 +1495,59 @@ class VoiceCommandSafetyTest {
             slotOverride = VoiceSlotParser.Slot.Option("AUTO"),
         )
         assertEquals(4, (modelOn as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    @Test
+    fun laterEnableWithAnotherObject_doesNotWriteNightTheme() {
+        val hu = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val music = "зачем выключать ночную тему, включи музыку"
+        val wheel = "зачем выключать ночную тему, включи подогрев руля"
+        for (phrase in listOf(music, wheel)) {
+            assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            val planned = VoiceInvokePlanner.plan(phrase, hu, catalog)
+            assertTrue("«$phrase» $planned", planned is VoiceInvokePlanner.Plan.Fail)
+        }
+        val played = resolve(music)
+        assertTrue("«$music» → $played", played is VoiceIntent.InvokeAction)
+        assertEquals(
+            "media_play",
+            (played as VoiceIntent.InvokeAction).action.actionType,
+        )
+        assertImmediate(wheel, STEER, "on")
+        val hers = "зачем выключать ночную тему, включи её"
+        assertFalse(CommandMatch.rejectsNamedThemeWrite(hers))
+        val enabled = resolve(hers)
+        assertEquals(
+            "set_hu_day_night_theme",
+            (enabled as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val dark = VoiceInvokePlanner.plan(hers, (enabled as VoiceIntent.InvokeAction).action, catalog)
+        assertEquals(
+            "dark",
+            (dark as VoiceInvokePlanner.Plan.Immediate).payload.getString("stringValue"),
+        )
+    }
+
+    @Test
+    fun reasonHeadlightsThenMusicOff_doesNotWriteLights() {
+        val phrase = "зачем включать фары, выключи музыку"
+        val intent = resolve(phrase)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        assertEquals(
+            "media_play_pause",
+            (intent as VoiceIntent.InvokeAction).action.actionType,
+        )
+        assertNotProperty(phrase, LIGHT)
+        val lights = catalog.actionTypes.first { it.propertyId == LIGHT }
+        val plan = VoiceInvokePlanner.plan(phrase, lights, catalog)
+        assertTrue("«$phrase» $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        val forced = VoiceInvokePlanner.plan(
+            phrase,
+            lights,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(false),
+        )
+        assertTrue("«$phrase» forced $forced", forced is VoiceInvokePlanner.Plan.Fail)
     }
 
     @Test
