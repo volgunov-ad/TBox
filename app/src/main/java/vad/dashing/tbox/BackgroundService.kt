@@ -265,6 +265,7 @@ class BackgroundService : Service() {
     private var mockLocationJob: MockLocationJob? = null
     private var constantDrAutoCalibJob: vad.dashing.tbox.location.ConstantDrAutoCalibJob? = null
     private var speedCamTickerJob: Job? = null
+    private var androidNavAccessibilityJob: Job? = null
     /** Last live-usable source point for GeoDisplay when mock is off (junk discarded). */
     @Volatile private var lastUsableLocForDisplay: LocValues? = null
     private lateinit var floatingDashboards: StateFlow<List<FloatingDashboardConfig>>
@@ -2558,6 +2559,7 @@ class BackgroundService : Service() {
                 startWheelPulseFeatureWatcher()
                 startMockLocationJob()
                 startSpeedCamTicker()
+                startAndroidNavAccessibility()
                 vad.dashing.tbox.location.GeoDebugLogRecorder.attach(
                     context = this@BackgroundService,
                     scope = scope,
@@ -5220,6 +5222,37 @@ class BackgroundService : Service() {
             gnssBearingDeg = display.bearingDeg,
             gnssVisible = display.locateStatus,
         )
+    }
+
+    /**
+     * Turns [OverlayAccessibilityService] on while a Back/Home tile exists in any dashboard
+     * config, or while panels-above-bars is on. Never disables the service: the settings
+     * switch is the only off path, so removing nav tiles cannot clear a service left on
+     * for panels. A later switch-off while tiles remain is turned back on here.
+     */
+    private fun startAndroidNavAccessibility() {
+        if (androidNavAccessibilityJob != null) return
+        if (!::dashboardWidgets.isInitialized ||
+            !::floatingDashboards.isInitialized ||
+            !::mainScreenDashboards.isInitialized
+        ) {
+            return
+        }
+        androidNavAccessibilityJob = scope.launch {
+            combine(
+                combine(dashboardWidgets, floatingDashboards, mainScreenDashboards) { dash, floating, main ->
+                    AndroidNavWidgetPresence.isPresent(dash, floating, main)
+                },
+                settingsManager.floatingPanelsAboveSystemBarsFlow,
+            ) { present, aboveBars -> present to aboveBars }
+                .distinctUntilChanged()
+                .collect { (present, aboveBars) ->
+                    if (!overlayAccessibilityEnsureEnabled(present, aboveBars)) return@collect
+                    withContext(Dispatchers.IO) {
+                        OverlayAccessibilityEnabler.apply(this@BackgroundService, true)
+                    }
+                }
+        }
     }
 
     /**

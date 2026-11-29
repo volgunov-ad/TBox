@@ -177,6 +177,18 @@ object UiIconCatalog {
             R.string.data_title_app_list_widget,
             R.drawable.ic_widget_app_list,
         )
+        addIcon(
+            "dashboard.system.nav_back",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_android_nav_back_widget,
+            R.drawable.ic_widget_nav_back,
+        )
+        addIcon(
+            "dashboard.system.nav_home",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_android_nav_home_widget,
+            R.drawable.ic_widget_nav_home,
+        )
         addIcon("dashboard.vehicle.avh", UiIconCategory.VEHICLE, R.string.data_title_avh_widget, R.drawable.ic_widget_avh)
         addIcon("dashboard.vehicle.hdc", UiIconCategory.VEHICLE, R.string.data_title_hdc_widget, R.drawable.ic_widget_hdc)
         addIcon(

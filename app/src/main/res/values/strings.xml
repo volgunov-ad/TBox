@@ -2587,6 +2587,8 @@
     <string name="data_title_date_widget">Дата</string>
     <string name="data_title_app_launcher_widget">Ярлык приложения</string>
     <string name="data_title_app_list_widget">Список программ</string>
+    <string name="data_title_android_nav_back_widget">Назад</string>
+    <string name="data_title_android_nav_home_widget">Домой</string>
     <string name="data_title_http_request_widget">HTTP-запрос</string>
     <string name="data_title_phone_dial_widget">Набрать номер</string>
     <string name="data_title_automation_trigger_widget">Триггер автоматизации</string>
@@ -2865,6 +2867,8 @@
     <string name="widget_desc_sunroof_position_vertical">Вертикальный регулятор положения люка (0…100 %, шаг 10 %, без откидывания).</string>
     <string name="widget_desc_app_launcher">Ярлык выбранного приложения.</string>
     <string name="widget_desc_app_list">Список установленных программ с запуском, скрытием и удалением.</string>
+    <string name="widget_desc_android_nav_back">Системное действие «Назад» (мягкая навигация Android, не аппаратная кнопка).</string>
+    <string name="widget_desc_android_nav_home">Системное действие «Домой» (мягкая навигация Android, не аппаратная кнопка).</string>
     <string name="widget_desc_http_request">Выполняет настроенный HTTP-запрос или открывает адрес в браузере.</string>
     <string name="widget_desc_phone_dial">Исходящий звонок на сохранённый номер через Bluetooth HFP. Только главный экран и плавающие панели.</string>
     <string name="widget_desc_automation_trigger">Кнопка для запуска автоматизаций: активируется действием «Триггер автоматизации (виджет)», а одиночное или двойное нажатие запускает автоматизации с триггером «Нажатие виджета-триггера» (тип нажатия single/double) и совпадающим ID.</string>
@@ -2952,6 +2956,8 @@
     <string name="widget_actions_hud_brightness">Кнопки или свайп — изменить яркость; нажатие по центру — автояркость HUD. При выключении авто записывается текущий уровень.</string>
     <string name="widget_actions_app_launcher">Одиночное нажатие — открыть приложение; двойное — закрыть (ADB force-stop, без повторного запуска).</string>
     <string name="widget_actions_app_list">Одиночное нажатие — открыть список программ.</string>
+    <string name="widget_actions_android_nav_back">Одиночное нажатие — системное «Назад».</string>
+    <string name="widget_actions_android_nav_home">Одиночное нажатие — системное «Домой».</string>
     <string name="widget_actions_http_request">Одиночное нажатие — выполнить настроенное действие.</string>
     <string name="widget_actions_phone_dial">Одиночное нажатие — позвонить на сохранённый номер (нужны CALL_PHONE и активный HFP). Во время набора / разговора / удержания / входящего — сброс звонка.</string>
     <string name="widget_actions_automation_trigger">Одиночное или двойное нажатие — запустить автоматизации с совпадающим ID и типом нажатия. В режиме редактирования — открыть настройки виджета.</string>

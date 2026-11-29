@@ -56,6 +56,8 @@ import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.SharedMediaControlService
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
+import vad.dashing.tbox.AndroidNavActions
+import vad.dashing.tbox.isAndroidNavWidgetDataKey
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.HVAC_SYNC_WIDGET_DATA_KEY
@@ -658,6 +660,8 @@ fun MainScreenDashboardPanel(
                     launchAppFromWidget(context, cfg, settingsViewModel)
                 } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
                     openAppListDialog(context)
+                } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
+                    AndroidNavActions.perform(context, cfg.dataKey)
                 } else if (
                     panel.clickAction &&
                     cfg != null &&
