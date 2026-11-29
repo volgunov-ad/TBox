@@ -3121,6 +3121,7 @@
     <string name="elm327_terminal_setup_button">Set up 74A bus</string>
     <string name="elm327_terminal_reset_button">Reset adapter (ATZ + init)</string>
     <string name="elm327_terminal_setup_desc">MCU bus setup: %1$s</string>
+    <string name="elm327_terminal_setup_reset_hint">press «Reset adapter» afterwards, otherwise OBD widgets get no data</string>
     <string name="elm327_terminal_setup_done">sent</string>
     <string name="elm327_terminal_setup_not_done">not sent</string>
     <string name="elm327_terminal_clear">Clear</string>
@@ -3155,7 +3156,6 @@
     <string name="elm327_status_bt_off">Bluetooth off</string>
     <string name="elm327_status_enabling_bt">Enabling Bluetooth…</string>
     <string name="elm327_device_title">Bluetooth adapter</string>
-    <string name="elm327_device_none">Not selected</string>
     <string name="elm327_device_refresh">Refresh list</string>
     <string name="elm327_device_scan">Scan for devices</string>
     <string name="elm327_device_scanning">Scanning…</string>

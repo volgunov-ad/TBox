@@ -1256,6 +1256,13 @@ private fun RawTerminalSection(
         style = MaterialTheme.typography.tboxCaption,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (setupSent) {
+        Text(
+            text = stringResource(R.string.elm327_terminal_setup_reset_hint),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     Button(
         onClick = {
             setupSent = false

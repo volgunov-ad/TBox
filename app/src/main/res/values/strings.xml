@@ -3142,6 +3142,7 @@
     <string name="elm327_terminal_setup_button">Настроить шину 74A</string>
     <string name="elm327_terminal_reset_button">Сбросить адаптер (ATZ + init)</string>
     <string name="elm327_terminal_setup_desc">Настройка MCU-шины: %1$s</string>
+    <string name="elm327_terminal_setup_reset_hint">после работы нажмите «Сбросить адаптер», иначе виджеты OBD будут без данных</string>
     <string name="elm327_terminal_setup_done">отправлена</string>
     <string name="elm327_terminal_setup_not_done">не отправлена</string>
     <string name="elm327_terminal_clear">Очистить</string>
@@ -3176,7 +3177,6 @@
     <string name="elm327_status_bt_off">Bluetooth выключен</string>
     <string name="elm327_status_enabling_bt">Включение Bluetooth…</string>
     <string name="elm327_device_title">Адаптер Bluetooth</string>
-    <string name="elm327_device_none">Не выбран</string>
     <string name="elm327_device_refresh">Обновить список</string>
     <string name="elm327_device_scan">Поиск устройств</string>
     <string name="elm327_device_scanning">Идёт поиск…</string>
