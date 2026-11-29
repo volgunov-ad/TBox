@@ -77,7 +77,13 @@ class AliasNluMatcher(
         signals: List<CatalogSignal>,
     ): Pair<VoiceIntent, Int>? {
         var best: Pair<VoiceIntent.QuerySignal, Int>? = null
-        val questionBoost = if (hasQuestionCue(phrase)) 25 else 0
+        // «зачем включать фары, выключи» is a command. The boost must not
+        // outrank the headlight write. A real question still prefers the signal.
+        val questionBoost = if (hasQuestionCue(phrase) && CommandMatch.isStatusInquiry(phrase)) {
+            25
+        } else {
+            0
+        }
         for (signal in signals) {
             val aliases = (signal.voiceAliasesRu + signal.label).map { TextNormalizer.normalize(it) }
             for (alias in aliases) {

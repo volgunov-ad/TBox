@@ -4,6 +4,7 @@ import org.json.JSONObject
 import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
+import vad.dashing.voice.api.CatalogSignal
 import vad.dashing.voice.nlu.AliasNluMatcher
 import vad.dashing.voice.nlu.CommandMatch
 import vad.dashing.voice.nlu.RelativeAdjustSolver
@@ -195,6 +196,19 @@ class VoiceCloudAgent(
             VoiceAgentTools.QUERY_SIGNAL -> {
                 val id = args.optString("signalId").trim()
                 val signal = catalog.signals.firstOrNull { it.id == id } ?: return null
+                if (phrase.isNotBlank()) {
+                    if (CommandMatch.differentSeatLeave(phrase) &&
+                        signal.id.contains("seat", ignoreCase = true)
+                    ) {
+                        return null
+                    }
+                    liveHuTheme(phrase, catalog)?.let { theme ->
+                        return CloudAgentOutcome.Intent(theme)
+                    }
+                    commandedWrite(phrase, signal, catalog)?.let { write ->
+                        return CloudAgentOutcome.Intent(write)
+                    }
+                }
                 VoiceIntent.QuerySignal(signal, matchedAlias = "cloud", score = 900)
             }
             VoiceAgentTools.INVOKE_ACTION -> {
@@ -202,6 +216,12 @@ class VoiceCloudAgent(
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
                 if (phrase.isNotBlank() && CommandMatch.ambiguousHeatLeave(phrase)) return null
                 if (phrase.isNotBlank() && CommandMatch.bareHeatAfterSeatLeave(phrase)) return null
+                if (phrase.isNotBlank() &&
+                    CommandMatch.differentSeatLeave(phrase) &&
+                    SeatGate.isSeat(action)
+                ) {
+                    return null
+                }
                 if (WindowGate.rejection(phrase, action, catalog) != null) return null
                 if (action.actionType == "enable_head_unit_auto_theme" &&
                     phrase.isNotBlank() &&
@@ -462,7 +482,62 @@ class VoiceCloudAgent(
         val args = runCatching { JSONObject(call.argumentsJson.ifBlank { "{}" }) }.getOrNull()
             ?: return null
         val action = resolveAction(args, catalog.actionTypes) ?: return null
+        if (CommandMatch.differentSeatLeave(phrase) && SeatGate.isSeat(action)) {
+            return SeatGate.CLARIFY
+        }
         return SeatGate.writeRejection(phrase, action, catalog)
+    }
+
+    /**
+     * «зачем выключать ночную тему, включи» sets the head-unit theme.
+     * A past report («сменилась») and a bare «выключи ночную тему» stay reads.
+     */
+    private fun liveHuTheme(phrase: String, catalog: ApiCatalog): VoiceIntent.InvokeAction? {
+        if (!CommandMatch.isHuDayNightPhrase(phrase)) return null
+        if (CommandMatch.isThemeStatusQuestion(phrase) ||
+            CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.rejectsNamedThemeWrite(phrase) ||
+            CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isUserCancel(phrase)
+        ) {
+            return null
+        }
+        val action = catalog.actionTypes.firstOrNull { candidate ->
+            candidate.actionType == "set_hu_day_night_theme" &&
+                AliasNluMatcher.isVoiceInvokable(candidate)
+        } ?: return null
+        return VoiceIntent.InvokeAction(action, matchedAlias = "cloud", score = 900)
+    }
+
+    /**
+     * «зачем включать фары, выключи» must not stay a headlight read.
+     * The later finite command writes that signal's action.
+     */
+    private fun commandedWrite(
+        phrase: String,
+        signal: CatalogSignal,
+        catalog: ApiCatalog,
+    ): VoiceIntent.InvokeAction? {
+        if (CommandMatch.isStatusInquiry(phrase) ||
+            CommandMatch.isNegatedCommand(phrase) ||
+            CommandMatch.isUserCancel(phrase)
+        ) {
+            return null
+        }
+        val on = CommandMatch.binaryOn(phrase) ?: return null
+        val texts = ArrayList<String>(signal.voiceAliasesRu.size + 1)
+        texts.add(signal.label)
+        texts.addAll(signal.voiceAliasesRu)
+        if (texts.none { CommandMatch.aligns(phrase, it) }) return null
+        val action = catalog.actionTypes.firstOrNull { candidate ->
+            candidate.signalId == signal.id && AliasNluMatcher.isVoiceInvokable(candidate)
+        } ?: return null
+        return VoiceIntent.InvokeAction(
+            action = action,
+            matchedAlias = "cloud",
+            score = 900,
+            slotOverride = VoiceSlotParser.Slot.Binary(on),
+        )
     }
 
     private fun userUtterance(messages: List<CloudChatMessage>, originalPhrase: String): String {

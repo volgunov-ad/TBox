@@ -420,6 +420,8 @@ internal object CommandMatch {
      * «почему включилась ночная тема» is a report, not «включи».
      * «ночная тема выключилась» and «с чего тема переключилась» are the same
      * report without a reason word in front.
+     * «ночная тема сменилась» / «поменялась» are reports too.
+     * «смени тему» and «поменяй тему» stay commands.
      */
     fun isThemeStatusQuestion(phrase: String): Boolean {
         if (!mentionsThemeWord(phrase)) return false
@@ -440,24 +442,52 @@ internal object CommandMatch {
      * «выключи дневную тему» must not set light.
      * «отключи ночной режим» and «выключи/убери ночную» without «тему»
      * are the same dismissal.
+     * «зачем выключать ночную тему, включи» is the later finite «включи».
+     * The infinitive «выключать» alone does not cancel that command.
+     * «дневной свет» and «ходовые огни» are lights, not this dismissal.
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
         if (isThemeStatusQuestion(phrase)) return false
         if (namesDismissableTheme(phrase)) {
             val tokens = spokenTokens(phrase)
+            if (reasonIndex(tokens) >= 0 && lastFinitePolarity(tokens) == true) return false
             if (tokens.any { isThemeDismissVerb(it) }) return true
             return binaryOn(phrase) == false
         }
         return dismissesBareThemeMode(phrase)
     }
 
-    /** «выключи ночную» / «убери дневную» names the mode and no «тема». */
+    /** The last finite «включи» / «выключи». An infinitive does not count. */
+    private fun lastFinitePolarity(tokens: List<String>): Boolean? {
+        var last: Boolean? = null
+        for (token in tokens) {
+            if (!isFiniteImperative(token)) continue
+            val polarity = verbPolarity(token) ?: continue
+            last = polarity
+        }
+        return last
+    }
+
+    /**
+     * «выключи ночную» / «убери дневную» names the mode and no «тема».
+     * «выключи дневной свет» and «выключи дневные ходовые огни» do not:
+     * «свет» and «огни» are headlights and DRL.
+     */
     private fun dismissesBareThemeMode(phrase: String): Boolean {
         if (mentionsThemeWord(phrase)) return false
         val tokens = spokenTokens(phrase)
         if (tokens.none { isSpokenThemeMode(it) }) return false
         if (tokens.any { isSpokenDriveMode(it) || it.startsWith("режим") }) return false
+        if (tokens.any { isExteriorLightNoun(it) }) return false
         return tokens.any { isThemeDismissVerb(it) }
+    }
+
+    /** «свет» / «огни» / «огонь». «светлая» is a theme color, not a lamp. */
+    private fun isExteriorLightNoun(token: String): Boolean {
+        if (token == "огонь" || token.startsWith("огн") || token.startsWith("огон")) return true
+        if (token.startsWith("светл") || token.startsWith("свето")) return false
+        if (token == "свет") return true
+        return token.startsWith("свет") && token.length <= 7
     }
 
     /** «ночная тема» or «ночной режим», not «спорт режим». */
@@ -625,6 +655,7 @@ internal object CommandMatch {
      * «когда холодно включи …» stays a command: a reason word does not cancel
      * a finite imperative that follows it.
      * Past «включил» / «выключилась» / «отключилось» is a report, not «включи».
+     * «сменилась» / «поменялась» are the same report. «смени» / «поменяй» stay commands.
      * The +3 inflection window in [wordMatches] does not reach «-лась/-лось/-лись»,
      * so the past stem is enough on its own.
      * «с чего» / «из-за чего» / «чего это» / «опять» / «как так» / «че» are status
@@ -1312,13 +1343,16 @@ internal object CommandMatch {
      * Future «включится» ends with «тся» and is not this.
      * «вырубил» stays a live off-cue: it is the spoken command, not that report.
      * «-лась/-лось/-лись» is four letters past «выключи», so [wordMatches] does not see it.
+     * «сменил» / «поменял» and «сменилась» / «поменялась» are reports.
+     * «смени» and «поменяй» do not start with those past stems.
      */
     private fun isPastTense(token: String): Boolean {
         if (token.endsWith("тся") || token.endsWith("ться")) return false
         val stem = reflexivePastStem(token)
-        val switch = stem.startsWith("включ") || stem.startsWith("выключ") ||
-            stem.startsWith("отключ") || stem.startsWith("переключ")
-        if (!switch) return false
+        val reported = stem.startsWith("включ") || stem.startsWith("выключ") ||
+            stem.startsWith("отключ") || stem.startsWith("переключ") ||
+            stem.startsWith("сменил") || stem.startsWith("поменял")
+        if (!reported) return false
         if (stem.endsWith("ла") || stem.endsWith("ли") || stem.endsWith("ло")) return true
         return stem.endsWith("л") && stem.length >= 5
     }
@@ -1617,6 +1651,26 @@ internal object CommandMatch {
         val leftSides = left.mapNotNull { sideFamily(it) }.toSet()
         val rightSides = later.mapNotNull { sideFamily(it) }.toSet()
         return leftSides == rightSides
+    }
+
+    /**
+     * «оставь подогрев сиденья пассажира, включи подогрев сиденья» names two seats.
+     * Ask which one. The same seat on both sides is still that seat.
+     * «оставь подогрев сиденья, включи руль» names no second seat.
+     */
+    internal fun differentSeatLeave(phrase: String): Boolean {
+        val tokens = spokenTokens(phrase)
+        val leaveAt = tokens.indexOfFirst { isLeaveVerb(it) }
+        if (leaveAt < 0) return false
+        val commandAt = (leaveAt + 1 until tokens.size).firstOrNull { index ->
+            isFiniteImperative(tokens[index])
+        } ?: return false
+        val left = tokens.subList(leaveAt + 1, commandAt)
+        val right = tokens.subList(commandAt + 1, tokens.size)
+        if (left.none { isSeatNoun(it) } || right.none { isSeatNoun(it) }) return false
+        val leftSides = left.mapNotNull { sideFamily(it) }.toSet()
+        val rightSides = right.mapNotNull { sideFamily(it) }.toSet()
+        return leftSides != rightSides
     }
 
     /**

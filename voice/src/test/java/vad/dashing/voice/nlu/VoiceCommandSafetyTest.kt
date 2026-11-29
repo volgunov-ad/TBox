@@ -1284,6 +1284,10 @@ class VoiceCommandSafetyTest {
         val reports = listOf(
             "ночная тема выключилась" to "app_theme",
             "дневная тема выключилась" to "app_theme",
+            "ночная тема сменилась" to "app_theme",
+            "дневная тема сменилась" to "app_theme",
+            "ночная тема поменялась" to "app_theme",
+            "с чего тема сменилась" to "app_theme",
             "с чего тема переключилась" to "app_theme",
             "из-за чего тема переключилась" to "app_theme",
             "чего это тема переключилась" to "app_theme",
@@ -1405,6 +1409,119 @@ class VoiceCommandSafetyTest {
         assertNotProperty("включи подогрев в кресле, оставь", STEER)
         assertImmediate("выключи подогрев, сиденье оставь", STEER, "off")
         assertNotProperty("выключи подогрев, сиденье оставь", SEAT)
+    }
+
+    @Test
+    fun changedThemeReport_staysAQueryAndLiveVerbsStillWrite() {
+        for (phrase in listOf(
+            "ночная тема сменилась",
+            "дневная тема сменилась",
+            "ночная тема поменялась",
+            "с чего тема сменилась",
+        )) {
+            assertTrue("«$phrase»", CommandMatch.isStatusInquiry(phrase))
+            assertTrue(CommandMatch.isThemeStatusQuestion(phrase))
+            assertQuery(phrase, "app_theme")
+            val hu = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+            val plan = VoiceInvokePlanner.plan(phrase, hu, catalog)
+            assertTrue("«$phrase» $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+        val app = resolve("смени тему")
+        assertEquals(
+            "toggle_app_day_night_theme",
+            (app as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val swapped = resolve("поменяй тему")
+        assertEquals(
+            "toggle_app_day_night_theme",
+            (swapped as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val night = resolve("включи ночную тему")
+        assertEquals(
+            "set_hu_day_night_theme",
+            (night as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val on = "зачем выключать ночную тему, включи"
+        assertFalse(CommandMatch.rejectsNamedThemeWrite(on))
+        val enabled = resolve(on)
+        assertTrue("«$on» → $enabled", enabled is VoiceIntent.InvokeAction)
+        assertEquals(
+            "set_hu_day_night_theme",
+            (enabled as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val dark = VoiceInvokePlanner.plan(on, enabled.action, catalog)
+        assertEquals(
+            "dark",
+            (dark as VoiceInvokePlanner.Plan.Immediate).payload.getString("stringValue"),
+        )
+        val held = resolve("зачем выключать ночную тему")
+        assertTrue("infinitive → $held", held is VoiceIntent.Clarify)
+    }
+
+    @Test
+    fun daylightAndRunningLights_areNotAThemeDismiss() {
+        for (phrase in listOf("выключи дневной свет", "выключи ночной свет")) {
+            assertFalse("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent !is VoiceIntent.Clarify)
+            assertImmediate(phrase, LIGHT, 4)
+        }
+        val drl = "выключи дневные ходовые огни"
+        assertFalse(CommandMatch.rejectsNamedThemeWrite(drl))
+        val intent = resolve(drl)
+        assertTrue("«$drl» → $intent", intent !is VoiceIntent.Clarify)
+        assertQuery(drl, "drl")
+        for (phrase in listOf("выключи ночную", "убери дневную", "выключи дневную")) {
+            assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            assertTrue(resolve(phrase) is VoiceIntent.Clarify)
+        }
+    }
+
+    @Test
+    fun reasonThenHeadlightsOff_writesOffInsteadOfReading() {
+        val phrase = "зачем включать фары, выключи"
+        assertFalse(CommandMatch.isStatusInquiry(phrase))
+        assertEquals(false, CommandMatch.binaryOn(phrase))
+        assertImmediate(phrase, LIGHT, 4)
+        val lights = catalog.actionTypes.first { it.propertyId == LIGHT }
+        val modelOn = VoiceInvokePlanner.plan(
+            phrase,
+            lights,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Option("AUTO"),
+        )
+        assertEquals(4, (modelOn as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    @Test
+    fun differentSeatLeave_asksWhichSeat() {
+        for (phrase in listOf(
+            "оставь подогрев сиденья пассажира, включи подогрев сиденья",
+            "оставь подогрев сиденья, включи подогрев сиденья пассажира",
+        )) {
+            assertTrue("«$phrase»", CommandMatch.differentSeatLeave(phrase))
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            assertEquals(SeatGate.CLARIFY, (intent as VoiceIntent.Clarify).message)
+            assertNotProperty(phrase, SEAT)
+            assertNotProperty(phrase, PASSENGER_SEAT)
+            assertNotProperty(phrase, STEER)
+            for (propertyId in listOf(SEAT, PASSENGER_SEAT)) {
+                val plan = VoiceInvokePlanner.plan(
+                    phrase,
+                    catalog.actionTypes.first { it.propertyId == propertyId },
+                    catalog,
+                    slotOverride = VoiceSlotParser.Slot.Option("heat_1"),
+                )
+                assertTrue("«$phrase» $propertyId $plan", plan is VoiceInvokePlanner.Plan.Fail)
+            }
+        }
+        assertFalse(
+            CommandMatch.differentSeatLeave("оставь подогрев сиденья, включи подогрев сиденья"),
+        )
+        assertFalse(
+            CommandMatch.differentSeatLeave("оставь подогрев сиденья, включи руль"),
+        )
     }
 
     @Test
@@ -1784,6 +1901,7 @@ class VoiceCommandSafetyTest {
             signal("trunk_door", "Багажник", listOf("багажник", "дверь багажника")),
             signal("window_front_left", "Стекло переднее левое", listOf("окно водителя", "стекло водителя")),
             signal("headlight_mode", "Режим фар", listOf("режим фар", "свет фар", "фары")),
+            signal("drl", "Дневные ходовые огни", listOf("дневные ходовые огни", "ходовые огни")),
             signal("high_beam", "Дальний свет", listOf("дальний свет", "дальний")),
             signal("las_mode", "Режим удержания полосы", listOf("режим удержания полосы")),
             signal(

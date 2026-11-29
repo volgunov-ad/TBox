@@ -36,6 +36,9 @@ internal object PhraseIntentResolver {
         if (CommandMatch.ambiguousHeatLeave(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.HEAT_CLARIFY), SOURCE_ALIAS)
         }
+        if (CommandMatch.differentSeatLeave(phrase)) {
+            return Resolved(VoiceIntent.Clarify(SeatGate.CLARIFY), SOURCE_ALIAS)
+        }
         if (CommandMatch.bareHeatAfterSeatLeave(phrase)) {
             return Resolved(VoiceIntent.Clarify(CommandMatch.HEAT_CLARIFY), SOURCE_ALIAS)
         }

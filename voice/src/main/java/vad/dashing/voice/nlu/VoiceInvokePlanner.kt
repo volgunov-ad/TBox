@@ -35,6 +35,9 @@ object VoiceInvokePlanner {
         if (CommandMatch.ambiguousHeatLeave(phrase)) {
             return Plan.Fail(CommandMatch.HEAT_CLARIFY)
         }
+        if (CommandMatch.differentSeatLeave(phrase)) {
+            return Plan.Fail(SeatGate.CLARIFY)
+        }
         if (CommandMatch.bareHeatAfterSeatLeave(phrase)) {
             return Plan.Fail(CommandMatch.HEAT_CLARIFY)
         }
@@ -215,9 +218,15 @@ object VoiceInvokePlanner {
         catalog: ApiCatalog,
         phrase: String,
     ): Plan {
+        val spokenLevel = VoiceSlotParser.extractAbsoluteNumber(phrase) != null ||
+            VoiceSlotParser.hasExtreme(phrase)
+        // «зачем включать фары, выключи» writes OFF. A model AUTO must not stay.
+        // A named level («на два») still wins. Windows and the sunroof use 0%,
+        // which is not this off row.
+        if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
+            explicitOff(write)?.let { return valuedPayload(action, it) }
+        }
         if (RelativeAdjustSolver.hasSeatModes(write)) {
-            val spokenLevel = VoiceSlotParser.extractAbsoluteNumber(phrase) != null ||
-                VoiceSlotParser.hasExtreme(phrase)
             // «выключи» must not apply a model heat_1. A spoken level beats heat_1.
             // «включи» must not apply a model off: the phrase wins, as it does for the wheel.
             // A left-alone seat («оставь сиденье, включи руль») is not that «включи».
@@ -342,6 +351,15 @@ object VoiceInvokePlanner {
         val phraseHeat = RelativeAdjustSolver.mentionsHeat(phrase)
         if (optionVent && phraseHeat && !phraseVent) return true
         return optionHeat && phraseVent && !phraseHeat
+    }
+
+    /** Catalog `off` / `close`. `0%` on a window or the sunroof is not this. */
+    private fun explicitOff(write: CatalogWriteSchema): Any? {
+        val option = write.options.firstOrNull { candidate ->
+            val state = candidate.state.trim().lowercase()
+            state == "off" || state == "close" || state == "closed"
+        } ?: return null
+        return option.value
     }
 
     private fun planClosedOption(action: CatalogAction, write: CatalogWriteSchema): Plan {

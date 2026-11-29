@@ -1834,6 +1834,10 @@ class VoiceCloudAgentTest {
         for (phrase in listOf(
             "ночная тема выключилась",
             "дневная тема выключилась",
+            "ночная тема сменилась",
+            "дневная тема сменилась",
+            "ночная тема поменялась",
+            "с чего тема сменилась",
             "с чего тема переключилась",
             "из-за чего тема переключилась",
             "опять ночная тема выключилась",
@@ -1878,6 +1882,147 @@ class VoiceCloudAgentTest {
             )
             assertEquals("«$phrase»", null, bareNight)
         }
+        val enable = "зачем выключать ночную тему, включи"
+        val enabled = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"builtin","actionType":"set_hu_day_night_theme","stringValue":"light"}""",
+            ),
+            catalog,
+            emptyList(),
+            phrase = enable,
+        )
+        val enabledAction = (enabled?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals("set_hu_day_night_theme", enabledAction?.actionType)
+        val dark = VoiceInvokePlanner.plan(enable, enabledAction!!, catalog)
+        assertEquals(
+            "dark",
+            (dark as VoiceInvokePlanner.Plan.Immediate).payload.getString("stringValue"),
+        )
+        val readInstead = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.QUERY_SIGNAL,
+                """{"signalId":"app_theme"}""",
+            ),
+            catalog,
+            emptyList(),
+            phrase = enable,
+        )
+        assertEquals(
+            "set_hu_day_night_theme",
+            (readInstead?.intent as? VoiceIntent.InvokeAction)?.action?.actionType,
+        )
+        val reportedQuery = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.QUERY_SIGNAL,
+                """{"signalId":"app_theme"}""",
+            ),
+            catalog,
+            emptyList(),
+            phrase = "ночная тема сменилась",
+        )
+        assertEquals("app_theme", (reportedQuery?.intent as? VoiceIntent.QuerySignal)?.signal?.id)
+    }
+
+    @Test
+    fun mapToolCall_headlightCommand_doesNotStayARead() {
+        val lights = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_OPTIONS,
+            options = listOf(
+                CatalogWriteOption("AUTO", 1),
+                CatalogWriteOption("PARK", 2),
+                CatalogWriteOption("LOW", 3),
+                CatalogWriteOption("OFF", 4),
+            ),
+        )
+        val catalog = ApiCatalog(
+            catalogVersion = 1,
+            signals = listOf(
+                seatSignal("headlight_mode", "Режим фар", listOf("режим фар", "свет фар", "фары")),
+            ),
+            actionTypes = listOf(
+                CatalogAction(
+                    type = "can_command",
+                    bus = "vehicle",
+                    propertyId = 135,
+                    label = "Режим фар",
+                    voiceAliasesRu = listOf("фары", "свет", "режим фар"),
+                    operations = listOf("set"),
+                    signalId = "headlight_mode",
+                    write = lights,
+                ),
+            ),
+        )
+        val phrase = "зачем включать фары, выключи"
+        val queried = agent.mapToolCall(
+            CloudToolCall("1", VoiceAgentTools.QUERY_SIGNAL, """{"signalId":"headlight_mode"}"""),
+            catalog,
+            emptyList(),
+            phrase = phrase,
+        )
+        val action = (queried?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(135, action?.propertyId)
+        val plan = VoiceInvokePlanner.plan(
+            phrase,
+            action!!,
+            catalog,
+            (queried.intent as VoiceIntent.InvokeAction).slotOverride,
+        )
+        assertEquals(4, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val forcedOn = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":135,"value":"AUTO"}""",
+            ),
+            catalog,
+            emptyList(),
+            phrase = phrase,
+        )
+        val forced = (forcedOn?.intent as? VoiceIntent.InvokeAction)?.action
+        assertEquals(135, forced?.propertyId)
+        val off = VoiceInvokePlanner.plan(
+            phrase,
+            forced!!,
+            catalog,
+            (forcedOn.intent as VoiceIntent.InvokeAction).slotOverride,
+        )
+        assertEquals(4, (off as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+    }
+
+    @Test
+    fun mapToolCall_differentSeatLeave_doesNotWriteEitherSeat() {
+        val left = "оставь подогрев сиденья пассажира, включи подогрев сиденья"
+        val right = "оставь подогрев сиденья, включи подогрев сиденья пассажира"
+        for (phrase in listOf(left, right)) {
+            for (propertyId in listOf(138, 139)) {
+                val wrote = agent.mapToolCall(
+                    CloudToolCall(
+                        "1",
+                        VoiceAgentTools.INVOKE_ACTION,
+                        """{"type":"can_command","bus":"vehicle","propertyId":$propertyId,"value":"heat_1"}""",
+                    ),
+                    seatCatalog(),
+                    emptyList(),
+                    phrase = phrase,
+                )
+                assertEquals("«$phrase» $propertyId", null, wrote)
+            }
+        }
+        val read = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.QUERY_SIGNAL,
+                """{"signalId":"front_right_seat_mode"}""",
+            ),
+            seatCatalog(),
+            emptyList(),
+            phrase = left,
+        )
+        assertEquals(null, read)
     }
 
     private fun heatOn(propertyId: Int): String =
