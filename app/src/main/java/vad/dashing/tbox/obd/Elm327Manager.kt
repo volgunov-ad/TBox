@@ -329,7 +329,7 @@ class Elm327Manager(
                 ensureSession()
                 val sess = sessionMutex.withLock { session }
                 if (sess == null) {
-                    delay(ObdPollBackoff.loopIdleDelayMs(noDataStreak))
+                    delay(ObdPollBackoff.LOOP_IDLE_MS)
                     continue
                 }
                 if (diagPackRequestPending.getAndSet(false)) {
@@ -372,7 +372,7 @@ class Elm327Manager(
                     throw Elm327DeadLinkException("no ELM response x$silentFailureStreak")
                 }
                 pollInterested(sess)
-                delay(ObdPollBackoff.loopIdleDelayMs(noDataStreak))
+                delay(ObdPollBackoff.LOOP_IDLE_MS)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {

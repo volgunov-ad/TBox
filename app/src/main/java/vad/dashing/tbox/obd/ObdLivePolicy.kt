@@ -19,7 +19,10 @@ object ObdPollBackoff {
     const val NO_DATA_STREAK_LIMIT = 5
     const val BACKOFF_MS = 5_000L
 
-    /** Pause at the end of every manager loop turn, including while backing off. */
+    /**
+     * Pause at the end of every manager loop turn, including while backing off.
+     * Must stay > 0: with an empty interest set the loop has no other wait.
+     */
     const val LOOP_IDLE_MS = 250L
 
     fun isNoDataOrUnable(raw: String): Boolean {
@@ -35,14 +38,6 @@ object ObdPollBackoff {
 
     fun roundDelayMs(streak: Int): Long =
         if (streak >= NO_DATA_STREAK_LIMIT) BACKOFF_MS else 0L
-
-    /**
-     * Never 0. [streak] does not shorten this pause: the 5 s backoff is a separate
-     * sliced wait, and an empty interest set must not spin the loop.
-     */
-    fun loopIdleDelayMs(streak: Int): Long = when (roundDelayMs(streak)) {
-        else -> LOOP_IDLE_MS
-    }
 
     /**
      * Stop a sliced backoff wait so a DTC, VIN, or terminal command is not held

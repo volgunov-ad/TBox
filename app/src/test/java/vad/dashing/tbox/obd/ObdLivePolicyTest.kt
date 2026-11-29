@@ -52,10 +52,7 @@ class ObdPollBackoffTest {
 
     @Test
     fun loopIdleDelayIsNeverZero() {
-        for (streak in listOf(0, 1, 4, 5, 100, -1)) {
-            assertTrue(ObdPollBackoff.loopIdleDelayMs(streak) > 0L)
-        }
-        assertEquals(ObdPollBackoff.LOOP_IDLE_MS, ObdPollBackoff.loopIdleDelayMs(5))
+        assertTrue(ObdPollBackoff.LOOP_IDLE_MS > 0L)
     }
 
     @Test
