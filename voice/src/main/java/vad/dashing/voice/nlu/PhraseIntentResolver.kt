@@ -177,7 +177,16 @@ internal object PhraseIntentResolver {
         }
         if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
             if (CommandMatch.finiteCommandSkipsTheme(phrase, catalog)) return null
-            return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+            // «зачем выключать ночную тему, спорт режим» has no «включи».
+            // One mode is that drive command. Two modes, or an extra object, ask.
+            // «зачем выключать ночную тему» with nothing after it stays a hold.
+            when (CommandMatch.themeQuestionDriveTail(phrase)) {
+                CommandMatch.DriveTail.Unique -> return null
+                CommandMatch.DriveTail.Ambiguous ->
+                    return VoiceIntent.Clarify(CommandMatch.DRIVE_CLARIFY)
+                CommandMatch.DriveTail.None ->
+                    return VoiceIntent.Clarify(CommandMatch.NEGATION_HOLD)
+            }
         }
         if (CommandMatch.isNegatedCommand(phrase) ||
             CommandMatch.isStatusInquiry(phrase) ||

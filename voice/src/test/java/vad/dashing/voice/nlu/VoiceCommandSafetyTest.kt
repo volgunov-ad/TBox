@@ -1567,6 +1567,70 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun laterEnableWithoutReason_usesThatClauseVerb() {
+        val hu = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val hatch = "выключи ночную тему, включи люк"
+        val beam = "выключи ночную тему, включи ближний свет"
+        val sport = "выключи ночную тему, включи спорт режим"
+        val eco = "выключи ночную тему, включи эко режим"
+        val sportOff = "отключи ночную тему, включи спорт режим"
+        val sportAnd = "выключи ночную тему и включи спорт режим"
+        val ecoAnd = "отключи ночную тему и включи эко режим"
+        for (phrase in listOf(hatch, beam, sport, eco, sportOff, sportAnd, ecoAnd)) {
+            assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            val theme = VoiceInvokePlanner.plan(phrase, hu, catalog)
+            assertTrue("«$phrase» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+        }
+        assertImmediate(hatch, SUNROOF, 11)
+        assertImmediate(beam, LIGHT, 3)
+        assertImmediate(sport, DRIVE, 1)
+        assertImmediate(eco, DRIVE, 2)
+        assertImmediate(sportOff, DRIVE, 1)
+        assertImmediate(sportAnd, DRIVE, 1)
+        assertImmediate(ecoAnd, DRIVE, 2)
+        val bare = "зачем выключать ночную тему, включи"
+        val enabled = resolve(bare)
+        assertEquals(
+            "set_hu_day_night_theme",
+            (enabled as VoiceIntent.InvokeAction).action.actionType,
+        )
+        val dark = VoiceInvokePlanner.plan(bare, enabled.action, catalog)
+        assertEquals(
+            "dark",
+            (dark as VoiceInvokePlanner.Plan.Immediate).payload.getString("stringValue"),
+        )
+    }
+
+    @Test
+    fun themeQuestionThenNamedDriveMode_writesThatMode() {
+        val hu = catalog.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val sport = "зачем выключать ночную тему, спорт режим"
+        val eco = "зачем выключать ночную тему, эко режим"
+        for (phrase in listOf(sport, eco)) {
+            assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+            val theme = VoiceInvokePlanner.plan(phrase, hu, catalog)
+            assertTrue("«$phrase» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+            assertFalse(CommandMatch.isStatusInquiry(phrase))
+        }
+        assertImmediate(sport, DRIVE, 1)
+        assertImmediate(eco, DRIVE, 2)
+        for (phrase in listOf(
+            "зачем выключать ночную тему, спорт и эко",
+            "зачем выключать ночную тему, спорт режим руля",
+        )) {
+            val intent = resolve(phrase)
+            assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+            assertEquals(
+                CommandMatch.DRIVE_CLARIFY,
+                (intent as VoiceIntent.Clarify).message,
+            )
+        }
+        val held = resolve("зачем выключать ночную тему")
+        assertTrue(held is VoiceIntent.Clarify)
+        assertEquals(CommandMatch.NEGATION_HOLD, (held as VoiceIntent.Clarify).message)
+    }
+
+    @Test
     fun reasonHeadlightsThenMusicOff_doesNotWriteLights() {
         val phrase = "зачем включать фары, выключи музыку"
         val intent = resolve(phrase)

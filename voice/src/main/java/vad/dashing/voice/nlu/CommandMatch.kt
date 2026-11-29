@@ -37,6 +37,9 @@ internal object CommandMatch {
      * On → true, off → false, neither (including «включится» and past «включил») → null.
      * «зачем включать …, выключи» / «выключи его» takes the later command.
      * Two cues without a reason word stay on the older off-first scan.
+     * That scan is global. A later clause with its own object
+     * («выключи ночную тему, включи люк») keeps that clause's verb via
+     * [finitePolarityToward], whether or not a reason word is present.
      */
     fun binaryOn(phrase: String): Boolean? {
         if (isNegatedCommand(phrase) || isStatusInquiry(phrase)) return null
@@ -732,7 +735,12 @@ internal object CommandMatch {
         if (hasAskingCue(normalized)) return true
         val reasonAt = reasonIndex(words)
         val imperativeAt = words.indexOfFirst { isFiniteImperative(it) }
-        if (reasonAt >= 0 && imperativeAt < 0) return true
+        if (reasonAt >= 0 && imperativeAt < 0) {
+            // «зачем выключать ночную тему, спорт режим» names a mode.
+            // The infinitive is the question; the mode is the command.
+            if (themeQuestionDriveTail(phrase) == DriveTail.Unique) return false
+            return true
+        }
         if (imperativeAt >= 0) return false
         if (words.any { it == "работает" || it == "работают" || it == "работал" || it == "работала" }) {
             return true
@@ -932,16 +940,74 @@ internal object CommandMatch {
 
     /**
      * The finite command that names the mode, when there is one.
+     * «зачем выключать ночную тему, спорт режим» has no finite verb:
+     * only the mode tail is judged, not the theme in the question.
      * Otherwise the whole phrase (no verb, or the mode sits on an infinitive).
      */
     private fun driveCommandTokens(phrase: String): List<String> {
         val aimed = finiteCommandSpans(phrase).filter { span ->
             span.tokens.any { isDriveModeWord(it) }
         }
-        val tokens = if (aimed.isNotEmpty()) aimed.last().tokens else contentTokens(phrase)
+        val tokens = when {
+            aimed.isNotEmpty() -> aimed.last().tokens
+            themeQuestionDriveTail(phrase) == DriveTail.Unique ->
+                themeDismissTail(phrase).orEmpty()
+            else -> contentTokens(phrase)
+        }
         return tokens.filter { token ->
             token !in REASON_WORDS && token != "чего" && token !in ANAPHORA
         }
+    }
+
+    /**
+     * After «зачем выключать ночную тему», a drive-mode name with no verb.
+     * [Unique] is one mode («спорт режим»). [Ambiguous] names a mode and
+     * also something else («спорт и эко», «спорт режим руля»).
+     * [None] is not that shape: a finite «включи», no mode, or no theme question.
+     */
+    internal enum class DriveTail { None, Unique, Ambiguous }
+
+    internal fun themeQuestionDriveTail(phrase: String): DriveTail {
+        val tail = themeDismissTail(phrase) ?: return DriveTail.None
+        if (tail.isEmpty() || tail.none { isSpokenDriveMode(it) }) return DriveTail.None
+        val modes = tail.mapNotNull { driveModeFamily(it) }.distinct()
+        val extras = tail.filter { token -> isSpecific(token) && !isDriveModeWord(token) }
+        if (extras.isNotEmpty() || modes.size != 1) return DriveTail.Ambiguous
+        return DriveTail.Unique
+    }
+
+    /**
+     * Words after a reason-word theme question that has no finite command.
+     * Null when this is not that question. «режим» is a theme word here,
+     * so «спорт режим» keeps «спорт».
+     */
+    private fun themeDismissTail(phrase: String): List<String>? {
+        val words = spokenTokens(phrase)
+        if (reasonIndex(words) < 0) return null
+        if (words.any { isFiniteImperative(it) }) return null
+        if (!namesDismissableTheme(phrase)) return null
+        return words.filter { token ->
+            token !in REASON_WORDS &&
+                token != "чего" &&
+                token !in DROP &&
+                token !in ANAPHORA &&
+                !isInfinitive(token) &&
+                !isCommandVerb(token) &&
+                !isThemeObjectWord(token) &&
+                !isSpokenThemeMode(token)
+        }
+    }
+
+    /** One spoken drive mode. «режим» alone is not a mode. */
+    private fun driveModeFamily(token: String): String? = when {
+        token.startsWith("спорт") || token == "sport" || token == "spt" -> "sport"
+        token == "эко" || token.startsWith("эконом") || token == "eco" -> "eco"
+        token.startsWith("снег") || token.startsWith("снеж") || token == "snow" -> "snow"
+        token.startsWith("песок") || token.startsWith("песчан") || token == "sand" -> "sand"
+        token.startsWith("гряз") || token == "mud" -> "mud"
+        token == "норма" || token.startsWith("нормальн") ||
+            token == "nor" || token == "normal" -> "normal"
+        else -> null
     }
 
     /** Mode names belong to the drive command; «руля» does not. */

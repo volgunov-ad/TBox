@@ -235,13 +235,26 @@ object VoiceInvokePlanner {
     ): Plan {
         val spokenLevel = VoiceSlotParser.extractAbsoluteNumber(phrase) != null ||
             VoiceSlotParser.hasExtreme(phrase)
+        val texts = commandTexts(action, catalog)
+        // The verb that names this device. «выключи ночную тему, включи люк»
+        // is on for the sunroof even though the global off-first scan is off.
+        val aimed = CommandMatch.finitePolarityToward(phrase, texts)
+        val polarity = aimed ?: CommandMatch.binaryOn(phrase)
+        // «зачем выключать ночную тему, спорт режим» has no finite verb.
+        // The named catalog state is the command. Two modes clarify in the resolver.
+        if (CommandMatch.isDriveMode(action) &&
+            CommandMatch.themeQuestionDriveTail(phrase) == CommandMatch.DriveTail.Unique
+        ) {
+            return planActiveOption(action, write, phrase)
+        }
         // «зачем включать фары, выключи» writes OFF. A model AUTO must not stay.
         // «зачем включать фары, выключи музыку» names music, not the headlights.
         // A named level («на два») still wins. Windows and the sunroof use 0%,
         // which is not this off row.
-        if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
+        // polarity follows the clause that names this device, not the first off.
+        if (polarity == false && !spokenLevel) {
             if (!RelativeAdjustSolver.hasSeatModes(write) &&
-                CommandMatch.finiteOffNamesOtherDevice(phrase, commandTexts(action, catalog))
+                CommandMatch.finiteOffNamesOtherDevice(phrase, texts)
             ) {
                 return Plan.Fail(CommandMatch.NEGATION_HOLD)
             }
@@ -252,10 +265,10 @@ object VoiceInvokePlanner {
             // «включи» must not apply a model off: the phrase wins, as it does for the wheel.
             // A left-alone seat («оставь сиденье, включи руль») is not that «включи».
             // A model level (intValue 3) still wins over heat_1 when the phrase has no number.
-            if (CommandMatch.binaryOn(phrase) == false && !spokenLevel) {
+            if (polarity == false && !spokenLevel) {
                 return planClosedOption(action, write)
             }
-            if (CommandMatch.binaryOn(phrase) == true && !spokenLevel && slotCloses(slot)) {
+            if (polarity == true && !spokenLevel && slotCloses(slot)) {
                 if (CommandMatch.seatObjectNegated(phrase)) {
                     return Plan.Fail(CommandMatch.SEAT_HOLD)
                 }
@@ -323,8 +336,13 @@ object VoiceInvokePlanner {
                     runCatching { valuedPayloadJson(action, solved.invokeValue) }
                 }
             }
-            is VoiceSlotParser.Slot.Binary ->
-                if (slot.on) planActiveOption(action, write, phrase) else planClosedOption(action, write)
+            is VoiceSlotParser.Slot.Binary -> when (polarity) {
+                true -> planActiveOption(action, write, phrase)
+                false -> planClosedOption(action, write)
+                null ->
+                    if (slot.on) planActiveOption(action, write, phrase)
+                    else planClosedOption(action, write)
+            }
             is VoiceSlotParser.Slot.Pulse -> {
                 if (slot.open && CommandMatch.isCrackOpen(phrase)) {
                     val partial = RelativeAdjustSolver.partialOpen(write)
