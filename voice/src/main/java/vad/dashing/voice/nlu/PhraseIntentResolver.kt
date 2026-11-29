@@ -10,6 +10,7 @@ import vad.dashing.voice.api.CatalogAction
  * Phrases with включи/выключи/открой/закрой ask the alias matcher first,
  * and only when the alias object (verbs stripped) overlaps the phrase.
  * A shared «открой» must not skip the classifier.
+ * Two window commands within a small score margin ask which glass.
  * Otherwise the n-gram classifier returns a same-name signal query and the
  * alias matcher never runs (`localClassifierEnabled` defaults to on).
  */
@@ -33,6 +34,9 @@ internal object PhraseIntentResolver {
         val normalized = NgramLocalIntentClassifier.softNormalize(phrase)
         if (NgramLocalIntentClassifier.hasCommandCue(normalized)) {
             val aliasIntent = aliases.match(phrase, catalog, automations)
+            if (aliasIntent is VoiceIntent.Clarify) {
+                return Resolved(aliasIntent, SOURCE_ALIAS)
+            }
             if (aliasIntent is VoiceIntent.InvokeAction &&
                 preferAliasInvoke(aliasIntent.action, phrase, aliasIntent.matchedAlias)
             ) {

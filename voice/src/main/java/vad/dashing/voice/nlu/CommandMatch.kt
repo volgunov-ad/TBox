@@ -7,10 +7,14 @@ import vad.dashing.voice.api.CatalogAction
  *
  * Character cosine treats «открой окна» and «открой люк» as almost the same phrase, and
  * «включи стабилизацию» overlaps the parenthetical in «Отключение ESP (стабилизация)».
- * ESP-off is inverted: value `on` disables stability. Loose confirm needs the off-word
- * itself («отключение»), not only the feature name.
+ * ESP-off and front-climate-off are inverted: value `on` disables the feature.
+ * Loose confirm needs the off-word itself («отключение»), not only the feature name.
+ * Spoken levels («три», «100») are not object nouns.
  */
 internal object CommandMatch {
+    const val INVERTED_ON_REFUSAL = "Не выключаю это командой «включи»"
+    const val DRIVE_CLARIFY = "Уточните: режим движения?"
+
     fun hasCommandCue(phrase: String): Boolean {
         val normalized = TextNormalizer.normalize(phrase)
         if (normalized.isEmpty()) return false
@@ -50,17 +54,79 @@ internal object CommandMatch {
     fun allowsInvokeAlias(action: CatalogAction, phrase: String, alias: String): Boolean {
         if (isExact(phrase, alias)) return true
         if (isInvertedOff(action) && !statesInvertedPolarity(action, phrase)) return false
-        return aligns(phrase, alias)
+        if (!aligns(phrase, alias)) return false
+        if (rejectsDrivePhrase(action, phrase)) return false
+        return true
     }
 
+    /**
+     * Catalog `on` disables the feature: ESP off, and front climate off
+     * (`hvac_front_off`, label «Передний климат»).
+     */
     fun isInvertedOff(action: CatalogAction): Boolean {
         val id = action.signalId?.lowercase().orEmpty()
-        if (id == "esp_off") return true
+        if (id == "esp_off" || id == "hvac_front_off" || id.endsWith("front_off")) return true
         val tokens = describedTokens(action)
         if (tokens.any { it.startsWith("отключен") }) return true
         val mentionsFeature = tokens.any { it == "esp" || it.startsWith("стабилизац") }
         val mentionsOff = tokens.any { it == "off" }
         return mentionsFeature && mentionsOff
+    }
+
+    /**
+     * True when writing binary `on` would disable the feature the driver asked to turn on.
+     * «выключи стабилизацию» may write `on` (that is the off-switch).
+     * «включи отключение esp» may write `on`. «включи стабилизацию» may not.
+     */
+    fun blocksDisablingOn(action: CatalogAction, phrase: String, requestedOn: Boolean): Boolean {
+        if (!requestedOn) return false
+        if (action.type != "can_command") return false
+        if (!isInvertedOff(action)) return false
+        if (phrase.isNotBlank() && statesInvertedPolarity(action, phrase)) return false
+        val featureOn = if (phrase.isBlank()) null else binaryOn(phrase)
+        if (featureOn == false) return false
+        return true
+    }
+
+    /** «спорт режим руля»: a drive-mode action must not keep a leftover object. */
+    fun rejectsDrivePhrase(action: CatalogAction, phrase: String): Boolean {
+        if (!isDriveMode(action)) return false
+        val covered = describedTokens(action)
+        if (covered.isEmpty()) return false
+        return contentTokens(phrase).filter { isSpecific(it) }.any { token ->
+            covered.none { sameStem(it, token) } && !isDriveModeWord(token)
+        }
+    }
+
+    /** Mode names belong to the drive command; «руля» does not. */
+    private fun isDriveModeWord(token: String): Boolean =
+        token.startsWith("спорт") ||
+            token.startsWith("эко") ||
+            token.startsWith("эконом") ||
+            token.startsWith("норма") ||
+            token.startsWith("песок") ||
+            token.startsWith("песчан") ||
+            token.startsWith("гряз") ||
+            token.startsWith("снег") ||
+            token.startsWith("снеж") ||
+            token.startsWith("драйв") ||
+            token.startsWith("вожден") ||
+            token.startsWith("движен") ||
+            token.startsWith("езд") ||
+            token == "sport" || token == "spt" || token == "eco" ||
+            token == "nor" || token == "normal" ||
+            token == "sand" || token == "mud" || token == "snow"
+
+    fun isDriveMode(action: CatalogAction): Boolean {
+        val id = action.signalId?.lowercase().orEmpty()
+        if (id == "drive_mode" || id.startsWith("drive_mode")) return true
+        val tokens = describedTokens(action)
+        val drive = tokens.any {
+            it.startsWith("драйв") || it.startsWith("вожден") ||
+                it.startsWith("движен") || it.startsWith("езд")
+        }
+        val mode = tokens.any { it.startsWith("режим") || it == "mode" || it == "мод" }
+        return drive && mode
     }
 
     /** «отключение esp» / «включи отключение стабилизации», not a bare «включи». */
@@ -107,7 +173,10 @@ internal object CommandMatch {
         TextNormalizer.normalize(raw)
             .split(' ')
             .filter { token ->
-                token.length >= 2 && token !in DROP && !isCommandVerb(token)
+                token.length >= 2 &&
+                    token !in DROP &&
+                    !isCommandVerb(token) &&
+                    !VoiceSlotParser.isQuantityToken(token)
             }
 
     private fun describedTokens(action: CatalogAction): List<String> {
@@ -164,7 +233,7 @@ internal object CommandMatch {
     }
 
     private fun isSpecific(token: String): Boolean =
-        token.length >= 3 && !token.all { it.isDigit() } && !isGeneric(token)
+        token.length >= 3 && !VoiceSlotParser.isQuantityToken(token) && !isGeneric(token)
 
     /** Shared across many actions; overlap on these alone must not select a target. */
     private fun isGeneric(token: String): Boolean =

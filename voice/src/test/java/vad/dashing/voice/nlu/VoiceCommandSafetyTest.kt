@@ -38,6 +38,10 @@ class VoiceCommandSafetyTest {
         assertTrue(CommandMatch.aligns("включи ближний свет", "свет"))
         assertTrue(CommandMatch.aligns("включи удержание полосы", "режим удержания полосы"))
         assertTrue(CommandMatch.aligns("включи спорт режим", "спорт режим"))
+        assertTrue(CommandMatch.aligns("включи подогрев сиденья на три", "подогрев сиденья водителя"))
+        assertTrue(CommandMatch.aligns("подогрев сиденья на три", "подогрев сиденья водителя"))
+        assertTrue(CommandMatch.aligns("включи подогрев сиденья на 3", "подогрев сиденья водителя"))
+        assertFalse(CommandMatch.aligns("спорт режим руля", "обогрев руля"))
     }
 
     @Test
@@ -103,10 +107,73 @@ class VoiceCommandSafetyTest {
         assertImmediate("включи обдув на три", FAN, 3)
         assertImmediate("включи обдув в лицо", BLOW, 1)
         assertImmediate("включи подогрев сиденья", SEAT, 2)
+        assertImmediate("включи подогрев сиденья на три", SEAT, 4)
+        assertImmediate("подогрев сиденья на три", SEAT, 4)
         assertImmediate("открой люк", SUNROOF, 11)
         assertImmediate("закрой люк", SUNROOF, 1)
         assertImmediate("открой багажник", TRUNK, "open")
         assertImmediate("закрой багажник", TRUNK, "close")
+    }
+
+    @Test
+    fun turnOnStability_cloudOnSlotDoesNotDisableEsp() {
+        val esp = catalog.actionTypes.first { it.propertyId == ESP }
+        assertDoesNotEnableOffSwitch("включи стабилизацию", esp)
+        assertDoesNotEnableOffSwitch("активируй стабилизацию", esp)
+        val parsed = VoiceInvokePlanner.plan("включи стабилизацию", esp, catalog)
+        assertDoesNotWriteOn(parsed)
+        val namedOff = VoiceInvokePlanner.plan(
+            "включи отключение esp",
+            esp,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(true),
+        )
+        assertTrue(namedOff is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("on", (namedOff as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+    }
+
+    @Test
+    fun turnOnFrontClimate_doesNotWriteFrontOff() {
+        val frontOff = command(
+            propertyId = 90,
+            label = "Передний климат",
+            aliases = listOf("передний климат"),
+            signalId = "hvac_front_off",
+            write = binary,
+        )
+        assertDoesNotEnableOffSwitch("включи передний климат", frontOff)
+        assertDoesNotEnableOffSwitch("включи климат", frontOff)
+        val parsed = VoiceInvokePlanner.plan("включи передний климат", frontOff, catalog)
+        assertDoesNotWriteOn(parsed)
+    }
+
+    @Test
+    fun driveMode_extraObjectIsNotSport() {
+        for (phrase in listOf("спорт режим руля", "включи спорт режим руля")) {
+            val intent = resolve(phrase)
+            if (intent is VoiceIntent.InvokeAction) {
+                assertNotEquals(
+                    "«$phrase» via «${intent.matchedAlias}»",
+                    DRIVE,
+                    intent.action.propertyId,
+                )
+            }
+            val drive = catalog.actionTypes.first { it.propertyId == DRIVE }
+            val plan = VoiceInvokePlanner.plan(phrase, drive, catalog)
+            assertTrue("«$phrase» plan $plan", plan is VoiceInvokePlanner.Plan.Fail)
+        }
+    }
+
+    @Test
+    fun ambiguousWindow_asksInsteadOfFirstCatalogRow() {
+        assertWindowClarify("открой заднее стекло")
+        assertWindowClarify("открой левое стекло")
+        assertWindow("открой заднее левое стекло", REAR_LEFT)
+        assertWindow("открой левое заднее стекло", REAR_LEFT)
+        assertWindow("открой окно водителя", FRONT_LEFT)
+        assertWindow("открой стекло пассажира", FRONT_RIGHT)
+        assertWindow("открой люк", SUNROOF)
+        assertWindow("открой багажник", TRUNK)
     }
 
     @Test
@@ -119,6 +186,38 @@ class VoiceCommandSafetyTest {
             assertTrue(plan is VoiceInvokePlanner.Plan.Immediate)
             assertEquals(5, (plan as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         }
+    }
+
+    private fun assertDoesNotEnableOffSwitch(phrase: String, action: CatalogAction) {
+        val plan = VoiceInvokePlanner.plan(
+            phrase,
+            action,
+            catalog,
+            slotOverride = VoiceSlotParser.Slot.Binary(true),
+        )
+        assertDoesNotWriteOn(plan)
+    }
+
+    private fun assertDoesNotWriteOn(plan: VoiceInvokePlanner.Plan) {
+        if (plan is VoiceInvokePlanner.Plan.Immediate) {
+            assertNotEquals("on", plan.payload.opt("value"))
+            assertNotEquals(true, plan.payload.opt("value"))
+        } else {
+            assertTrue(plan is VoiceInvokePlanner.Plan.Fail)
+        }
+    }
+
+    private fun assertWindowClarify(phrase: String) {
+        val intent = resolve(phrase, windows)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.Clarify)
+        assertEquals(AliasNluMatcher.WINDOW_CLARIFY, (intent as VoiceIntent.Clarify).message)
+    }
+
+    private fun assertWindow(phrase: String, propertyId: Int) {
+        val intent = resolve(phrase, windows)
+        assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+        intent as VoiceIntent.InvokeAction
+        assertEquals(propertyId, intent.action.propertyId)
     }
 
     private fun assertNotProperty(phrase: String, propertyId: Int) {
@@ -169,6 +268,71 @@ class VoiceCommandSafetyTest {
             else -> assertEquals(value, plan.payload.get("value"))
         }
     }
+
+    private val windowWrite = CatalogWriteSchema(
+        kind = CatalogWriteSchema.KIND_OPTIONS,
+        options = listOf(
+            CatalogWriteOption("0%", "close"),
+            CatalogWriteOption("100%", "open"),
+        ),
+    )
+
+    /** Rear-left is first so a tie used to open that glass. */
+    private val windows = ApiCatalog(
+        catalogVersion = 4,
+        signals = emptyList(),
+        actionTypes = listOf(
+            command(
+                propertyId = REAR_LEFT,
+                label = "Стекло заднее левое",
+                aliases = listOf("заднее левое окно"),
+                signalId = "window_rear_left",
+                write = windowWrite,
+            ),
+            command(
+                propertyId = REAR_RIGHT,
+                label = "Стекло заднее правое",
+                aliases = listOf("заднее правое окно"),
+                signalId = "window_rear_right",
+                write = windowWrite,
+            ),
+            command(
+                propertyId = FRONT_LEFT,
+                label = "Стекло переднее левое",
+                aliases = listOf("окно водителя", "стекло водителя"),
+                signalId = "window_front_left",
+                write = windowWrite,
+            ),
+            command(
+                propertyId = FRONT_RIGHT,
+                label = "Стекло переднее правое",
+                aliases = listOf("окно пассажира", "стекло пассажира"),
+                signalId = "window_front_right",
+                write = windowWrite,
+            ),
+            command(
+                propertyId = SUNROOF,
+                label = "Люк",
+                aliases = listOf("люк", "открой люк", "закрой люк"),
+                signalId = "sunroof",
+                write = windowWrite,
+            ),
+            command(
+                propertyId = TRUNK,
+                label = "Электропривод багажника",
+                aliases = listOf("багажник", "открой багажник", "закрой багажник"),
+                signalId = null,
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_PULSE,
+                    options = listOf(
+                        CatalogWriteOption("open", "open"),
+                        CatalogWriteOption("close", "close"),
+                    ),
+                ),
+                operations = listOf("trunk_pulse"),
+            ),
+        ),
+    )
 
     private fun resolve(phrase: String, source: ApiCatalog = catalog): VoiceIntent =
         PhraseIntentResolver.resolve(
@@ -412,5 +576,9 @@ class VoiceCommandSafetyTest {
         const val FAN = 91
         const val BLOW = 92
         const val SEAT = 41
+        const val FRONT_LEFT = 56
+        const val FRONT_RIGHT = 57
+        const val REAR_LEFT = 58
+        const val REAR_RIGHT = 59
     }
 }

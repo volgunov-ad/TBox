@@ -5,6 +5,7 @@ import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
 import vad.dashing.voice.nlu.AliasNluMatcher
+import vad.dashing.voice.nlu.CommandMatch
 import vad.dashing.voice.nlu.TextNormalizer
 import vad.dashing.voice.nlu.VoiceIntent
 import vad.dashing.voice.nlu.VoiceSlotParser
@@ -105,7 +106,11 @@ class VoiceCloudAgent(
 
         val toolCall = chat.message.toolCalls.firstOrNull()
         if (toolCall != null) {
-            return mapToolCall(toolCall, catalog, automations)
+            val phrase = userUtterance(messages, originalPhrase)
+            if (refusesDisablingOn(toolCall, catalog, phrase)) {
+                return CloudAgentOutcome.Speak(CommandMatch.INVERTED_ON_REFUSAL)
+            }
+            return mapToolCall(toolCall, catalog, automations, phrase)
                 ?: CloudAgentOutcome.Fallback
         }
         val content = chat.message.content?.trim().orEmpty()
@@ -150,6 +155,7 @@ class VoiceCloudAgent(
         call: CloudToolCall,
         catalog: ApiCatalog,
         automations: List<AutomationSummary>,
+        phrase: String = "",
     ): CloudAgentOutcome.Intent? {
         val args = runCatching { JSONObject(call.argumentsJson.ifBlank { "{}" }) }
             .getOrElse { return null }
@@ -162,12 +168,13 @@ class VoiceCloudAgent(
             VoiceAgentTools.INVOKE_ACTION -> {
                 val action = resolveAction(args, catalog.actionTypes) ?: return null
                 if (!AliasNluMatcher.isVoiceInvokable(action)) return null
-                val slot = slotFromToolArgs(args)
+                val decision = decideSlot(args, action, phrase)
+                if (decision.blocked) return null
                 VoiceIntent.InvokeAction(
                     action = action,
                     matchedAlias = "cloud",
                     score = 900,
-                    slotOverride = slot,
+                    slotOverride = decision.slot,
                 )
             }
             VoiceAgentTools.RUN_AUTOMATION -> {
@@ -210,6 +217,29 @@ class VoiceCloudAgent(
         }
     }
 
+    /**
+     * [blocked] drops an inverted off-switch `on` when the driver asked to enable
+     * the feature («включи стабилизацию» + esp_off / hvac_front_off).
+     * A missing slot is not a block: the planner reads the phrase.
+     */
+    private fun decideSlot(
+        args: JSONObject,
+        action: CatalogAction,
+        phrase: String,
+    ): SlotDecision {
+        val slot = slotFromToolArgs(args)
+        val requestedOn = slot is VoiceSlotParser.Slot.Binary && slot.on
+        if (CommandMatch.blocksDisablingOn(action, phrase, requestedOn)) {
+            return SlotDecision(blocked = true, slot = null)
+        }
+        return SlotDecision(blocked = false, slot = slot)
+    }
+
+    private data class SlotDecision(
+        val blocked: Boolean,
+        val slot: VoiceSlotParser.Slot?,
+    )
+
     private fun slotFromToolArgs(args: JSONObject): VoiceSlotParser.Slot? {
         if (args.has("delta") && !args.isNull("delta")) {
             val delta = args.optInt("delta")
@@ -251,6 +281,28 @@ class VoiceCloudAgent(
             }
         }
         return null
+    }
+
+    private fun refusesDisablingOn(
+        call: CloudToolCall,
+        catalog: ApiCatalog,
+        phrase: String,
+    ): Boolean {
+        if (call.name != VoiceAgentTools.INVOKE_ACTION) return false
+        val args = runCatching { JSONObject(call.argumentsJson.ifBlank { "{}" }) }.getOrNull()
+            ?: return false
+        val action = resolveAction(args, catalog.actionTypes) ?: return false
+        val slot = slotFromToolArgs(args) ?: return false
+        val requestedOn = slot is VoiceSlotParser.Slot.Binary && slot.on
+        return CommandMatch.blocksDisablingOn(action, phrase, requestedOn)
+    }
+
+    private fun userUtterance(messages: List<CloudChatMessage>, originalPhrase: String): String {
+        val users = messages
+            .filter { it.role == "user" }
+            .map { it.content.orEmpty().trim() }
+            .filter { it.isNotEmpty() }
+        return users.joinToString(" ").ifBlank { originalPhrase }
     }
 
     private fun resolveAutomation(

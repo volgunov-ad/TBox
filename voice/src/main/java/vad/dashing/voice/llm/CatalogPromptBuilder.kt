@@ -5,6 +5,7 @@ import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
 import vad.dashing.voice.api.CatalogWriteSchema
 import vad.dashing.voice.nlu.AliasNluMatcher
+import vad.dashing.voice.nlu.CommandMatch
 
 /**
  * Compact RU catalog snapshot for the cloud agent system prompt.
@@ -13,7 +14,7 @@ import vad.dashing.voice.nlu.AliasNluMatcher
 object CatalogPromptBuilder {
     private const val MAX_ALIASES = 3
     private const val MAX_SIGNALS = 120
-    private const val MAX_ACTIONS = 80
+    private const val MAX_ACTIONS = 160
     private const val MAX_AUTOMATIONS = 40
     private const val MAX_OPTION_STATES = 12
 
@@ -35,6 +36,9 @@ object CatalogPromptBuilder {
         }
         val actions = catalog.actionTypes
             .filter { AliasNluMatcher.isVoiceInvokable(it) }
+            .sortedWith(
+                compareByDescending<CatalogAction> { it.type == "can_command" && it.write != null },
+            )
             .take(MAX_ACTIONS)
             .joinToString("\n") { formatAction(it) }
         val rules = automations
@@ -47,7 +51,10 @@ object CatalogPromptBuilder {
             appendLine("signals (id|label|aliases):")
             appendLine(signals.ifBlank { "(none)" })
             appendLine(
-                "actions (type|actionType|bus|propertyId|signalId|writeKind|label|aliases|optionStates):",
+                "actions (type|actionType|bus|propertyId|signalId|writeKind|label|aliases|optionStates|note):",
+            )
+            appendLine(
+                "note on=feature_off: value on выключает функцию (esp_off, передний климат), а не включает её.",
             )
             appendLine(actions.ifBlank { "(none)" })
             appendLine("automations (id|name):")
@@ -67,7 +74,14 @@ object CatalogPromptBuilder {
             action.label.orEmpty(),
             aliases,
             optionStates(action),
+            invertedNote(action),
         ).joinToString("|")
+    }
+
+    private fun invertedNote(action: CatalogAction): String {
+        val binary = action.write?.kind == CatalogWriteSchema.KIND_BINARY
+        if (!binary || !CommandMatch.isInvertedOff(action)) return ""
+        return "on=feature_off"
     }
 
     private fun optionStates(action: CatalogAction): String {

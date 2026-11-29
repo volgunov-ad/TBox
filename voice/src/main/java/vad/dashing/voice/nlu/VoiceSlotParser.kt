@@ -172,6 +172,16 @@ object VoiceSlotParser {
         return if (any) value to index else null
     }
 
+    /**
+     * Cardinals and bare digits are a level («на три», «на 3»), not the device.
+     * [CommandMatch] must not treat them as an object that breaks alias overlap.
+     */
+    internal fun isQuantityToken(token: String): Boolean {
+        if (token.isEmpty()) return false
+        if (token.all { it.isDigit() }) return true
+        return token in UNITS || token in TEENS || token in TENS || token == "сто"
+    }
+
     private val UNITS = mapOf(
         "ноль" to 0,
         "один" to 1,

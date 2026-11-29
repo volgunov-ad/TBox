@@ -35,6 +35,9 @@ sealed class VoiceIntent {
         val score: Int,
     ) : VoiceIntent()
 
+    /** Ask instead of picking the first catalog row («какое стекло»). */
+    data class Clarify(val message: String) : VoiceIntent()
+
     data object Unknown : VoiceIntent()
 }
 
@@ -52,7 +55,14 @@ class AliasNluMatcher(
 
         val automationHit = bestAutomation(normalized, automations)
         val signalHit = bestSignal(normalized, catalog.signals)
-        val actionHit = bestAction(normalized, catalog.actionTypes)
+        val rawAction = bestAction(normalized, catalog.actionTypes)
+        if (rawAction != null &&
+            rawAction.first is VoiceIntent.Clarify &&
+            rawAction.second >= minScore
+        ) {
+            return rawAction.first
+        }
+        val actionHit = rawAction?.takeUnless { it.first is VoiceIntent.Clarify }
 
         // Priority: run automation → invoke → query (plan §5).
         val ranked = listOfNotNull(automationHit, actionHit, signalHit)
@@ -86,22 +96,125 @@ class AliasNluMatcher(
         phrase: String,
         actions: List<CatalogAction>,
     ): Pair<VoiceIntent, Int>? {
-        var best: Pair<VoiceIntent.InvokeAction, Int>? = null
+        val bestByAction = LinkedHashMap<String, ActionHit>()
         for (action in actions) {
             if (!isVoiceInvokable(action)) continue
             val labelAliases = listOfNotNull(action.label, action.actionType?.replace('_', ' '))
             val aliases = (action.voiceAliasesRu + labelAliases).map { TextNormalizer.normalize(it) }
+            var bestHit: ActionHit? = null
             for (alias in aliases) {
                 // «открой окна» must not win because the alias also starts with «открой».
                 if (!CommandMatch.allowsInvokeAlias(action, phrase, alias)) continue
                 val score = scoreAlias(phrase, alias) ?: continue
-                val candidate = VoiceIntent.InvokeAction(action, alias, score)
-                if (best == null || score > best.second) {
-                    best = candidate to score
+                if (bestHit == null || score > bestHit.score) {
+                    bestHit = ActionHit(VoiceIntent.InvokeAction(action, alias, score), score)
                 }
             }
+            if (bestHit != null) {
+                bestByAction[actionKey(action)] = bestHit
+            }
         }
-        return best
+        if (bestByAction.isEmpty()) return null
+        val ranked = bestByAction.values.sortedByDescending { it.score }
+        windowChoice(phrase, ranked)?.let { return it }
+        val top = ranked.first()
+        return top.intent to top.score
+    }
+
+    /**
+     * «открой заднее стекло» / «открой левое стекло» match two window commands
+     * with almost the same score. Side words pick one glass; a tie asks.
+     * One extra overlapping word is about 20 points, so the margin stays above that
+     * and front/rear/left/right decide.
+     */
+    private fun windowChoice(phrase: String, ranked: List<ActionHit>): Pair<VoiceIntent, Int>? {
+        val top = ranked.firstOrNull() ?: return null
+        if (!isWindowCommand(top.intent.action)) return null
+        val close = ranked.filter { hit ->
+            isWindowCommand(hit.intent.action) && top.score - hit.score < WINDOW_SCORE_MARGIN
+        }
+        if (close.size < 2) return null
+        val want = sidesOf(phrase)
+        val matching = if (want.any()) {
+            close.filter { want.coveredBy(actionSides(it.intent.action)) }
+        } else {
+            close
+        }
+        if (matching.size == 1) {
+            val hit = matching.first()
+            return hit.intent to hit.score
+        }
+        return VoiceIntent.Clarify(WINDOW_CLARIFY) to top.score
+    }
+
+    private fun isWindowCommand(action: CatalogAction): Boolean {
+        if (action.type != "can_command" || action.write == null) return false
+        val id = action.signalId?.lowercase().orEmpty()
+        if (id.startsWith("window_")) return true
+        val text = TextNormalizer.normalize(
+            listOfNotNull(action.label).plus(action.voiceAliasesRu).joinToString(" "),
+        )
+        if (text.contains("обогрев") || text.contains("подогрев")) return false
+        val glass = text.split(' ').any { it.startsWith("стекл") || it.startsWith("окн") }
+        return glass && actionSides(action).any()
+    }
+
+    private fun actionSides(action: CatalogAction): Sides {
+        val id = action.signalId?.lowercase().orEmpty()
+        val text = buildString {
+            append(action.label.orEmpty())
+            append(' ')
+            append(action.voiceAliasesRu.joinToString(" "))
+        }
+        val words = sidesOf(text)
+        return Sides(
+            front = words.front || id.contains("front"),
+            rear = words.rear || id.contains("rear"),
+            left = words.left || id.contains("left"),
+            right = words.right || id.contains("right"),
+        )
+    }
+
+    private fun sidesOf(raw: String): Sides {
+        val tokens = TextNormalizer.normalize(raw).split(' ').filter { it.isNotEmpty() }
+        fun has(prefix: String) = tokens.any { it.startsWith(prefix) }
+        val driver = has("водител")
+        val passenger = has("пассажир")
+        return Sides(
+            front = has("перед") || driver || passenger,
+            rear = has("задн"),
+            left = has("лев") || driver,
+            right = has("прав") || passenger,
+        )
+    }
+
+    private fun actionKey(action: CatalogAction): String =
+        listOf(
+            action.type,
+            action.actionType.orEmpty(),
+            action.bus.orEmpty(),
+            action.propertyId?.toString().orEmpty(),
+            action.signalId.orEmpty(),
+        ).joinToString("|")
+
+    private data class ActionHit(
+        val intent: VoiceIntent.InvokeAction,
+        val score: Int,
+    )
+
+    private data class Sides(
+        val front: Boolean = false,
+        val rear: Boolean = false,
+        val left: Boolean = false,
+        val right: Boolean = false,
+    ) {
+        fun any(): Boolean = front || rear || left || right
+
+        fun coveredBy(action: Sides): Boolean =
+            (!front || action.front) &&
+                (!rear || action.rear) &&
+                (!left || action.left) &&
+                (!right || action.right)
     }
 
     private fun bestAutomation(
@@ -145,6 +258,11 @@ class AliasNluMatcher(
     }
 
     companion object {
+        const val WINDOW_CLARIFY = "Уточните какое стекло"
+
+        /** One extra 5-letter overlap is ~20. Stay above that and let side words decide. */
+        private const val WINDOW_SCORE_MARGIN = 24
+
         /** Builtin that would start this app again. Never matched from a phrase. */
         const val START_VAD_VOICE = "start_vad_voice"
 

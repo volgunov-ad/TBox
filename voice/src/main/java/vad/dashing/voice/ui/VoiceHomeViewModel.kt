@@ -906,6 +906,17 @@ class VoiceHomeViewModel(
                 speakAnswer(msg)
             }
 
+            is VoiceIntent.Clarify -> {
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        answerMessage = intent.message,
+                        statusMessage = "intent=clarify/$sourceTag",
+                    )
+                }
+                speakAnswer(intent.message)
+            }
+
             VoiceIntent.Unknown -> {
                 val msg = cloudFailure?.let { "Облако: $it" } ?: "Не понял фразу"
                 _uiState.update {

@@ -29,6 +29,9 @@ object VoiceInvokePlanner {
         catalog: ApiCatalog,
         slotOverride: VoiceSlotParser.Slot? = null,
     ): Plan {
+        if (CommandMatch.rejectsDrivePhrase(action, phrase)) {
+            return Plan.Fail(CommandMatch.DRIVE_CLARIFY)
+        }
         if (!InvokeActionPayloadBuilder.needsValue(action)) {
             return InvokeActionPayloadBuilder.build(action).fold(
                 onSuccess = { Plan.Immediate(it) },
@@ -45,7 +48,7 @@ object VoiceInvokePlanner {
 
         val numberSlot = if (slotOverride != null) slot else preferAbsoluteNumber(phrase, slot)
         return when (write.kind) {
-            CatalogWriteSchema.KIND_BINARY -> planBinary(action, write, slot)
+            CatalogWriteSchema.KIND_BINARY -> planBinary(action, write, slot, phrase)
             CatalogWriteSchema.KIND_PULSE -> planPulse(action, write, slot)
             CatalogWriteSchema.KIND_NUMBER -> planNumber(action, write, numberSlot, catalog)
             CatalogWriteSchema.KIND_OPTIONS -> planOptions(action, write, slot, catalog, phrase)
@@ -77,10 +80,14 @@ object VoiceInvokePlanner {
         action: CatalogAction,
         write: CatalogWriteSchema,
         slot: VoiceSlotParser.Slot,
+        phrase: String,
     ): Plan {
         val on = when (slot) {
             is VoiceSlotParser.Slot.Binary -> slot.on
             else -> return Plan.Fail("Скажите «включи» или «выключи»")
+        }
+        if (CommandMatch.blocksDisablingOn(action, phrase, on)) {
+            return Plan.Fail(CommandMatch.INVERTED_ON_REFUSAL)
         }
         val solved = RelativeAdjustSolver.binary(on, write)
             ?: return Plan.Fail("Нет значения on/off в каталоге")
@@ -112,6 +119,11 @@ object VoiceInvokePlanner {
     ): Plan {
         return when (slot) {
             is VoiceSlotParser.Slot.AbsoluteNumber -> {
+                if (RelativeAdjustSolver.hasSeatModes(write)) {
+                    RelativeAdjustSolver.matchPhrase(phrase, write)?.let {
+                        return valuedPayload(action, it.invokeValue)
+                    }
+                }
                 val solved = RelativeAdjustSolver.absolute(slot.value, write)
                     ?: return Plan.Fail("Значение вне диапазона")
                 valuedPayload(action, solved.invokeValue)

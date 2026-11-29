@@ -427,6 +427,176 @@ class VoiceCloudAgentTest {
     }
 
     @Test
+    fun mapToolCall_turnOnStability_doesNotEmitEspOffOn() {
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val withEsp = catalog.copy(actionTypes = catalog.actionTypes + esp)
+        val byProperty = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":144,"value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "включи стабилизацию",
+        )
+        assertEquals(null, byProperty)
+        val bySignal = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "включи стабилизацию",
+        )
+        assertEquals(null, bySignal)
+        val named = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","signalId":"esp_off","value":"on"}""",
+            ),
+            withEsp,
+            automations,
+            phrase = "включи отключение esp",
+        )
+        val intent = named?.intent as? VoiceIntent.InvokeAction
+        assertTrue(intent != null)
+        assertEquals(true, (intent!!.slotOverride as VoiceSlotParser.Slot.Binary).on)
+    }
+
+    @Test
+    fun mapToolCall_turnOnFrontClimate_doesNotEmitFrontOffOn() {
+        val front = invertedBinary(
+            propertyId = 90,
+            label = "Передний климат",
+            aliases = listOf("передний климат"),
+            signalId = "hvac_front_off",
+        )
+        val outcome = agent.mapToolCall(
+            CloudToolCall(
+                "1",
+                VoiceAgentTools.INVOKE_ACTION,
+                """{"type":"can_command","bus":"vehicle","propertyId":90,"boolValue":true}""",
+            ),
+            catalog.copy(actionTypes = catalog.actionTypes + front),
+            automations,
+            phrase = "включи передний климат",
+        )
+        assertEquals(null, outcome)
+    }
+
+    @Test
+    fun resolve_turnOnStability_speaksRefusalInsteadOfInvoke() {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                      "role": "assistant",
+                      "content": null,
+                      "tool_calls": [{
+                        "id": "call_esp",
+                        "type": "function",
+                        "function": {
+                          "name": "invoke_action",
+                          "arguments": "{\"type\":\"can_command\",\"bus\":\"vehicle\",\"propertyId\":144,\"signalId\":\"esp_off\",\"value\":\"on\"}"
+                        }
+                      }]
+                    }
+                  }]
+                }
+                """.trimIndent(),
+            ),
+        )
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val outcome = agent.resolve(
+            "включи стабилизацию",
+            configuredSettings(),
+            catalog.copy(actionTypes = catalog.actionTypes + esp),
+            automations,
+        )
+        assertTrue(outcome is CloudAgentOutcome.Speak)
+        assertTrue((outcome as CloudAgentOutcome.Speak).text.contains("включи"))
+    }
+
+    @Test
+    fun catalogPrompt_keepsWritableCanCommandAheadOfLongBuiltinList() {
+        val builtins = (1..170).map { index ->
+            CatalogAction(
+                type = "builtin",
+                actionType = "set_media_volume",
+                label = "Громкость $index",
+                voiceAliasesRu = listOf("громкость $index"),
+                write = CatalogWriteSchema(
+                    kind = CatalogWriteSchema.KIND_NUMBER,
+                    min = 0.0,
+                    max = 31.0,
+                    step = 1.0,
+                ),
+            )
+        }
+        val trunk = CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = 134,
+            label = "Багажник",
+            voiceAliasesRu = listOf("багажник"),
+            operations = listOf("trunk_pulse"),
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_PULSE,
+                options = listOf(
+                    CatalogWriteOption("open", "open"),
+                    CatalogWriteOption("close", "close"),
+                ),
+            ),
+        )
+        val text = CatalogPromptBuilder.build(
+            catalog.copy(actionTypes = builtins + trunk),
+            emptyList(),
+        )
+        assertTrue(text.contains("|134|"))
+        assertTrue(text.contains("багажник"))
+    }
+
+    @Test
+    fun catalogPrompt_marksInvertedBinaryOnAsFeatureOff() {
+        val esp = invertedBinary(
+            propertyId = 144,
+            label = "Отключение ESP (стабилизация)",
+            aliases = listOf("отключение esp"),
+            signalId = "esp_off",
+        )
+        val steer = invertedBinary(
+            propertyId = 55,
+            label = "Обогрев руля",
+            aliases = listOf("обогрев руля"),
+            signalId = "steering_wheel_heat",
+        )
+        val text = CatalogPromptBuilder.build(
+            catalog.copy(actionTypes = listOf(steer, esp)),
+            emptyList(),
+        )
+        assertTrue(text.contains("выключает функцию"))
+        assertTrue(text.lines().any { it.contains("|144|") && it.contains("on=feature_off") })
+        assertTrue(text.lines().any { it.contains("|55|") && !it.contains("on=feature_off") })
+    }
+
+    @Test
     fun parseChatCompletion_readsToolCalls() {
         val raw = """
             {
@@ -452,6 +622,29 @@ class VoiceCloudAgentTest {
         assertEquals(VoiceAgentTools.QUERY_SIGNAL, parsed.message.toolCalls[0].name)
         assertTrue(parsed.message.toolCalls[0].argumentsJson.contains("outside_temperature"))
     }
+
+    private fun invertedBinary(
+        propertyId: Int,
+        label: String,
+        aliases: List<String>,
+        signalId: String,
+    ): CatalogAction =
+        CatalogAction(
+            type = "can_command",
+            bus = "vehicle",
+            propertyId = propertyId,
+            label = label,
+            voiceAliasesRu = aliases,
+            operations = listOf("set"),
+            signalId = signalId,
+            write = CatalogWriteSchema(
+                kind = CatalogWriteSchema.KIND_BINARY,
+                options = listOf(
+                    CatalogWriteOption("off", "off"),
+                    CatalogWriteOption("on", "on"),
+                ),
+            ),
+        )
 
     private fun configuredSettings(): CloudLlmSettings {
         val base = server.url("v1").toString().trimEnd('/')

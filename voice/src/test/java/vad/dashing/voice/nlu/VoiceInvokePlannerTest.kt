@@ -287,6 +287,8 @@ class VoiceInvokePlannerTest {
         assertEquals(1, (sport as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val eco = VoiceInvokePlanner.plan("включи эко режим", drive, catalog)
         assertEquals(2, (eco as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val steering = VoiceInvokePlanner.plan("спорт режим руля", drive, catalog)
+        assertTrue(steering is VoiceInvokePlanner.Plan.Fail)
     }
 
     @Test
@@ -319,6 +321,8 @@ class VoiceInvokePlannerTest {
         assertEquals(2, (heat as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val heat3 = VoiceInvokePlanner.plan("включи подогрев на три", seat, catalog)
         assertEquals(4, (heat3 as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
+        val spoken = VoiceInvokePlanner.plan("подогрев сиденья на три", seat, catalog)
+        assertEquals(4, (spoken as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val vent2 = VoiceInvokePlanner.plan("включи вентиляцию на два", seat, catalog)
         assertEquals(6, (vent2 as VoiceInvokePlanner.Plan.Immediate).payload.getInt("value"))
         val plainOn = VoiceInvokePlanner.plan("включи сиденье", seat, catalog)
