@@ -1699,6 +1699,103 @@ class VoiceCommandSafetyTest {
     }
 
     @Test
+    fun themeQuestionEnableNamesDriveMode_writesModeNotDark() {
+        val driveWrite = catalog.actionTypes.first { it.propertyId == DRIVE }.write
+            ?: error("drive mode write schema")
+        val richer = catalog.copy(
+            signals = listOf(
+                signal(
+                    "drive_mode",
+                    "Режим движения",
+                    listOf("режим езды", "драйв мод", "какой режим"),
+                ),
+            ) + catalog.signals,
+            actionTypes = listOf(
+                command(
+                    propertyId = 149,
+                    label = "Режим движения 6DCT",
+                    aliases = listOf("режим движения 6dct"),
+                    signalId = "drive_mode_6dct",
+                    write = driveWrite,
+                ),
+            ) + catalog.actionTypes,
+        )
+        val hu = richer.actionTypes.first { it.actionType == "set_hu_day_night_theme" }
+        val sport = listOf(
+            "зачем ночная тема, включи спорт",
+            "почему ночная тема, включи спорт",
+            "когда ночная тема, включи спорт",
+            "зачем ночная тема, включите спорт режим",
+            "зачем ночная тема, поставь спорт режим",
+            "зачем ночная тема, спорт режим включи",
+            "зачем ночная тема и включи спорт режим",
+        )
+        val eco = listOf(
+            "зачем ночная тема, включи эко",
+            "почему ночная тема, включи эко",
+            "когда ночная тема, включи эко",
+            "зачем ночная тема, сделай эко режим",
+        )
+        val snow = listOf(
+            "зачем ночная тема, включи снег",
+            "почему ночная тема, включи снег",
+            "когда ночная тема, включи снег",
+        )
+        val mud = listOf("зачем ночная тема, включи грязь")
+        val sand = listOf("почему ночная тема, включи песок")
+        for ((phrases, value) in listOf(sport to 1, eco to 2, snow to 3, mud to 4, sand to 5)) {
+            for (phrase in phrases) {
+                assertEquals(
+                    "«$phrase»",
+                    CommandMatch.DriveTail.Unique,
+                    CommandMatch.themeQuestionDriveTail(phrase),
+                )
+                assertTrue("«$phrase»", CommandMatch.rejectsNamedThemeWrite(phrase))
+                assertFalse("«$phrase»", CommandMatch.isStatusInquiry(phrase))
+                val theme = VoiceInvokePlanner.plan(phrase, hu, richer)
+                assertTrue("«$phrase» theme $theme", theme is VoiceInvokePlanner.Plan.Fail)
+                val intent = resolve(phrase, richer)
+                assertTrue("«$phrase» → $intent", intent is VoiceIntent.InvokeAction)
+                intent as VoiceIntent.InvokeAction
+                assertEquals("drive_mode", intent.action.signalId)
+                assertNotEquals(
+                    "set_hu_day_night_theme",
+                    intent.action.actionType,
+                )
+                assertDriveMode(phrase, richer, value)
+            }
+        }
+        for (phrase in listOf(
+            "зачем ночная тема, включи",
+            "зачем ночная тема, включи её",
+            "зачем выключать ночную тему, включи",
+            "зачем выключать ночную тему, включи её",
+        )) {
+            assertEquals(
+                "«$phrase»",
+                CommandMatch.DriveTail.None,
+                CommandMatch.themeQuestionDriveTail(phrase),
+            )
+            val enabled = resolve(phrase, richer)
+            assertEquals(
+                "set_hu_day_night_theme",
+                (enabled as VoiceIntent.InvokeAction).action.actionType,
+            )
+            val dark = VoiceInvokePlanner.plan(phrase, enabled.action, richer)
+            assertEquals(
+                "dark",
+                (dark as VoiceInvokePlanner.Plan.Immediate).payload.getString("stringValue"),
+            )
+        }
+        assertHoldsThemeAndDrive("зачем ночная тема и спорт режим", CommandMatch.NEGATION_HOLD)
+        assertHoldsThemeAndDrive("зачем ночная тема, не спорт режим", CommandMatch.NEGATION_HOLD)
+        assertHoldsThemeAndDrive("зачем выключать ночную тему", CommandMatch.NEGATION_HOLD)
+        assertImmediate("выключи ночную тему, включи спорт", DRIVE, 1)
+        assertImmediate("выключи ночную тему, включи люк", SUNROOF, 11)
+        assertImmediate("выключи ночную тему, включи ближний свет", LIGHT, 3)
+    }
+
+    @Test
     fun negatedDriveTail_doesNotWriteSport() {
         for (phrase in listOf(
             "зачем выключать ночную тему, не спорт режим",

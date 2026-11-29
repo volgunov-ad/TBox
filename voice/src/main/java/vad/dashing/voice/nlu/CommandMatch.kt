@@ -454,8 +454,9 @@ internal object CommandMatch {
      * «выключать» alone does not cancel a bare follow-up.
      * «дневной свет» and «ходовые огни» are lights, not this dismissal.
      * «зачем/почему/когда ночная тема, спорт режим» has no dismiss verb.
-     * A mode tail is still not a night-theme write, and neither is
-     * «не спорт» or «тема и спорт».
+     * «включи/поставь/сделай спорт» after that question names the mode.
+     * A bare «включи» / «включи её» still revives the theme.
+     * «не спорт» and «тема и спорт» without that enable do not write.
      */
     fun rejectsNamedThemeWrite(phrase: String): Boolean {
         if (isThemeStatusQuestion(phrase)) return false
@@ -946,16 +947,19 @@ internal object CommandMatch {
      * The finite command that names the mode, when there is one.
      * «зачем выключать ночную тему, спорт режим» has no finite verb:
      * only the mode tail is judged, not the theme in the question.
+     * «зачем ночная тема, включи спорт» is the same tail: the theme words
+     * sit in front of «включи» and are not a leftover object.
      * Otherwise the whole phrase (no verb, or the mode sits on an infinitive).
      */
     private fun driveCommandTokens(phrase: String): List<String> {
+        if (themeQuestionDriveTail(phrase) == DriveTail.Unique) {
+            return themeDismissTail(phrase).orEmpty()
+        }
         val aimed = finiteCommandSpans(phrase).filter { span ->
             span.tokens.any { isDriveModeWord(it) }
         }
         val tokens = when {
             aimed.isNotEmpty() -> aimed.last().tokens
-            themeQuestionDriveTail(phrase) == DriveTail.Unique ->
-                themeDismissTail(phrase).orEmpty()
             else -> contentTokens(phrase)
         }
         return tokens.filter { token ->
@@ -964,20 +968,51 @@ internal object CommandMatch {
     }
 
     /**
-     * After a reason-word theme question with no finite command, the drive-mode tail.
-     * [Unique] is one mode («спорт режим»), with or without «выключи».
+     * «включи эко» shares only «эко» with the catalog alias «эко режим».
+     * [allowsInvokeAlias] asks for half of the alias tokens, so the mode word loses.
+     * A unique theme-question tail still selects that drive action.
+     * «режим движения 6dct» does not name the mode and loses.
+     */
+    internal fun driveQuestionAliasNamesMode(
+        action: CatalogAction,
+        phrase: String,
+        alias: String,
+    ): Boolean {
+        if (!isDriveMode(action) || themeQuestionDriveTail(phrase) != DriveTail.Unique) return false
+        if (isUserCancel(phrase) || isNegatedCommand(phrase) || isStatusInquiry(phrase)) return false
+        if (rejectsDrivePhrase(action, phrase)) return false
+        val family = themeDismissTail(phrase)
+            ?.mapNotNull { driveModeFamily(it) }
+            ?.distinct()
+            ?.singleOrNull()
+            ?: return false
+        return contentTokens(alias).any { driveModeFamily(it) == family }
+    }
+
+    /**
+     * After a reason-word theme question, the drive-mode tail.
+     * [Unique] is one mode («спорт режим»), with or without «выключи»,
+     * and with «включи» / «поставь» / «сделай» / «включите» when the theme
+     * itself is not dismissed.
      * [Ambiguous] names a mode and also something else («спорт и эко», «спорт режим руля»).
-     * [Refused] is «не спорт» or «и» / «или» tying the theme to the mode.
-     * [None] is not that shape: a finite «включи», no mode, or no theme question.
+     * [Refused] is «не спорт», or «и» / «или» tying the theme to the mode
+     * when no enable verb names that mode.
+     * [None] is a bare «включи» / «включи её», a dismiss plus a later finite
+     * command, no mode, or no theme question.
      */
     internal enum class DriveTail { None, Unique, Ambiguous, Refused }
 
     internal fun themeQuestionDriveTail(phrase: String): DriveTail {
         val words = spokenTokens(phrase)
         if (reasonIndex(words) < 0) return DriveTail.None
-        if (words.any { isFiniteImperative(it) }) return DriveTail.None
         if (!namesDismissableTheme(phrase)) return DriveTail.None
-        if (themeTiedToDriveMode(words) || driveModeTailNegated(words)) return DriveTail.Refused
+        val finite = words.any { isFiniteImperative(it) }
+        // «зачем выключать …, включи» and «выключи …, включи спорт» stay on
+        // the later-command path. A question with no dismiss verb does not.
+        if (finite && words.any { isThemeDismissVerb(it) }) return DriveTail.None
+        if (driveModeTailNegated(words)) return DriveTail.Refused
+        // «тема и спорт» without an enable. «и включи спорт» names the mode.
+        if (!finite && themeTiedToDriveMode(words)) return DriveTail.Refused
         val tail = themeDismissTail(phrase) ?: return DriveTail.None
         if (tail.isEmpty() || tail.none { isSpokenDriveMode(it) }) return DriveTail.None
         val modes = tail.mapNotNull { driveModeFamily(it) }.distinct()
@@ -1026,16 +1061,20 @@ internal object CommandMatch {
     }
 
     /**
-     * Words after a reason-word theme question that has no finite command.
-     * Null when this is not that question. «режим» is a theme word here,
-     * so «спорт режим» keeps «спорт».
+     * Words after a reason-word theme question.
+     * Null when this is not that question, or a dismiss verb has its own
+     * finite follow-up («выключи …, включи»).
+     * «включи» / «поставь» / «сделай» are command verbs and drop out,
+     * so «включи спорт режим» keeps «спорт». «режим» is a theme word here.
      * «не» and «и» are dropped by this filter; [themeQuestionDriveTail] judges them first.
      */
     private fun themeDismissTail(phrase: String): List<String>? {
         val words = spokenTokens(phrase)
         if (reasonIndex(words) < 0) return null
-        if (words.any { isFiniteImperative(it) }) return null
         if (!namesDismissableTheme(phrase)) return null
+        if (words.any { isFiniteImperative(it) } && words.any { isThemeDismissVerb(it) }) {
+            return null
+        }
         return words.filter { token ->
             token !in REASON_WORDS &&
                 token != "чего" &&

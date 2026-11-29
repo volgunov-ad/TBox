@@ -139,7 +139,8 @@ internal object PhraseIntentResolver {
      * «сейчас ночная тема?» reads the theme.
      * «выключи авто тему» does not enable auto theme.
      * «включи спорт режим» / «климат» after that dismissal is that device, not dark.
-     * «зачем ночная тема, спорт режим» is that mode. «не спорт» and «тема и спорт» hold.
+     * «зачем ночная тема, спорт режим» and «зачем ночная тема, включи спорт» are that mode.
+     * A bare «включи» / «включи её» stays the theme. «не спорт» and «тема и спорт» hold.
      */
     private fun themeIntent(phrase: String, catalog: ApiCatalog): VoiceIntent? {
         if (!CommandMatch.mentionsThemeWord(phrase)) {
@@ -177,6 +178,11 @@ internal object PhraseIntentResolver {
             return VoiceIntent.InvokeAction(action, matchedAlias = "автотема", score = 900)
         }
         if (CommandMatch.rejectsNamedThemeWrite(phrase)) {
+            // «зачем ночная тема, включи спорт» names the mode. A later «включи люк»
+            // after a real dismiss still belongs to that device.
+            if (CommandMatch.themeQuestionDriveTail(phrase) != CommandMatch.DriveTail.None) {
+                return themeQuestionTail(phrase, catalog)
+            }
             if (CommandMatch.finiteCommandSkipsTheme(phrase, catalog)) return null
             return themeQuestionTail(phrase, catalog)
         }
@@ -203,8 +209,9 @@ internal object PhraseIntentResolver {
     }
 
     /**
-     * «зачем ночная тема, спорт режим» and «зачем выключать ночную тему, спорт режим»
-     * name one drive mode. «не спорт» and «тема и спорт» do not.
+     * «зачем ночная тема, спорт режим», «зачем ночная тема, включи эко»,
+     * and «зачем выключать ночную тему, спорт режим» name one drive mode.
+     * «не спорт» and «тема и спорт» do not.
      * The mode comes from the catalog `voiceAliasesRu` list.
      */
     private fun themeQuestionTail(phrase: String, catalog: ApiCatalog): VoiceIntent =
@@ -236,7 +243,11 @@ internal object PhraseIntentResolver {
             action.label?.let { aliases.add(it) }
             aliases.addAll(action.voiceAliasesRu)
             for (alias in aliases) {
-                if (!CommandMatch.allowsInvokeAlias(action, phrase, alias)) continue
+                if (!CommandMatch.allowsInvokeAlias(action, phrase, alias) &&
+                    !CommandMatch.driveQuestionAliasNamesMode(action, phrase, alias)
+                ) {
+                    continue
+                }
                 val normAlias = TextNormalizer.normalize(alias)
                 if (normAlias.isEmpty()) continue
                 var score = normAlias.length

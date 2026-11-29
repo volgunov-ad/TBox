@@ -240,9 +240,9 @@ object VoiceInvokePlanner {
         // is on for the sunroof even though the global off-first scan is off.
         val aimed = CommandMatch.finitePolarityToward(phrase, texts)
         val polarity = aimed ?: CommandMatch.binaryOn(phrase)
-        // «зачем ночная тема, спорт режим» and
-        // «зачем выключать ночную тему, спорт режим» have no finite verb on the mode.
-        // The named catalog state is the command. Two modes clarify in the resolver.
+        // «зачем ночная тема, спорт режим», «зачем ночная тема, включи эко»,
+        // and «зачем выключать ночную тему, спорт режим» name one catalog state.
+        // Two modes clarify in the resolver.
         if (CommandMatch.isDriveMode(action) &&
             CommandMatch.themeQuestionDriveTail(phrase) == CommandMatch.DriveTail.Unique
         ) {
