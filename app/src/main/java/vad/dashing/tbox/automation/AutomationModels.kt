@@ -299,6 +299,21 @@ enum class AutomationSignalId(
     HU_VOICE_VOLUME("hu_voice_volume"),
     /** Headrest speaker: `only` / `assist` / `off`. */
     HU_HEADREST_SPEAKER("hu_headrest_speaker", AutomationSignalValueType.STATE),
+    /**
+     * Head-unit SoC temperature °C. Same thermal zones as the widgets and Info tab:
+     * A9 `aoss-usr`, A10 `cls0`.
+     */
+    HU_SOC_TEMPERATURE("hu_soc_temperature"),
+    /**
+     * Hottest head-unit CPU-cluster temperature °C (A9 `cpuss-*` / `cpu-1-*`).
+     * Unavailable on Android 10, where those zones are absent.
+     */
+    HU_CPU_TEMPERATURE("hu_cpu_temperature"),
+    /**
+     * Head-unit GPU temperature °C (A9 `gpu-usr`).
+     * Unavailable on Android 10, where the zone is absent.
+     */
+    HU_GPU_TEMPERATURE("hu_gpu_temperature"),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**

@@ -866,6 +866,9 @@ TCP :5555 включают только если порт ещё не слуша
 | `hu_phone_volume` | `app` | 1..31 — микшер ГУ телефон |
 | `hu_navi_volume` | `app` | 0..10 — микшер ГУ навигатор |
 | `hu_voice_volume` | `app` | 2..10 — микшер ГУ голос/TTS |
+| `hu_soc_temperature` | `app` | °C, SoC ГУ: Android 9 `aoss-usr`, Android 10 `cls0`. Нет зоны — значения нет |
+| `hu_cpu_temperature` | `app` | °C, самая горячая зона CPU (`cpuss-*` / `cpu-1-*`), только Android 9. На Android 10 значения нет |
+| `hu_gpu_temperature` | `app` | °C, зона `gpu-usr`, только Android 9. На Android 10 значения нет |
 | `esp_ble_battery` | `app` | %, 0..100 — батарея Shelly Blu; обязателен `mac` в триггере/условии |
 | `overspeed_alarm` | `head_unit` | км/ч, 30..230 с шагом 5 |
 | `audio_key_tone_volume` | `head_unit` | 0..3, только A9/mbCAN |

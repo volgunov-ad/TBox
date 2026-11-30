@@ -1182,6 +1182,45 @@ object AutomationSignalCatalog {
             listOf("only", "assist", "off"),
             typicalRange = "only / assist / off (UI 1/2/3). A9 mbCAN audio 37; A10 SettingsSvc.",
         ),
+        number(
+            AutomationSignalId.HU_SOC_TEMPERATURE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HU_SOC_TEMPERATURE),
+            "°C",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. °C, thermal-зона SoC: Android 9 — aoss-usr, Android 10 — cls0. ",
+                "App only. °C, SoC thermal zone: Android 9 — aoss-usr, Android 10 — cls0. ",
+            ) + ruEn(
+                "Нет зоны или нечитаемый файл — значения нет. Опрос раз в 3 с, как блок «Устройство».",
+                "No zone or an unreadable file — no value. Polled every 3 s, same as the Device block.",
+            ),
+        ),
+        number(
+            AutomationSignalId.HU_CPU_TEMPERATURE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HU_CPU_TEMPERATURE),
+            "°C",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. °C, самая горячая зона CPU-кластера (cpuss-* / cpu-1-*), только Android 9. ",
+                "App only. °C, hottest CPU-cluster zone (cpuss-* / cpu-1-*), Android 9 only. ",
+            ) + ruEn(
+                "На Android 10 значения нет. Опрос раз в 3 с.",
+                "No value on Android 10. Polled every 3 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.HU_GPU_TEMPERATURE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HU_GPU_TEMPERATURE),
+            "°C",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. °C, зона gpu-usr, только Android 9. ",
+                "App only. °C, gpu-usr zone, Android 9 only. ",
+            ) + ruEn(
+                "На Android 10 значения нет. Опрос раз в 3 с.",
+                "No value on Android 10. Polled every 3 s.",
+            ),
+        ),
         state(
             AutomationSignalId.TBOX_CONNECTED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.TBOX_CONNECTED),
@@ -1744,6 +1783,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.HU_NAVI_VOLUME,
         AutomationSignalId.HU_VOICE_VOLUME,
         AutomationSignalId.HU_HEADREST_SPEAKER,
+        AutomationSignalId.HU_SOC_TEMPERATURE,
+        AutomationSignalId.HU_CPU_TEMPERATURE,
+        AutomationSignalId.HU_GPU_TEMPERATURE,
         AutomationSignalId.TBOX_CONNECTED,
         -> AutomationSignalGroup.APP
 
@@ -1973,6 +2015,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.HU_NAVI_VOLUME -> listOf("громкость", "звук", "навигатор")
         AutomationSignalId.HU_VOICE_VOLUME -> listOf("громкость", "звук", "голос")
         AutomationSignalId.HU_HEADREST_SPEAKER -> listOf("динамик", "подголовник")
+        AutomationSignalId.HU_SOC_TEMPERATURE -> listOf("температура", "гу", "soc", "чип")
+        AutomationSignalId.HU_CPU_TEMPERATURE -> listOf("температура", "гу", "cpu", "процессор")
+        AutomationSignalId.HU_GPU_TEMPERATURE -> listOf("температура", "гу", "gpu", "видео")
         AutomationSignalId.APP_THEME_MODE -> listOf("тема", "день", "ночь")
         AutomationSignalId.APP_THEME -> listOf("тема", "день", "ночь")
         AutomationSignalId.FOREGROUND_APP -> listOf("приложение", "запущено", "экран")
