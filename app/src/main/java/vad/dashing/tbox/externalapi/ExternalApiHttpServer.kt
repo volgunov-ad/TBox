@@ -5,6 +5,7 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.BindException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -42,6 +43,8 @@ class ExternalApiHttpServer(
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptExecutor: ExecutorService? = null
+    @Volatile
+    private var acceptThread: Thread? = null
     private var workerExecutor: ExecutorService? = null
 
     @Volatile
@@ -61,15 +64,17 @@ class ExternalApiHttpServer(
     fun start(port: Int) {
         stop()
         lastError = null
-        val socket = ServerSocket()
-        socket.reuseAddress = true
-        socket.bind(InetSocketAddress(bindHost, port))
+        val socket = openListenSocket(port)
         serverSocket = socket
         boundPort = socket.localPort
         running.set(true)
-        acceptExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "external-api-accept").apply { isDaemon = true }
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "external-api-accept").apply {
+                isDaemon = true
+                acceptThread = this
+            }
         }
+        acceptExecutor = executor
         workerExecutor = ThreadPoolExecutor(
             0,
             ExternalApiConstants.MAX_CONCURRENT_CLIENTS,
@@ -79,23 +84,63 @@ class ExternalApiHttpServer(
         ) { runnable ->
             Thread(runnable, "external-api-worker").apply { isDaemon = true }
         }
-        acceptExecutor?.execute {
+        executor.execute {
             acceptLoop(socket)
         }
     }
 
     fun stop() {
         running.set(false)
-        acceptExecutor?.shutdownNow()
-        workerExecutor?.shutdownNow()
-        acceptExecutor = null
-        workerExecutor = null
+        val accept = acceptExecutor
+        val workers = workerExecutor
+        val thread = acceptThread
         try {
             serverSocket?.close()
         } catch (_: IOException) {
         }
+        accept?.shutdownNow()
+        workers?.shutdownNow()
+        // close() returns while accept() still owns the listen fd. Binding the
+        // same port before that thread leaves accept() throws "Address already in use".
+        if (accept != null && thread != null && Thread.currentThread() !== thread) {
+            try {
+                accept.awaitTermination(ACCEPT_JOIN_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        acceptExecutor = null
+        workerExecutor = null
+        acceptThread = null
         serverSocket = null
         boundPort = null
+    }
+
+    private fun openListenSocket(port: Int): ServerSocket {
+        var lastBind: BindException? = null
+        val attempts = if (port == 0) 1 else BIND_ATTEMPTS
+        repeat(attempts) { attempt ->
+            val socket = ServerSocket()
+            try {
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(bindHost, port))
+                return socket
+            } catch (error: BindException) {
+                closeQuietly(socket)
+                lastBind = error
+                if (attempt == attempts - 1) throw error
+                try {
+                    Thread.sleep(BIND_RETRY_MS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw error
+                }
+            } catch (error: IOException) {
+                closeQuietly(socket)
+                throw error
+            }
+        }
+        throw lastBind ?: BindException("Address already in use")
     }
 
     private fun acceptLoop(socket: ServerSocket) {
@@ -170,6 +215,13 @@ class ExternalApiHttpServer(
     private fun closeQuietly(client: Socket) {
         try {
             client.close()
+        } catch (_: IOException) {
+        }
+    }
+
+    private fun closeQuietly(socket: ServerSocket) {
+        try {
+            socket.close()
         } catch (_: IOException) {
         }
     }
@@ -325,5 +377,11 @@ class ExternalApiHttpServer(
         431 -> "Request Header Fields Too Large"
         500 -> "Internal Server Error"
         else -> "OK"
+    }
+
+    private companion object {
+        const val ACCEPT_JOIN_MS = 2_000L
+        const val BIND_ATTEMPTS = 15
+        const val BIND_RETRY_MS = 20L
     }
 }
