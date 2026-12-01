@@ -78,6 +78,70 @@ TBox — **составное** USB-устройство: системный **R
 
 TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell на самом ГУ; к TBox по USB используйте USB-режим.
 
+### Подключение TBox к ПК по USB (диагностика 01.12.2026)
+
+Два экземпляра TBox (`VID_2949` Neoway, `PID_8401`, `MDM9607-MTP`, `bcdDevice 0318`, 8 интерфейсов)
+отличаются **сетевым интерфейсом** — от этого зависит, работает ли ethernet на ПК:
+
+| | TBox из машины (`SN 38851711`) | TBox со стенда (`SN 96071A5F`) |
+|---|---|---|
+| `1:0` / `1:1` | `E0/01/03` (**RNDIS**, IAD) + `0A/00/00` CDC-Data | `02/06/00` — **CDC ECM** (bus-reported `CDC ECM`), без CDC-Data |
+| `1:5` | `FF/42/01` ADB | `FF/42/01` ADB |
+| Остальные | `FF/00/00` ×3, `FF/FF/FF` ×2 | `FF/00/00` ×4, `FF/FF/FF` ×2 (`MI_07` = `FF/FF/FF`) |
+| ГУ (Android) | `rndis_host` → `usb0 192.168.225.x` | работает и так |
+| Windows 10 1909 | RNDIS → `usb_rndis6x`/`usbrndis6`, ethernet был | **ECM не поддерживается** → сетевой интерфейс не поднимается |
+
+Что наблюдалось на ПК (Windows 10.0.18363) со стендовым TBox `96071A5F`:
+
+- `MI_00` (`02/06/00`) Windows по compatible-ID `USB\Class_02&SubClass_06` подменяет RNDIS-драйвером
+  (`oem163.inf` = `mydtloem.inf`, секция `RNDIS.NT.5.1` → `usbrndis6` / `usb80236.sys`, rank `0x80ff2000`,
+  «Not digitally signed»). Драйвер стартует с ошибкой: **код 10**, `ProblemStatus 0xC0000001`,
+  Kernel-PnP 411; адаптер «Подключение по локальной сети 3» без MAC и без состояния. Мастер
+  «Обновить драйвер» (23:02) был отменён (`ERROR_CANCELLED`), в папке
+  `Downloads\41xxx-45xxx_Windows_Driver_Installer_Package` одни каталоги без INF — выбрать не из чего.
+- `MI_07` (`FF/FF/FF`) — в хранилище есть Qualcomm `innosnet.inf` 1.0.7.9 (`oem161`/`oem165`) с ID
+  `USB\VID_2949&PID_8401&MI_07` → сервис `qcusbnet` (`innosusbnet.sys`, NDIS 5.1), адаптер
+  **«Ethernet 3» = NEOWAY HS-USB WWAN Adapter 8401** ставится без ошибки, но **линка нет** (`Disconnected`,
+  `LinkSpeed 0`, APIPA `169.254.62.78` Tentative; NDIS 10317 «Network Interface deleted while PNP Device
+  still exists» в 22:59:52). Это второй по счёту сетевой интерфейс модема (в машинном TBox его нет),
+  в конфигурации MTP он не активен — считать его рабочим путём нельзя.
+- `MI_02/03/04/06` (`FF/00/00`) — код 28, драйверов нет; не критично (диагностические/AT).
+- ADB `MI_05` (`winusb.inf`, `ADB.NT`) — ОК, но `adb devices` показывает **`offline`**. Трассировка
+  adb-сервера с ПК (`ADB_TRACE=usb,transport,auth`, 01.12.2026 23:32): USB-хэндл `MI_05` открывается,
+  пакет `CNXN` (`arg0=0x1000001`, len 291) **записывается**, но ответа нет — ни `AUTH` (не авторизация),
+  ни ответного `CNXN`; через ~1,6 с `BlockingConnectionAdapter: stopping` → `offline`, цикл повторяется.
+  `adb kill-server`/`start-server` не помогает. Вывод: **adbd TBox не отвечает на `CNXN`** — завис
+  или не читает endpooint; это не отказ по ключу (`~/.android/adbkey` в `/data/misc/adb/adb_keys`
+  проблема была бы другой — `AUTH` + `unauthorized`). На ГУ подключение работает потому, что Monitor
+  использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`), авторизованную на этом TBox
+  ранее.
+
+Вывод: «раньше ethernet с TBox работал» относится к **машинному** TBox (`38851711`, RNDIS; 15.09.2026 его
+интерфейсы с порта `6&21801C3C` были удалены из `setupapi.dev.log`). Стендовый `96071A5F` — другой
+экземпляр с CDC ECM, для Windows 10 нужен сторонний ECM-драйвер (штатный CDC-ECM появился только в
+Windows 11 22H2; пакеты Neoway/Qualcomm `41xxx-45xxx` в `Downloads` пустые). Обходные пути с ПК:
+
+1. Авторизовать ключ ПК через ГУ: Monitor на ГУ → вкладка «ADB» → режим **USB** → «Подключить» к TBox;
+   поле «Команда» выполняет shell на TBox (`AdbRepository.execute`; shell там читал `/ydsdata/...`,
+   т.е. права достаточно высокие — проверить `id`). Ключ ПК — это открытый ключ `~/.android/adbkey.pub`
+   (одна строка). Записать его на TBox в одну строку (пример для поля «Команда»; `<KEY>` — содержимое
+   `adbkey.pub` без переноса):
+   `echo '<KEY>' >> /data/misc/adb/adb_keys && chmod 640 /data/misc/adb/adb_keys && chown system:system /data/misc/adb/adb_keys; cat /data/misc/adb/adb_keys`.
+   Затем на ПК `adb kill-server; adb start-server` (или переподключить USB) — `96071a5f` должен стать `device`.
+   Тот же путь работает и для машинного TBox (`38851711`), если нужен доступ с ПК по USB.
+   Права shell на TBox (`id`) и текущее содержимое `adb_keys` заранее не проверены — это первый
+   шаг при выполнении.
+2. Перевести стендовый TBox в RNDIS-конфигурацию (как у машинного) — AT-командой модема; список команд
+   и режимов USB MDM9607 в проекте не зафиксирован (документация Neoway).
+3. Поставить на Windows сторонний CDC-ECM драйвер (пакет Neoway целиком, не пустые каталоги) и
+  вручную привязать его к `MI_00` вместо `mydtloem.inf`.
+
+Команды диагностики на ПК: `Get-PnpDevice -PresentOnly | ? InstanceId -match 'VID_2949'`,
+`Get-PnpDeviceProperty -InstanceId <id> -KeyName DEVPKEY_Device_BusReportedDeviceDesc,DEVPKEY_Device_ProblemStatus`,
+`Get-NetAdapter -IncludeHidden`, `Get-WinEvent -LogName Microsoft-Windows-Kernel-PnP/Configuration`,
+`C:\Windows\INF\setupapi.dev.log` (блоки `>>> [Device Install …]`). На ГУ классы интерфейсов:
+`cat /sys/bus/usb/devices/<port>/*:1.*/bInterfaceClass` (`e0/01/03` = RNDIS, `02/06/00` = ECM).
+
 ---
 
 ## Формат пакета (`TboxProtocol`)
