@@ -50,6 +50,22 @@ class InvokeActionPayloadBuilderTest {
     }
 
     @Test
+    fun build_parametricBuiltinWithoutWriteFails() {
+        val recorder = CatalogAction(
+            type = "builtin",
+            actionType = "camd_recorder",
+            voiceAliasesRu = listOf("регистратор"),
+        )
+        assertTrue(InvokeActionPayloadBuilder.build(recorder).isFailure)
+        val self = CatalogAction(
+            type = "builtin",
+            actionType = "start_vad_voice",
+            voiceAliasesRu = listOf("слушай"),
+        )
+        assertTrue(InvokeActionPayloadBuilder.build(self).isFailure)
+    }
+
+    @Test
     fun buildBuiltin_withVolume() {
         val json = InvokeActionPayloadBuilder.buildBuiltin("set_media_volume", intValue = 15)
         assertEquals(15, json.getInt("intValue"))

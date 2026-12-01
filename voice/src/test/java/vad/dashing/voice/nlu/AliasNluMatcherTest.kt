@@ -1,6 +1,7 @@
 package vad.dashing.voice.nlu
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,7 +120,7 @@ class AliasNluMatcherTest {
         AutomationSummary(
             id = "f9c025e4-b8c7-4f72-b593-a2ac0e3b4102",
             name = "климат",
-            enabled = false,
+            enabled = true,
         ),
     )
 
@@ -145,6 +146,61 @@ class AliasNluMatcherTest {
         assertTrue(intent is VoiceIntent.RunAutomation)
         intent as VoiceIntent.RunAutomation
         assertEquals("климат", intent.automation.name)
+    }
+
+    @Test
+    fun skipsDisabledAutomation() {
+        val disabled = automations.map { it.copy(enabled = false) }
+        val intent = matcher.match("запусти климат", catalog, disabled)
+        assertTrue(intent !is VoiceIntent.RunAutomation)
+    }
+
+    @Test
+    fun voiceInvokable_rejectsParametricBuiltinsAndSelfTrigger() {
+        assertTrue(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "builtin", actionType = "media_next", voiceAliasesRu = emptyList()),
+            ),
+        )
+        assertTrue(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "open_main_screen", voiceAliasesRu = emptyList()),
+            ),
+        )
+        assertFalse(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "builtin", actionType = "camd_recorder", voiceAliasesRu = listOf("регистратор")),
+            ),
+        )
+        assertFalse(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "builtin", actionType = "set_phone_volume", voiceAliasesRu = listOf("громкость телефона")),
+            ),
+        )
+        assertFalse(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "builtin", actionType = "dcl_set_smart_acc", voiceAliasesRu = listOf("умный acc")),
+            ),
+        )
+        assertFalse(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "builtin", actionType = "camd_keep_avm", voiceAliasesRu = listOf("штатный avm")),
+            ),
+        )
+        assertFalse(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(
+                    type = "builtin",
+                    actionType = AliasNluMatcher.START_VAD_VOICE,
+                    voiceAliasesRu = listOf("слушай"),
+                ),
+            ),
+        )
+        assertFalse(
+            AliasNluMatcher.isVoiceInvokable(
+                CatalogAction(type = "can_command", voiceAliasesRu = listOf("климат")),
+            ),
+        )
     }
 
     @Test

@@ -34,7 +34,8 @@ object VoiceAgentTools {
                     description =
                         "Выполнить действие из каталога: builtin, open_main_screen или can_command " +
                             "(только если у действия есть write). Для volume/brightness/wifi/can_command " +
-                            "передавай value / intValue / boolValue / delta (±1).",
+                            "передавай value / intValue / boolValue / delta (±1). " +
+                            "Для options value — ключ состояния из optionStates (sport, heat_1, face).",
                     parameters = JSONObject()
                         .put("type", "object")
                         .put(
@@ -145,6 +146,7 @@ object VoiceAgentTools {
         Когда намерение ясно и это про машину/каталог — вызывай tool. Не выдумывай id сигналов, действий и правил — бери их из каталога.
         Если фраза неоднозначна (несколько подходящих id) — не вызывай tool, задай один короткий уточняющий вопрос по-русски (с «?»): какой сигнал / какое правило / какое действие.
         Для can_command вызывай invoke_action только если у действия в каталоге есть write; передавай value или delta.
+        Для kind=options value — ключ из optionStates (sport, heat_1, face), а не первое значение списка и не on, если on нет в списке.
         Нельзя: http, adb, произвольный код. Tools только query_signal / invoke_action / run_automation.
         """.trimIndent()
 

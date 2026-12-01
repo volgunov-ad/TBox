@@ -7,13 +7,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.tbox.localaccess.LocalAccessClient
@@ -23,9 +27,11 @@ import vad.dashing.voice.api.ExternalApiClient
 import vad.dashing.voice.api.ExternalApiHttpException
 import vad.dashing.voice.api.InvokeActionPayloadBuilder
 import vad.dashing.voice.nlu.AliasNluMatcher
+import vad.dashing.voice.nlu.CommandMatch
 import vad.dashing.voice.nlu.LastRelativeAdjust
 import vad.dashing.voice.nlu.LocalIntentClassifier
 import vad.dashing.voice.nlu.NgramLocalIntentClassifier
+import vad.dashing.voice.nlu.PhraseIntentResolver
 import vad.dashing.voice.nlu.SignalAnswerFormatter
 import vad.dashing.voice.nlu.VoiceIntent
 import vad.dashing.voice.nlu.VoiceInvokePlanner
@@ -40,6 +46,7 @@ import vad.dashing.voice.llm.VoiceCloudAgent
 import vad.dashing.voice.settings.AccessTokenNormalizer
 import vad.dashing.voice.settings.VoiceConnectionSettings
 import vad.dashing.voice.settings.VoiceSettingsRepository
+import vad.dashing.voice.settings.VoiceStoredSettings
 import vad.dashing.voice.stt.ListenEndReason
 import vad.dashing.voice.stt.VoiceStt
 import vad.dashing.voice.stt.VoskVoiceStt
@@ -61,7 +68,7 @@ data class VoiceHomeUiState(
     val cloudModelIds: List<String> = emptyList(),
     val cloudStatusMessage: String = "",
     val cloudLastOk: Boolean? = null,
-    val phrase: String = "сколько градусов на улице",
+    val phrase: String = "",
     val statusMessage: String = "",
     val answerMessage: String = "",
     val catalogSummary: String = "",
@@ -102,6 +109,12 @@ class VoiceHomeViewModel(
 
     private var cachedCatalog: ApiCatalog? = null
     private var cachedAutomations: List<AutomationSummary> = emptyList()
+    private var cachedCatalogKey: String? = null
+    private var clarifyStartedAtMs: Long = 0L
+    private var settingsBaseline = VoiceHomeUiState()
+    private val listenGeneration = AtomicInteger(0)
+    private val speakGeneration = AtomicLong(0)
+    private var speakJob: Job? = null
 
     @Volatile
     private var lastHeardText: String = ""
@@ -118,29 +131,28 @@ class VoiceHomeViewModel(
 
     init {
         viewModelScope.launch {
-            settingsRepository.settings.collect { settings ->
-                val cloud = settings.cloud
-                _uiState.update {
-                    it.copy(
-                        host = settings.connection.host,
-                        portText = settings.connection.port.toString(),
-                        token = settings.connection.accessToken,
-                        cloudEnabled = cloud.enabled,
-                        cloudPrefer = cloud.preferCloud,
-                        cloudAllowPhrases = cloud.allowSendPhrases,
-                        cloudAllowFreeform = cloud.allowFreeformSpeak,
-                        cloudPreset = cloud.preset,
-                        cloudBaseUrl = cloud.baseUrl,
-                        cloudApiKey = cloud.apiKey,
-                        cloudModel = cloud.model,
-                        localClassifierEnabled = settings.localClassifierEnabled,
-                    )
+            runCatching { settingsRepository.migrateLegacyCloudApiKey() }
+            if (settingsRepository.cloudKeyUsesPlainFallback) {
+                _uiState.update { state ->
+                    if (state.cloudStatusMessage.isBlank()) {
+                        state.copy(
+                            cloudStatusMessage = "Ключ облака хранится без шифрования на этом устройстве",
+                        )
+                    } else {
+                        state
+                    }
                 }
+            }
+            settingsRepository.settings.collect { settings ->
+                val baseline = settingsBaseline
+                _uiState.update { current -> mergeStoredSettings(current, settings, baseline) }
+                // Baseline is the last stored snapshot, so a later emission (token save)
+                // does not treat an unsaved edit as already applied.
+                settingsBaseline = settingsSnapshotFromStored(settings)
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { tts.ensureReady() }
-            runCatching { stt.ensureReady() }
         }
         viewModelScope.launch {
             val saved = settingsRepository.settings.first()
@@ -154,10 +166,12 @@ class VoiceHomeViewModel(
 
     fun onHostChange(value: String) {
         _uiState.update { it.copy(host = value) }
+        invalidateCatalogIfEndpointChanged()
     }
 
     fun onPortChange(value: String) {
         _uiState.update { it.copy(portText = value.filter { ch -> ch.isDigit() }.take(5)) }
+        invalidateCatalogIfEndpointChanged()
     }
 
     fun onTokenChange(value: String) {
@@ -363,8 +377,7 @@ class VoiceHomeViewModel(
             }
             catalogResult.fold(
                 onSuccess = { catalog ->
-                    cachedCatalog = catalog
-                    cachedAutomations = autosResult.getOrDefault(emptyList())
+                    rememberCatalog(catalog, autosResult.getOrDefault(emptyList()), state.host, port)
                     _uiState.update {
                         it.copy(
                             busy = false,
@@ -393,7 +406,7 @@ class VoiceHomeViewModel(
     fun toggleListen(source: String = "ui") {
         if (_uiState.value.listening) {
             _uiState.update { it.copy(statusMessage = "Остановка…") }
-            // SpeechService.stop() joins the recorder thread — never call it on Main.
+            // Recorder stop joins the reader thread — never call it on Main.
             viewModelScope.launch(Dispatchers.IO) {
                 stt.stopListening()
             }
@@ -403,13 +416,20 @@ class VoiceHomeViewModel(
     }
 
     fun startListen(source: String = "ui") {
-        if (_uiState.value.listening) return
+        val generation = listenGeneration.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
             tts.stop()
+            stt.stopListening()
+            if (listenGeneration.get() != generation) return@launch
+            if (!stt.isReady) {
+                _uiState.update { it.copy(statusMessage = "Подготовка модели…") }
+            }
             stt.ensureReady()
+            if (listenGeneration.get() != generation) return@launch
             if (!stt.isReady) {
                 _uiState.update {
                     it.copy(
+                        listening = false,
                         statusMessage = "STT: ${stt.lastError ?: "модель не готова"}",
                         lastHealthOk = false,
                     )
@@ -428,18 +448,21 @@ class VoiceHomeViewModel(
             }
             stt.startListening(
                 onPartial = { text ->
+                    if (listenGeneration.get() != generation) return@startListening
                     lastHeardText = text
                     _uiState.update {
                         it.copy(phrase = text, statusMessage = "Слышу: $text")
                     }
                 },
                 onFinal = { text ->
+                    if (listenGeneration.get() != generation) return@startListening
                     if (text.isNotBlank()) {
                         lastHeardText = text
                         _uiState.update { it.copy(phrase = text) }
                     }
                 },
                 onEnded = { reason ->
+                    if (listenGeneration.get() != generation) return@startListening
                     _uiState.update { it.copy(listening = false) }
                     val heard = lastHeardText.trim()
                     when {
@@ -476,7 +499,8 @@ class VoiceHomeViewModel(
         val port = portOrDefault(state)
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true, answerMessage = "", statusMessage = "Разбор фразы…") }
-            val catalog = cachedCatalog ?: run {
+            expireClarifyIfNeeded()
+            val catalog = catalogIfCurrent(state.host, port) ?: run {
                 val loaded = withContext(Dispatchers.IO) {
                     withFreshToken(state, port) { token -> apiClient.catalog(state.host, port, token) }
                 }.getOrElse { error ->
@@ -489,37 +513,48 @@ class VoiceHomeViewModel(
                     }
                     return@launch
                 }
-                cachedCatalog = loaded
-                cachedAutomations = withContext(Dispatchers.IO) {
+                val autos = withContext(Dispatchers.IO) {
                     withFreshToken(state, port) { token -> apiClient.automations(state.host, port, token) }
                 }.getOrDefault(emptyList())
+                rememberCatalog(loaded, autos, state.host, port)
                 loaded
             }
 
-            // «ещё» / «ещё раз» — replay last relative slot (хвост F).
-            val repeat = tryRepeatLastRelative(state.phrase)
-            if (repeat != null) {
-                handleIntent(repeat, state, port, catalog, sourceTag = "repeat")
-                return@launch
+            // «ещё» is its own command: leave a clarify round and replay the last relative slot.
+            if (VoiceSlotParser.parse(state.phrase) is VoiceSlotParser.Slot.RepeatLast) {
+                clearClarify()
+                val repeat = tryRepeatLastRelative(state.phrase)
+                if (repeat != null) {
+                    handleIntent(repeat, state, port, catalog, sourceTag = "repeat", phrase = state.phrase)
+                    return@launch
+                }
             }
 
             val cloudSettings = state.cloudSettings()
             val clarify = pendingClarify
-            if (cloudSettings.looksConfigured() && cloudSettings.preferCloud) {
-                _uiState.update {
-                    it.copy(
-                        statusMessage = if (clarify != null) {
-                            "Уточнение…"
-                        } else {
-                            "Облачный агент…"
-                        },
-                    )
+            if (clarify != null) {
+                val joined = VoiceSlotParser.combineClarify(clarify.originalPhrase, state.phrase)
+                if (CommandMatch.isUserCancel(state.phrase) || CommandMatch.isUserCancel(joined)) {
+                    clearClarify()
+                    _uiState.update {
+                        it.copy(
+                            busy = false,
+                            answerMessage = CommandMatch.NEGATION_HOLD,
+                            statusMessage = "intent=clarify-cancel",
+                        )
+                    }
+                    speakAnswer(CommandMatch.NEGATION_HOLD)
+                    return@launch
                 }
-                val outcome = withContext(Dispatchers.IO) {
-                    if (clarify != null) {
+            }
+            var cloudFailure: String? = null
+
+            suspend fun runCloud(session: ClarifySession?): CloudAgentOutcome =
+                withContext(Dispatchers.IO) {
+                    if (session != null) {
                         cloudAgent.continueClarify(
                             reply = state.phrase,
-                            session = clarify,
+                            session = session,
                             settings = cloudSettings,
                             catalog = catalog,
                             automations = cachedAutomations,
@@ -533,21 +568,29 @@ class VoiceHomeViewModel(
                         )
                     }
                 }
+
+            suspend fun applyCloud(outcome: CloudAgentOutcome, session: ClarifySession?): Boolean {
                 when (outcome) {
                     is CloudAgentOutcome.Intent -> {
-                        pendingClarify = null
-                        _uiState.update { it.copy(awaitingClarify = false) }
+                        val phrase = if (session != null) {
+                            VoiceSlotParser.combineClarify(session.originalPhrase, state.phrase)
+                        } else {
+                            state.phrase
+                        }
+                        clearClarify()
                         handleIntent(
                             outcome.intent,
                             state,
                             port,
                             catalog,
-                            sourceTag = if (clarify != null) "cloud-clarify" else "cloud",
+                            sourceTag = if (session != null) "cloud-clarify" else "cloud",
+                            phrase = phrase,
                         )
-                        return@launch
+                        return true
                     }
                     is CloudAgentOutcome.Clarify -> {
                         pendingClarify = outcome.session
+                        clarifyStartedAtMs = SystemClock.elapsedRealtime()
                         _uiState.update {
                             it.copy(
                                 busy = false,
@@ -559,50 +602,100 @@ class VoiceHomeViewModel(
                             )
                         }
                         speakAnswer(outcome.question)
-                        return@launch
+                        return true
                     }
                     is CloudAgentOutcome.Speak -> {
-                        pendingClarify = null
+                        clearClarify()
                         _uiState.update {
                             it.copy(
                                 busy = false,
-                                awaitingClarify = false,
                                 lastHealthOk = true,
                                 answerMessage = outcome.text,
                                 statusMessage = "intent=cloud-speak",
                             )
                         }
                         speakAnswer(outcome.text)
-                        return@launch
+                        return true
                     }
-                    CloudAgentOutcome.Fallback -> {
-                        pendingClarify = null
+                    is CloudAgentOutcome.Failed -> {
+                        cloudFailure = outcome.message
+                        clearClarify()
                         _uiState.update {
                             it.copy(
-                                awaitingClarify = false,
-                                statusMessage = "Локальный NLU…",
+                                cloudLastOk = false,
+                                cloudStatusMessage = "Облако: ${outcome.message}",
+                                statusMessage = "Облако: ${outcome.message}",
                             )
                         }
+                        return false
+                    }
+                    CloudAgentOutcome.Fallback -> {
+                        clearClarify()
+                        _uiState.update { it.copy(statusMessage = "Локальный NLU…") }
+                        return false
                     }
                 }
+            }
+
+            val cloudReady = cloudSettings.looksConfigured()
+            if (clarify != null && cloudReady) {
+                _uiState.update { it.copy(statusMessage = "Уточнение…") }
+                if (applyCloud(runCloud(clarify), clarify)) return@launch
+            } else if (cloudReady && cloudSettings.preferCloud) {
+                _uiState.update { it.copy(statusMessage = "Облачный агент…") }
+                if (applyCloud(runCloud(null), null)) return@launch
+            } else if (clarify != null) {
+                clearClarify()
+            }
+
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (state.localClassifierEnabled) {
+                        "Локальный классификатор…"
+                    } else {
+                        "Aliases…"
+                    },
+                )
+            }
+            val resolved = withContext(Dispatchers.Default) {
+                PhraseIntentResolver.resolve(
+                    phrase = state.phrase,
+                    catalog = catalog,
+                    automations = cachedAutomations,
+                    localEnabled = state.localClassifierEnabled,
+                    classifier = localClassifier,
+                    aliases = nlu,
+                )
+            }
+            if (resolved.intent is VoiceIntent.Unknown &&
+                cloudReady &&
+                !cloudSettings.preferCloud &&
+                clarify == null
+            ) {
+                _uiState.update { it.copy(statusMessage = "Облачный агент…") }
+                if (applyCloud(runCloud(null), null)) return@launch
+            }
+            val failure = cloudFailure
+            if (resolved.intent is VoiceIntent.Unknown && failure != null) {
+                handleIntent(
+                    resolved.intent,
+                    state,
+                    port,
+                    catalog,
+                    sourceTag = resolved.source,
+                    phrase = state.phrase,
+                    cloudFailure = failure,
+                )
             } else {
-                pendingClarify = null
+                handleIntent(
+                    resolved.intent,
+                    state,
+                    port,
+                    catalog,
+                    sourceTag = resolved.source,
+                    phrase = state.phrase,
+                )
             }
-
-            if (state.localClassifierEnabled) {
-                _uiState.update { it.copy(statusMessage = "Локальный классификатор…") }
-                val localIntent = withContext(Dispatchers.Default) {
-                    localClassifier.classify(state.phrase, catalog, cachedAutomations)
-                }
-                if (localIntent !is VoiceIntent.Unknown) {
-                    handleIntent(localIntent, state, port, catalog, sourceTag = "local")
-                    return@launch
-                }
-            }
-
-            _uiState.update { it.copy(statusMessage = "Aliases…") }
-            val intent = nlu.match(state.phrase, catalog, cachedAutomations)
-            handleIntent(intent, state, port, catalog, sourceTag = "alias")
         }
     }
 
@@ -612,6 +705,8 @@ class VoiceHomeViewModel(
         port: Int,
         catalog: ApiCatalog,
         sourceTag: String,
+        phrase: String = state.phrase,
+        cloudFailure: String? = null,
     ) {
         when (intent) {
             is VoiceIntent.QuerySignal -> {
@@ -669,9 +764,9 @@ class VoiceHomeViewModel(
                 val name = intent.action.label
                     ?: intent.action.actionType
                     ?: intent.action.type
-                val effectiveSlot = intent.slotOverride ?: VoiceSlotParser.parse(state.phrase)
+                val effectiveSlot = intent.slotOverride ?: VoiceSlotParser.parse(phrase)
                 val plan = VoiceInvokePlanner.plan(
-                    phrase = state.phrase,
+                    phrase = phrase,
                     action = intent.action,
                     catalog = catalog,
                     slotOverride = intent.slotOverride,
@@ -827,8 +922,19 @@ class VoiceHomeViewModel(
                 speakAnswer(msg)
             }
 
+            is VoiceIntent.Clarify -> {
+                _uiState.update {
+                    it.copy(
+                        busy = false,
+                        answerMessage = intent.message,
+                        statusMessage = "intent=clarify/$sourceTag",
+                    )
+                }
+                speakAnswer(intent.message)
+            }
+
             VoiceIntent.Unknown -> {
-                val msg = "Не понял фразу"
+                val msg = cloudFailure?.let { "Облако: $it" } ?: "Не понял фразу"
                 _uiState.update {
                     it.copy(
                         busy = false,
@@ -842,6 +948,8 @@ class VoiceHomeViewModel(
     }
 
     fun stopSpeaking() {
+        speakGeneration.incrementAndGet()
+        speakJob?.cancel()
         viewModelScope.launch(Dispatchers.IO) {
             tts.stop()
             _uiState.update { it.copy(speaking = false) }
@@ -849,10 +957,19 @@ class VoiceHomeViewModel(
     }
 
     override fun onCleared() {
-        stt.stopListening()
-        stt.release()
-        tts.stop()
-        tts.release()
+        val sttRef = stt
+        val ttsRef = tts
+        // Joining the recorder and waiting out native TTS must not run on Main.
+        Thread {
+            runCatching { sttRef.stopListening() }
+            runCatching { sttRef.release() }
+            runCatching { ttsRef.stop() }
+            runCatching { ttsRef.release() }
+        }.apply {
+            name = "voice-release"
+            isDaemon = true
+            start()
+        }
         super.onCleared()
     }
 
@@ -873,18 +990,124 @@ class VoiceHomeViewModel(
     }
 
     private fun speakAnswer(text: String) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val generation = speakGeneration.incrementAndGet()
+        speakJob?.cancel()
+        tts.stop()
+        speakJob = viewModelScope.launch(Dispatchers.IO) {
+            if (generation != speakGeneration.get()) return@launch
             _uiState.update { it.copy(speaking = true) }
             try {
-                tts.speak(text)
+                runInterruptible { tts.speak(text) }
             } finally {
-                _uiState.update { it.copy(speaking = false) }
+                if (generation == speakGeneration.get()) {
+                    _uiState.update { it.copy(speaking = false) }
+                }
             }
         }
     }
 
     private fun portOrDefault(state: VoiceHomeUiState): Int =
         state.portText.toIntOrNull() ?: VoiceConnectionSettings.DEFAULT_PORT
+
+    private fun clearClarify() {
+        pendingClarify = null
+        clarifyStartedAtMs = 0L
+        _uiState.update { it.copy(awaitingClarify = false) }
+    }
+
+    private fun expireClarifyIfNeeded() {
+        if (pendingClarify == null) return
+        if (SystemClock.elapsedRealtime() - clarifyStartedAtMs < LastRelativeAdjust.TTL_MS) return
+        clearClarify()
+    }
+
+    private fun catalogCacheKey(host: String, port: Int): String =
+        "${host.trim().lowercase()}:$port"
+
+    private fun catalogIfCurrent(host: String, port: Int): ApiCatalog? {
+        if (cachedCatalogKey != catalogCacheKey(host, port)) return null
+        return cachedCatalog
+    }
+
+    private fun rememberCatalog(
+        catalog: ApiCatalog,
+        automations: List<AutomationSummary>,
+        host: String,
+        port: Int,
+    ) {
+        cachedCatalog = catalog
+        cachedAutomations = automations
+        cachedCatalogKey = catalogCacheKey(host, port)
+    }
+
+    private fun invalidateCatalogIfEndpointChanged() {
+        val state = _uiState.value
+        val key = catalogCacheKey(state.host, portOrDefault(state))
+        if (cachedCatalogKey != null && cachedCatalogKey != key) {
+            cachedCatalog = null
+            cachedAutomations = emptyList()
+            cachedCatalogKey = null
+            _uiState.update { it.copy(catalogSummary = "") }
+        }
+    }
+
+    private fun settingsSnapshotFromStored(settings: VoiceStoredSettings): VoiceHomeUiState {
+        val cloud = settings.cloud
+        return VoiceHomeUiState(
+            host = settings.connection.host,
+            portText = settings.connection.port.toString(),
+            token = settings.connection.accessToken,
+            cloudEnabled = cloud.enabled,
+            cloudPrefer = cloud.preferCloud,
+            cloudAllowPhrases = cloud.allowSendPhrases,
+            cloudAllowFreeform = cloud.allowFreeformSpeak,
+            cloudPreset = cloud.preset,
+            cloudBaseUrl = cloud.baseUrl,
+            cloudApiKey = cloud.apiKey,
+            cloudModel = cloud.model,
+            localClassifierEnabled = settings.localClassifierEnabled,
+        )
+    }
+
+    /**
+     * Applies stored settings without wiping fields the user changed since the last emission.
+     * A token refresh must not clear an unsaved cloud key or host.
+     */
+    private fun mergeStoredSettings(
+        current: VoiceHomeUiState,
+        incoming: VoiceStoredSettings,
+        baseline: VoiceHomeUiState,
+    ): VoiceHomeUiState {
+        fun <T> pick(currentValue: T, baselineValue: T, incomingValue: T): T =
+            if (currentValue == baselineValue) incomingValue else currentValue
+        val cloud = incoming.cloud
+        return current.copy(
+            host = pick(current.host, baseline.host, incoming.connection.host),
+            portText = pick(current.portText, baseline.portText, incoming.connection.port.toString()),
+            token = pick(current.token, baseline.token, incoming.connection.accessToken),
+            cloudEnabled = pick(current.cloudEnabled, baseline.cloudEnabled, cloud.enabled),
+            cloudPrefer = pick(current.cloudPrefer, baseline.cloudPrefer, cloud.preferCloud),
+            cloudAllowPhrases = pick(
+                current.cloudAllowPhrases,
+                baseline.cloudAllowPhrases,
+                cloud.allowSendPhrases,
+            ),
+            cloudAllowFreeform = pick(
+                current.cloudAllowFreeform,
+                baseline.cloudAllowFreeform,
+                cloud.allowFreeformSpeak,
+            ),
+            cloudPreset = pick(current.cloudPreset, baseline.cloudPreset, cloud.preset),
+            cloudBaseUrl = pick(current.cloudBaseUrl, baseline.cloudBaseUrl, cloud.baseUrl),
+            cloudApiKey = pick(current.cloudApiKey, baseline.cloudApiKey, cloud.apiKey),
+            cloudModel = pick(current.cloudModel, baseline.cloudModel, cloud.model),
+            localClassifierEnabled = pick(
+                current.localClassifierEnabled,
+                baseline.localClassifierEnabled,
+                incoming.localClassifierEnabled,
+            ),
+        )
+    }
 
     /** Asks TBox Monitor on this head unit for access; Monitor shows its dialog once. */
     fun requestMonitorAccess() {

@@ -21,12 +21,24 @@ class VoiceSlotParserTest {
     fun binaryOnOff() {
         assertEquals(VoiceSlotParser.Slot.Binary(true), VoiceSlotParser.parse("включи климат"))
         assertEquals(VoiceSlotParser.Slot.Binary(false), VoiceSlotParser.parse("выключи климат"))
+        assertEquals(VoiceSlotParser.Slot.Binary(true), VoiceSlotParser.parse("включить обогрев"))
+        assertEquals(VoiceSlotParser.Slot.Binary(false), VoiceSlotParser.parse("выключить обогрев"))
+    }
+
+    @Test
+    fun binaryCue_ignoresFutureTense() {
+        assertEquals(VoiceSlotParser.Slot.None, VoiceSlotParser.parse("когда включится обогрев"))
+        assertEquals(VoiceSlotParser.Slot.None, VoiceSlotParser.parse("когда выключится обогрев"))
     }
 
     @Test
     fun pulseOpenClose() {
         assertEquals(VoiceSlotParser.Slot.Pulse(true), VoiceSlotParser.parse("открой багажник"))
         assertEquals(VoiceSlotParser.Slot.Pulse(false), VoiceSlotParser.parse("закрой багажник"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(true), VoiceSlotParser.parse("откройте люк"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(false), VoiceSlotParser.parse("закройте люк"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(true), VoiceSlotParser.parse("подними багажник"))
+        assertEquals(VoiceSlotParser.Slot.Pulse(false), VoiceSlotParser.parse("опусти багажник"))
     }
 
     @Test
@@ -60,5 +72,36 @@ class VoiceSlotParserTest {
         assertEquals(VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.parse("ещё"))
         assertEquals(VoiceSlotParser.Slot.RepeatLast, VoiceSlotParser.parse("еще раз"))
         assertEquals(VoiceSlotParser.Slot.Relative(+1), VoiceSlotParser.parse("ещё потеплее"))
+    }
+
+    @Test
+    fun spelledNumbers_volumeAndCruise() {
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(22.0), VoiceSlotParser.parse("громкость двадцать два"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(150.0), VoiceSlotParser.parse("круиз сто пятьдесят"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(35.0), VoiceSlotParser.parse("температура тридцать пять"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(0.0), VoiceSlotParser.parse("громкость ноль"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(11.0), VoiceSlotParser.parse("одиннадцать"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(21.0), VoiceSlotParser.parse("двадцать одна"))
+        assertEquals(VoiceSlotParser.Slot.AbsoluteNumber(5.0), VoiceSlotParser.parse("пять"))
+        assertEquals(VoiceSlotParser.Slot.Relative(+1), VoiceSlotParser.parse("сделай потеплее"))
+    }
+
+    @Test
+    fun extractAbsoluteNumber_keepsNumberNextToBinaryCue() {
+        assertEquals(3.0, VoiceSlotParser.extractAbsoluteNumber("включи обдув на три")!!, 0.0)
+        assertEquals(3.0, VoiceSlotParser.extractAbsoluteNumber("включи обдув на 3")!!, 0.0)
+        assertEquals(null, VoiceSlotParser.extractAbsoluteNumber("выключи обдув"))
+    }
+
+    @Test
+    fun combineClarify_keepsOriginalAndReply() {
+        assertEquals(
+            "температура двадцать два слева",
+            VoiceSlotParser.combineClarify("температура двадцать два", "слева"),
+        )
+        assertEquals(
+            VoiceSlotParser.Slot.AbsoluteNumber(23.0),
+            VoiceSlotParser.parse(VoiceSlotParser.combineClarify("температура двадцать два", "двадцать три")),
+        )
     }
 }

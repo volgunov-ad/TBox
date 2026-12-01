@@ -101,6 +101,11 @@ Extra (opt): source = ui | wake | hard_key | automation
 ```
 
 Поведение: поднять listening session (STT), как кнопка «Слушать».
+`MainActivity` — `singleTop`: повторный `LISTEN` приходит в `onNewIntent` и
+снова стартует сессию, а не переключает её выкл. `ListenActivity` экспортирован
+для Monitor на том же ГУ (жёсткая кнопка и автоматизации); он только пересылает
+`LISTEN` и не принимает настройки. Cleartext разрешён только для `127.0.0.1` /
+`localhost` (Monitor на ГУ). `android:allowBackup="false"`.
 
 ### 3.2. Builtin / действие автоматизации в Monitor
 
@@ -181,11 +186,16 @@ Extra (opt): source = ui | wake | hard_key | automation
    («сколько», «какая», …) — небольшой boost сигналам; для run
    («запусти», «включи», «выполни», …) — boost автоматизациям.
 4. Приоритет: run automation → invoke → query signal.
-5. **Invoke из матчера** для `builtin`, `open_main_screen` и `can_command` **с**
-   полем `write` в каталоге. Без `write` / типы `launch_application`,
-   `http_request`, `delay` не выбираются. Слоты: `VoiceSlotParser` +
-   `VoiceInvokePlanner` (GET сигнала → абсолют → invoke) для «потеплее» /
-   «тише» / «включи климат» / числа / багажника.
+5. **Invoke из матчера** для `open_main_screen`, `can_command` **с** `write` и
+   builtins, у которых либо есть `write`, либо действие само по себе без
+   параметров (`media_next`, пауза круиза, …). Builtins с параметрами без `write`
+   (`set_phone_volume`, `camd_recorder`, `dcl_set_smart_acc`, …) и
+   `start_vad_voice` (сам себя) не выбираются — иначе ушёл бы `intValue=0` /
+   `boolValue=false`. `launch_application`, `http_request`, `delay` тоже нет.
+   Слоты: `VoiceSlotParser` (в том числе «двадцать два», «сто пятьдесят») +
+   `VoiceInvokePlanner`. Для `kind=options` (окна, люк, сиденья) «открой»/«вкл»
+   → open / 100% / первое не-off, «закрой»/«выкл» → close / 0% / off, относительный
+   шаг — по индексу списка. Выключенные автоматизации не матчатся.
 6. Relative «потеплее» / «тише» / «ярче» / wifi / cruise — **сделано** (этап F +
    хвосты); «ещё» повторяет последний relative adjust (~60 с). Cloud
    `invoke_action` умеет can_command+write и value/delta.

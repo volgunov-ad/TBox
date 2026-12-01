@@ -1,6 +1,7 @@
 package vad.dashing.voice.nlu
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -10,6 +11,8 @@ import vad.dashing.voice.api.ApiCatalog
 import vad.dashing.voice.api.AutomationSummary
 import vad.dashing.voice.api.CatalogAction
 import vad.dashing.voice.api.CatalogSignal
+import vad.dashing.voice.api.CatalogWriteOption
+import vad.dashing.voice.api.CatalogWriteSchema
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -99,6 +102,152 @@ class NgramLocalIntentClassifierTest {
             VoiceIntent.Unknown,
             classifier.classify("расскажи анекдот про слона", catalog, automations),
         )
+    }
+
+    @Test
+    fun skipsConfirmUnlessExactAlias() {
+        val withRestart = catalog.copy(
+            actionTypes = catalog.actionTypes + CatalogAction(
+                type = "builtin",
+                actionType = "restart_tbox",
+                label = "Перезапуск TBox",
+                safety = "confirm",
+                voiceAliasesRu = listOf("рестарт тбокс"),
+            ),
+        )
+        val loose = classifier.classify("сделай рестарт тбокса пожалуйста", withRestart, emptyList())
+        if (loose is VoiceIntent.InvokeAction) {
+            assertFalse(loose.action.actionType == "restart_tbox")
+        }
+        val exact = classifier.classify("рестарт тбокс", withRestart, emptyList())
+        assertTrue(exact is VoiceIntent.InvokeAction)
+        assertEquals("restart_tbox", (exact as VoiceIntent.InvokeAction).action.actionType)
+    }
+
+    @Test
+    fun skipsParametricBuiltinWithoutWrite() {
+        val withRecorder = catalog.copy(
+            actionTypes = catalog.actionTypes + CatalogAction(
+                type = "builtin",
+                actionType = "camd_recorder",
+                label = "Регистратор камер",
+                voiceAliasesRu = listOf("регистратор камер"),
+            ),
+        )
+        val intent = classifier.classify("включи регистратор камер", withRecorder, emptyList())
+        if (intent is VoiceIntent.InvokeAction) {
+            assertFalse(intent.action.actionType == "camd_recorder")
+        }
+    }
+
+    @Test
+    fun skipsDisabledAutomation() {
+        val disabled = automations.map { it.copy(enabled = false) }
+        val intent = classifier.classify("запусти климат", catalog, disabled)
+        assertFalse(intent is VoiceIntent.RunAutomation)
+    }
+
+    @Test
+    fun commandCue_confirmCanCommandBeatsSameAliasSignal() {
+        val heat = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_BINARY,
+            options = listOf(
+                CatalogWriteOption("off", "off"),
+                CatalogWriteOption("on", "on"),
+            ),
+        )
+        val steering = ApiCatalog(
+            catalogVersion = 1,
+            signals = listOf(
+                CatalogSignal(
+                    id = "steering_wheel_heat",
+                    label = "Обогрев руля",
+                    unit = "",
+                    valueType = "state",
+                    sources = listOf("head_unit"),
+                    voiceAliasesRu = listOf("обогрев руля"),
+                ),
+            ),
+            actionTypes = listOf(
+                CatalogAction(
+                    type = "can_command",
+                    bus = "vehicle",
+                    propertyId = 55,
+                    label = "Обогрев руля",
+                    safety = "confirm",
+                    voiceAliasesRu = listOf("обогрев руля"),
+                    operations = listOf("set"),
+                    signalId = "steering_wheel_heat",
+                    write = heat,
+                ),
+            ),
+        )
+        val on = classifier.classify("включи обогрев руля", steering, emptyList())
+        assertTrue(on is VoiceIntent.InvokeAction)
+        val onAction = (on as VoiceIntent.InvokeAction).action
+        val onPlan = VoiceInvokePlanner.plan("включи обогрев руля", onAction, steering)
+        assertTrue(onPlan is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("on", (onPlan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+
+        val off = classifier.classify("выключи обогрев руля", steering, emptyList())
+        assertTrue(off is VoiceIntent.InvokeAction)
+        val offPlan = VoiceInvokePlanner.plan(
+            "выключи обогрев руля",
+            (off as VoiceIntent.InvokeAction).action,
+            steering,
+        )
+        assertTrue(offPlan is VoiceInvokePlanner.Plan.Immediate)
+        assertEquals("off", (offPlan as VoiceInvokePlanner.Plan.Immediate).payload.getString("value"))
+    }
+
+    @Test
+    fun dangerousCanCommand_staysExactEvenWithCommandCue() {
+        val heat = CatalogWriteSchema(
+            kind = CatalogWriteSchema.KIND_BINARY,
+            options = listOf(
+                CatalogWriteOption("off", "off"),
+                CatalogWriteOption("on", "on"),
+            ),
+        )
+        val steering = ApiCatalog(
+            catalogVersion = 1,
+            signals = listOf(
+                CatalogSignal(
+                    id = "steering_wheel_heat",
+                    label = "Обогрев руля",
+                    unit = "",
+                    valueType = "state",
+                    sources = listOf("head_unit"),
+                    voiceAliasesRu = listOf("обогрев руля"),
+                ),
+            ),
+            actionTypes = listOf(
+                CatalogAction(
+                    type = "can_command",
+                    bus = "vehicle",
+                    propertyId = 55,
+                    label = "Обогрев руля",
+                    safety = "dangerous",
+                    voiceAliasesRu = listOf("обогрев руля"),
+                    operations = listOf("set"),
+                    write = heat,
+                ),
+            ),
+        )
+        val intent = classifier.classify("включи обогрев руля", steering, emptyList())
+        assertTrue(intent is VoiceIntent.QuerySignal)
+        assertEquals("steering_wheel_heat", (intent as VoiceIntent.QuerySignal).signal.id)
+    }
+
+    @Test
+    fun commandCue_matchesImperativeNotFuture() {
+        assertTrue(NgramLocalIntentClassifier.hasCommandCue("включи обогрев руля"))
+        assertTrue(NgramLocalIntentClassifier.hasCommandCue("выключи обогрев"))
+        assertTrue(NgramLocalIntentClassifier.hasCommandCue("открой окно"))
+        assertTrue(NgramLocalIntentClassifier.hasCommandCue("откройте люк"))
+        assertTrue(NgramLocalIntentClassifier.hasCommandCue("включить климат"))
+        assertFalse(NgramLocalIntentClassifier.hasCommandCue("когда включится обогрев"))
+        assertFalse(NgramLocalIntentClassifier.hasCommandCue("когда выключится обогрев"))
     }
 
     @Test

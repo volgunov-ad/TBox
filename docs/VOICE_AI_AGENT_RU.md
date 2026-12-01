@@ -80,9 +80,9 @@ priors по RU-cue), без native-модели — безопасно по RAM/
 | Облачный протокол | **OpenAI-compatible** `…/v1` (`chat/completions`, `models`) |
 | Пресеты провайдеров | Несколько готовых + «Свой URL» (см. §4) |
 | Выбор модели | Список из `GET {base}/models` (или аналог); пользователь выбирает |
-| Ключ API | Только в Voice (DataStore prefs, как Monitor-токен; EncryptedSharedPreferences — позже), не в Monitor |
+| Ключ API | Только в Voice, `EncryptedSharedPreferences` (не DataStore). Старый plaintext-ключ переносится и сразу удаляется. `allowBackup=false` |
 | Tools агента | Только обёртки над External API: signals / invoke / run (+ позже clarify) |
-| Fallback | cloud → local classifier (позже) → **aliases** |
+| Fallback | Если «сначала облако» — cloud, иначе local classifier → aliases, и только потом cloud (если ключ настроен). Ошибка HTTP облака показывается, а не молчаливый fallback |
 | Отправка речи в облако | Явный opt-in в настройках Voice |
 | Длинные свободные ответы | Отдельный opt-in «Длинные свободные ответы»; без него Speak ≤240 знаков |
 | Dangerous | Как сейчас: токен + тумблер Monitor; Voice не дублирует запреты |
@@ -174,7 +174,7 @@ Aliases остаются обязательным этапом MVP и страх
 
 | Риск | Митигация |
 |------|-----------|
-| Утечка ключа / фраз | Opt-in «отправка фраз»; cloud API key в EncryptedSharedPreferences; не логировать key/phrase |
+| Утечка ключа / фраз | Opt-in «отправка фраз»; ключ в EncryptedSharedPreferences, legacy DataStore-ключ удаляется при миграции; backup выключен; не логировать key/phrase |
 | Галлюцинации id | Whitelist по каталогу; отказ без invoke |
 | Латентность ГУ↔API | Короткий prompt; таймаут; параллельно не блокировать UI |
 | ГУ без интернета | SoftAP / телефон как мост — вне Voice; иначе aliases/local |

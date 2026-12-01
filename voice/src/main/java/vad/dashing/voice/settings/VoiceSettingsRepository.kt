@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import vad.dashing.voice.llm.CloudBaseUrlNormalizer
 import vad.dashing.voice.llm.CloudLlmPreset
@@ -50,6 +51,29 @@ class VoiceSettingsRepository(private val context: Context) {
 
     private val apiKeyStore = CloudApiKeyStore(context)
 
+    /** True when the API key could not be put in EncryptedSharedPreferences. */
+    val cloudKeyUsesPlainFallback: Boolean
+        get() = !apiKeyStore.isEncrypted
+
+    /**
+     * Moves a legacy plaintext DataStore API key into [CloudApiKeyStore] and deletes
+     * the DataStore copy in the same pass. The settings flow does not read the legacy
+     * key, so a failed encrypted write leaves the plaintext copy in place for the next try.
+     */
+    suspend fun migrateLegacyCloudApiKey() {
+        val legacy = AccessTokenNormalizer.normalize(
+            context.voiceDataStore.data.first()[cloudApiKeyKey].orEmpty(),
+        )
+        if (legacy.isBlank()) return
+        if (apiKeyStore.read().isBlank()) {
+            apiKeyStore.write(legacy)
+            if (apiKeyStore.read() != legacy) return
+        }
+        context.voiceDataStore.edit { prefs ->
+            prefs.remove(cloudApiKeyKey)
+        }
+    }
+
     val settings: Flow<VoiceStoredSettings> = context.voiceDataStore.data.map { prefs ->
         val preset = CloudLlmPreset.fromStorageKey(prefs[cloudPresetKey])
         val storedUrl = prefs[cloudBaseUrlKey]
@@ -58,16 +82,7 @@ class VoiceSettingsRepository(private val context: Context) {
             preset != CloudLlmPreset.CUSTOM -> preset.defaultBaseUrl
             else -> ""
         }
-        val legacyKey = AccessTokenNormalizer.normalize(prefs[cloudApiKeyKey].orEmpty())
-        val secureKey = apiKeyStore.read()
-        val apiKey = when {
-            secureKey.isNotBlank() -> secureKey
-            legacyKey.isNotBlank() -> {
-                apiKeyStore.write(legacyKey)
-                legacyKey
-            }
-            else -> ""
-        }
+        val apiKey = apiKeyStore.read()
         VoiceStoredSettings(
             connection = VoiceConnectionSettings(
                 host = prefs[hostKey] ?: VoiceConnectionSettings.DEFAULT_HOST,
