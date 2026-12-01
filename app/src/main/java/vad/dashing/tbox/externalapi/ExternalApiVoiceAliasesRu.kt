@@ -308,6 +308,76 @@ object ExternalApiVoiceAliasesRu {
             "температура видеокарты",
             "сколько градусов gpu",
         ),
+        AutomationSignalId.CPU_USAGE_PERCENT to listOf(
+            "загрузка процессора",
+            "загрузка cpu",
+            "сколько загружен процессор",
+        ),
+        AutomationSignalId.FREE_RAM_PERCENT to listOf(
+            "свободная память",
+            "сколько свободной памяти",
+            "свободная ram",
+        ),
+        AutomationSignalId.DATA_FILL_PERCENT to listOf(
+            "заполнение диска",
+            "сколько занято data",
+            "место на диске",
+        ),
+        AutomationSignalId.CAMD_SERVICE_LISTENING to listOf(
+            "камеры слушают",
+            "служба камер",
+            "камеры гу на связи",
+        ),
+        AutomationSignalId.CAMD_KEEP_AVM_ENABLED to listOf(
+            "держать avm выключенным",
+            "удержание avm",
+            "штатный avm остановлен",
+        ),
+        AutomationSignalId.CAMD_AVM_STATE to listOf(
+            "штатный avm",
+            "avm запущен",
+            "круговой обзор",
+        ),
+        AutomationSignalId.CAMD_OPEN_WINDOWS to listOf(
+            "открытые окна камер",
+            "какие камеры открыты",
+            "окна камер",
+        ),
+        AutomationSignalId.CAMD_WINDOW_8 to listOf(
+            "передняя камера",
+            "окно передней камеры",
+            "камера 8",
+        ),
+        AutomationSignalId.CAMD_WINDOW_9 to listOf(
+            "задняя камера",
+            "окно задней камеры",
+            "камера 9",
+        ),
+        AutomationSignalId.CAMD_WINDOW_4 to listOf(
+            "левая камера",
+            "окно левой камеры",
+            "камера 4",
+        ),
+        AutomationSignalId.CAMD_WINDOW_5 to listOf(
+            "правая камера",
+            "окно правой камеры",
+            "камера 5",
+        ),
+        AutomationSignalId.CAMD_WINDOW_0 to listOf(
+            "камера салона",
+            "салонная камера",
+            "камера 0",
+        ),
+        AutomationSignalId.CAMD_WINDOW_1 to listOf(
+            "камера oms",
+            "oms камера",
+            "камера 1",
+        ),
+        AutomationSignalId.CAMD_WINDOW_3 to listOf(
+            "камера dms",
+            "dms камера",
+            "камера 3",
+        ),
         AutomationSignalId.DCL_ADAS_PANEL_VISIBLE to listOf(
             "панель ADAS DCL",
             "ADAS DCL",
@@ -586,9 +656,21 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.CAMD_RECORDER to "Регистратор камер ГУ",
         AutomationBuiltinActionType.DCL_SET_SMART_ACC to "Умный ACC DCL",
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC to "Переключить Умный ACC DCL",
+        AutomationBuiltinActionType.NAV_HOME to "Домой",
+        AutomationBuiltinActionType.NAV_BACK to "Назад",
     )
 
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
+        AutomationBuiltinActionType.NAV_HOME to listOf(
+            "домой",
+            "на главный экран",
+            "кнопка домой",
+        ),
+        AutomationBuiltinActionType.NAV_BACK to listOf(
+            "назад",
+            "кнопка назад",
+            "вернись назад",
+        ),
         AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
         AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),
         AutomationBuiltinActionType.MEDIA_PLAY_PAUSE to listOf("пауза", "стоп", "плей пауза", "останови музыку"),

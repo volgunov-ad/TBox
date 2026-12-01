@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AdayoStockAppWindow
+import vad.dashing.tbox.AndroidNavActions
+import vad.dashing.tbox.androidNavWidgetDataKey
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.AppLauncherLaunchMode
 import vad.dashing.tbox.CAMD_ACTION_CLOSE
@@ -923,6 +925,33 @@ class AutomationActionExecutor(
         AutomationBuiltinActionType.DCL_SET_SMART_ACC -> executeDclSetSmartAcc(action)
 
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC -> executeDclToggleSmartAcc()
+
+        AutomationBuiltinActionType.NAV_HOME,
+        AutomationBuiltinActionType.NAV_BACK,
+        -> executeAndroidNav(action.type)
+    }
+
+    private suspend fun executeAndroidNav(
+        type: AutomationBuiltinActionType,
+    ): AutomationActionResult {
+        val dataKey = androidNavWidgetDataKey(type)
+            ?: return AutomationActionResult.failure(ruEn("Неизвестная навигация", "Unknown navigation"))
+        val ok = AndroidNavActions.performAwait(appContext, dataKey)
+        val label = if (type == AutomationBuiltinActionType.NAV_HOME) {
+            ruEn("Домой", "Home")
+        } else {
+            ruEn("Назад", "Back")
+        }
+        return if (ok) {
+            AutomationActionResult.ok(label)
+        } else {
+            AutomationActionResult.failure(
+                ruEn(
+                    "Навигация недоступна: служба доступности не подключена",
+                    "Navigation unavailable: the accessibility service is not connected",
+                ),
+            )
+        }
     }
 
     private suspend fun executeDclSetSmartAcc(

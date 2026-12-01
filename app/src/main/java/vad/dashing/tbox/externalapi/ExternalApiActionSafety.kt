@@ -51,6 +51,8 @@ object ExternalApiActionSafetyRules {
         AutomationBuiltinActionType.CAMD_RECORDER,
         AutomationBuiltinActionType.DCL_SET_SMART_ACC,
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC,
+        AutomationBuiltinActionType.NAV_HOME,
+        AutomationBuiltinActionType.NAV_BACK,
         -> ExternalApiActionSafety.CONFIRM
 
         else -> ExternalApiActionSafety.SAFE

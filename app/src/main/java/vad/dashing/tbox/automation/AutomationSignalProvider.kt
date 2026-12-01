@@ -1,5 +1,8 @@
 package vad.dashing.tbox.automation
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Environment
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import vad.dashing.tbox.CamdServiceStatus
 import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.CarDataRepository
 import vad.dashing.tbox.ForegroundAppMonitor
@@ -45,6 +49,7 @@ import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.trip.TripRepository
 import vad.dashing.tbox.utils.HuTemperatureInfo
+import vad.dashing.tbox.utils.SystemMetricsReader
 
 class AutomationSignalProvider(
     private val scope: CoroutineScope,
@@ -407,6 +412,118 @@ internal fun huTemperatureFlow(
         delay(HuTemperatureInfo.SAMPLE_PERIOD_MS)
     }
 }.distinctUntilChanged()
+
+/**
+ * CPU / free RAM / `/data` fill for automations. Same readers as the tiles and the Info
+ * «Загрузка» block. Polled at [HuSystemLoadSignals.SAMPLE_PERIOD_MS].
+ * CPU takes two `/proc/stat` snapshots inside one sample ([HuSystemLoadSignals.CPU_PAIR_GAP_MS]),
+ * so `flow.first()` (External API / MQTT, 500 ms timeout) already gets a percent.
+ * Per-core loads stay on the Info tab.
+ */
+internal object HuSystemLoadSignals {
+    const val SAMPLE_PERIOD_MS = 4_000L
+
+    /**
+     * Gap between the two `/proc/stat` snapshots that make one CPU %.
+     * Must stay under the External API `flow.first()` timeout (500 ms).
+     */
+    const val CPU_PAIR_GAP_MS = 200L
+}
+
+internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
+    percent?.toDouble()?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+/**
+ * One CPU % from two snapshots. Returns null when either read fails or the counters do not move.
+ * The gap is inside this call, so the first emission of [huSystemLoadFlow] is already a number.
+ */
+internal suspend fun readCpuUsagePercent(
+    readCpu: () -> SystemMetricsReader.CpuSnapshot?,
+    pairGapMs: Long = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
+): Float? {
+    val first = readCpu() ?: return null
+    if (pairGapMs > 0L) delay(pairGapMs)
+    val second = readCpu() ?: return null
+    return SystemMetricsReader.cpuUsagePercent(first, second)
+}
+
+internal fun huSystemLoadFlow(
+    signal: AutomationSignalId,
+    readCpu: () -> SystemMetricsReader.CpuSnapshot? = { SystemMetricsReader.readCpuSnapshot() },
+    readFreeRamPercent: () -> Float? = ::defaultFreeRamPercent,
+    readDataFillPercent: () -> Float? = ::defaultDataFillPercent,
+    periodMs: Long = HuSystemLoadSignals.SAMPLE_PERIOD_MS,
+    cpuPairGapMs: Long = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        val value = when (signal) {
+            AutomationSignalId.CPU_USAGE_PERCENT ->
+                huSystemLoadPercentValue(readCpuUsagePercent(readCpu, cpuPairGapMs))
+            AutomationSignalId.FREE_RAM_PERCENT ->
+                huSystemLoadPercentValue(readFreeRamPercent())
+            AutomationSignalId.DATA_FILL_PERCENT ->
+                huSystemLoadPercentValue(readDataFillPercent())
+            else -> AutomationSignalValue.Unavailable
+        }
+        emit(value)
+        delay(periodMs)
+    }
+}.distinctUntilChanged()
+
+private fun defaultFreeRamPercent(): Float? {
+    val context = AppContextHolder.appContextOrNull ?: return null
+    val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        ?: return null
+    return runCatching { SystemMetricsReader.freeRamPercent(activityManager) }.getOrNull()
+}
+
+private fun defaultDataFillPercent(): Float? {
+    val path = runCatching { Environment.getDataDirectory().absolutePath }.getOrNull()
+        ?: return null
+    return SystemMetricsReader.readDiskUsage(path)?.usedPercent
+}
+
+/** `on` when the shared STATUS poll has a reply; `off` when it does not. Does not wake camd. */
+internal fun camdServiceListeningValue(status: CamdServiceStatus?): AutomationSignalValue =
+    AutomationSignalValue.State(if (status != null) "on" else "off")
+
+/** STATUS `keep_avm=`. Unavailable until a reply arrives. */
+internal fun camdKeepAvmEnabledValue(status: CamdServiceStatus?): AutomationSignalValue =
+    if (status == null) {
+        AutomationSignalValue.Unavailable
+    } else {
+        AutomationSignalValue.State(if (status.keepAvm) "on" else "off")
+    }
+
+/** STATUS `avm=` token (`running` / `stopped`, or whatever camd sent). */
+internal fun camdAvmStateValue(status: CamdServiceStatus?): AutomationSignalValue {
+    val avm = status?.avm?.trim().orEmpty()
+    return if (avm.isEmpty()) {
+        AutomationSignalValue.Unavailable
+    } else {
+        AutomationSignalValue.State(avm)
+    }
+}
+
+/**
+ * STATUS `windows=`: `none`, or ids joined the same way (`4,8`).
+ * Trigger/condition match is membership: expected `4` is true while 4 is in the set.
+ */
+internal fun camdOpenWindowsValue(status: CamdServiceStatus?): AutomationSignalValue {
+    if (status == null) return AutomationSignalValue.Unavailable
+    if (status.windows.isEmpty()) return AutomationSignalValue.State("none")
+    return AutomationSignalValue.State(status.windows.joinToString(","))
+}
+
+/**
+ * One known window: `on` when [cameraId] is in STATUS `windows=`, `off` when STATUS
+ * arrived without it, Unavailable before the first reply.
+ */
+internal fun camdWindowOpenValue(cameraId: Int, status: CamdServiceStatus?): AutomationSignalValue {
+    if (status == null) return AutomationSignalValue.Unavailable
+    return AutomationSignalValue.State(if (cameraId in status.windows) "on" else "off")
+}
 
 internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
     val context = AppContextHolder.appContextOrNull

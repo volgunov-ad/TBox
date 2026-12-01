@@ -286,6 +286,45 @@ enum class AutomationSignalId(
      * [CAMD_RECORDER_ENABLED]: enabled may be on while waiting for media.
      */
     CAMD_RECORDING_ACTIVE("camd_recording_active", AutomationSignalValueType.STATE),
+    /**
+     * «Камеры ГУ» answered STATUS (`on`) or the shared poll got nothing (`off`).
+     * `off` covers a closed port, a missing package, and the moment before the first poll.
+     * The poll does not start the service.
+     */
+    CAMD_SERVICE_LISTENING("camd_service_listening", AutomationSignalValueType.STATE),
+    /**
+     * STATUS `keep_avm=`: `on` holds stock AVM stopped. Unavailable until camd answers.
+     * Not the `camd_keep_avm` action.
+     */
+    CAMD_KEEP_AVM_ENABLED("camd_keep_avm_enabled", AutomationSignalValueType.STATE),
+    /**
+     * STATUS `avm=`: `running` / `stopped` (other tokens pass through).
+     * Unavailable until camd answers.
+     */
+    CAMD_AVM_STATE("camd_avm_state", AutomationSignalValueType.STATE),
+    /**
+     * Open camera windows from STATUS `windows=`: `none`, or comma-separated ids (`4,8`).
+     * A condition/trigger matches when every expected id is open (`4` matches `4,8`).
+     * Unavailable until camd answers.
+     */
+    CAMD_OPEN_WINDOWS("camd_open_windows", AutomationSignalValueType.STATE),
+    /**
+     * Camera window 8 (front) from STATUS `windows=`.
+     * `on` when 8 is open, `off` when STATUS is present and 8 is not, Unavailable until camd answers.
+     */
+    CAMD_WINDOW_8("camd_window_8", AutomationSignalValueType.STATE),
+    /** Camera window 9 (rear). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_9("camd_window_9", AutomationSignalValueType.STATE),
+    /** Camera window 4 (left). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_4("camd_window_4", AutomationSignalValueType.STATE),
+    /** Camera window 5 (right). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_5("camd_window_5", AutomationSignalValueType.STATE),
+    /** Camera window 0 (cabin). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_0("camd_window_0", AutomationSignalValueType.STATE),
+    /** Camera window 1 (OMS). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_1("camd_window_1", AutomationSignalValueType.STATE),
+    /** Camera window 3 (DMS). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_3("camd_window_3", AutomationSignalValueType.STATE),
     APP_THEME_MODE("app_theme_mode", AutomationSignalValueType.STATE),
     APP_THEME("app_theme", AutomationSignalValueType.STATE),
     /** Head-unit screen backlight UI level 1…10 (not HUD / ICM). */
@@ -314,6 +353,23 @@ enum class AutomationSignalId(
      * Unavailable on Android 10, where the zone is absent.
      */
     HU_GPU_TEMPERATURE("hu_gpu_temperature"),
+    /**
+     * Aggregate CPU busy share, 0…100, between two `/proc/stat` samples taken inside one read
+     * ([vad.dashing.tbox.utils.SystemMetricsReader.cpuUsagePercent], same as the `cpuUsage` tile).
+     * The pair gap is short enough for a one-shot `GET /v1/signals`. Unavailable when
+     * `/proc/stat` cannot be read or the counters do not move.
+     */
+    CPU_USAGE_PERCENT("cpu_usage_percent"),
+    /**
+     * Free RAM as a percent of total (`availMem` / `totalMem`),
+     * same formula as the `freeRamPercent` tile. Unavailable when memory info cannot be read.
+     */
+    FREE_RAM_PERCENT("free_ram_percent"),
+    /**
+     * How full `/data` is, 0…100 ([vad.dashing.tbox.utils.SystemMetricsReader.readDiskUsage]
+     * used percent, same as Info «Заполнение» for `/data`). Unavailable when the volume cannot be read.
+     */
+    DATA_FILL_PERCENT("data_fill_percent"),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**
@@ -985,7 +1041,17 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      */
     DCL_SET_SMART_ACC("dcl_set_smart_acc"),
     /** DCL Smart ACC toggle via `toggleSmartAcc`. No parameters. */
-    DCL_TOGGLE_SMART_ACC("dcl_toggle_smart_acc");
+    DCL_TOGGLE_SMART_ACC("dcl_toggle_smart_acc"),
+    /**
+     * Android soft-nav Home (`GLOBAL_ACTION_HOME`).
+     * Same accessibility path as the `androidNavHomeWidget` tile. No parameters.
+     */
+    NAV_HOME("nav_home"),
+    /**
+     * Android soft-nav Back (`GLOBAL_ACTION_BACK`).
+     * Same accessibility path as the `androidNavBackWidget` tile. No parameters.
+     */
+    NAV_BACK("nav_back");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =

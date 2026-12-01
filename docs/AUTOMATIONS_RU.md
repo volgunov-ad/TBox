@@ -262,6 +262,31 @@ A9: `Settings.System screen_brightness` / `Settings.Global auto_bright`; A10: Ad
 CPU (самая горячая из `cpuss-*` / `cpu-1-*`), GPU (`gpu-usr`). Android 10: только SoC (`cls0`);
 CPU и GPU — `Unavailable`. Нет зоны или нечитаемый файл — `Unavailable`.
 
+**Загрузка ГУ** (`cpu_usage_percent`, `free_ram_percent`, `data_fill_percent`) — только источник
+«Приложение», те же формулы, что у плиток `cpuUsage` / `freeRamPercent` и заполнения `/data`
+в блоке «Информация» (`SystemMetricsReader`). Значения в процентах, опрос раз в 4 с.
+`cpu_usage_percent` — доля занятости между двумя снимками `/proc/stat` внутри одного замера
+(пауза 200 мс), поэтому разовый `GET /v1/signals` уже получает число. Нечитаемый файл или
+нулевая дельта — `Unavailable`. `free_ram_percent` — свободно/всего. `data_fill_percent` —
+насколько заполнен том `/data` (0 = пусто, 100 = полон). Нечитаемая память или том —
+`Unavailable`. Загрузка отдельных ядер в каталог не входит: на «Информации» их число
+зависит от ГУ.
+
+**«Камеры ГУ»: статус** (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`,
+`camd_open_windows`) — тот же общий опрос STATUS, что у плиток AVM/REC (`CamdStatusRepository`,
+раз в 5 с). Опрос службу не будит. `camd_service_listening`: `on`, когда STATUS ответил, иначе
+`off` (порт молчит, пакет не установлен или ответ ещё не пришёл). `camd_keep_avm_enabled`:
+`on`/`off` из `keep_avm=` (держать штатный AVM остановленным); пока ответа нет — `Unavailable`.
+Не путать с действием `camd_keep_avm`. `camd_avm_state`: `running` / `stopped`.
+`camd_open_windows`: в значении `none` или id через запятую, как в STATUS (`4,8`). Условие и
+триггер проверяют вхождение: ожидаемое `4` истинно для `4`, `4,8` и `8,4`; `4,8` — когда открыты
+оба, порядок не важен; `none` — только когда окон нет. Пока ответа нет — `Unavailable`.
+Отдельные окна (`camd_window_8` передняя, `camd_window_9` задняя, `camd_window_4` левая,
+`camd_window_5` правая, `camd_window_0` салон, `camd_window_1` OMS, `camd_window_3` DMS) —
+`on`/`off`: `on`, если этот id есть в том же списке (для `4,8` и `8,4` открыты и 4, и 8),
+`off`, если STATUS есть, а окна нет. Пока ответа нет — `Unavailable`. Те же входы, что у
+действия `camd_window`.
+
 **Wi-Fi** — клиент ГУ (`wlan0`). Точка доступа самого ГУ (SoftAP /
 `wlan1`) не входит. Состояния всегда явные, без `Unavailable`:
 
@@ -506,7 +531,10 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   **регистратор** (`camd_recorder`, вкл/выкл мастер-переключатель; сигналы
   `camd_recorder_enabled` / `camd_recording_active` — отдельно) и **держать штатный AVM
   отключенным** (`camd_keep_avm`, вкл/выкл; выключение закрывает сырые
-  окна и сразу запускает `AVMapp`). Служба «Камеры ГУ» стартует сама при загрузке. Если порт молчит,
+  окна и сразу запускает `AVMapp`). Состояние службы, удержания AVM, штатного AVM и открытых
+  окон — сигналы `camd_service_listening` / `camd_keep_avm_enabled` / `camd_avm_state` /
+  `camd_open_windows` и по одному `on`/`off` на вход `camd_window_8` / `9` / `4` / `5` / `0` /
+  `1` / `3` (общий опрос раз в 5 с, службу не будит). Служба «Камеры ГУ» стартует сама при загрузке. Если порт молчит,
   команда шлёт `vad.dashing.camd.START` и повторяет себя. Опрос статуса службу не будит.
   **ADB TCP** вкл/выкл (:5555), **ADB shell** (произвольная команда через localhost ADB с
   восстановлением TCP только если сессия сама его включала), **ADB force-stop**
@@ -523,6 +551,10 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
 - запуск приложения fullscreen, freeform или в штатном Adayo-окне;
 - выбор стороны/размера freeform, crop и страницы соседнего MainScreen;
 - открытие конкретной страницы MainScreen fullscreen или в текущем freeform-overlay;
+- **Домой** и **Назад** (`nav_home` / `nav_back`, класс `confirm`): системные
+  `GLOBAL_ACTION_HOME` / `GLOBAL_ACTION_BACK` тем же путём, что плитки
+  `androidNavHomeWidget` / `androidNavBackWidget` (служба доступности; если она ещё не
+  подключена, действие включает её и ждёт до 3 с, службу не выключает);
 - HTTP-запрос либо открытие URL;
 - Toast с произвольным текстом;
 - сообщение на экране с текстом и кнопкой «Закрыть» (ждёт закрытия или автозакрытия через N секунд при N>0; на окне показывается обратный отсчёт; нужно разрешение «Поверх других окон» из «Настройки → Разрешения», само по себе не выдаётся);

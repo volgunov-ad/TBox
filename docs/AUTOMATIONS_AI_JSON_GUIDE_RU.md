@@ -8,7 +8,7 @@
 **TBox Monitor → Автоматизации → Импорт**.
 
 Та же схема сигналов и действий используется внешним HTTP API TBox Monitor
-(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 6+):
+(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 15):
 форма элементов `actions[]` совпадает с JSON автоматизаций. Подключение и токены —
 в пользовательской инструкции API; здесь — только канонический JSON. Не выдумывай
 отдельные id «для API»: каталог один.
@@ -765,6 +765,8 @@
 | ADB TCP | `adb_set_tcp` | `boolValue`: включить/выключить ADB TCP на порту 5555 (перезапуск adbd) |
 | ADB shell | `adb_shell` | `stringValue`: непустая shell-команда до 4000 символов. Краткоживущая localhost-сессия `127.0.0.1:5555`: включает TCP только если порт ещё не слушает; после команды **возвращает TCP только если эта сессия его включала** (как auto-grant). Тот же уровень доступа, что shell во вкладке ADB |
 | ADB force-stop | `adb_force_stop` | `stringValue`: имя пакета. Выполняет `am force-stop <package>` через localhost ADB с той же семантикой восстановления TCP, что `adb_shell`. Гарантии остановки нет |
+| Домой | `nav_home` | без параметров. `GLOBAL_ACTION_HOME` через службу доступности, тот же путь, что плитка «Домой». Если служба не подключена, действие включает её и ждёт до 3 с. Класс `confirm` |
+| Назад | `nav_back` | без параметров. `GLOBAL_ACTION_BACK`, тот же путь, что плитка «Назад». Класс `confirm` |
 | Яркость экрана ГУ | `set_hu_screen_brightness` | `intValue`: `1..10` (как Car Settings → Экраны; не HUD/ICM) |
 | Автояркость экрана ГУ | `set_hu_screen_auto_brightness` | `boolValue`: включить/выключить |
 | Короткий Toast | `show_toast` | `stringValue`: непустой текст до 1000 символов |
@@ -869,6 +871,9 @@ TCP :5555 включают только если порт ещё не слуша
 | `hu_soc_temperature` | `app` | °C, SoC ГУ: Android 9 `aoss-usr`, Android 10 `cls0`. Нет зоны — значения нет |
 | `hu_cpu_temperature` | `app` | °C, самая горячая зона CPU (`cpuss-*` / `cpu-1-*`), только Android 9. На Android 10 значения нет |
 | `hu_gpu_temperature` | `app` | °C, зона `gpu-usr`, только Android 9. На Android 10 значения нет |
+| `cpu_usage_percent` | `app` | %, 0…100, загрузка CPU ГУ. Два снимка `/proc/stat` внутри одного замера (пауза 200 мс), разовый запрос уже получает число. Нечитаемый файл или нулевая дельта — значения нет. Дальше раз в 4 с |
+| `free_ram_percent` | `app` | %, 0…100, свободная RAM / всего. Нечитаемая память — значения нет. Опрос раз в 4 с |
+| `data_fill_percent` | `app` | %, 0…100, насколько заполнен `/data`. Нечитаемый том — значения нет. Опрос раз в 4 с |
 | `esp_ble_battery` | `app` | %, 0..100 — батарея Shelly Blu; обязателен `mac` в триггере/условии |
 | `overspeed_alarm` | `head_unit` | км/ч, 30..230 с шагом 5 |
 | `audio_key_tone_volume` | `head_unit` | 0..3, только A9/mbCAN |
@@ -1003,13 +1008,22 @@ TCP :5555 включают только если порт ещё не слуша
 | `phone_call_state` | `app` | `idle`, `dialing`, `active`, `incoming`, `held`, `unknown` — звонок через Bluetooth HFP телефона. `unknown` — состояние не наблюдается (нет HFP-прокси или скрытый API не отвечает), это не «нет звонка» |
 | `phone_call_direction` | `app` | `none`, `outgoing`, `incoming` |
 | `phone_call_number` | `app` | номер текущего или последнего звонка (строка) или нет значения. Новый звонок без номера (скрытый абонент) предыдущий номер не наследует |
+| `camd_avm_state` | `app` | `running`, `stopped` — штатный AVM из STATUS `avm=`. Нет значения, пока camd не ответил. Опрос раз в 5 с, службу не будит |
+| `camd_open_windows` | `app` | Значение: `none` или id через запятую, как STATUS `windows=` (например `4,8`). Условие/триггер — вхождение: `4` истинно для `4,8` и `8,4`; `4,8` — когда открыты оба; `none` — только пустой список. Нет значения, пока ответа нет |
+| `camd_window_8` | `app` | `on` / `off` — передняя, вход 8, в списке STATUS `windows=`. `4,8` и `8,4` дают `on` и здесь, и у `camd_window_4`. Нет значения, пока ответа нет |
+| `camd_window_9` | `app` | `on` / `off` — задняя, вход 9 |
+| `camd_window_4` | `app` | `on` / `off` — левая, вход 4 |
+| `camd_window_5` | `app` | `on` / `off` — правая, вход 5 |
+| `camd_window_0` | `app` | `on` / `off` — салон, вход 0 |
+| `camd_window_1` | `app` | `on` / `off` — OMS, вход 1 |
+| `camd_window_3` | `app` | `on` / `off` — DMS, вход 3 |
 
 Следующие сигналы имеют только значения `off` / `on`:
 
 | Источник | `signal` |
 |---|---|
 | `head_unit` | `steering_wheel_heat`, `wiper_maintenance`, `rain_detected`, `parking_radar`, `rear_fog`, `avh`, `hdc`, `esp_off`, `tja_ica`, `hma`, `high_beam`, `hazard`, `drl`, `epb_park_lamp`, `engine_oil_pressure`, `brake_fluid`, `hvac_ac_max`, `hvac_power`, `hvac_auto`, `hvac_recirculation`, `hvac_sync`, `reverse_gear`, `door_auto_lock`, `door_ignoff_unlock`, `rear_wiper`, `mirror_auto_fold`, `blind_spot_detection`, `door_open_warning`, `fcw`, `front_windscreen_heat`, `hvac_rear_defroster`, `hvac_ac_clean_when_locked`, `hvac_anion_purify`, `fragrance`, `hvac_first_blowing`, `bt_reduce_fan`, `hvac_auto_ventilation`, `hvac_front_off`, `hud`, `hud_auto_brightness`, `tsr_switch` |
-| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active` |
+| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
 
 `foreground_app` требует разрешение на статистику использования. Состояния ESP доступны только
 при подключённом USB-компаньоне. `fragrance`, `fragrance_smell` и

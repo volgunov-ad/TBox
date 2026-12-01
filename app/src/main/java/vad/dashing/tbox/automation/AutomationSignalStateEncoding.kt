@@ -79,11 +79,35 @@ object AutomationSignalStateEncoding {
 
     /** STATE trigger/condition match. Windows: `open` holds for every open position. */
     fun stateMatches(signal: AutomationSignalId, actual: String, expected: String): Boolean =
-        if (signal in windowSignals) {
-            BodyComfortDomain.windowStateMatches(actual, expected)
-        } else {
-            actual.equals(expected.trim(), ignoreCase = true)
+        when {
+            signal in windowSignals -> BodyComfortDomain.windowStateMatches(actual, expected)
+            signal == AutomationSignalId.CAMD_OPEN_WINDOWS ->
+                camdOpenWindowsStateMatches(actual, expected)
+            else -> actual.equals(expected.trim(), ignoreCase = true)
         }
+
+    /**
+     * `camd_open_windows`: expected ids are a set that must all be open.
+     * `4` matches `4`, `4,8` and `8,4`. `4,8` matches when both are open, in any order.
+     * `none` matches only when no window is open.
+     */
+    fun camdOpenWindowsStateMatches(actual: String, expected: String): Boolean {
+        val wanted = parseCamdOpenWindowIds(expected)
+            ?: return actual.trim().equals(expected.trim(), ignoreCase = true)
+        val open = parseCamdOpenWindowIds(actual) ?: return false
+        if (wanted.isEmpty()) return open.isEmpty()
+        return wanted.all { it in open }
+    }
+
+    /** `none` → empty set. Comma-separated ids → that set. Anything else → null. */
+    fun parseCamdOpenWindowIds(raw: String): Set<Int>? {
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+        if (text.equals("none", ignoreCase = true)) return emptySet()
+        val ids = text.split(',')
+        if (ids.any { it.trim().toIntOrNull() == null }) return null
+        return ids.map { it.trim().toInt() }.toSet()
+    }
 
     fun migrateLegacyStateValue(signal: AutomationSignalId, raw: String): String {
         val trimmed = raw.trim()
