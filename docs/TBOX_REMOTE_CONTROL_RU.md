@@ -91,11 +91,60 @@ State = `DAT_febf677b` (uint32 `DAT_febf677b..677e`). Jump table `@0xa0580` (9 `
 
 Переходы `DAT_febf677b = N` в конце каждого case.
 
-### 4.1 Remote Mode — `FUN_0009dbda`
+### 4.1 Remote Mode — `FUN_0009dbda` / `FUN_0009fb5a`
 
 Читает DID **`0x232`** (`_CurrentTelematicsMode`): `∈ {1,2}` = Remote Mode → возвращает «OK».
 Иначе — `CTRL_NOREMOTEMODE` (код `0x6f` для APP, `0x79` для BLE). Это **главный барьер**:
 если TBox не в Remote Mode (обычный режим → `0`), LOCK/ENGINE через VP не пройдут.
+
+**Уточнение 02.12.2026 (два дампа одного образа, адреса различаются — Ghidra-проекта нет, сверить нечем):**
+* Дамп state machine по адресу ветки (`%TEMP%\rufp\vp_vctl_loop.c`, case `0x866`): вызов идёт как
+  `FUN_0009dbda()` — так функция названа в §4 и Приложении A.
+* Декомпиляция по строке `[APP][VCTL]_CurrentTelematicsMode=%d` (`0xb5c34`,
+  `TBOX_VP_vctrl_functions.c` по `DumpFns.py` `ADDRS`) даёт ту же логику под именем **`FUN_0009fb5a`**:
+  ```c
+  bool FUN_0009fb5a(void) {
+    char local_9;
+    FUN_0003f7ec(0x232, &local_9);                       // DID read
+    FUN_000989d2(8, "[APP][VCTL]_CurrentTelematicsMode=%d", local_9);
+    return local_9 != '\x01' && local_9 != '\x02';       // true = «не Remote Mode»
+  }
+  ```
+  Ридер `FUN_0003f7ec` — тот же, что читает `0x33` (двигатель), `0x1af/0x1ab/0x1ac/0x1ad/0x1de`,
+  `0xf6`, `0x233`, `0x234`, `0x210…0x213`. Функция возвращает `true` (барьер не пройден), когда
+  значение DID не равно ни `1`, ни `2` → ветка `CTRL_NOREMOTEMODE`.
+
+**Что известно о включении (02.12.2026).** Monitor DID `0x232` **не читает и не пишет** — в коде он
+только в подсказке `experiments_vctrl_gate_hint` (`uda/UdaProtocol.kt`); CRT GetDid для HdmData
+(`crtCmd(0x12, …)` в `BackgroundService.crtGetHdmData`) закомментирован и относится к 8-битным DID,
+не к `0x232`. Единственный известный путь к 16-битным DID — CRT: GetDid/SetDid. В старом боте
+(`%TEMP%\rufp\tbox-research\tbox_telegram_bot\tbox_bot.c`, `set_did_16`/`get_did_16`) запись `0x232`
+делалась через **CRT cmd `0x46` (SetDid 16-bit)** с payload
+`00 00 01 02 32 <value>` и чтение через **cmd `0x47`** с `01 02 32`, но в меню самого бота раздел
+помечен «REMOTE MODE (DID 0x232) — НЕ РАБОТАЕТ через CRT; требуется UDS по CAN к ECU авто» —
+т.е. **рабочего подтверждения, что запись через CRT что-то меняет, нет**. В `docs/MCU_SOFTWARE_CONFIG_RU.md`
+показано, что запись конфигурационных DID в MCU этого авто вообще закрыта security access (нужна
+programming-сессия), поэтому ожидать, что `0x232` пишется простой CRT-командой, не стоит.
+
+**Косвенные признаки, кем выставляется `0x232`.** Телематика APP-стороны TBox ходит на MQTT-брокер
+`10.2.3.100` (топики `winmu/vehicle/up|down`, `Server/FOTA/V1/up|down`, логин `cherymqtx` —
+`/ydsdata/appdata/yds_app_stm.conf`), т.е. режим удалённого управления — это состояние **облачного
+сервиса Chery/Jetour + автомобиля** (в штатном приложении включается на стороне сервера и
+подтверждается по CAN — предположение, не проверялось). Локальных конфигов с `telematics`/`remote` на TBox нет (проверены `/etc`,
+`/ydsdata/config`, `/ydsdata/appdata`, `/bin/atcmdsrv`), в `mculog` и `armlog` дампов — ни одной
+строки `_CurrentTelematicsMode=` (10 файлов `mculog`, 2023-11 … 2025-11, 11 `arm_info`), значит
+ни одной VCTL-сессии на этой машине не было и **фактическое значение `0x232` неизвестно**.
+
+**Проверка со стенда (02.12.2026).** UDP-запросы CRT GetDid `0x47` к `192.168.225.1:50047` с ПК
+не доходят: стендовый TBox в конфигурации `PID_7252` (CDC ECM), RNDIS-адаптер `MI_00` на ПК в
+`CM_PROB_FAILED_START`, маршрут к `192.168.225.1` уходит в default route (`192.168.1.1`); на самом TBox
+`br-lan 192.168.225.1/24` без несущей. Из userland TBox UDP-клиента нет (busybox `nc` — только TCP,
+`lua` 5.1 без LuaSocket/nixio, `python` нет) — read-only проверку `0x232` можно сделать только с ГУ
+(tbox-proxy, вкладка «Эксперименты» → hex-поле: CRT `0x47` кадр `01 02 32`), либо после поднятия
+RNDIS-драйвера на ПК (§«Подключение TBox к ПК» в `TBOX_PROXY_RU.md`). Скрипт для ПК:
+`python tools/tbox_crt_did_probe.py` (stdlib only, кадры как в `TboxProtocol.fillHeader`:
+`8E 5D 00 0D 00 00 01 00 23 50 00 03 47 01 02 32 <xor>`; читает `0x232`, `0x33`, `0xE6`, `0x233`,
+`0x234` или `--did <hex>`).
 
 ---
 
@@ -257,8 +306,13 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 
 * Проверить на авто кнопки вкладки: VP лог `lock ctrl success`, замки физически; затем
   `engine` (`00 01 00…` on, `00 00 00…` off).
-* Убедиться, что TBox в **Remote Mode** (DID `0x232`); иначе — `CTRL_NOREMOTEMODE`.
-* Скачать MCU log после команды (кнопка во вкладке) и приложить к анализу §9.
+* **Remote Mode (DID `0x232`)** — см. §4.1: локального способа включить нет (Monitor DID не пишет,
+  запись через CRT `0x46` в старом боте помечена «не работает», телематика привязана к облаку
+  `10.2.3.100`). Практический путь: включить удалённое управление в штатном приложении
+  Chery/Jetour (консьерж/Remote Control), затем прочитать `0x232` с ГУ через CRT GetDid `0x47`
+  (`01 02 32`) — если ответ `1`/`2`, кнопки вкладки должны дойти до EXEC; иначе VP ответит `0x6f`.
+* Скачать MCU log после команды (кнопка во вкладке, с 1.2.7 листинг работает — §8.2) и приложить
+  к анализу §9; в логе искать `_CurrentTelematicsMode=`, `CTRL_NOREMOTEMODE`, `lock ctrl success`.
 * Опционально: вывод результата из tbox-proxy лога / CAN-состояния (`0x315`, `0x33`).
 
 ---
@@ -270,13 +324,20 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 * Точная раскладка 26-байтного результата и кодов (`6` = OK? `0xce/0x70/0x6f` = ошибки NM/вольтаж/Remote).
 * Где VP вызывает state machine (dispatcher в RAM-таблице) — для реализации не требуется.
 * **Реальных кадров lock/unlock/engine в логах нет.** Проверены все дампы VP:
-  `D:\Dashing\TBox\TBox\ydsdata\mmc0\log\mculog\*.log` (9 файлов, 2023-11 … 2025-11) и
-  `…\armlog\arm_info.log.*` (10 файлов), плюс `D:\Dashing\журналы\**` (ГУ-логи Monitor и zip).
+  `D:\Dashing\TBox\TBox\ydsdata\mmc0\log\mculog\*.log` (10 файлов, 2023-11 … 2025-11) и
+  `…\armlog\arm_info.log.*` (11 файлов), плюс `D:\Dashing\журналы\**` (ГУ-логи Monitor и zip).
   Единственные VCTL-строки — `[APP][VCTL]yds_vctl_init` и `[APP][VCTL]Mt exist:true`
   (init при каждой загрузке VP: 88 в `mculog_20250910030736.log`, 6/4/2/8 в четырёх других).
-  Ни `lock ctrl success`, ни `engine ctrl success`, ни `recv_VctrlCmd`, ни `CTRL_NOREMOTEMODE`
+  Ни `lock ctrl success`, ни `engine ctrl success`, ни `recv_VctrlCmd`, ни `CTRL_NOREMOTEMODE`,
+  ни `_CurrentTelematicsMode=` (02.12.2026 — проверка по всем 10 `mculog`)
   не встречаются — в этих дампах ни одной VCTL-сессии не было. Для валидации нужен **новый захват**
   mculog при выполнении команды с ГУ (после включения Remote Mode).
+* **Кто и как выставляет DID `0x232` (`_CurrentTelematicsMode`)** — не найдено: на TBox нет ни
+  конфигов, ни строк `telematics mode` вне VP-прошивки; признаков записи через CRT в старом боте нет
+  (раздел помечен «не работает»). Строка `_CurrentTelematicsMode=` в логах отсутствует,
+  поэтому текущее значение DID на этой машине неизвестно (см. §4.1 — как прочитать с ГУ).
+* **Расхождение адресов `FUN_0009dbda` (state machine) и `FUN_0009fb5a` (декомпиляция)** — два дампа
+  одного образа, Ghidra-проекта нет; перед новыми адресными ссылками пересобрать дамп.
 
 ---
 
@@ -300,7 +361,8 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 | `0x9e9ee` | `ble_vctrl_remap` | BLE→VP remap |
 | `0x9cae8` | `ble_recv_vctrl` | BLE receive |
 | `0x9db92` | `check_undervolt` | under-voltage |
-| `0x9dbda` | `check_remote_mode` | Remote Mode (DID `0x232`) |
+| `0x9dbda` | `check_remote_mode` | Remote Mode (DID `0x232`) — имя в дампе state machine |
+| `0x9fb5a` | `check_remote_mode` | то же по декомпиляции строки `_CurrentTelematicsMode=%d` (§4.1) |
 | `0x9dbc6` | `keystate` | keystate read |
 | `0x8317c` | `nm_status` | CAN NM status |
 | `0x3ed04` | `did_write` | запись DID (→ Com → CAN) |

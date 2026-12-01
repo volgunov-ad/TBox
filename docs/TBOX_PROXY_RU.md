@@ -152,8 +152,21 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
   armv7l, ASR1803): нет `base64`, `stat`, `od`, `getprop` (свойства Android отсутствуют), `/bin/sh` —
   busybox/ash, круглые скобки в inline-команде — `syntax error`. `/etc/profile` OpenWrt, `TERM=linux`,
   **`/bin/ls` красит вывод цветом даже без tty** (`ESC[1;32m…ESC[0m`) — см. §MCU log в
-  `TBOX_REMOTE_CONTROL_RU.md` (`ls --color=never`). На ГУ подключение работает потому, что Monitor
-  использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`).
+   `TBOX_REMOTE_CONTROL_RU.md` (`ls --color=never`). На ГУ подключение работает потому, что Monitor
+   использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`).
+ - **UDP до TBox с ПК в конфигурации `PID_7252` не идёт (02.12.2026).** ADB-канал при этом жив
+   (`123456789ABCD device`, root shell), но сетевого пути нет: RNDIS-адаптер `MI_00`
+   (`USB\VID_2949&PID_7252&MI_00`, `rndismp`/`usb_8023`, «Подключение по локальной сети 4») в
+   **`CM_PROB_FAILED_START`**, IPv4 `192.168.225.x` на ПК нет, маршрут к `192.168.225.1` уходит в
+   default route (`192.168.1.1`), `ping` — 100 % потерь. На самом TBox `br-lan 192.168.225.1/24`
+   поднят, но `NO-CARRIER`; `gate` слушает UDP `0.0.0.0:50047` (и `50032…50056`). Проверено
+   с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
+   (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
+   TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
+   Поэтому read-only проверки CRT (DID `0x232`, напряжения) со стенда — только через ГУ/tbox-proxy
+   (вкладка «Эксперименты» → hex-поле) либо после поднятия RNDIS/ECM-драйвера (пункты 2–3 ниже).
+   Готовый скрипт для ПК, когда сеть появится: `python tools/tbox_crt_did_probe.py` (read-only CRT
+   GetDid `0x47`, кадры по `TboxProtocol.fillHeader`, XOR с индекса 9; stdlib only).
 
 Вывод: «раньше ethernet с TBox работал» относится к **машинному** TBox (`38851711`, RNDIS; 15.09.2026 его
 интерфейсы с порта `6&21801C3C` были удалены из `setupapi.dev.log`). Стендовый `96071A5F` — другой
