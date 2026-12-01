@@ -206,41 +206,64 @@ APP шлёт удалённое управление как CRT `0x26` с кад
 | `0x32…0x3A` | *(без имени)* | PACK | `0x37`/`0x39` — отдельные handlers |
 | `0x64`/`0x65`/`0x67` | *(без имени)* | PACK | `0x66` — DEFAULT |
 
-**MCU firmware (`TBOX_VP.bin`, 1 MiB):** образ VP на **RH850F1K** (`R7F7015813`),
+**MCU firmware (`TBOX_VP.bin`, 1 MiB):** образ VP на **RH850F1K** (`R7F7015813`),
 стек `Core_V3_0_10` / JX65 (`CanFD/rscan`, CanTp, Dcm). Копия:
 `ydsdata/bakup/TBOX_VP.bin` (= `D:\Tools\1\Dashing\CAN\TBOX_VP.bin`).
 
-Кадр 45 байт кладётся в `buf+5`; switch по `frame[0]` (`cmp ≤0x3A`, JT `@0x9E008`).
+**VPswitch идёт по СВОИМ типам**, не по `RemoteControlCmdType`: `0x00` ENGINE,
+`0x02` LOCK, `0x03` FIND, `0x04` WINDOWS, `0x05` ROOF/DWM, `0x06` SEAT, `0x0A` PUR,
+`0x18`/`0x1A`/`0x1B` SCENE, `0x32` STEERING, `0x34` STERILIZE, `0x35`/`0x36` REPID,
+`0x38`/`0x39`/`0x3A` windows-all. EXEC — `FUN_0009dfc6` (JT `@0x9e008`, 59 веток),
+CHECK — `FUN_0009ec5c` (JT `@0x9ec98`), RESULT — `FUN_0009fbde` (JT `@0x9fc3e`),
+state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полный разбор:
+[TBOX_REMOTE_CONTROL_RU.md](TBOX_REMOTE_CONTROL_RU.md).
 
-| Opcode | MCU handler | Наблюдение |
-|--------|-------------|------------|
-| `0x02` FRONT_LIGHT | active | Com **`0x183`** → IPdu **`0x39`** → CAN **`0x315`** bits `[10:11]`; param`1`→val`1`, param`0`→val`2` |
-| `0x14` LOCK | **nop** (`dispose`) | как APP DEFAULT; BLE — отдельный remap |
-| `0x20` ENGINE | **nop** на этом path | лог `VCTRL_TYPE_ENGINE` есть у handler `0x00` / BLE |
-| `0x00…0x0A`, `0x18`, `0x1A`, `0x1E`, `0x32…36/38…3A` | active | Com ids кластера `0x180…0x1C2` |
-| прочие named | shared dispose | см. `CrtVctrlProtocol.MCU_ACTIVE_OPCODES` |
+| VP type | MCU handler | Com/DID | Наблюдение |
+|---------|-------------|---------|------------|
+| `0x00` ENGINE | active | **`0x189`** ← `1` ON / `2` OFF | `[1]==1` → ON; иначе OFF; CHECK ждёт `0x33` |
+| `0x02` LOCK | **active** | **`0x183`** ← `1` unlock / `2` lock + `0x18b` ← `~v` | `[1]`: `1`=unlock, `0`=lock; CHECK ждёт `0xe6` |
+| `0x02` FRONT_LIGHT (APP) | active | **`0x183`** → IPdu **`0x39`** → CAN **`0x315`** bits `[10:11]`; param`1`→val`1`, param`0`→val`2` | тот же DID, что и LOCK (в VP `0x02` = LOCK) |
+| `0x03` FIND | active | `0x187` ← 1 | |
+| `0x04` WINDOWS | active | `0x180/0x181/0x184/0x185` | |
+| `0x05` ROOF/DWM | active | `0x182` | |
+| `0x06` SEAT | active | `0x186` | |
+| `0x0A` PUR/FAN | active | `0x18e` | |
+| `0x1B` SCENE | active | `0x1c1` | |
+| `0x32` STEERING | active | `0x1bb/0x1bc` → `0x1c2` | |
+| `0x34` STERILIZE | active | `0x1be` | |
+| `0x35`/`0x36` REPID | active | `0x191`/`0x194` | |
+| APP `0x14` LOCK / `0x20` ENGINE | **nop** (`return`) | — | VP-switch не знает APP-типов; APP их и не шлёт (DEFAULT) |
 
-### FRONT_LIGHT → Com / CAN (VP Com-таблицы)
+Условия VP перед EXEC: CAN NM wakeup → напряжение (`FUN_0009db92`) → **Remote Mode**
+(`FUN_0009dbda`, DID `0x232` ∈ {1,2}; иначе `CTRL_NOREMOTEMODE` `0x6f`) → keystate.
+**Вывод:** для LOCK/ENGINE ГУ должен слать CRT `0x26` **напрямую** с VP-типами
+(`[0]=0x02`/`0x00`, `[1]=1/0`), минуя APP jump table (`recv_cmd_vctrl`).
+
+### Тип `0x02` → Com `0x183` / CAN `0x315` — это **LOCK**, не FRONT_LIGHT
 
 В `TBOX_VP.bin` нет ASCII-имён `Com_Tx_*` (символы сострижены). Привязка по
 дескриптору сигнала и таблице IPdu:
 
 | Поле | Значение | Где в образе |
 |------|----------|--------------|
-| Logical name | **`FRONT_LIGHT`** (= VCTL opcode / `RemoteControlCmdType`) | — |
-| ComSignalId | **`0x183`** | handler `@0x9E264` (`MOVEA`); record `@0x6d640`; ptr table `@0x71a48[0x183]`→`@0x6d648` |
+| VP type | **`0x02`** = LOCK (RESULT-ветка `0x386` = `"[BLE][VCTL] lock ctrl success"`) | EXEC case `0x26c` (`@0x9e274`) |
+| ComSignalId | **`0x183`** | `MOVEA 0x183` в EXEC; record `@0x6d640`; ptr table `@0x71a48[0x183]`→`@0x6d648` |
 | ComIPduHandleId | **`0x39`** | поле record+0 |
 | Bit layout | start **10**, end **11**, len **2** | record+8…+12 |
 | CAN ID / DLC | **`0x315`**, DLC **8** | Com IPdu table `@0x6307c` entry `[0x39]` (+28 = CanId) |
-| Values | on=`1`, off=`2` | VCTL param `@[9]` → Com set |
+| Values | `[1]=1`→**`0x183←1` (UNLOCK)**, `[1]=0`→**`0x183←2` (LOCK)**; затем `0x18b ← ~v` | EXEC `local_34[0]` = кадр `[1]` |
+
+**Внимание:** APP-имя `0x02` = `FRONT_LIGHT`, но VP трактует тип `0x02` как **LOCK**.
+Исторические Monitor `ACTION_OPEN`/`ACTION_CLOSE` (`frame[9]=1`/`0`) реально управляют
+**центральным замком** (unlock/lock), а не светом. CHECK ждёт DID `0xe6` (состояние замков).
 
 Соседи того же IPdu `0x39` / CAN `0x315` (другие VCTL Com ids): `0x181…0x18b`
 (биты 3…63). IPdu `0x38` → CAN `0x301` (только `0x180`); `0x3A` → CAN `0x320`.
 
-В MCU также VCTL-логи `lock/windows/dwm/trunk/findcar/engine ctrl success` (в т.ч. BLE
-`recv_BleVctrlCmd`, JT 1…0x16). Предварительный разбор CRT `0x15`/`0x16` — в
-`D:\Tools\1\Dashing\CAN\`; старый `TBOX_VP_bin_analysis.md` ошибочно считал образ
-«дампом» и частоту байт `0x10…0x17` командами CRT.
+BLE-путь: `recv_BleVctrlCmd` (`FUN_0009e9ee`) remap 1→`[0]=2,[0xf]=0` (unlock),
+2→`[0]=2,[0xf]=1` (lock), 3→`[0]=0,[9]=1` (engine on), 4→`[0]=0,[9]=0` (off); в EXEC
+BLE-ветка `0x136←1/2`. Предварительный разбор CRT `0x15`/`0x16` — в `D:\Tools\1\Dashing\CAN\`;
+старый `TBOX_VP_bin_analysis.md` ошибочно считал образ «дампом».
 
 ---
 

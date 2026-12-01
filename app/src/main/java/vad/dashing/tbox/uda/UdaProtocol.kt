@@ -170,17 +170,26 @@ object UdaProtocol {
  * ## Monitor OPEN/CLOSE
  *
  * Historical `ACTION_CLOSE` / `ACTION_OPEN` use opcode **`0x02` = FRONT_LIGHT**
- * with `frame[9]=0` / `1` — not LOCK (`0x14`).
+ * with `frame[9]=0` / `1`. **But VP treats type `0x02` as LOCK** (see below), so
+ * those intents actually lock/unlock the central locking (`0x183←2` / `0x183←1`).
  *
  * ## MCU (`TBOX_VP.bin`, RH850F1K)
  *
- * VP stores the 45-byte frame at `buf+5`, then switches on `frame[0]` (`0..0x3A`,
- * table `@0x9E008`). **FRONT_LIGHT** handler writes Com signal **`0x183`** with
- * value `1` (on, param=1) or `2` (off, param=0). That signal lives on ComIPdu
- * handle **`0x39`** → CAN **`0x315`** DLC8, bits **`[10:11]`** (no ARXML symbol
- * in the binary; logical name = `FRONT_LIGHT`). **LOCK (`0x14`)** on this path is
- * a no-op (`dispose`/return) — same effective dead-end as APP jump-table DEFAULT;
- * BLE has a separate remapped path that can still log `lock ctrl success`.
+ * VP **switches on its own type table**, not on `RemoteControlCmdType`:
+ * `0x00` ENGINE, `0x02` LOCK, `0x03` FIND, `0x04` WINDOWS, `0x05` ROOF/DWM,
+ * `0x06` SEAT, `0x0A` PUR, `0x1B` SCENE, `0x32` STEERING, `0x34` STERILIZE,
+ * `0x35`/`0x36` REPID, `0x38`/`0x39`/`0x3A` windows-all. EXEC `FUN_0009dfc6`
+ * (JT `@0x9e008`), CHECK `FUN_0009ec5c`, RESULT `FUN_0009fbde`, state machine
+ * `FUN_000a054c`. See docs/TBOX_REMOTE_CONTROL_RU.md.
+ *
+ * - **LOCK (`0x02`)**: `[1]=1` → DID `0x183←1` (UNLOCK), `[1]=0` → `0x183←2` (LOCK),
+ *   then `0x18b←~v`. CHECK waits DID `0xe6`.
+ * - **ENGINE (`0x00`)**: `[1]=1` → DID `0x189←1` (ON), else `0x189←2` (OFF). CHECK waits `0x33`.
+ * - Gate before EXEC: CAN NM wakeup → voltage → **Remote Mode (DID `0x232` ∈ {1,2})**,
+ *   else `CTRL_NOREMOTEMODE` (`0x6f`).
+ *
+ * So LOCK/ENGINE must be sent as raw CRT `0x26` with **VP types** (`0x02`/`0x00`)
+ * and the param at `frame[1]` — APP's `0x14`/`0x20` never reach the MCU.
  */
 object CrtVctrlProtocol {
     const val CRT_CMD_VCTRL: Byte = 0x26
@@ -188,6 +197,9 @@ object CrtVctrlProtocol {
 
     /** Primary parameter byte used by many simple cmds (FRONT_LIGHT, WINDOWS, POWER_ON_OFF, …). */
     const val OFF_PARAM0 = 9
+
+    /** VP-side parameter byte: EXEC reads the frame with offset 1 (`local_34[0]` = frame `[1]`). */
+    const val VP_OFF_PARAM0 = 1
 
     // --- RemoteControlCmdType (frame[0]) ---
     const val WINDOWS = 0x00
@@ -240,6 +252,33 @@ object CrtVctrlProtocol {
     const val HU_AWAKEN = 0x2E
     const val GREENCABIN_MANUAL = 0x2F
 
+    // --- VP internal VCTRL types (TBOX_VP.bin EXEC switch, frame[0]) ---
+    // Different numbering from RemoteControlCmdType! See docs/TBOX_REMOTE_CONTROL_RU.md.
+    const val VP_ENGINE = 0x00
+    const val VP_AIRCOND = 0x01
+    const val VP_LOCK = 0x02
+    const val VP_FIND = 0x03
+    const val VP_WINDOWS = 0x04
+    const val VP_ROOF_DWM = 0x05
+    const val VP_SEAT = 0x06
+    const val VP_AUTOAIR = 0x09
+    const val VP_PUR_FAN = 0x0A
+    const val VP_SCENE = 0x1B
+    const val VP_STEERING = 0x32
+    const val VP_STERILIZE = 0x34
+    const val VP_REPID_HEAT = 0x35
+    const val VP_REPID_COOL = 0x36
+
+    /** Com signal DID written by VP for LOCK (`0x183`): 1 = unlock, 2 = lock. */
+    const val VP_LOCK_DID = 0x183
+    const val VP_LOCK_VAL_UNLOCK = 1
+    const val VP_LOCK_VAL_LOCK = 2
+
+    /** Com signal DID written by VP for ENGINE (`0x189`): 1 = on, 2 = off. */
+    const val VP_ENGINE_DID = 0x189
+    const val VP_ENGINE_VAL_ON = 1
+    const val VP_ENGINE_VAL_OFF = 2
+
     /**
      * Opcodes with a non-DEFAULT arm in APP `recv_cmd_vctrl` (this firmware).
      * Everything else in `0..0x67` hits DEFAULT (return, no MCU send).
@@ -255,15 +294,14 @@ object CrtVctrlProtocol {
     )
 
     /**
-     * Opcodes with a dedicated non-default arm in MCU VP jump table `@0x9E008`
-     * (this `TBOX_VP.bin`). Others (incl. LOCK/ENGINE/WINDOW_ALL) hit shared
-     * `dispose` return on that path.
+     * VP internal types with a non-default arm in the MCU EXEC jump table `@0x9e008`
+     * (`TBOX_VP.bin`, this firmware). These are **VP numbering**, not RemoteControlCmdType.
+     * APP types `0x14` (LOCK) / `0x20` (ENGINE) are unknown to VP (default `return`).
      */
-    val MCU_ACTIVE_OPCODES: Set<Int> = setOf(
-        WINDOWS, GET_TBOX_LOG, FRONT_LIGHT, AIR_CONDITION_LEVEL, SCENE_CTRL, DEFROSTING,
-        LIGHT_SHOW_CTRL, CLEAN_FAULT_CODE, POWER_ON_OFF, FIND_VEHICLE, SEAT_VEN,
-        DOWNLOAD_CERTIFICATE, AIR_CONDITION, WRITE_VIN,
-        0x32, 0x33, 0x34, 0x35, 0x36, 0x38, 0x39, 0x3A,
+    val VP_ACTIVE_TYPES: Set<Int> = setOf(
+        VP_ENGINE, VP_AIRCOND, VP_LOCK, VP_FIND, VP_WINDOWS, VP_ROOF_DWM, VP_SEAT,
+        0x07, 0x08, VP_AUTOAIR, VP_PUR_FAN, 0x18, 0x1A, VP_SCENE, 0x1D,
+        VP_STEERING, 0x33, VP_STERILIZE, VP_REPID_HEAT, VP_REPID_COOL, 0x38, 0x39, 0x3A,
     )
 
     /** Com signal id used by MCU FRONT_LIGHT handler (`MOVEA 0x183` → Com set). */
@@ -386,18 +424,36 @@ object CrtVctrlProtocol {
             it[OFF_PARAM0 + 2] = param2.toByte()
         }
 
-    /** Experimental: LOCK hits DEFAULT in APP jump table (MQTT path does not send). */
+    /**
+     * VP-side simple command: the VP EXEC switch reads its parameter from **frame[1]**
+     * (`local_34[0]` in `FUN_0009dfc6`), not from `frame[9]` like the APP packing.
+     */
+    fun buildVpSimple(vpType: Int, param: Int): ByteArray {
+        require(param in 0..0xFF)
+        return buildFrame(vpType).also { it[VP_OFF_PARAM0] = param.toByte() }
+    }
+
+    /** VP LOCK (`0x02`): `unlock=true` → `frame[1]=1` → DID `0x183←1`; else `0x183←2`. */
+    fun buildVpLock(unlock: Boolean): ByteArray =
+        buildVpSimple(VP_LOCK, if (unlock) 1 else 0)
+
+    /** VP ENGINE (`0x00`): `on=true` → `frame[1]=1` → DID `0x189←1`; else `0x189←2`. */
+    fun buildVpEngine(on: Boolean): ByteArray =
+        buildVpSimple(VP_ENGINE, if (on) 1 else 0)
+
+    /** APP-type LOCK (`0x14`): DEFAULT in APP jump table — only useful as raw CRT `0x26`. */
     fun buildLock(param0: Int): ByteArray = buildSimple(LOCK, param0)
 
-    /** Experimental: ENGINE hits DEFAULT + fails IsValid on this build. */
+    /** APP-type ENGINE (`0x20`): DEFAULT + fails IsValid — only useful as raw CRT `0x26`. */
     fun buildEngine(param0: Int): ByteArray = buildSimple(ENGINE, param0)
 
     /**
      * Historical aliases for [BackgroundService] ACTION_CLOSE / ACTION_OPEN.
-     * These are **FRONT_LIGHT** off/on, not door LOCK.
+     * Wire type is `0x02` which **VP interprets as LOCK** (not FRONT_LIGHT), and VP
+     * reads the parameter from `frame[1]`. Kept for callers; see [buildVpLock].
      */
-    fun buildLockClose(): ByteArray = buildFrontLight(on = false)
+    fun buildLockClose(): ByteArray = buildVpLock(unlock = false)
 
-    fun buildLockOpen(): ByteArray = buildFrontLight(on = true)
+    fun buildLockOpen(): ByteArray = buildVpLock(unlock = true)
 }
 

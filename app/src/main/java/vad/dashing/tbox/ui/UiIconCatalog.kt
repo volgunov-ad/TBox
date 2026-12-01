@@ -112,6 +112,7 @@ object UiIconCatalog {
             R.string.tab_car_settings,
             R.drawable.ic_tab_car_settings,
         )
+        addIcon("menu.tab.experiments", UiIconCategory.NAVIGATION, R.string.tab_experiments)
 
         addIcon(
             MAIN_SCREEN_SETTINGS,

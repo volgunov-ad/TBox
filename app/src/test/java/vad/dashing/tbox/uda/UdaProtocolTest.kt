@@ -72,16 +72,26 @@ class UdaProtocolTest {
     }
 
     @Test
-    fun crtVctrl_frontLight_aliasesHistoricalOpenClose() {
+    fun crtVctrl_openClose_useVpLockTypeAndParamAtOffset1() {
         val off = CrtVctrlProtocol.buildLockClose()
         val on = CrtVctrlProtocol.buildLockOpen()
-        assertEquals(CrtVctrlProtocol.FRONT_LIGHT, off[0].toInt() and 0xFF)
-        assertEquals(0, off[CrtVctrlProtocol.OFF_PARAM0].toInt())
-        assertEquals(CrtVctrlProtocol.FRONT_LIGHT, on[0].toInt() and 0xFF)
-        assertEquals(1, on[CrtVctrlProtocol.OFF_PARAM0].toInt())
-        assertEquals("FRONT_LIGHT", CrtVctrlProtocol.nameOf(CrtVctrlProtocol.FRONT_LIGHT))
+        assertEquals(CrtVctrlProtocol.VP_LOCK, off[0].toInt() and 0xFF)
+        assertEquals(0, off[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
+        assertEquals(CrtVctrlProtocol.VP_LOCK, on[0].toInt() and 0xFF)
+        assertEquals(1, on[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
+        assertEquals(CrtVctrlProtocol.VP_LOCK_VAL_LOCK, CrtVctrlProtocol.VP_LOCK_VAL_UNLOCK + 1)
         assertEquals("LOCK", CrtVctrlProtocol.nameOf(CrtVctrlProtocol.LOCK))
         assertEquals("ENGINE", CrtVctrlProtocol.nameOf(CrtVctrlProtocol.ENGINE))
+    }
+
+    @Test
+    fun crtVctrl_vpEngine_paramAtOffset1() {
+        val on = CrtVctrlProtocol.buildVpEngine(on = true)
+        val off = CrtVctrlProtocol.buildVpEngine(on = false)
+        assertEquals(CrtVctrlProtocol.VP_ENGINE, on[0].toInt() and 0xFF)
+        assertEquals(1, on[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
+        assertEquals(0, off[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
+        assertEquals(CrtVctrlProtocol.FRAME_SIZE, on.size)
     }
 
     @Test
@@ -91,8 +101,12 @@ class UdaProtocolTest {
         assertTrue(CrtVctrlProtocol.ENGINE !in CrtVctrlProtocol.APP_PACKED_OPCODES)
         assertTrue(CrtVctrlProtocol.ENGINE in CrtVctrlProtocol.ISVALID_REJECTS_NAMED)
         assertEquals(48, CrtVctrlProtocol.NAMES.size)
-        assertTrue(CrtVctrlProtocol.FRONT_LIGHT in CrtVctrlProtocol.MCU_ACTIVE_OPCODES)
-        assertTrue(CrtVctrlProtocol.LOCK !in CrtVctrlProtocol.MCU_ACTIVE_OPCODES)
+        assertTrue(CrtVctrlProtocol.VP_LOCK in CrtVctrlProtocol.VP_ACTIVE_TYPES)
+        assertTrue(CrtVctrlProtocol.VP_ENGINE in CrtVctrlProtocol.VP_ACTIVE_TYPES)
+        assertTrue(CrtVctrlProtocol.LOCK !in CrtVctrlProtocol.VP_ACTIVE_TYPES)
+        assertTrue(CrtVctrlProtocol.ENGINE !in CrtVctrlProtocol.VP_ACTIVE_TYPES)
+        assertEquals(0x183, CrtVctrlProtocol.VP_LOCK_DID)
+        assertEquals(0x189, CrtVctrlProtocol.VP_ENGINE_DID)
         assertEquals(0x183, CrtVctrlProtocol.MCU_FRONT_LIGHT_COM_ID)
         assertEquals(0x39, CrtVctrlProtocol.MCU_FRONT_LIGHT_COM_IPDU)
         assertEquals(0x315, CrtVctrlProtocol.MCU_FRONT_LIGHT_CAN_ID)

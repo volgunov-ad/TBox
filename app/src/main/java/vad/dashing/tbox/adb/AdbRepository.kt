@@ -103,6 +103,18 @@ object AdbRepository {
         val lastError: String? = null,
     )
 
+    /**
+     * TBox MCU log download (`/ydsdata/mmc0/log/mculog` → `Downloads/tbox_mcu_log/<stamp>/`).
+     * Session-only; one run at a time, exclusive vs logcat / scripts.
+     */
+    data class McuLogCaptureState(
+        val active: Boolean = false,
+        val dirPath: String? = null,
+        val filesDone: Int = 0,
+        val bytesWritten: Long = 0L,
+        val lastError: String? = null,
+    )
+
     private const val MAX_LOG_LINES = 500
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -112,12 +124,14 @@ object AdbRepository {
     private val _consoleLog = MutableStateFlow<List<String>>(emptyList())
     private val _scriptRun = MutableStateFlow(ScriptRunState())
     private val _logcatCapture = MutableStateFlow(LogcatCaptureState())
+    private val _mcuLogCapture = MutableStateFlow(McuLogCaptureState())
 
     val state: StateFlow<State> = _state.asStateFlow()
     val usbCandidates: StateFlow<List<UsbCandidate>> = _usbCandidates.asStateFlow()
     val consoleLog: StateFlow<List<String>> = _consoleLog.asStateFlow()
     val scriptRun: StateFlow<ScriptRunState> = _scriptRun.asStateFlow()
     val logcatCapture: StateFlow<LogcatCaptureState> = _logcatCapture.asStateFlow()
+    val mcuLogCapture: StateFlow<McuLogCaptureState> = _mcuLogCapture.asStateFlow()
 
     @Volatile private var initialized = false
     private lateinit var appContext: Context
@@ -133,6 +147,8 @@ object AdbRepository {
     private var logcatJob: Job? = null
     private val logcatStopRequested = AtomicBoolean(false)
     private val logcatExclusive = AtomicBoolean(false)
+    private var mcuLogJob: Job? = null
+    private val mcuLogStopRequested = AtomicBoolean(false)
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -317,9 +333,11 @@ object AdbRepository {
     fun disconnect() {
         cancelScriptRun(ScriptOutcome.CANCELLED)
         requestLogcatStop()
+        mcuLogStopRequested.set(true)
         scope.launch {
-            // Unblock a stuck logcat stream before tearing down the transport.
+            // Unblock a stuck logcat / MCU log stream before tearing down the transport.
             awaitLogcatJob()
+            awaitMcuLogJob()
             mutex.withLock {
                 val endpoint = _state.value.endpoint
                 AdbShutdownGate.withIntentionalTransportClose {
@@ -335,7 +353,9 @@ object AdbRepository {
         if (!isAffectedByLocalAdbdRestart(_state.value)) return
         cancelScriptRun(ScriptOutcome.CANCELLED)
         requestLogcatStop()
+        mcuLogStopRequested.set(true)
         awaitLogcatJob()
+        awaitMcuLogJob()
         mutex.withLock {
             if (connection == null) return@withLock
             val endpoint = _state.value.endpoint
@@ -359,8 +379,8 @@ object AdbRepository {
             appendLog("Script run in progress — shell field blocked")
             return
         }
-        if (logcatExclusive.get() || _logcatCapture.value.active) {
-            appendLog("Logcat capture in progress — shell field blocked")
+        if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) {
+            appendLog("Logcat / MCU log capture in progress — shell field blocked")
             return
         }
         scope.launch {
@@ -377,7 +397,7 @@ object AdbRepository {
     fun startScript(commands: List<String>): Boolean {
         if (commands.isEmpty()) return false
         if (_scriptRun.value.active) return false
-        if (logcatExclusive.get() || _logcatCapture.value.active) return false
+        if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) return false
         if (_state.value.phase != Phase.CONNECTED || connection == null) return false
         scriptStopRequested.set(false)
         scriptFailureDecision = null
@@ -394,7 +414,8 @@ object AdbRepository {
         return true
     }
 
-    fun isLogcatCapturing(): Boolean = _logcatCapture.value.active || logcatExclusive.get()
+    fun isLogcatCapturing(): Boolean =
+        _logcatCapture.value.active || _mcuLogCapture.value.active || logcatExclusive.get()
 
     /**
      * Starts full logcat capture (`logcat -v threadtime`) to Downloads.
@@ -404,6 +425,7 @@ object AdbRepository {
     fun startLogcatCapture(clearBufferFirst: Boolean): String? {
         if (!initialized) return "not initialized"
         if (_logcatCapture.value.active || logcatExclusive.get()) return "already recording"
+        if (_mcuLogCapture.value.active) return "MCU log download in progress"
         if (_scriptRun.value.active) return "script is running"
         if (_state.value.phase != Phase.CONNECTED || connection == null) return "not connected"
         val file = createLogcatFile() ?: run {
@@ -435,6 +457,43 @@ object AdbRepository {
         if (!_logcatCapture.value.active && logcatJob == null) return
         requestLogcatStop()
         appendLog("Logcat: stop requested")
+    }
+
+    /**
+     * Downloads the TBox MCU logs (`/ydsdata/mmc0/log/mculog`, `.log` files) through the live ADB
+     * connection (USB or TCP) into `Downloads/tbox_mcu_log/<yyyyMMdd_HHmmss>/`.
+     *
+     * Each file is streamed with `cat` and written byte-for-byte (no text decoding).
+     * Returns null when started, otherwise the reason it did not start.
+     */
+    fun startMcuLogCapture(): String? {
+        if (!initialized) return "not initialized"
+        if (_mcuLogCapture.value.active) return "already downloading"
+        if (_logcatCapture.value.active || logcatExclusive.get()) return "already recording"
+        if (_scriptRun.value.active) return "script is running"
+        if (_state.value.phase != Phase.CONNECTED || connection == null) return "not connected"
+        val dir = createMcuLogDir() ?: run {
+            _mcuLogCapture.value = McuLogCaptureState(
+                active = false,
+                lastError = "cannot create Downloads folder",
+            )
+            appendLog("MCU log: cannot create Downloads folder")
+            return "cannot create Downloads folder"
+        }
+        _mcuLogCapture.value = McuLogCaptureState(active = true, dirPath = dir.absolutePath)
+        appendLog("MCU log: downloading → ${dir.name}")
+        TboxRepository.addLog("INFO", JOURNAL_TAG, "MCU log download start: ${dir.absolutePath}")
+        mcuLogJob = scope.launch {
+            runMcuLogCapture(dir)
+        }
+        return null
+    }
+
+    /** Request stop of an active MCU log download (current `cat` ends via CLSE). */
+    fun stopMcuLogCapture() {
+        if (!_mcuLogCapture.value.active && mcuLogJob == null) return
+        mcuLogStopRequested.set(true)
+        appendLog("MCU log: stop requested")
     }
 
     /** Request stop of remaining commands (current command still finishes). */
@@ -506,8 +565,8 @@ object AdbRepository {
                 block = block,
             )
         }
-        // Logcat holds the live shell stream; never reuse that connection mid-capture.
-        if (logcatExclusive.get() || _logcatCapture.value.active) {
+        // Logcat / MCU log holds the live shell stream; never reuse that connection mid-capture.
+        if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) {
             return AdbExclusiveTcpShell.openEphemeral(
                 host = host,
                 port = port,
@@ -520,7 +579,7 @@ object AdbRepository {
             )
         }
         return mutex.withLock {
-            if (logcatExclusive.get() || _logcatCapture.value.active) {
+            if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) {
                 return@withLock AdbExclusiveTcpShell.openEphemeral(
                     host = host,
                     port = port,
@@ -607,6 +666,20 @@ object AdbRepository {
         // Prefer clean CLSE stop; if still stuck, intentional close unblocks receive.
         if (job.isActive) {
             requestLogcatStop()
+            val joined = withTimeoutOrNull(2_000L) { job.join() }
+            if (joined == null && job.isActive) {
+                AdbShutdownGate.withIntentionalTransportClose {
+                    runCatching { connection?.close() }
+                }
+                runCatching { job.join() }
+            }
+        }
+    }
+
+    private suspend fun awaitMcuLogJob() {
+        val job = mcuLogJob ?: return
+        if (job.isActive) {
+            mcuLogStopRequested.set(true)
             val joined = withTimeoutOrNull(2_000L) { job.join() }
             if (joined == null && job.isActive) {
                 AdbShutdownGate.withIntentionalTransportClose {
@@ -772,13 +845,199 @@ object AdbRepository {
         }
     }
 
+    private fun setMcuLogErrorIfNone(message: String) {
+        val current = _mcuLogCapture.value
+        if (current.lastError == null) {
+            _mcuLogCapture.value = current.copy(lastError = message)
+        }
+    }
+
+    private fun downloadsDir(): File =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        } else {
+            File(Environment.getExternalStorageDirectory(), "Download")
+        }
+
+    private fun createMcuLogDir(): File? {
+        return try {
+            val root = File(downloadsDir(), AdbMcuLogCapture.DIR_NAME)
+            if (!root.exists()) root.mkdirs()
+            var dir = File(root, AdbMcuLogCapture.sessionDirName(System.currentTimeMillis()))
+            var n = 2
+            while (dir.exists()) {
+                dir = File(root, "${AdbMcuLogCapture.sessionDirName(System.currentTimeMillis())}_$n")
+                n++
+            }
+            if (!dir.mkdirs()) return null
+            dir
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun runMcuLogCapture(dir: File) {
+        var filesDone = 0
+        var bytesWritten = 0L
+        val stopNow: () -> Boolean = { mcuLogStopRequested.get() || AdbShutdownGate.isAppShuttingDown() }
+
+        fun handleTransportFailure(error: Throwable) {
+            val previous = _state.value
+            val gone = previous.transport == TransportType.USB &&
+                connectedUsbDeviceId?.let { findUsbDevice(it) == null } == true
+            closeConnection(deviceGone = gone)
+            val message = error.message ?: error.javaClass.simpleName
+            if (AdbIoErrors.isBenignDisconnectMessage(message) &&
+                AdbShutdownGate.shouldSuppressBenignDisconnect()
+            ) {
+                _state.value = State()
+                appendLog("Disconnected ($message)")
+                TboxRepository.addLog("DEBUG", JOURNAL_TAG, "Disconnected ($message)")
+            } else {
+                setError(previous.transport, previous.endpoint, message)
+            }
+        }
+
+        try {
+            val active = mutex.withLock {
+                connection.takeIf { _state.value.phase == Phase.CONNECTED }
+            }
+            if (active == null) {
+                appendLog("MCU log: not connected")
+                setMcuLogErrorIfNone("not connected")
+                return
+            }
+            if (!logcatExclusive.compareAndSet(false, true)) {
+                appendLog("MCU log: ADB is busy")
+                setMcuLogErrorIfNone("ADB is busy")
+                return
+            }
+            try {
+                val listed: List<String> = mutex.withLock {
+                    if (connection !== active || _state.value.phase != Phase.CONNECTED) {
+                        return@withLock emptyList()
+                    }
+                    appendLog("$ ${AdbMcuLogCapture.listCommand()}")
+                    runCatching { active.execute(AdbMcuLogCapture.listCommand()) }
+                        .fold(
+                            onSuccess = { result ->
+                                appendOutput(result.stderr)
+                                AdbMcuLogCapture.parseListedFileNames(result.stdout)
+                                    .take(AdbMcuLogCapture.MAX_FILES)
+                            },
+                            onFailure = { error ->
+                                handleTransportFailure(error)
+                                emptyList()
+                            },
+                        )
+                }
+                if (listed.isEmpty()) {
+                    appendLog("MCU log: no *.log files in ${AdbMcuLogCapture.REMOTE_DIR}")
+                    setMcuLogErrorIfNone("no *.log files on TBox")
+                    return
+                }
+                appendLog("MCU log: ${listed.size} file(s)")
+                for (remoteName in listed) {
+                    if (stopNow()) break
+                    val target = File(dir, remoteName)
+                    var fileBytes = 0L
+                    var overLimit = false
+                    var writeFailed: String? = null
+                    FileOutputStream(target, false).use { fos ->
+                        val end = runCatching {
+                            active.streamShell(
+                                command = AdbMcuLogCapture.catCommand(remoteName),
+                                shouldStop = { stopNow() || overLimit },
+                                onStdout = { data ->
+                                    if (overLimit || data.isEmpty()) return@streamShell
+                                    try {
+                                        fos.write(data)
+                                        fileBytes += data.size
+                                        _mcuLogCapture.value = _mcuLogCapture.value.copy(
+                                            bytesWritten = bytesWritten + fileBytes,
+                                        )
+                                        if (fileBytes > AdbMcuLogCapture.MAX_FILE_BYTES) {
+                                            overLimit = true
+                                            appendLog("MCU log: $remoteName exceeds limit, truncated")
+                                        }
+                                    } catch (e: Exception) {
+                                        writeFailed = e.message ?: e.javaClass.simpleName
+                                        overLimit = true
+                                    }
+                                },
+                                onStderr = { data ->
+                                    val text = data.toString(Charsets.UTF_8)
+                                    if (text.isNotBlank()) appendOutput(text)
+                                },
+                            )
+                        }.fold(
+                            onSuccess = { it },
+                            onFailure = { error ->
+                                val message = error.message ?: error.javaClass.simpleName
+                                if (AdbIoErrors.isBenignDisconnectMessage(message) &&
+                                    (mcuLogStopRequested.get() || AdbShutdownGate.shouldSuppressBenignDisconnect())
+                                ) {
+                                    appendLog("MCU log: stopped ($message)")
+                                    AdbShellStreamEnd.Stopped
+                                } else if (AdbIoErrors.isBenignDisconnectMessage(message)) {
+                                    appendLog("MCU log: transport closed ($message)")
+                                    setMcuLogErrorIfNone("ADB connection closed ($message)")
+                                    AdbShellStreamEnd.Stopped
+                                } else {
+                                    appendLog("MCU log error: $message")
+                                    _mcuLogCapture.value = _mcuLogCapture.value.copy(lastError = message)
+                                    null
+                                }
+                            },
+                        )
+                        when (end) {
+                            is AdbShellStreamEnd.Completed -> end.exitCode?.let {
+                                if (it != 0) appendLog("MCU log: cat $remoteName exit code $it")
+                            }
+                            else -> Unit
+                        }
+                    }
+                    writeFailed?.let { setMcuLogErrorIfNone("write failed: $it") }
+                    if (overLimit && writeFailed == null) {
+                        setMcuLogErrorIfNone("$remoteName truncated at limit")
+                    }
+                    if (fileBytes > 0L) {
+                        bytesWritten += fileBytes
+                        filesDone++
+                        appendLog("MCU log: $remoteName ← $fileBytes bytes")
+                    } else if (writeFailed == null && !overLimit) {
+                        target.delete()
+                    }
+                }
+            } finally {
+                logcatExclusive.set(false)
+            }
+        } catch (e: CancellationException) {
+            appendLog("MCU log: cancelled")
+            throw e
+        } finally {
+            val path = dir.absolutePath
+            if (filesDone == 0) setMcuLogErrorIfNone("no data received")
+            appendLog("MCU log: done, $filesDone file(s), $bytesWritten bytes → $path")
+            TboxRepository.addLog(
+                "INFO",
+                JOURNAL_TAG,
+                "MCU log download end: $path files=$filesDone bytes=$bytesWritten",
+            )
+            _mcuLogCapture.value = _mcuLogCapture.value.copy(
+                active = false,
+                dirPath = path,
+                filesDone = filesDone,
+                bytesWritten = bytesWritten,
+            )
+            mcuLogStopRequested.set(false)
+            mcuLogJob = null
+        }
+    }
+
     private fun createLogcatFile(): File? {
         return try {
-            val savePath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
-            } else {
-                Environment.getExternalStorageDirectory().absolutePath + "/Download"
-            }
+            val savePath = downloadsDir().absolutePath
             val dir = File(savePath)
             if (!dir.exists()) dir.mkdirs()
             val wallMs = System.currentTimeMillis()
