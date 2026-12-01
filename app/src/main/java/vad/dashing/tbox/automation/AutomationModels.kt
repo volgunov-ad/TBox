@@ -308,6 +308,23 @@ enum class AutomationSignalId(
      * Unavailable until camd answers.
      */
     CAMD_OPEN_WINDOWS("camd_open_windows", AutomationSignalValueType.STATE),
+    /**
+     * Camera window 8 (front) from STATUS `windows=`.
+     * `on` when 8 is open, `off` when STATUS is present and 8 is not, Unavailable until camd answers.
+     */
+    CAMD_WINDOW_8("camd_window_8", AutomationSignalValueType.STATE),
+    /** Camera window 9 (rear). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_9("camd_window_9", AutomationSignalValueType.STATE),
+    /** Camera window 4 (left). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_4("camd_window_4", AutomationSignalValueType.STATE),
+    /** Camera window 5 (right). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_5("camd_window_5", AutomationSignalValueType.STATE),
+    /** Camera window 0 (cabin). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_0("camd_window_0", AutomationSignalValueType.STATE),
+    /** Camera window 1 (OMS). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_1("camd_window_1", AutomationSignalValueType.STATE),
+    /** Camera window 3 (DMS). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_3("camd_window_3", AutomationSignalValueType.STATE),
     APP_THEME_MODE("app_theme_mode", AutomationSignalValueType.STATE),
     APP_THEME("app_theme", AutomationSignalValueType.STATE),
     /** Head-unit screen backlight UI level 1…10 (not HUD / ICM). */

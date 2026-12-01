@@ -295,6 +295,14 @@ object AutomationParameterLabels {
         AutomationSignalId.CAMD_KEEP_AVM_ENABLED -> ruEn("Камеры ГУ: держать AVM выключенным", "HU Cameras: keep AVM off")
         AutomationSignalId.CAMD_AVM_STATE -> ruEn("Камеры ГУ: штатный AVM", "HU Cameras: stock AVM")
         AutomationSignalId.CAMD_OPEN_WINDOWS -> ruEn("Камеры ГУ: открытые окна", "HU Cameras: open windows")
+        AutomationSignalId.CAMD_WINDOW_8,
+        AutomationSignalId.CAMD_WINDOW_9,
+        AutomationSignalId.CAMD_WINDOW_4,
+        AutomationSignalId.CAMD_WINDOW_5,
+        AutomationSignalId.CAMD_WINDOW_0,
+        AutomationSignalId.CAMD_WINDOW_1,
+        AutomationSignalId.CAMD_WINDOW_3,
+        -> camdWindowOpenLabel(requireNotNull(camdWindowOpenSpec(signal)))
         AutomationSignalId.APP_THEME_MODE -> ruEn("Тема приложения: режим", "App theme: mode")
         AutomationSignalId.APP_THEME -> ruEn("Тема приложения: сейчас", "App theme: now")
         AutomationSignalId.HU_SCREEN_BRIGHTNESS -> ruEn("Яркость экрана ГУ", "HU screen brightness")

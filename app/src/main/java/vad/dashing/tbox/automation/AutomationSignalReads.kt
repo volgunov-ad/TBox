@@ -240,6 +240,12 @@ internal object AutomationSignalReads {
                     vad.dashing.tbox.CamdStatusRepository.status
                         .map(::camdOpenWindowsValue)
                         .distinctUntilChanged()
+                in CAMD_WINDOW_OPEN_SIGNAL_IDS -> {
+                    val cameraId = requireNotNull(camdWindowOpenSpec(key.signal)).cameraId
+                    vad.dashing.tbox.CamdStatusRepository.status
+                        .map { status -> camdWindowOpenValue(cameraId, status) }
+                        .distinctUntilChanged()
+                }
                 AutomationSignalId.TBOX_CONNECTED ->
                     TboxRepository.tboxConnected.map { connected ->
                         AutomationSignalValue.State(if (connected) "on" else "off")

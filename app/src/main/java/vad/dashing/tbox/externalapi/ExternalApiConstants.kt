@@ -3,12 +3,14 @@ package vad.dashing.tbox.externalapi
 object ExternalApiConstants {
     const val API_VERSION = 1
     /**
+     * 15 — per-window camd open signals `camd_window_8` / `9` / `4` / `5` / `0` / `1` / `3`
+     * (`on` when that id is in STATUS `windows=`).
      * 14 — HU load (`cpu_usage_percent`, `free_ram_percent`, `data_fill_percent`),
      * nav builtins `nav_home` / `nav_back`, and camd status
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 14
+    const val CATALOG_VERSION = 15
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

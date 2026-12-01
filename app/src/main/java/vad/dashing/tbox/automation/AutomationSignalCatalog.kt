@@ -1160,6 +1160,7 @@ object AutomationSignalCatalog {
                 "No value until camd replies STATUS.",
             ),
         ),
+        *camdWindowOpenDescriptors().toTypedArray(),
         state(
             AutomationSignalId.APP_THEME_MODE,
             ruEn("Тема приложения: режим", "App theme: mode"),
@@ -1907,6 +1908,13 @@ object AutomationSignalCatalog {
         AutomationSignalId.CAMD_KEEP_AVM_ENABLED,
         AutomationSignalId.CAMD_AVM_STATE,
         AutomationSignalId.CAMD_OPEN_WINDOWS,
+        AutomationSignalId.CAMD_WINDOW_8,
+        AutomationSignalId.CAMD_WINDOW_9,
+        AutomationSignalId.CAMD_WINDOW_4,
+        AutomationSignalId.CAMD_WINDOW_5,
+        AutomationSignalId.CAMD_WINDOW_0,
+        AutomationSignalId.CAMD_WINDOW_1,
+        AutomationSignalId.CAMD_WINDOW_3,
         -> AutomationSignalGroup.CAMERAS
         AutomationSignalId.FUEL_LEVEL_PERCENT_FILTERED,
         AutomationSignalId.FUEL_LEVEL_LITERS,
@@ -2165,7 +2173,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.CAMD_KEEP_AVM_ENABLED -> listOf("камеры", "avm", "удержание")
         AutomationSignalId.CAMD_AVM_STATE -> listOf("камеры", "avm", "круговой")
         AutomationSignalId.CAMD_OPEN_WINDOWS -> listOf("камеры", "окна", "открыты")
-        else -> emptyList()
+        else -> camdWindowOpenSpec(id)?.let { spec ->
+            listOf("камеры", "окно", spec.nameRu.lowercase(), "камера ${spec.cameraId}")
+        } ?: emptyList()
     }
 
     /** UI label for a state option; prefers catalog [AutomationSignalDescriptor.namedValues]. */
@@ -2202,7 +2212,56 @@ object AutomationSignalCatalog {
         -> "on"
         else -> get(signal).stateOptions.firstOrNull()
     }
+
+    private fun camdWindowOpenDescriptors(): List<AutomationSignalDescriptor> =
+        CAMD_WINDOW_OPEN_SPECS.map { spec ->
+            state(
+                spec.signal,
+                camdWindowOpenLabel(spec),
+                appOnly,
+                binaryStates,
+                typicalRange = ruEn(
+                    "on — окно «${spec.nameRu}» (вход ${spec.cameraId}) есть в STATUS windows=; ",
+                    "on — the ${spec.nameEn} window (input ${spec.cameraId}) is in STATUS windows=; ",
+                ) + ruEn(
+                    "off — STATUS есть, этого окна нет. Нет значения, пока camd не ответил. ",
+                    "off — STATUS is present and this window is not. No value until camd replies. ",
+                ) + ruEn(
+                    "Тот же опрос, что у camd_open_windows, раз в 5 с, службу не будит.",
+                    "Same poll as camd_open_windows, every 5 s; it does not wake the service.",
+                ),
+            )
+        }
 }
+
+/** Known camd window inputs from [vad.dashing.tbox.CAMD_WINDOW_CAMERA_IDS], one on/off signal each. */
+internal data class CamdWindowOpenSpec(
+    val cameraId: Int,
+    val signal: AutomationSignalId,
+    val nameRu: String,
+    val nameEn: String,
+)
+
+internal val CAMD_WINDOW_OPEN_SPECS: List<CamdWindowOpenSpec> = listOf(
+    CamdWindowOpenSpec(8, AutomationSignalId.CAMD_WINDOW_8, "передняя", "front"),
+    CamdWindowOpenSpec(9, AutomationSignalId.CAMD_WINDOW_9, "задняя", "rear"),
+    CamdWindowOpenSpec(4, AutomationSignalId.CAMD_WINDOW_4, "левая", "left"),
+    CamdWindowOpenSpec(5, AutomationSignalId.CAMD_WINDOW_5, "правая", "right"),
+    CamdWindowOpenSpec(0, AutomationSignalId.CAMD_WINDOW_0, "салон", "cabin"),
+    CamdWindowOpenSpec(1, AutomationSignalId.CAMD_WINDOW_1, "OMS", "OMS"),
+    CamdWindowOpenSpec(3, AutomationSignalId.CAMD_WINDOW_3, "DMS", "DMS"),
+)
+
+internal fun camdWindowOpenSpec(signal: AutomationSignalId): CamdWindowOpenSpec? =
+    CAMD_WINDOW_OPEN_SPECS.firstOrNull { it.signal == signal }
+
+internal val CAMD_WINDOW_OPEN_SIGNAL_IDS: Set<AutomationSignalId> =
+    CAMD_WINDOW_OPEN_SPECS.map { it.signal }.toSet()
+
+internal fun camdWindowOpenLabel(spec: CamdWindowOpenSpec): String = ruEn(
+    "Камеры ГУ: ${spec.nameRu} (${spec.cameraId})",
+    "HU Cameras: ${spec.nameEn} (${spec.cameraId})",
+)
 
 private fun formatNamedValues(values: List<AutomationSignalNamedValue>): String =
     values.joinToString { named ->

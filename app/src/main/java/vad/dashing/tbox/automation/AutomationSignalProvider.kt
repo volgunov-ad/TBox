@@ -516,6 +516,15 @@ internal fun camdOpenWindowsValue(status: CamdServiceStatus?): AutomationSignalV
     return AutomationSignalValue.State(status.windows.joinToString(","))
 }
 
+/**
+ * One known window: `on` when [cameraId] is in STATUS `windows=`, `off` when STATUS
+ * arrived without it, Unavailable before the first reply.
+ */
+internal fun camdWindowOpenValue(cameraId: Int, status: CamdServiceStatus?): AutomationSignalValue {
+    if (status == null) return AutomationSignalValue.Unavailable
+    return AutomationSignalValue.State(if (cameraId in status.windows) "on" else "off")
+}
+
 internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
     val context = AppContextHolder.appContextOrNull
         ?: return flowOf(

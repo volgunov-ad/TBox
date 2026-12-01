@@ -343,6 +343,41 @@ object ExternalApiVoiceAliasesRu {
             "какие камеры открыты",
             "окна камер",
         ),
+        AutomationSignalId.CAMD_WINDOW_8 to listOf(
+            "передняя камера",
+            "окно передней камеры",
+            "камера 8",
+        ),
+        AutomationSignalId.CAMD_WINDOW_9 to listOf(
+            "задняя камера",
+            "окно задней камеры",
+            "камера 9",
+        ),
+        AutomationSignalId.CAMD_WINDOW_4 to listOf(
+            "левая камера",
+            "окно левой камеры",
+            "камера 4",
+        ),
+        AutomationSignalId.CAMD_WINDOW_5 to listOf(
+            "правая камера",
+            "окно правой камеры",
+            "камера 5",
+        ),
+        AutomationSignalId.CAMD_WINDOW_0 to listOf(
+            "камера салона",
+            "салонная камера",
+            "камера 0",
+        ),
+        AutomationSignalId.CAMD_WINDOW_1 to listOf(
+            "камера oms",
+            "oms камера",
+            "камера 1",
+        ),
+        AutomationSignalId.CAMD_WINDOW_3 to listOf(
+            "камера dms",
+            "dms камера",
+            "камера 3",
+        ),
         AutomationSignalId.DCL_ADAS_PANEL_VISIBLE to listOf(
             "панель ADAS DCL",
             "ADAS DCL",
