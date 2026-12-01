@@ -2,8 +2,13 @@ package vad.dashing.tbox.externalapi
 
 object ExternalApiConstants {
     const val API_VERSION = 1
-    /** 13 — HU SoC/CPU/GPU temperatures (`hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature`). */
-    const val CATALOG_VERSION = 13
+    /**
+     * 14 — HU load (`cpu_usage_percent`, `free_ram_percent`, `data_fill_percent`),
+     * nav builtins `nav_home` / `nav_back`, and camd status
+     * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
+     * 13 — HU SoC/CPU/GPU temperatures.
+     */
+    const val CATALOG_VERSION = 14
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

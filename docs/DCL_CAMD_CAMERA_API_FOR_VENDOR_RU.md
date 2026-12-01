@@ -376,7 +376,7 @@ printf 'CLOSE 8\n' | nc 127.0.0.1 8770
 | `stringValue` (`camd_window`) | `open <x%> <y%> <w%> <h%> [rotation [flipH [flipV]]] [crop=x%,y%,w%,h%]`, `open preset=<имя> <x%> <y%> <w%> <h%>`, суффикс ` shape=circle` — **в процентах 0…100**, либо `close` / `close_all` |
 | `boolValue` (`camd_keep_avm`) | `true` = `AVM ON`, `false` = `AVM OFF` |
 | `boolValue` (`camd_recorder`) | `true` = `REC ON`, `false` = `REC OFF` |
-| Сигналы | `camd_recorder_enabled`, `camd_recording_active` (`on`/`off`) |
+| Сигналы | `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled` (`on`/`off`); `camd_avm_state` (`running`/`stopped`); `camd_open_windows` (`none` или `4,8`) |
 
 Monitor сам переводит проценты в доли и шлёт строку на `8770`, при необходимости будит службу.  
 Это **обёртка**, не отдельный протокол камер. Прямой сокет проще и не требует consent/токена.
@@ -475,5 +475,5 @@ Monitor сам переводит проценты в доли и шлёт ст�
 | Входы | `camd/.../KnownInputs.kt` |
 | Manifest / START / permission | `camd/src/main/AndroidManifest.xml` |
 | Клиент Monitor | `app/.../CamdWindowWidget.kt` (`CamdWindowClient`) |
-| Автоматизации / External API | `camd_window`, `camd_keep_avm`, `camd_recorder` → `AutomationActionExecutor`; сигналы `camd_recorder_enabled` / `camd_recording_active` |
+| Автоматизации / External API | `camd_window`, `camd_keep_avm`, `camd_recorder` → `AutomationActionExecutor`; сигналы `camd_recorder_enabled` / `camd_recording_active` / `camd_service_listening` / `camd_keep_avm_enabled` / `camd_avm_state` / `camd_open_windows` |
 | Инженерия | [CAMD_RU.md](CAMD_RU.md) |

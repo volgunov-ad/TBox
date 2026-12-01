@@ -164,6 +164,10 @@ internal object AutomationSignalReads {
                 AutomationSignalId.HU_CPU_TEMPERATURE,
                 AutomationSignalId.HU_GPU_TEMPERATURE,
                 -> huTemperatureFlow(key.signal)
+                AutomationSignalId.CPU_USAGE_PERCENT,
+                AutomationSignalId.FREE_RAM_PERCENT,
+                AutomationSignalId.DATA_FILL_PERCENT,
+                -> huSystemLoadFlow(key.signal)
                 AutomationSignalId.FOREGROUND_APP -> foregroundAppFlow()
                 AutomationSignalId.DCL_ADAS_PANEL_VISIBLE -> dclUiBooleanFlow { it.adasPanelVisible }
                 AutomationSignalId.DCL_TOP_BAR_VISIBLE -> dclUiBooleanFlow { it.topBarVisible }
@@ -220,6 +224,22 @@ internal object AutomationSignalReads {
                             AutomationSignalValue.State(if (active) "on" else "off")
                         }
                     }.distinctUntilChanged()
+                AutomationSignalId.CAMD_SERVICE_LISTENING ->
+                    vad.dashing.tbox.CamdStatusRepository.status
+                        .map(::camdServiceListeningValue)
+                        .distinctUntilChanged()
+                AutomationSignalId.CAMD_KEEP_AVM_ENABLED ->
+                    vad.dashing.tbox.CamdStatusRepository.status
+                        .map(::camdKeepAvmEnabledValue)
+                        .distinctUntilChanged()
+                AutomationSignalId.CAMD_AVM_STATE ->
+                    vad.dashing.tbox.CamdStatusRepository.status
+                        .map(::camdAvmStateValue)
+                        .distinctUntilChanged()
+                AutomationSignalId.CAMD_OPEN_WINDOWS ->
+                    vad.dashing.tbox.CamdStatusRepository.status
+                        .map(::camdOpenWindowsValue)
+                        .distinctUntilChanged()
                 AutomationSignalId.TBOX_CONNECTED ->
                     TboxRepository.tboxConnected.map { connected ->
                         AutomationSignalValue.State(if (connected) "on" else "off")

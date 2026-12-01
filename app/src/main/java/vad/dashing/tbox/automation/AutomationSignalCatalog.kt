@@ -1110,6 +1110,54 @@ object AutomationSignalCatalog {
                 ruEn("Отдельно от camd_recorder_enabled: enabled может быть on при ожидании носителя.", "Separate from camd_recorder_enabled: enabled can be on while waiting for storage."),
         ),
         state(
+            AutomationSignalId.CAMD_SERVICE_LISTENING,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_SERVICE_LISTENING),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on — STATUS ответил; off — порт молчит, пакет не установлен или опрос ещё не вернул ответ. ",
+                "on — STATUS replied; off — the port is closed, the package is not installed, or the poll has not returned yet. ",
+            ) + ruEn(
+                "Общий опрос CamdStatusRepository раз в 5 с, службу не будит.",
+                "Shared CamdStatusRepository poll every 5 s; it does not wake the service.",
+            ),
+        ),
+        state(
+            AutomationSignalId.CAMD_KEEP_AVM_ENABLED,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_KEEP_AVM_ENABLED),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on/off из STATUS keep_avm= (держать штатный AVM остановленным). ",
+                "on/off from STATUS keep_avm= (hold stock AVM stopped). ",
+            ) + ruEn(
+                "Не путать с действием camd_keep_avm. Нет значения, пока camd не ответил STATUS.",
+                "Do not confuse with the camd_keep_avm action. No value until camd replies STATUS.",
+            ),
+        ),
+        state(
+            AutomationSignalId.CAMD_AVM_STATE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_AVM_STATE),
+            appOnly,
+            listOf("running", "stopped"),
+            typicalRange = ruEn(
+                "running / stopped из STATUS avm=. Нет значения, пока camd не ответил STATUS.",
+                "running / stopped from STATUS avm=. No value until camd replies STATUS.",
+            ),
+        ),
+        state(
+            AutomationSignalId.CAMD_OPEN_WINDOWS,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_OPEN_WINDOWS),
+            appOnly,
+            typicalRange = ruEn(
+                "none, если окон нет; иначе id через запятую как в STATUS windows= (например 4,8). ",
+                "none when no window is open; otherwise comma-separated ids as in STATUS windows= (for example 4,8). ",
+            ) + ruEn(
+                "Сравнение — на всю строку. Нет значения, пока camd не ответил STATUS.",
+                "Comparison is against the whole string. No value until camd replies STATUS.",
+            ),
+        ),
+        state(
             AutomationSignalId.APP_THEME_MODE,
             ruEn("Тема приложения: режим", "App theme: mode"),
             appOnly,
@@ -1219,6 +1267,48 @@ object AutomationSignalCatalog {
             ) + ruEn(
                 "На Android 10 значения нет. Опрос раз в 3 с.",
                 "No value on Android 10. Polled every 3 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.CPU_USAGE_PERCENT,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CPU_USAGE_PERCENT),
+            "%",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. 0…100, доля занятости между двумя снимками /proc/stat (как плитка cpuUsage). ",
+                "App only. 0…100, busy share between two /proc/stat snapshots (same as the cpuUsage tile). ",
+            ) + ruEn(
+                "Первый замер без пары — значения нет. Нечитаемый /proc/stat — значения нет. Опрос раз в 4 с. ",
+                "The first sample has no pair — no value. An unreadable /proc/stat — no value. Polled every 4 s. ",
+            ) + ruEn(
+                "Загрузка отдельных ядер остаётся только в блоке «Информация».",
+                "Per-core load stays on the Information block only.",
+            ),
+        ),
+        number(
+            AutomationSignalId.FREE_RAM_PERCENT,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.FREE_RAM_PERCENT),
+            "%",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. 0…100, свободно / всего (как плитка freeRamPercent). ",
+                "App only. 0…100, free / total (same as the freeRamPercent tile). ",
+            ) + ruEn(
+                "Нечитаемая память — значения нет. Опрос раз в 4 с.",
+                "Unreadable memory — no value. Polled every 4 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.DATA_FILL_PERCENT,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.DATA_FILL_PERCENT),
+            "%",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. 0…100, насколько заполнен том /data (usedPercent, как блок «Информация»). ",
+                "App only. 0…100, how full the /data volume is (usedPercent, same as the Information block). ",
+            ) + ruEn(
+                "Нечитаемый том — значения нет. Опрос раз в 4 с.",
+                "An unreadable volume — no value. Polled every 4 s.",
             ),
         ),
         state(
@@ -1786,6 +1876,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.HU_SOC_TEMPERATURE,
         AutomationSignalId.HU_CPU_TEMPERATURE,
         AutomationSignalId.HU_GPU_TEMPERATURE,
+        AutomationSignalId.CPU_USAGE_PERCENT,
+        AutomationSignalId.FREE_RAM_PERCENT,
+        AutomationSignalId.DATA_FILL_PERCENT,
         AutomationSignalId.TBOX_CONNECTED,
         -> AutomationSignalGroup.APP
 
@@ -1804,6 +1897,10 @@ object AutomationSignalCatalog {
 
         AutomationSignalId.CAMD_RECORDER_ENABLED,
         AutomationSignalId.CAMD_RECORDING_ACTIVE,
+        AutomationSignalId.CAMD_SERVICE_LISTENING,
+        AutomationSignalId.CAMD_KEEP_AVM_ENABLED,
+        AutomationSignalId.CAMD_AVM_STATE,
+        AutomationSignalId.CAMD_OPEN_WINDOWS,
         -> AutomationSignalGroup.CAMERAS
         AutomationSignalId.FUEL_LEVEL_PERCENT_FILTERED,
         AutomationSignalId.FUEL_LEVEL_LITERS,
@@ -2018,6 +2115,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.HU_SOC_TEMPERATURE -> listOf("температура", "гу", "soc", "чип")
         AutomationSignalId.HU_CPU_TEMPERATURE -> listOf("температура", "гу", "cpu", "процессор")
         AutomationSignalId.HU_GPU_TEMPERATURE -> listOf("температура", "гу", "gpu", "видео")
+        AutomationSignalId.CPU_USAGE_PERCENT -> listOf("загрузка", "cpu", "процессор", "гу")
+        AutomationSignalId.FREE_RAM_PERCENT -> listOf("память", "ram", "свободно", "гу")
+        AutomationSignalId.DATA_FILL_PERCENT -> listOf("диск", "data", "заполнение", "память")
         AutomationSignalId.APP_THEME_MODE -> listOf("тема", "день", "ночь")
         AutomationSignalId.APP_THEME -> listOf("тема", "день", "ночь")
         AutomationSignalId.FOREGROUND_APP -> listOf("приложение", "запущено", "экран")
@@ -2055,6 +2155,10 @@ object AutomationSignalCatalog {
         AutomationSignalId.ROAD_SETTLEMENT -> listOf("нп", "город", "населённый")
         AutomationSignalId.CAMD_RECORDER_ENABLED -> listOf("камеры", "регистратор", "запись")
         AutomationSignalId.CAMD_RECORDING_ACTIVE -> listOf("камеры", "запись")
+        AutomationSignalId.CAMD_SERVICE_LISTENING -> listOf("камеры", "служба", "порт")
+        AutomationSignalId.CAMD_KEEP_AVM_ENABLED -> listOf("камеры", "avm", "удержание")
+        AutomationSignalId.CAMD_AVM_STATE -> listOf("камеры", "avm", "круговой")
+        AutomationSignalId.CAMD_OPEN_WINDOWS -> listOf("камеры", "окна", "открыты")
         else -> emptyList()
     }
 

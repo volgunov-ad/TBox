@@ -278,7 +278,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 13,
+  "catalogVersion": 14,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -336,7 +336,11 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **13** — температуры ГУ `hu_soc_temperature` / `hu_cpu_temperature` /
+- `catalogVersion` (сейчас **14** — загрузка ГУ `cpu_usage_percent` / `free_ram_percent` /
+  `data_fill_percent` (опрос 4 с), действия `nav_home` / `nav_back` (класс `confirm`, тот же
+  путь доступности, что плитки «Домой»/«Назад»), статус камер `camd_service_listening` /
+  `camd_keep_avm_enabled` / `camd_avm_state` / `camd_open_windows` (общий опрос STATUS 5 с);
+  **13** — температуры ГУ `hu_soc_temperature` / `hu_cpu_temperature` /
   `hu_gpu_temperature`, source `app`; на Android 10 CPU и GPU значения нет;
   **12** — write+signalId у builtin brightness/wifi/cruise_nudge/engage;
   **11** — расширенные `voiceAliasesRu` для голоса; **10** — регистратор camd: действие `camd_recorder`,
@@ -512,6 +516,8 @@ UI правил и HTTP API получали их одновременно. Су
 | Дорога | `road_highway_class`, `road_speed_limit_kmh`, `road_tunnel`, `road_settlement` | OSM map-matching: класс дороги, ограничение скорости, тоннель и населённый пункт (on/off), `app` | **в каталоге** |
 | Свет / кузов | `hazard`, `drl`, `high_beam`, `rain_detected`, `wiper_sts` | аварийка, ДХО, дальний свет, датчик дождя, режим дворников, `head_unit` | **в каталоге** |
 | ГУ | `hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature` | температуры SoC/CPU/GPU головного устройства, °C, `app`; на Android 10 CPU и GPU значения нет | **в каталоге** (`catalogVersion` **13**) |
+| ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU, свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
+| Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows` | служба слушает, удержание AVM, `running`/`stopped`, открытые окна (`none` или `4,8`); опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **14**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4
 (`geo_altitude_m` … `geo_source`, `modem_rssi_dbm` … `modem_throughput_*_kbps`). Без PII
@@ -528,7 +534,8 @@ UI правил и HTTP API получали их одновременно. Су
 Дополнительно для голоса (не отдельные signal id): таблица **`voiceAliasesRu`** в выдаче
 `/v1/catalog` (код: `ExternalApiVoiceAliasesRu` — label + curated RU-фразы для сигналов и
 действий). `catalogVersion = 3` (+ aliases); схема write — 4; гео/модем enrichment — **5**;
-HFP phone — **6**; окна камер и удержание штатного AVM — **7**.
+HFP phone — **6**; окна камер и удержание штатного AVM — **7**; загрузка ГУ, «Домой»/«Назад»
+и статус камер — **14**.
 
 ### Не в блокирующем списке v1
 
@@ -543,7 +550,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
 | `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
-| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
+| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
 | `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop` | только если в Monitor включён тумблер опасных команд |
 
 Точная разметка `safety` по каждому builtin/can_command — в `ExternalApiActionSafety.kt` + поле `safety` в `/v1/catalog`.

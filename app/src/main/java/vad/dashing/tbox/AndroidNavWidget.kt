@@ -2,6 +2,7 @@ package vad.dashing.tbox
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import vad.dashing.tbox.automation.AutomationBuiltinActionType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +64,17 @@ object AndroidNavWidgetPresence {
 }
 
 /**
+ * Widget data key for a nav builtin, or null when [type] is not Home/Back.
+ * Tiles and automations share [globalActionForAndroidNavWidget].
+ */
+fun androidNavWidgetDataKey(type: AutomationBuiltinActionType): String? =
+    when (type) {
+        AutomationBuiltinActionType.NAV_HOME -> ANDROID_NAV_HOME_WIDGET_DATA_KEY
+        AutomationBuiltinActionType.NAV_BACK -> ANDROID_NAV_BACK_WIDGET_DATA_KEY
+        else -> null
+    }
+
+/**
  * Tap handler for [ANDROID_NAV_BACK_WIDGET_DATA_KEY] / [ANDROID_NAV_HOME_WIDGET_DATA_KEY].
  * Enables [OverlayAccessibilityService] the same way floating panels do when it is not
  * connected yet, waits briefly, then performs the global action. Does not disable the service.
@@ -71,28 +83,36 @@ object AndroidNavActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun perform(context: Context, dataKey: String) {
-        val action = globalActionForAndroidNavWidget(dataKey) ?: return
+        scope.launch { performAwait(context, dataKey) }
+    }
+
+    /**
+     * Same sequence as [perform], but returns whether the global action ran.
+     * Automations and the External API await this; tiles fire [perform].
+     */
+    suspend fun performAwait(context: Context, dataKey: String): Boolean {
+        val action = globalActionForAndroidNavWidget(dataKey) ?: return false
         val appContext = context.applicationContext
-        scope.launch {
-            if (!OverlayAccessibilityService.connected.value) {
-                val enabled = withContext(Dispatchers.IO) {
-                    OverlayAccessibilityEnabler.apply(appContext, true)
-                }
-                if (!enabled) {
-                    TboxRepository.addLog("ERROR", ANDROID_NAV_TAG, "accessibility enable failed")
-                    return@launch
-                }
-                val connected = withTimeoutOrNull(ANDROID_NAV_CONNECT_WAIT_MS) {
-                    OverlayAccessibilityService.connected.first { it }
-                }
-                if (connected == null) {
-                    TboxRepository.addLog("ERROR", ANDROID_NAV_TAG, "accessibility not connected")
-                    return@launch
-                }
+        if (!OverlayAccessibilityService.connected.value) {
+            val enabled = withContext(Dispatchers.IO) {
+                OverlayAccessibilityEnabler.apply(appContext, true)
             }
-            if (!OverlayAccessibilityService.performGlobalAction(action)) {
-                TboxRepository.addLog("ERROR", ANDROID_NAV_TAG, "global action $action failed")
+            if (!enabled) {
+                TboxRepository.addLog("ERROR", ANDROID_NAV_TAG, "accessibility enable failed")
+                return false
+            }
+            val connected = withTimeoutOrNull(ANDROID_NAV_CONNECT_WAIT_MS) {
+                OverlayAccessibilityService.connected.first { it }
+            }
+            if (connected == null) {
+                TboxRepository.addLog("ERROR", ANDROID_NAV_TAG, "accessibility not connected")
+                return false
             }
         }
+        val ok = OverlayAccessibilityService.performGlobalAction(action)
+        if (!ok) {
+            TboxRepository.addLog("ERROR", ANDROID_NAV_TAG, "global action $action failed")
+        }
+        return ok
     }
 }

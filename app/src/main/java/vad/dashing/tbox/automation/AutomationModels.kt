@@ -286,6 +286,27 @@ enum class AutomationSignalId(
      * [CAMD_RECORDER_ENABLED]: enabled may be on while waiting for media.
      */
     CAMD_RECORDING_ACTIVE("camd_recording_active", AutomationSignalValueType.STATE),
+    /**
+     * «Камеры ГУ» answered STATUS (`on`) or the shared poll got nothing (`off`).
+     * `off` covers a closed port, a missing package, and the moment before the first poll.
+     * The poll does not start the service.
+     */
+    CAMD_SERVICE_LISTENING("camd_service_listening", AutomationSignalValueType.STATE),
+    /**
+     * STATUS `keep_avm=`: `on` holds stock AVM stopped. Unavailable until camd answers.
+     * Not the `camd_keep_avm` action.
+     */
+    CAMD_KEEP_AVM_ENABLED("camd_keep_avm_enabled", AutomationSignalValueType.STATE),
+    /**
+     * STATUS `avm=`: `running` / `stopped` (other tokens pass through).
+     * Unavailable until camd answers.
+     */
+    CAMD_AVM_STATE("camd_avm_state", AutomationSignalValueType.STATE),
+    /**
+     * Open camera windows from STATUS `windows=`: `none`, or comma-separated ids (`4,8`).
+     * Unavailable until camd answers.
+     */
+    CAMD_OPEN_WINDOWS("camd_open_windows", AutomationSignalValueType.STATE),
     APP_THEME_MODE("app_theme_mode", AutomationSignalValueType.STATE),
     APP_THEME("app_theme", AutomationSignalValueType.STATE),
     /** Head-unit screen backlight UI level 1…10 (not HUD / ICM). */
@@ -314,6 +335,22 @@ enum class AutomationSignalId(
      * Unavailable on Android 10, where the zone is absent.
      */
     HU_GPU_TEMPERATURE("hu_gpu_temperature"),
+    /**
+     * Aggregate CPU busy share, 0…100, between two `/proc/stat` samples
+     * ([vad.dashing.tbox.utils.SystemMetricsReader.cpuUsagePercent], same as the `cpuUsage` tile).
+     * Unavailable until the second sample, or when `/proc/stat` cannot be read.
+     */
+    CPU_USAGE_PERCENT("cpu_usage_percent"),
+    /**
+     * Free RAM as a percent of total (`availMem` / `totalMem`),
+     * same formula as the `freeRamPercent` tile. Unavailable when memory info cannot be read.
+     */
+    FREE_RAM_PERCENT("free_ram_percent"),
+    /**
+     * How full `/data` is, 0…100 ([vad.dashing.tbox.utils.SystemMetricsReader.readDiskUsage]
+     * used percent, same as Info «Заполнение» for `/data`). Unavailable when the volume cannot be read.
+     */
+    DATA_FILL_PERCENT("data_fill_percent"),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**
@@ -985,7 +1022,17 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      */
     DCL_SET_SMART_ACC("dcl_set_smart_acc"),
     /** DCL Smart ACC toggle via `toggleSmartAcc`. No parameters. */
-    DCL_TOGGLE_SMART_ACC("dcl_toggle_smart_acc");
+    DCL_TOGGLE_SMART_ACC("dcl_toggle_smart_acc"),
+    /**
+     * Android soft-nav Home (`GLOBAL_ACTION_HOME`).
+     * Same accessibility path as the `androidNavHomeWidget` tile. No parameters.
+     */
+    NAV_HOME("nav_home"),
+    /**
+     * Android soft-nav Back (`GLOBAL_ACTION_BACK`).
+     * Same accessibility path as the `androidNavBackWidget` tile. No parameters.
+     */
+    NAV_BACK("nav_back");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =

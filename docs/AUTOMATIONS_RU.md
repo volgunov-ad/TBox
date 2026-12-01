@@ -262,6 +262,24 @@ A9: `Settings.System screen_brightness` / `Settings.Global auto_bright`; A10: Ad
 CPU (самая горячая из `cpuss-*` / `cpu-1-*`), GPU (`gpu-usr`). Android 10: только SoC (`cls0`);
 CPU и GPU — `Unavailable`. Нет зоны или нечитаемый файл — `Unavailable`.
 
+**Загрузка ГУ** (`cpu_usage_percent`, `free_ram_percent`, `data_fill_percent`) — только источник
+«Приложение», те же формулы, что у плиток `cpuUsage` / `freeRamPercent` и заполнения `/data`
+в блоке «Информация» (`SystemMetricsReader`). Значения в процентах, опрос раз в 4 с.
+`cpu_usage_percent` — доля занятости между двумя снимками `/proc/stat`; первый замер без пары
+и нечитаемый файл — `Unavailable`. `free_ram_percent` — свободно/всего. `data_fill_percent` —
+насколько заполнен том `/data` (0 = пусто, 100 = полон). Нечитаемая память или том —
+`Unavailable`. Загрузка отдельных ядер в каталог не входит: на «Информации» их число
+зависит от ГУ.
+
+**«Камеры ГУ»: статус** (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`,
+`camd_open_windows`) — тот же общий опрос STATUS, что у плиток AVM/REC (`CamdStatusRepository`,
+раз в 5 с). Опрос службу не будит. `camd_service_listening`: `on`, когда STATUS ответил, иначе
+`off` (порт молчит, пакет не установлен или ответ ещё не пришёл). `camd_keep_avm_enabled`:
+`on`/`off` из `keep_avm=` (держать штатный AVM остановленным); пока ответа нет — `Unavailable`.
+Не путать с действием `camd_keep_avm`. `camd_avm_state`: `running` / `stopped`.
+`camd_open_windows`: `none` или id через запятую, как в STATUS (`4,8`); сравнение — на всю
+строку. Пока ответа нет — `Unavailable`.
+
 **Wi-Fi** — клиент ГУ (`wlan0`). Точка доступа самого ГУ (SoftAP /
 `wlan1`) не входит. Состояния всегда явные, без `Unavailable`:
 
@@ -506,7 +524,9 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   **регистратор** (`camd_recorder`, вкл/выкл мастер-переключатель; сигналы
   `camd_recorder_enabled` / `camd_recording_active` — отдельно) и **держать штатный AVM
   отключенным** (`camd_keep_avm`, вкл/выкл; выключение закрывает сырые
-  окна и сразу запускает `AVMapp`). Служба «Камеры ГУ» стартует сама при загрузке. Если порт молчит,
+  окна и сразу запускает `AVMapp`). Состояние службы, удержания AVM, штатного AVM и открытых
+  окон — сигналы `camd_service_listening` / `camd_keep_avm_enabled` / `camd_avm_state` /
+  `camd_open_windows` (общий опрос раз в 5 с, службу не будит). Служба «Камеры ГУ» стартует сама при загрузке. Если порт молчит,
   команда шлёт `vad.dashing.camd.START` и повторяет себя. Опрос статуса службу не будит.
   **ADB TCP** вкл/выкл (:5555), **ADB shell** (произвольная команда через localhost ADB с
   восстановлением TCP только если сессия сама его включала), **ADB force-stop**
@@ -523,6 +543,10 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
 - запуск приложения fullscreen, freeform или в штатном Adayo-окне;
 - выбор стороны/размера freeform, crop и страницы соседнего MainScreen;
 - открытие конкретной страницы MainScreen fullscreen или в текущем freeform-overlay;
+- **Домой** и **Назад** (`nav_home` / `nav_back`, класс `confirm`): системные
+  `GLOBAL_ACTION_HOME` / `GLOBAL_ACTION_BACK` тем же путём, что плитки
+  `androidNavHomeWidget` / `androidNavBackWidget` (служба доступности; если она ещё не
+  подключена, действие включает её и ждёт до 3 с, службу не выключает);
 - HTTP-запрос либо открытие URL;
 - Toast с произвольным текстом;
 - сообщение на экране с текстом и кнопкой «Закрыть» (ждёт закрытия или автозакрытия через N секунд при N>0; на окне показывается обратный отсчёт; нужно разрешение «Поверх других окон» из «Настройки → Разрешения», само по себе не выдаётся);

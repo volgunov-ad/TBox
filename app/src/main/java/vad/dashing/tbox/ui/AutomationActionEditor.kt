@@ -1329,6 +1329,18 @@ private fun BuiltinActionFields(
             )
         }
 
+        AutomationBuiltinActionType.NAV_HOME,
+        AutomationBuiltinActionType.NAV_BACK,
+        -> Text(
+            text = ruEn(
+                "Системная кнопка «Домой» или «Назад» — тот же путь, что у плиток: служба доступности и GLOBAL_ACTION_HOME / BACK. Параметров нет. Если служба ещё не подключена, действие включает её и ждёт до 3 с.",
+                "System Home or Back — the same path as the tiles: the accessibility service and GLOBAL_ACTION_HOME / BACK. No parameters. If the service is not connected yet, the action enables it and waits up to 3 s.",
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         AutomationBuiltinActionType.CAMD_RECORDER_SOS -> Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1853,6 +1865,8 @@ internal fun builtinActionLabel(type: AutomationBuiltinActionType): String = whe
     AutomationBuiltinActionType.CAMD_RECORDER_SOS -> ruEn("SOS регистратора (сохранить кадр)", "Recorder SOS (save frame)")
     AutomationBuiltinActionType.DCL_SET_SMART_ACC -> ruEn("DCL: Умный ACC вкл/выкл", "DCL: Smart ACC on/off")
     AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC -> ruEn("DCL: переключить Умный ACC", "DCL: toggle Smart ACC")
+    AutomationBuiltinActionType.NAV_HOME -> ruEn("Домой", "Home")
+    AutomationBuiltinActionType.NAV_BACK -> ruEn("Назад", "Back")
 }
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
