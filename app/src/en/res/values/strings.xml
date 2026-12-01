@@ -3197,6 +3197,7 @@
     <string name="elm327_pairing_pin_hint">If pairing fails with a PIN error, enter the adapter PIN (usually 4 digits). Empty = try defaults: 1234, 0000, 6789, 8888</string>
     <string name="elm327_pairing_pin_save">Save PIN</string>
     <string name="elm327_status_title">Status</string>
+    <string name="elm327_link_status">Link</string>
     <string name="elm327_status_connected">Connected</string>
     <string name="elm327_status_disconnected">Disconnected</string>
     <string name="elm327_status_connecting">Connecting…</string>
