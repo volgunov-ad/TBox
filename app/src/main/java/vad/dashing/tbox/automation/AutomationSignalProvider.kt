@@ -5,12 +5,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -42,6 +44,7 @@ import vad.dashing.tbox.mbcan.MbCanSeatModeState
 import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.trip.TripRepository
+import vad.dashing.tbox.utils.HuTemperatureInfo
 
 class AutomationSignalProvider(
     private val scope: CoroutineScope,
@@ -372,6 +375,38 @@ internal fun platformHeadrestFlow(): Flow<AutomationSignalValue> {
         }
     }.distinctUntilChanged()
 }
+
+/**
+ * °C from the same thermal zones as the Info «Устройство» block and the temperature widgets.
+ * [HuTemperatureInfo] drops CPU/GPU on Android 10 (no `cpuss-*` / `gpu-usr` zones).
+ * A missing or unreadable zone is [AutomationSignalValue.Unavailable].
+ * Polled at [HuTemperatureInfo.SAMPLE_PERIOD_MS], and the first sample is immediate.
+ */
+internal fun huTemperatureCelsius(
+    reading: HuTemperatureInfo.Reading,
+    signal: AutomationSignalId,
+): Float? = when (signal) {
+    AutomationSignalId.HU_SOC_TEMPERATURE -> reading.socCelsius
+    AutomationSignalId.HU_CPU_TEMPERATURE -> reading.cpuCelsius
+    AutomationSignalId.HU_GPU_TEMPERATURE -> reading.gpuCelsius
+    else -> null
+}
+
+internal fun huTemperatureSignalValue(celsius: Float?): AutomationSignalValue =
+    celsius?.toDouble()?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+internal fun huTemperatureFlow(
+    signal: AutomationSignalId,
+    read: () -> HuTemperatureInfo.Reading = {
+        HuTemperatureInfo.read(AutomationSignalCatalog.headUnitMode)
+    },
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        emit(huTemperatureSignalValue(huTemperatureCelsius(read(), signal)))
+        delay(HuTemperatureInfo.SAMPLE_PERIOD_MS)
+    }
+}.distinctUntilChanged()
 
 internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
     val context = AppContextHolder.appContextOrNull

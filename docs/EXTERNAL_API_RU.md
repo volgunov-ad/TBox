@@ -278,7 +278,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 12,
+  "catalogVersion": 13,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -336,7 +336,9 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **12** — write+signalId у builtin brightness/wifi/cruise_nudge/engage;
+- `catalogVersion` (сейчас **13** — температуры ГУ `hu_soc_temperature` / `hu_cpu_temperature` /
+  `hu_gpu_temperature`, source `app`; на Android 10 CPU и GPU значения нет;
+  **12** — write+signalId у builtin brightness/wifi/cruise_nudge/engage;
   **11** — расширенные `voiceAliasesRu` для голоса; **10** — регистратор camd: действие `camd_recorder`,
   сигналы `camd_recorder_enabled` / `camd_recording_active`; **9** — DCL Smart ACC: сигналы `dcl_smart_acc_*` /
   `dcl_effective_speed_limit` и builtin `dcl_set_smart_acc` / `dcl_toggle_smart_acc`;
@@ -509,6 +511,7 @@ UI правил и HTTP API получали их одновременно. Су
 | G7 | `media_title`, `media_artist`, `media_playing`, `media_position_ms`, `media_duration_ms` | активная медиасессия (трек, артист, статус воспроизведения, позиция и длительность), `app` | **в каталоге** |
 | Дорога | `road_highway_class`, `road_speed_limit_kmh`, `road_tunnel`, `road_settlement` | OSM map-matching: класс дороги, ограничение скорости, тоннель и населённый пункт (on/off), `app` | **в каталоге** |
 | Свет / кузов | `hazard`, `drl`, `high_beam`, `rain_detected`, `wiper_sts` | аварийка, ДХО, дальний свет, датчик дождя, режим дворников, `head_unit` | **в каталоге** |
+| ГУ | `hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature` | температуры SoC/CPU/GPU головного устройства, °C, `app`; на Android 10 CPU и GPU значения нет | **в каталоге** (`catalogVersion` **13**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4
 (`geo_altitude_m` … `geo_source`, `modem_rssi_dbm` … `modem_throughput_*_kbps`). Без PII

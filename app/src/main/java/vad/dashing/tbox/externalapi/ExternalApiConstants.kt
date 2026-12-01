@@ -2,8 +2,8 @@ package vad.dashing.tbox.externalapi
 
 object ExternalApiConstants {
     const val API_VERSION = 1
-    /** 10 — camd recorder action/signals (`camd_recorder`, `camd_recorder_enabled`, `camd_recording_active`). */
-    const val CATALOG_VERSION = 12
+    /** 13 — HU SoC/CPU/GPU temperatures (`hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature`). */
+    const val CATALOG_VERSION = 13
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

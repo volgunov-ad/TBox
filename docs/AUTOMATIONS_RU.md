@@ -256,6 +256,12 @@ A9: `Settings.System screen_brightness` / `Settings.Global auto_bright`; A10: Ad
 подголовник `only` / `assist` / `off`. Действия: `set_media_volume`, `set_phone_volume`,
 `set_navi_volume`, `set_voice_volume`, `set_headrest_speaker`.
 
+**Температуры ГУ** (`hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature`) — только
+источник «Приложение», те же thermal-зоны, что у плиток и блока «Устройство» на вкладке
+«Информация» (`HuTemperatureInfo`, опрос раз в 3 с). Значения в °C. Android 9: SoC (`aoss-usr`),
+CPU (самая горячая из `cpuss-*` / `cpu-1-*`), GPU (`gpu-usr`). Android 10: только SoC (`cls0`);
+CPU и GPU — `Unavailable`. Нет зоны или нечитаемый файл — `Unavailable`.
+
 **Wi-Fi** — клиент ГУ (`wlan0`). Точка доступа самого ГУ (SoftAP /
 `wlan1`) не входит. Состояния всегда явные, без `Unavailable`:
 

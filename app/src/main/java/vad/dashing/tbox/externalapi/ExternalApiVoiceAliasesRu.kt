@@ -293,6 +293,21 @@ object ExternalApiVoiceAliasesRu {
             "яркость экрана",
             "какая яркость",
         ),
+        AutomationSignalId.HU_SOC_TEMPERATURE to listOf(
+            "температура soc",
+            "температура чипа",
+            "сколько градусов soc",
+        ),
+        AutomationSignalId.HU_CPU_TEMPERATURE to listOf(
+            "температура cpu",
+            "температура процессора",
+            "сколько градусов cpu",
+        ),
+        AutomationSignalId.HU_GPU_TEMPERATURE to listOf(
+            "температура gpu",
+            "температура видеокарты",
+            "сколько градусов gpu",
+        ),
         AutomationSignalId.DCL_ADAS_PANEL_VISIBLE to listOf(
             "панель ADAS DCL",
             "ADAS DCL",

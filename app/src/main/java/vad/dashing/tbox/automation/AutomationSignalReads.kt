@@ -160,6 +160,10 @@ internal object AutomationSignalReads {
                     PlatformAudioRepository.voiceVolume,
                 )
                 AutomationSignalId.HU_HEADREST_SPEAKER -> platformHeadrestFlow()
+                AutomationSignalId.HU_SOC_TEMPERATURE,
+                AutomationSignalId.HU_CPU_TEMPERATURE,
+                AutomationSignalId.HU_GPU_TEMPERATURE,
+                -> huTemperatureFlow(key.signal)
                 AutomationSignalId.FOREGROUND_APP -> foregroundAppFlow()
                 AutomationSignalId.DCL_ADAS_PANEL_VISIBLE -> dclUiBooleanFlow { it.adasPanelVisible }
                 AutomationSignalId.DCL_TOP_BAR_VISIBLE -> dclUiBooleanFlow { it.topBarVisible }
