@@ -3218,6 +3218,7 @@
     <string name="elm327_pairing_pin_hint">Если сопряжение завершается ошибкой PIN, введите PIN адаптера (обычно 4 цифры). Пусто — перебор стандартных: 1234, 0000, 6789, 8888</string>
     <string name="elm327_pairing_pin_save">Сохранить PIN</string>
     <string name="elm327_status_title">Состояние</string>
+    <string name="elm327_link_status">Связь</string>
     <string name="elm327_status_connected">Подключено</string>
     <string name="elm327_status_disconnected">Отключено</string>
     <string name="elm327_status_connecting">Подключение…</string>
