@@ -1136,6 +1136,9 @@ class SettingsManager(private val context: Context) {
             intPreferencesKey("${KEY_PREFIX}floating_panels_layout_snap_dp")
         private val FLOATING_PANELS_ALLOW_BEYOND_SCREEN_KEY =
             booleanPreferencesKey("${KEY_PREFIX}floating_panels_allow_beyond_screen")
+        /** Long-press live edit on floating overlays. Absent → enabled. Not part of themes. */
+        private val FLOATING_PANELS_LIVE_EDIT_ENABLED_KEY =
+            booleanPreferencesKey("${KEY_PREFIX}floating_panels_live_edit_enabled")
         private val FLOATING_PANELS_ABOVE_SYSTEM_BARS_KEY =
             booleanPreferencesKey("${KEY_PREFIX}floating_panels_above_system_bars")
         private val FLOATING_PANELS_SHOW_ON_SERVICE_START_DELAY_SECONDS_KEY =
@@ -1146,6 +1149,9 @@ class SettingsManager(private val context: Context) {
             booleanPreferencesKey("${KEY_PREFIX}main_screen_panels_layout_snap_enabled")
         private val MAIN_SCREEN_SHOW_LAYOUT_GRID_KEY =
             booleanPreferencesKey("${KEY_PREFIX}main_screen_show_layout_grid")
+        /** Long-press live edit on main-screen panels. Absent → enabled. Not part of themes. */
+        private val MAIN_SCREEN_PANELS_LIVE_EDIT_ENABLED_KEY =
+            booleanPreferencesKey("${KEY_PREFIX}main_screen_panels_live_edit_enabled")
         private val CAN_DATA_SAVE_COUNT_KEY = intPreferencesKey("${KEY_PREFIX}can_data_save_count")
         private val FUEL_TANK_LITERS_KEY = intPreferencesKey("${KEY_PREFIX}fuel_tank_liters")
         private val SPEED_LIMITER_TARGET_KMH_KEY = intPreferencesKey("${KEY_PREFIX}speed_limiter_target_kmh")
@@ -2174,6 +2180,11 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[FLOATING_PANELS_ALLOW_BEYOND_SCREEN_KEY] ?: false }
         .distinctUntilChanged()
 
+    /** Default on: long-press enters floating-panel edit mode. */
+    val floatingPanelsLiveEditEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[FLOATING_PANELS_LIVE_EDIT_ENABLED_KEY] ?: true }
+        .distinctUntilChanged()
+
     val floatingPanelsAboveSystemBarsFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[FLOATING_PANELS_ABOVE_SYSTEM_BARS_KEY] ?: false }
         .distinctUntilChanged()
@@ -2202,6 +2213,11 @@ class SettingsManager(private val context: Context) {
 
     val mainScreenShowLayoutGridFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[MAIN_SCREEN_SHOW_LAYOUT_GRID_KEY] ?: false }
+        .distinctUntilChanged()
+
+    /** Default on: long-press enters main-screen panel edit mode. */
+    val mainScreenPanelsLiveEditEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[MAIN_SCREEN_PANELS_LIVE_EDIT_ENABLED_KEY] ?: true }
         .distinctUntilChanged()
 
     val canDataSaveCountFlow: Flow<Int> = context.settingsDataStore.data
@@ -4977,6 +4993,12 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    suspend fun saveFloatingPanelsLiveEditEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[FLOATING_PANELS_LIVE_EDIT_ENABLED_KEY] = enabled
+        }
+    }
+
     suspend fun saveFloatingPanelsAboveSystemBars(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[FLOATING_PANELS_ABOVE_SYSTEM_BARS_KEY] = enabled
@@ -5005,6 +5027,12 @@ class SettingsManager(private val context: Context) {
     suspend fun saveMainScreenShowLayoutGrid(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[MAIN_SCREEN_SHOW_LAYOUT_GRID_KEY] = enabled
+        }
+    }
+
+    suspend fun saveMainScreenPanelsLiveEditEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[MAIN_SCREEN_PANELS_LIVE_EDIT_ENABLED_KEY] = enabled
         }
     }
 

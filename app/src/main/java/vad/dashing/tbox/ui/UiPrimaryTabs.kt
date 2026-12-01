@@ -2135,6 +2135,8 @@ fun FloatingPanelsSettingsTabContent(
         settingsViewModel.floatingPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val floatingPanelsAllowBeyondScreen by
         settingsViewModel.floatingPanelsAllowBeyondScreen.collectAsStateWithLifecycle()
+    val floatingPanelsLiveEditEnabled by
+        settingsViewModel.floatingPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val floatingPanelsAboveSystemBars by
         settingsViewModel.floatingPanelsAboveSystemBars.collectAsStateWithLifecycle()
     val overlayAccessibilityWindowManager by
@@ -2381,6 +2383,13 @@ fun FloatingPanelsSettingsTabContent(
                 }
 
                 FloatingPanelsSection.COMMON -> {
+        SettingSwitch(
+            floatingPanelsLiveEditEnabled,
+            { enabled -> settingsViewModel.saveFloatingPanelsLiveEditEnabled(enabled) },
+            stringResource(R.string.settings_panels_live_edit_title),
+            stringResource(R.string.settings_panels_live_edit_desc),
+            true,
+        )
         SettingSliderInt(
             value = floatingPanelsLayoutSnapDp,
             onValueChange = { settingsViewModel.saveFloatingPanelsLayoutSnapDp(it) },

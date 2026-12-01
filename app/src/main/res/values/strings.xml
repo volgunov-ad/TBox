@@ -453,6 +453,8 @@
     <string name="settings_panel_layout_snap_desc">Общая привязка перемещения и изменения размера всех панелей этого типа к сетке (1–50 dp). Действует только в режиме редактирования жестами; в темы не входит</string>
     <string name="settings_floating_allow_beyond_screen_title">Перемещать за пределы экрана</string>
     <string name="settings_floating_allow_beyond_screen_desc">В режиме редактирования панели можно смещать за края экрана. По умолчанию выключено; в темы не входит</string>
+    <string name="settings_panels_live_edit_title">Редактирование панелей включено</string>
+    <string name="settings_panels_live_edit_desc">Долгое нажатие включает перемещение и изменение размера панелей на экране. Если выключено, панели остаются на месте. Добавление панелей и правка плиток в этих настройках по-прежнему доступны. В темы не входит</string>
     <string name="settings_floating_above_system_bars_title">Панели поверх штатных баров</string>
     <string name="settings_floating_above_system_bars_desc">Панели над верхним и нижним барами ГУ принимают нажатия. Включает вспомогательную службу специальных возможностей TBox (нужно WRITE_SECURE_SETTINGS, выдаётся автоматически). Панели также окажутся над клавиатурой</string>
     <string name="settings_floating_above_system_bars_connected">Служба специальных возможностей подключена — панели над барами</string>
