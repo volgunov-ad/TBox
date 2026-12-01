@@ -111,14 +111,49 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
   пакет `CNXN` (`arg0=0x1000001`, len 291) **записывается**, но ответа нет — ни `AUTH` (не авторизация),
   ни ответного `CNXN`; через ~1,6 с `BlockingConnectionAdapter: stopping` → `offline`, цикл повторяется.
   `adb kill-server`/`start-server` не помогает. **Физическое переподключение USB (23:38, `LastArrivalDate`
-  обновился, интерфейсы перечислились заново) не помогло**: тот же `CNXN` без ответа, через ~3 с
-  `AdbReadEndpointSync failed … (995)` = `ERROR_OPERATION_ABORTED` на отмене чтения самим адаптером —
-  от adbd не пришло ни байта. `adb reconnect offline` — то же. Вывод: **adbd TBox не отвечает на `CNXN`** —
-  завис или не читает endpoint; это не отказ по ключу (`~/.android/adbkey` в `/data/misc/adb/adb_keys`
-  проблема была бы другой — `AUTH` + `unauthorized`). Лечится только перезагрузкой самого TBox (снять
-  питание) либо доступом с ГУ. На ГУ подключение работает потому, что Monitor
-  использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`), авторизованную на этом TBox
-  ранее.
+  обновился, интерфейсы перечислились заново) не помогло**: тот же `CNXN` без ответа; в первой попытке
+  чтения `AdbReadEndpointSync failed … (31)` = **`ERROR_GEN_FAILURE`** («Устройство, подключённое к системе,
+  не работает») — **мгновенно после записи `CNXN`**, а `(995)` появляется только на отмене чтения самим
+  адаптером. `adb reconnect offline` — то же.
+- **Второй TBox (тот же стендовый `96071A5F`, но в конфигурации `PID_7252`, serial `123456789ABCD`:
+  `MI_00` CDC ECM, `MI_02/04` CDC Serial → COM9/COM10, `MI_06/07` Marvell DIAG/DEBUG, `MI_08` `Neoway`
+  `FF/42/01` ADB) — та же картина: `offline`, `CNXN` записан, первое чтение `(31)`.** Оба TBox на ГУ
+  (Qualcomm) работают, на этом ПК — нет. Это **не** adbd и не ключ: ранее сделанный вывод «adbd завис»
+  был неверным.
+- Что проверено на ПК и исключено: драйвер ADB-интерфейса (`winusb.inf`, `FF/42/01`, GUID
+  `{F72FE0D4-…}` один), реестр (`Device Parameters` чистые, `ConfigFlags 0`), class/device фильтры
+  (`UpperFilters`/`LowerFilters` пусты), `libusb0`/`FlashUSB` остановлены и никому не привязаны,
+  глобальный USB-фильтр VirtualBox пуст (`<USBDeviceFilters/>`), обновлений Windows с 06.2021 нет,
+  ошибок USB-стека в `System` нет. Серверы adb **36.0.0** (SDK, scrcpy) и **37.0.1** (`D:\Tools\platform-tools`)
+  на отдельных портах — одинаково `offline` (37.0.1 за 5 с устройство даже не нашёл).
+- **Решающая проверка: AT-команда `AT` на COM9/COM10 (CDC Serial, `usbser.sys`) → `IOException`
+  «Устройство, подключённое к системе, не работает» (та же ошибка 31).** То есть падают **любые**
+  bulk/interrupt transfers устройства, а control (дескрипторы, enumeration) проходят — это не WinUSB
+  и не adb, а **USB-канал между TBox и хост-контроллером**.
+- TBox подключён напрямую (без хаба) к `USB\ROOT_HUB20\4&1A43899B&0` → **AMD xHCI `PCI\VEN_1002&DEV_4396`
+  (USB 3.0)**. На плате есть и EHCI (`DEV_4397`/`4399`) — другие физические порты. На ПК также
+  установлен `VBoxUSBMon` (`VBoxUSBMon.sys`, SYSTEM_START, RUNNING, обновлён 17.10.2025; VirtualBox 7.2.4,
+  Nox) — глобальный фильтр пуст, но драйвер в IRP-цепочке; остановить без администратора нельзя
+  (`sc stop` → ошибка 5). `USB selective suspend` в схеме питания включён (`0x1`).
+
+  **Итог 02.12.2026: `offline` с ПК на обоих TBox — проблема физического USB-порта на этом ПК**
+  (AMD xHCI `DEV_4396`, порт `ROOT_HUB20\4&1A43899B`: enumeration проходит, bulk/interrupt STALL),
+  не TBox и не adbd. **Подтверждено: после переключения TBox в другой порт (через USB-хаб/накопитель,
+  `ROOT_HUB20\4&1622FF0`) тот же TBox сразу стал `device`**, авторизация не потребовалась (на TBox
+  `ro.adb.secure` отсутствует, shell — `uid=0(root)`). Что проверить при повторении: (а) другой
+  физический USB-порт, желательно USB 2.0 (EHCI); (б) без удлинителя, другой кабель; (в) от
+  администратора `sc stop VBoxUSBMon` (`VBoxUSBMon.sys` RUNNING с 17.10.2025); (г) выключить
+  «Временное отключение USB-порта» в схеме питания; (д) внешний USB 2.0-хаб с питанием. После любого
+  изменения — `adb kill-server; adb start-server; adb devices`.
+- **TBox сам периодически перезагружается** (известная проблема модуля): при этом adb уходит в
+  `offline` на ~10–20 с, `LastArrivalDate` обновляется, `/data/local/tmp` очищается (tmpfs) —
+  скрипты туда класть бессмысленно, выполнять команды inline или через `adb shell sh -c`.
+- **TBox — не Android, а OpenWrt 21.02** (`OW21.02_asr1803n725_rls211__20230812_00_52`, kernel 5.4.195,
+  armv7l, ASR1803): нет `base64`, `stat`, `od`, `getprop` (свойства Android отсутствуют), `/bin/sh` —
+  busybox/ash, круглые скобки в inline-команде — `syntax error`. `/etc/profile` OpenWrt, `TERM=linux`,
+  **`/bin/ls` красит вывод цветом даже без tty** (`ESC[1;32m…ESC[0m`) — см. §MCU log в
+  `TBOX_REMOTE_CONTROL_RU.md` (`ls --color=never`). На ГУ подключение работает потому, что Monitor
+  использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`).
 
 Вывод: «раньше ethernet с TBox работал» относится к **машинному** TBox (`38851711`, RNDIS; 15.09.2026 его
 интерфейсы с порта `6&21801C3C` были удалены из `setupapi.dev.log`). Стендовый `96071A5F` — другой

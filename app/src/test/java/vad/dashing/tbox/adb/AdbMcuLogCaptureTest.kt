@@ -48,6 +48,29 @@ class AdbMcuLogCaptureTest {
     }
 
     @Test
+    fun parseListedFileName_stripsAnsiColourFromOpenWrtLs() {
+        val esc = "\u001B"
+        assertEquals(
+            "mculog_19700101163156.log",
+            AdbMcuLogCapture.parseListedFileName("${esc}[1;32m/ydsdata/mmc0/log/mculog/mculog_19700101163156.log${esc}[0m"),
+        )
+        assertEquals(
+            "mculog_19700102002203.log",
+            AdbMcuLogCapture.parseListedFileName("${esc}[0;32mmculog_19700102002203.log${esc}[0m\r"),
+        )
+        assertEquals(
+            listOf("mculog_19700101163156.log", "mculog_19700102002203.log", "mculog_19700120175706.log"),
+            AdbMcuLogCapture.parseListedFileNames(
+                "${esc}[1;32m/ydsdata/mmc0/log/mculog/mculog_19700101163156.log${esc}[0m\n" +
+                    "${esc}[1;32m/ydsdata/mmc0/log/mculog/mculog_19700102002203.log${esc}[0m\n" +
+                    "${esc}[1;32m/ydsdata/mmc0/log/mculog/mculog_19700120175706.log${esc}[0m\n",
+            ),
+        )
+        assertEquals("/ydsdata/x.log", AdbMcuLogCapture.stripAnsiEscapes("${esc}[1;32m/ydsdata/x.log${esc}[0m"))
+        assertNull(AdbMcuLogCapture.parseListedFileName("${esc}[1;32mnotes.txt${esc}[0m"))
+    }
+
+    @Test
     fun sessionDirName_usesTimestamp() {
         val wallMs = 1_700_000_000_000L
         val expectedStamp =
@@ -58,7 +81,7 @@ class AdbMcuLogCaptureTest {
     @Test
     fun commands_useRemoteDirAndGlob() {
         assertEquals(
-            "ls /ydsdata/mmc0/log/mculog/*.log",
+            "ls --color=never /ydsdata/mmc0/log/mculog/*.log",
             AdbMcuLogCapture.listCommand(),
         )
         assertEquals(
@@ -66,5 +89,26 @@ class AdbMcuLogCaptureTest {
             AdbMcuLogCapture.catCommand("mcu_001.log"),
         )
         assertEquals("tbox_mcu_log", AdbMcuLogCapture.DIR_NAME)
+    }
+
+    @Test
+    fun emptyListingDetail_reportsStderrAndExit() {
+        assertEquals(
+            " (ls: /ydsdata/mmc0/log/mculog/*.log: No such file or directory, exit 1)",
+            AdbMcuLogCapture.emptyListingDetail(
+                "ls: /ydsdata/mmc0/log/mculog/*.log: No such file or directory\n",
+                exitCode = 1,
+            ),
+        )
+        assertEquals(
+            " (ls: /ydsdata/mmc0/log/mculog: Permission denied, exit 13)",
+            AdbMcuLogCapture.emptyListingDetail(
+                "ls: /ydsdata/mmc0/log/mculog: Permission denied\r\n",
+                exitCode = 13,
+            ),
+        )
+        assertEquals(" (exit 1)", AdbMcuLogCapture.emptyListingDetail("", exitCode = 1))
+        assertEquals("", AdbMcuLogCapture.emptyListingDetail("", exitCode = 0))
+        assertEquals("", AdbMcuLogCapture.emptyListingDetail("  \n", exitCode = null))
     }
 }

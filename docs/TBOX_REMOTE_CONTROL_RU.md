@@ -238,6 +238,21 @@ USB или TCP) читает `/ydsdata/mmc0/log/mculog/*.log` (`ls`, затем 
 «новый захват mculog» из §9: нажать Remote-кнопку, затем скачать лог и искать в нём
 `recv_VctrlCmd` / `lock ctrl success` / `CTRL_NOREMOTEMODE`.
 
+**«Файлы log не найдены» (01.12.2026, машина, Monitor 1.2.6, TBox подключён) — причина найдена и
+исправлена.** TBox — это **OpenWrt 21.02** (не Android), `/bin/ls` с `TERM=linux` красит вывод
+цветом даже без tty: `ls /ydsdata/mmc0/log/mculog/*.log` возвращает
+`ESC[1;32m/ydsdata/mmc0/log/mculog/mculog_….logESC[0m`. Парсер брал имя после последнего `/`, получал
+`mculog_….logESC[0m`, проверка `endsWith(".log")` падала — все файлы отбрасывались, Toast показывал
+`no *.log files on TBox`, хотя на модуле лежат 3 файла (`mculog_1970010116…`, `…1970010200…`, `…1970012017…`,
+по ~1 МБ, `drwx------ root`). В 1.2.7+: команда листинга `ls --color=never …` **и** парсер снимает
+ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защита; stderr/exit-код пустого листинга
+попадают в Toast и в журнал (`MCU log: no *.log files in … (ls: … , exit N)`). Shell на TBox —
+`uid=0(root)`, авторизация ADB на модуле отключена (`ro.adb.secure` отсутствует). `cat` отдаёт байты
+1:1 без цвета. Для отладки вручную на вкладке ADB (USB → TBox): `ls --color=never -la
+/ydsdata/mmc0/log/mculog/`; inline-команды без `(`, `base64`/`stat`/`od` на модуле нет.
+
+*Скачать MCU log после команды (кнопка во вкладке) и приложить к анализу §9.*
+
 ### 8.3 Следующие шаги
 
 * Проверить на авто кнопки вкладки: VP лог `lock ctrl success`, замки физически; затем

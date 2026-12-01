@@ -913,6 +913,9 @@ object AdbRepository {
                 return
             }
             try {
+                var listStderr = ""
+                var listExit: Int? = null
+                var listFailed = false
                 val listed: List<String> = mutex.withLock {
                     if (connection !== active || _state.value.phase != Phase.CONNECTED) {
                         return@withLock emptyList()
@@ -922,18 +925,24 @@ object AdbRepository {
                         .fold(
                             onSuccess = { result ->
                                 appendOutput(result.stderr)
+                                listStderr = result.stderr
+                                listExit = result.exitCode
                                 AdbMcuLogCapture.parseListedFileNames(result.stdout)
                                     .take(AdbMcuLogCapture.MAX_FILES)
                             },
                             onFailure = { error ->
+                                listFailed = true
                                 handleTransportFailure(error)
                                 emptyList()
                             },
                         )
                 }
                 if (listed.isEmpty()) {
-                    appendLog("MCU log: no *.log files in ${AdbMcuLogCapture.REMOTE_DIR}")
-                    setMcuLogErrorIfNone("no *.log files on TBox")
+                    val detail = AdbMcuLogCapture.emptyListingDetail(listStderr, listExit)
+                    val message = if (listFailed) "ADB connection closed" else "no *.log files on TBox"
+                    appendLog("MCU log: no *.log files in ${AdbMcuLogCapture.REMOTE_DIR}$detail")
+                    TboxRepository.addLog("ERROR", JOURNAL_TAG, "MCU log: no *.log files in ${AdbMcuLogCapture.REMOTE_DIR}$detail")
+                    setMcuLogErrorIfNone(if (detail.isEmpty()) message else "$message$detail")
                     return
                 }
                 appendLog("MCU log: ${listed.size} file(s)")

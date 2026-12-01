@@ -20,11 +20,14 @@ object AdbMcuLogCapture {
 
     /**
      * `ls` line → plain file name. Accepts both bare names and full paths (a globbed `ls`
-     * prints paths). Rejects `.`/`..`, names with whitespace or path separators after the
-     * last `/`, and anything that is not a `.log` file.
+     * prints paths). ANSI colour escapes are stripped first: the TBox module is an
+     * OpenWrt-style Linux whose `/bin/ls` colours output (`TERM=linux`) even without a
+     * tty, so a line arrives as `ESC[1;32m/ydsdata/.../x.logESC[0m` and would otherwise
+     * fail the `.log` suffix check. Rejects `.`/`..`, names with whitespace or path
+     * separators after the last `/`, and anything that is not a `.log` file.
      */
     fun parseListedFileName(line: String): String? {
-        val trimmed = line.trim()
+        val trimmed = stripAnsiEscapes(line).trim()
         if (trimmed.isEmpty()) return null
         val name = trimmed.substringAfterLast('/')
         if (name.isEmpty() || name == "." || name == "..") return null
@@ -32,6 +35,10 @@ object AdbMcuLogCapture {
         if (!name.endsWith(".log", ignoreCase = true)) return null
         return name
     }
+
+    /** Removes CSI/SGR colour sequences (`ESC[...m`) and other `ESC[..` sequences. */
+    fun stripAnsiEscapes(line: String): String =
+        line.replace(Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]"), "")
 
     fun parseListedFileNames(stdout: String): List<String> =
         stdout.lineSequence()
@@ -43,7 +50,27 @@ object AdbMcuLogCapture {
     fun sessionDirName(wallMs: Long): String =
         SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(wallMs))
 
-    fun listCommand(): String = "ls $REMOTE_DIR/$REMOTE_FILE_GLOB"
+    /**
+     * Listing command. `--color=never` is required on the TBox module (OpenWrt-style
+     * Linux, `/bin/ls` with `TERM=linux`): without it every line is wrapped in SGR colour
+     * codes and no `.log` file is recognised.
+     */
+    fun listCommand(): String = "ls --color=never $REMOTE_DIR/$REMOTE_FILE_GLOB"
 
     fun catCommand(remoteName: String): String = "cat $REMOTE_DIR/$remoteName"
+
+    /**
+     * Human-readable reason for an empty `ls` result: the first stderr line (e.g.
+     * `ls: …: No such file or directory`, `Permission denied`) and/or the non-zero exit
+     * code. Empty when the listing succeeded and the directory really has no `.log` files.
+     */
+    fun emptyListingDetail(stderr: String, exitCode: Int?): String {
+        val firstLine = stderr.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+        val exit = exitCode?.takeIf { it != 0 }?.let { "exit $it" }
+        return listOfNotNull(firstLine, exit).distinct().joinToString(", ").let {
+            if (it.isEmpty()) "" else " ($it)"
+        }
+    }
 }
