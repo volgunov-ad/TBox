@@ -110,9 +110,13 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
   adb-сервера с ПК (`ADB_TRACE=usb,transport,auth`, 01.12.2026 23:32): USB-хэндл `MI_05` открывается,
   пакет `CNXN` (`arg0=0x1000001`, len 291) **записывается**, но ответа нет — ни `AUTH` (не авторизация),
   ни ответного `CNXN`; через ~1,6 с `BlockingConnectionAdapter: stopping` → `offline`, цикл повторяется.
-  `adb kill-server`/`start-server` не помогает. Вывод: **adbd TBox не отвечает на `CNXN`** — завис
-  или не читает endpooint; это не отказ по ключу (`~/.android/adbkey` в `/data/misc/adb/adb_keys`
-  проблема была бы другой — `AUTH` + `unauthorized`). На ГУ подключение работает потому, что Monitor
+  `adb kill-server`/`start-server` не помогает. **Физическое переподключение USB (23:38, `LastArrivalDate`
+  обновился, интерфейсы перечислились заново) не помогло**: тот же `CNXN` без ответа, через ~3 с
+  `AdbReadEndpointSync failed … (995)` = `ERROR_OPERATION_ABORTED` на отмене чтения самим адаптером —
+  от adbd не пришло ни байта. `adb reconnect offline` — то же. Вывод: **adbd TBox не отвечает на `CNXN`** —
+  завис или не читает endpoint; это не отказ по ключу (`~/.android/adbkey` в `/data/misc/adb/adb_keys`
+  проблема была бы другой — `AUTH` + `unauthorized`). Лечится только перезагрузкой самого TBox (снять
+  питание) либо доступом с ГУ. На ГУ подключение работает потому, что Monitor
   использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`), авторизованную на этом TBox
   ранее.
 
