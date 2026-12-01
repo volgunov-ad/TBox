@@ -95,6 +95,8 @@ fun MainScreenSettingsTab(
         settingsViewModel.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
     val mainScreenShowLayoutGrid by
         settingsViewModel.mainScreenShowLayoutGrid.collectAsStateWithLifecycle()
+    val mainScreenPanelsLiveEditEnabled by
+        settingsViewModel.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val isMainScreenOpenOnBootEnabled by
         settingsViewModel.isMainScreenOpenOnBootEnabled.collectAsStateWithLifecycle()
     val mainScreenOpenOnBootDelaySeconds by
@@ -320,6 +322,13 @@ fun MainScreenSettingsTab(
         ) {
             when (selectedSection) {
                 MainScreenSettingsSection.COMMON -> {
+        SettingSwitch(
+            mainScreenPanelsLiveEditEnabled,
+            { enabled -> settingsViewModel.saveMainScreenPanelsLiveEditEnabled(enabled) },
+            stringResource(R.string.settings_panels_live_edit_title),
+            stringResource(R.string.settings_panels_live_edit_desc),
+            true,
+        )
         SettingSwitch(
             isMainScreenOpenOnBootEnabled,
             { enabled ->

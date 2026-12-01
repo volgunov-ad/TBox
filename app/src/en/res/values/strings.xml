@@ -453,6 +453,8 @@
     <string name="settings_panel_layout_snap_desc">Shared snap for move and resize of all panels of this type (1–50 dp). Applies only in gesture edit mode; not included in themes</string>
     <string name="settings_floating_allow_beyond_screen_title">Move beyond screen edges</string>
     <string name="settings_floating_allow_beyond_screen_desc">In edit mode, panels can be moved past the screen edges. Off by default; not included in themes</string>
+    <string name="settings_panels_live_edit_title">Panel editing enabled</string>
+    <string name="settings_panels_live_edit_desc">A long press turns on moving and resizing panels on screen. When off, panels stay in place. Adding panels and editing tiles in these settings stays available. Not included in themes</string>
     <string name="settings_floating_above_system_bars_title">Panels above stock bars</string>
     <string name="settings_floating_above_system_bars_desc">Panels over the head unit top and bottom bars receive touches. Enables the TBox helper accessibility service (needs WRITE_SECURE_SETTINGS, granted automatically). Panels will also be above the keyboard</string>
     <string name="settings_floating_above_system_bars_connected">Accessibility service connected — panels are above the bars</string>
