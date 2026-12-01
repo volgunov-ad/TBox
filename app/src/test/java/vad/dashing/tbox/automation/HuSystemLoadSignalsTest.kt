@@ -1,9 +1,8 @@
 package vad.dashing.tbox.automation
 
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -38,6 +37,7 @@ class HuSystemLoadSignalsTest {
         }
         assertEquals(14, ExternalApiConstants.CATALOG_VERSION)
         assertEquals(4_000L, HuSystemLoadSignals.SAMPLE_PERIOD_MS)
+        assertTrue(HuSystemLoadSignals.CPU_PAIR_GAP_MS in 1L..499L)
         assertEquals(
             ruEn("Загрузка CPU ГУ", "HU CPU usage"),
             AutomationParameterLabels.signalLabel(AutomationSignalId.CPU_USAGE_PERCENT),
@@ -61,20 +61,39 @@ class HuSystemLoadSignalsTest {
     }
 
     @Test
-    fun cpuFlow_firstSampleUnavailable_thenBusyShare() = runBlocking {
+    fun cpuFlow_externalApiFirstReadIsNumberWhenStatReadableTwice() = runBlocking {
         val snaps = ArrayDeque(
             listOf(
                 SystemMetricsReader.CpuSnapshot(totalTicks = 100, idleTicks = 100),
                 SystemMetricsReader.CpuSnapshot(totalTicks = 200, idleTicks = 150),
             ),
         )
-        val values = huSystemLoadFlow(
-            AutomationSignalId.CPU_USAGE_PERCENT,
-            readCpu = { snaps.removeFirstOrNull() },
-            periodMs = 0L,
-        ).take(2).toList()
-        assertEquals(AutomationSignalValue.Unavailable, values[0])
-        assertEquals(50.0, (values[1] as AutomationSignalValue.Number).value, 0.01)
+        val value = withTimeoutOrNull(500) {
+            huSystemLoadFlow(
+                AutomationSignalId.CPU_USAGE_PERCENT,
+                readCpu = { snaps.removeFirstOrNull() },
+                periodMs = 60_000L,
+                cpuPairGapMs = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
+            ).first()
+        }
+        assertEquals(50.0, (value as AutomationSignalValue.Number).value, 0.01)
+        assertTrue(snaps.isEmpty())
+    }
+
+    @Test
+    fun cpuFlow_secondReadMissingStaysUnavailable() = runBlocking {
+        val snaps = ArrayDeque(
+            listOf(SystemMetricsReader.CpuSnapshot(totalTicks = 100, idleTicks = 100)),
+        )
+        val value = withTimeoutOrNull(500) {
+            huSystemLoadFlow(
+                AutomationSignalId.CPU_USAGE_PERCENT,
+                readCpu = { snaps.removeFirstOrNull() },
+                periodMs = 60_000L,
+                cpuPairGapMs = 0L,
+            ).first()
+        }
+        assertEquals(AutomationSignalValue.Unavailable, value)
     }
 
     @Test

@@ -516,8 +516,8 @@ UI правил и HTTP API получали их одновременно. Су
 | Дорога | `road_highway_class`, `road_speed_limit_kmh`, `road_tunnel`, `road_settlement` | OSM map-matching: класс дороги, ограничение скорости, тоннель и населённый пункт (on/off), `app` | **в каталоге** |
 | Свет / кузов | `hazard`, `drl`, `high_beam`, `rain_detected`, `wiper_sts` | аварийка, ДХО, дальний свет, датчик дождя, режим дворников, `head_unit` | **в каталоге** |
 | ГУ | `hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature` | температуры SoC/CPU/GPU головного устройства, °C, `app`; на Android 10 CPU и GPU значения нет | **в каталоге** (`catalogVersion` **13**) |
-| ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU, свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
-| Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows` | служба слушает, удержание AVM, `running`/`stopped`, открытые окна (`none` или `4,8`); опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **14**) |
+| ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU (два снимка `/proc/stat` внутри замера, разовый запрос получает число), свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; дальше опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
+| Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows` | служба слушает, удержание AVM, `running`/`stopped`, открытые окна (`none` или `4,8`; условие — вхождение id, `4` истинно для `4,8`); опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **14**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4
 (`geo_altitude_m` … `geo_source`, `modem_rssi_dbm` … `modem_throughput_*_kbps`). Без PII

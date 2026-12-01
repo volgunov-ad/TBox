@@ -304,6 +304,7 @@ enum class AutomationSignalId(
     CAMD_AVM_STATE("camd_avm_state", AutomationSignalValueType.STATE),
     /**
      * Open camera windows from STATUS `windows=`: `none`, or comma-separated ids (`4,8`).
+     * A condition/trigger matches when every expected id is open (`4` matches `4,8`).
      * Unavailable until camd answers.
      */
     CAMD_OPEN_WINDOWS("camd_open_windows", AutomationSignalValueType.STATE),
@@ -336,9 +337,10 @@ enum class AutomationSignalId(
      */
     HU_GPU_TEMPERATURE("hu_gpu_temperature"),
     /**
-     * Aggregate CPU busy share, 0…100, between two `/proc/stat` samples
+     * Aggregate CPU busy share, 0…100, between two `/proc/stat` samples taken inside one read
      * ([vad.dashing.tbox.utils.SystemMetricsReader.cpuUsagePercent], same as the `cpuUsage` tile).
-     * Unavailable until the second sample, or when `/proc/stat` cannot be read.
+     * The pair gap is short enough for a one-shot `GET /v1/signals`. Unavailable when
+     * `/proc/stat` cannot be read or the counters do not move.
      */
     CPU_USAGE_PERCENT("cpu_usage_percent"),
     /**

@@ -415,17 +415,38 @@ internal fun huTemperatureFlow(
 
 /**
  * CPU / free RAM / `/data` fill for automations. Same readers as the tiles and the Info
- * «Загрузка» block. Polled at [HuSystemLoadSignals.SAMPLE_PERIOD_MS]; the first sample is
- * immediate. CPU needs two `/proc/stat` snapshots, so the first CPU sample is
- * [AutomationSignalValue.Unavailable]. Per-core loads stay on the Info tab.
+ * «Загрузка» block. Polled at [HuSystemLoadSignals.SAMPLE_PERIOD_MS].
+ * CPU takes two `/proc/stat` snapshots inside one sample ([HuSystemLoadSignals.CPU_PAIR_GAP_MS]),
+ * so `flow.first()` (External API / MQTT, 500 ms timeout) already gets a percent.
+ * Per-core loads stay on the Info tab.
  */
 internal object HuSystemLoadSignals {
     const val SAMPLE_PERIOD_MS = 4_000L
+
+    /**
+     * Gap between the two `/proc/stat` snapshots that make one CPU %.
+     * Must stay under the External API `flow.first()` timeout (500 ms).
+     */
+    const val CPU_PAIR_GAP_MS = 200L
 }
 
 internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
     percent?.toDouble()?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
         ?: AutomationSignalValue.Unavailable
+
+/**
+ * One CPU % from two snapshots. Returns null when either read fails or the counters do not move.
+ * The gap is inside this call, so the first emission of [huSystemLoadFlow] is already a number.
+ */
+internal suspend fun readCpuUsagePercent(
+    readCpu: () -> SystemMetricsReader.CpuSnapshot?,
+    pairGapMs: Long = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
+): Float? {
+    val first = readCpu() ?: return null
+    if (pairGapMs > 0L) delay(pairGapMs)
+    val second = readCpu() ?: return null
+    return SystemMetricsReader.cpuUsagePercent(first, second)
+}
 
 internal fun huSystemLoadFlow(
     signal: AutomationSignalId,
@@ -433,21 +454,12 @@ internal fun huSystemLoadFlow(
     readFreeRamPercent: () -> Float? = ::defaultFreeRamPercent,
     readDataFillPercent: () -> Float? = ::defaultDataFillPercent,
     periodMs: Long = HuSystemLoadSignals.SAMPLE_PERIOD_MS,
+    cpuPairGapMs: Long = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
 ): Flow<AutomationSignalValue> = flow {
-    var previousCpu: SystemMetricsReader.CpuSnapshot? = null
     while (true) {
         val value = when (signal) {
-            AutomationSignalId.CPU_USAGE_PERCENT -> {
-                val current = readCpu()
-                val previous = previousCpu
-                val percent = if (previous != null && current != null) {
-                    SystemMetricsReader.cpuUsagePercent(previous, current)
-                } else {
-                    null
-                }
-                if (current != null) previousCpu = current
-                huSystemLoadPercentValue(percent)
-            }
+            AutomationSignalId.CPU_USAGE_PERCENT ->
+                huSystemLoadPercentValue(readCpuUsagePercent(readCpu, cpuPairGapMs))
             AutomationSignalId.FREE_RAM_PERCENT ->
                 huSystemLoadPercentValue(readFreeRamPercent())
             AutomationSignalId.DATA_FILL_PERCENT ->
@@ -496,7 +508,7 @@ internal fun camdAvmStateValue(status: CamdServiceStatus?): AutomationSignalValu
 
 /**
  * STATUS `windows=`: `none`, or ids joined the same way (`4,8`).
- * Equals matches the whole list.
+ * Trigger/condition match is membership: expected `4` is true while 4 is in the set.
  */
 internal fun camdOpenWindowsValue(status: CamdServiceStatus?): AutomationSignalValue {
     if (status == null) return AutomationSignalValue.Unavailable

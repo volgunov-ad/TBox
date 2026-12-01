@@ -1,6 +1,7 @@
 package vad.dashing.tbox.automation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,6 +84,20 @@ class CamdStatusSignalsTest {
         val blankAvm = CamdServiceStatus(windows = emptyList(), avm = "  ", keepAvm = false)
         assertEquals(AutomationSignalValue.Unavailable, camdAvmStateValue(blankAvm))
         assertEquals(AutomationSignalValue.State("none"), camdOpenWindowsValue(blankAvm))
+    }
+
+    @Test
+    fun openWindows_conditionMatchesMembershipNotWholeString() {
+        val signal = AutomationSignalId.CAMD_OPEN_WINDOWS
+        assertTrue(AutomationSignalStateEncoding.stateMatches(signal, "4,8", "4"))
+        assertTrue(AutomationSignalStateEncoding.stateMatches(signal, "8,4", "4"))
+        assertTrue(AutomationSignalStateEncoding.stateMatches(signal, "8,4", "4,8"))
+        assertTrue(AutomationSignalStateEncoding.stateMatches(signal, "4", "4"))
+        assertFalse(AutomationSignalStateEncoding.stateMatches(signal, "8", "4"))
+        assertFalse(AutomationSignalStateEncoding.stateMatches(signal, "4", "4,8"))
+        assertTrue(AutomationSignalStateEncoding.stateMatches(signal, "none", "none"))
+        assertFalse(AutomationSignalStateEncoding.stateMatches(signal, "4,8", "none"))
+        assertFalse(AutomationSignalStateEncoding.stateMatches(signal, "none", "4"))
     }
 
     @Test

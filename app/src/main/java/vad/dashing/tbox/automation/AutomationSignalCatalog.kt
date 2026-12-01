@@ -1153,8 +1153,11 @@ object AutomationSignalCatalog {
                 "none, если окон нет; иначе id через запятую как в STATUS windows= (например 4,8). ",
                 "none when no window is open; otherwise comma-separated ids as in STATUS windows= (for example 4,8). ",
             ) + ruEn(
-                "Сравнение — на всю строку. Нет значения, пока camd не ответил STATUS.",
-                "Comparison is against the whole string. No value until camd replies STATUS.",
+                "Условие и триггер проверяют вхождение: 4 истинно для 4,8 и 8,4; 4,8 — когда открыты оба; none — только когда окон нет. ",
+                "A condition or trigger checks membership: 4 is true for 4,8 and 8,4; 4,8 — when both are open; none — only when no window is open. ",
+            ) + ruEn(
+                "Нет значения, пока camd не ответил STATUS.",
+                "No value until camd replies STATUS.",
             ),
         ),
         state(
@@ -1278,8 +1281,11 @@ object AutomationSignalCatalog {
                 "Только приложение. 0…100, доля занятости между двумя снимками /proc/stat (как плитка cpuUsage). ",
                 "App only. 0…100, busy share between two /proc/stat snapshots (same as the cpuUsage tile). ",
             ) + ruEn(
-                "Первый замер без пары — значения нет. Нечитаемый /proc/stat — значения нет. Опрос раз в 4 с. ",
-                "The first sample has no pair — no value. An unreadable /proc/stat — no value. Polled every 4 s. ",
+                "Два снимка снимаются внутри одного замера (пауза 200 мс), поэтому разовый запрос уже получает число. ",
+                "Two snapshots are taken inside one sample (200 ms apart), so a one-shot read already gets a number. ",
+            ) + ruEn(
+                "Нечитаемый /proc/stat или нулевая дельта — значения нет. Следующие замеры раз в 4 с. ",
+                "An unreadable /proc/stat or a zero delta — no value. Later samples every 4 s. ",
             ) + ruEn(
                 "Загрузка отдельных ядер остаётся только в блоке «Информация».",
                 "Per-core load stays on the Information block only.",
