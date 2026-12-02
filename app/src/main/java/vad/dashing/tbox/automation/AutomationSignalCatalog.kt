@@ -2098,7 +2098,6 @@ object AutomationSignalCatalog {
         AutomationSignalId.ACC_STATUS -> listOf("ключ", "зажигание")
         AutomationSignalId.IGNITION_KEY -> listOf("ключ", "зажигание", "стартер")
         AutomationSignalId.HU_SYSTEM_MODE -> listOf("гу", "сон", "питание")
-        AutomationSignalId.ACC_TIME_GAP -> listOf("круиз", "дистанция")
         AutomationSignalId.CURRENT_GEAR -> listOf("кпп", "передача")
         AutomationSignalId.TARGET_GEAR -> listOf("кпп", "передача")
         AutomationSignalId.FRONT_LEFT_WHEEL_PRESSURE -> listOf("колесо", "шина", "давление")
