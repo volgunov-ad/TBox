@@ -21,7 +21,7 @@ Jython-скрипты в `…\rufp\ghidra_scripts\` (`FixExec.py`, `FixJT.py`, `
 | Типы VP (первый байт) | `0x00` ENGINE, `0x01` AIRCOND, `0x02` LOCK, `0x03` FIND, `0x04` WINDOWS, `0x05` ROOF/DWM, `0x06` SEAT, `0x07` seat heat/vent, `0x09` AUTOAIR, `0x0A` PUR/FAN, `0x18`…, `0x1A`, `0x1B` SCENE, `0x1E`, `0x32` STEERING, `0x33`, `0x34` STERILIZE, `0x35` REPID_HEAT, `0x36` REPID_COOL, `0x38`, `0x39`, `0x3A` |
 | **LOCK** | `[0]=0x02`, `[1]`: `1` = **unlock**, `0` = **lock** → DID `0x183` ← 1/2, затем DID `0x18b` ← `~v` |
 | **ENGINE** | `[0]=0x00`, `[1]`: `1` = **ON**, иначе **OFF** → DID `0x189` ← 1/2 |
-| Условия VP (state machine) | CAN NM wakeup (`FUN_0008317c`) → напряжение OK (`FUN_0009db92`) → **Remote Mode** (`FUN_0009dbda`, DID **`0x220`** ∈ {1,2}; в чужой прошивке VP — `0x232`, §4.1) → keystate/«engine before» → EXEC |
+| Условия VP (state machine) | CAN NM wakeup → напряжение OK → **keystate** (`FUN_0001a142(0x6b)`, один раз). Чтение `== 1` → лог `keystate OFF` и сразу EXEC, DID `0x220` не читается (так TSP закрывает/заводит стоящую машину). Чтение `!= 1` → лог `keystate ON` и Remote Mode: DID **`0x220`** ∈ {1,2}, иначе `0x6F` (§4, §4.2). На стенде без машины чтение `≠ 1` |
 | Что такое `0x220` | **байт 0, биты 4–5 кадра `0xBF` приватной CAN TBox** (COM-буфер VP, `tools/vp_did_map.py --did 220`), не шина mbCAN и не UDS-DID ГУ; writer'ов DID `0x21f…0x223` в VP нет — значение кладёт COM-стек (§4.1). В прошивке 2025 г. (`JX65_EX`) — **байт 7, биты 6–10 кадра `0xB3`**, привязка прошивко-зависима (§4.1) |
 | Обратный путь | Результат 26 байт (`0xfebf67ad`) → APP через MCI (`FUN_000958b4(0xf,0x2f,0x26,…)` = `FUN_00094fcc`, заголовок `8E 5D`, cmd `0x26`); BLE-модуль — `FUN_000a315e(type, code)` → `FUN_0007d7e2(0x81,[type,code],2)` |
 
@@ -204,19 +204,67 @@ State = `DAT_febf677b` (uint32 `DAT_febf677b..677e`). Jump table `@0xa0580` (9 `
 | **1** | `0xa0854` | таймер `0xfebf67c7/c8++`, `"NET_ON"` → (переход ниже) |
 | **2** | `0xa073e` | `FUN_0008317c()` = NM status. `!=0` → `"CAN NM WAKEUP"`, `0xfebf67c7/c8 = 0` → **state 3**. Иначе `"CAN NM WAKEUP ERROR"`, result code `0xce`, `DAT_febf67b6 = 1` (ошибка), `FUN_000958b4(0xf,0x2f,0x26,…)` → **state 8** |
 | **3** | `0xa0802` | `FUN_0009db92()` = under-voltage. `!=0` → APP: `"under vol"`, code `0x70`, `DAT_febf67b6=1`, send, `"CTRL_UNDERVOL"` → state 8; BLE: `"ctrl error, under vol"`, `0x7a` → `FUN_000a315e` → state 8. Иначе `"volt normal"` → **state 4** |
-| **4** | `0xa0900` | `FUN_0009dbc6()` (keystate), лог `"keystate OFF"`. **«turn on engine before X»**: для SCENE (`0x1b`) с под-флагами → `DAT_febf678a=1, DAT_febf6793=1` («Scene_No_Engine_Cmd»). Для типов `0x01,0x09,0x35,0x36,0x1a,0x38,0x34,0x18,0x07,0x03` при `DAT_febf6789==1` (уже заведён) — скопировать кадр в `DAT_febf67ea` (45 байт), подменить `DAT_febf6780=0` (ENGINE), `cRamfebf67ad = <тип>`, `0xfebf6817=0`. Безусловно: `cRamfebf67ad = 0x32`, `DAT_febf6780=0, DAT_febf6789=1` → **state 6** |
-| **5** | `0xa0de6` | **Remote Mode**: `FUN_0009dbda()`; `!=0` → APP: code `0x6f`, `"CTRL_NOREMOTEMODE"`, `"no remote mode"` → state 8; BLE: `"vctrl error no remote"`, `"Current Ble CtrlCmd"`, `0x79` → state 8 |
+| **4** | `0xa0900` | `FUN_0009dbc6()` → `FUN_0002bb62()` → `FUN_0001a142(0x6b)` (кэш `DAT_febd8dcd`). Чтение `== 1` → возврат 0, лог `keystate OFF`; у климата с param 1 кадр сохраняется и подменяется на ENGINE («engine before»); оба выхода этих `if` — `jr`/`bne` на `0xa1754` (**state 6**), DID `0x220` не читается. Чтение `!= 1` → возврат 1, ветка `0xa0d94`, лог `keystate ON` → **state 5**. Декомпиляция Ghidra (switch overridden) ошибочно показывала безусловную подмену на руль и прыжок сразу в state 6 — по байтам подмена только внутри `bne` (§4.2) |
+| **5** | `0xa0de6` | **Remote Mode**: `FUN_0009dbda()`. Возврат 0 (DID `0x220` ∈ {1,2}) → `beq` на `0xa1754` (**state 6**). Иначе APP: code `0x6f`, `"CTRL_NOREMOTEMODE"`, `"no remote mode"` → state 8; BLE: `"vctrl error no remote"`, `0x79` → state 8. Ветку успеха декомпилятор из-за ручного switch выкинул |
 | **6** | `0xa0eb8` | **EXEC**: `FUN_0009dfc6()` (на `0xa134a`, `0xa13ee`) |
 | **7** | `0xa141c` | **CHECK**: `FUN_0009ec5c()`. Затем: air success (`DAT_febf67e9==2` → code 6, send «air vctl success»); для дефрост/стерилайз/автоэр — повтор EXEC (state 6) по `DAT_febf6818`; `FUN_0009fbde()` (RESULT) если не air; «turn on engine success» → восстановить `DAT_febf6780` из `DAT_febf67ea` → state 6; scene (`0x1b`) — `0xfebf67f4..fb` флаги → state 6 |
 | **8** | `0xa23f0` | terminal: result sent, state 0 |
 
-Переходы `DAT_febf677b = N` в конце каждого case.
+Переходы `DAT_febf677b = N` в конце каждого case. Общий выход «state = 6» — `mov 6` + `st.b` по адресу состояния на `0xa1754`.
+
+### 4.2 Стенд 02.12.2026 (вечер): ключ, TSP, CRT, конфигурация
+
+Объект: стендовый TBox `96071A5F` (`VID_2949&PID_8401`), VP-образ `21DA…`, CRT **version 3.3.9** (сборка `06:25:21 Jun 7 2023`; ответ на CRT cmd `0x01`, payload `00 00`, приходит с UDP **`50035`**, не с `50047`). Сеть с ПК — §«RNDIS на стенде» в `TBOX_PROXY_RU.md`. Кадры слались с адреса `192.168.225.32` на `192.168.225.1:50047`.
+
+**Как TSP обходит `0x220`.** TSP не пишет Remote Mode. `MsgRemoteControlCmd` доезжает до VP тем же CRT `0x26`, что шлёт Monitor (§3.3). Дальше решает keystate (§4, state 4):
+
+* чтение `FUN_0001a142(0x6b) == 1` → `keystate OFF` → NM и напряжение → EXEC. Это стоящая машина: замок и двигатель исполняются, кадр `0xBF` не смотрится;
+* чтение `!= 1` → `keystate ON` → state 5 → DID `0x220` должен уже быть 1 или 2, иначе `0x6F`.
+
+`FUN_0001a142(0x6b)` — разовый поиск параметра `0x6B` в таблице VP (`0x23528`, база `0xabce8`), результат кэшируется в `DAT_febd8dcd`. Это не ридер COM-DID `FUN_0003ee02`. Совпадение номера с COM-DID `0x6B` (кадр `0x6F`, байт 1 бит 4, `vp_did_map.py --did 6b`) числом только: keystate его не вызывает.
+
+**Живой кадр замка.** CRT `0x26`, 45 байт `02 01 00…` (unlock), дважды. Ответа по UDP нет — результат VP пишет в mculog, не отправителю. В `mculog_20250621112648.log` (часы блока `18-01-01`, тики `0009157051` и `0009628791`):
+
+```
+recv_VctrlCmd = len:45 Data: 02 01 …
+keystate ON
+_CurrentTelematicsMode=0
+CTRL_NOREMOTEMODE send result: … 6F …
+```
+
+На столе без машины чтение `0x6B` не равно 1, поэтому каждая команда идёт в строгую ветку и видит режим 0.
+
+**Команды CRT этой прошивки — не `0x46`/`0x47`.** `yds_crt_MsgHandler` принимает cmd `0x01…0x3F`; `0x46` и `0x47` отвергаются. Журнал ARM (`arm_info.log`, часы `1980-01-06 02:40:30`): `gate … recvform pc ip addr:192.168.225.32`, затем `[CRT]invalid Cmd 0x46, Len 6` и `[CRT]invalid Cmd 0x47, Len 3` (`u8Cmd=70 errCode=6`, `u8Cmd=71 errCode=3`). Повторный замок после SetDid `0x46` снова дал `_CurrentTelematicsMode=0`.
+
+Таблица `gtCrtRcProcTable` в ELF `/ydsapp/run/crt` (14×5 байт, VA `0x13db4`):
+
+| cmd | Обработчик |
+|-----|------------|
+| `0x01` | `yds_crt_rc_GetVersion` |
+| `0x02` | Suspend |
+| `0x03` | Resume |
+| `0x04` | Stop |
+| `0x10` | GetPowVolInfo |
+| `0x11` | GetMcuLog |
+| **`0x12`** | **GetDid** |
+| **`0x13`** | **SetDid** |
+| `0x14` | GetHdmInfo |
+| `0x15` | GetCanFrame |
+| `0x16` | GetCycleSignal |
+| `0x17` | GetChangeSignal |
+
+`0x20…0x3F` уходят в VP как есть (`0x26` — vctrl, `0x2B` — reboot). `Did_SetMultiData` / `StmDidTable` (43 записи, VA `0x153e0`) — **8-битные** DID: `0x00…0x24` и `0x80…0x85`. Прокидка в MCU без локальной записи — только байтовые id `0xB0…0xFD`. **`0x220` в таблице нет**, поэтому SetDid `0x13` его не адресует. Скрипт `tools/tbox_crt_did_probe.py` шлёт cmd `0x47` (формат чужого бота); на этом CRT ответа не будет. Значение `0x220` на стенде видно в mculog, когда keystate ON и пришёл vctrl.
+
+**Код конфигурации — другой байт.** Дилерский поток `D:\Dashing\TBox\Jetour_Потокданных_20261202234019.pdf` (02.12.2026 23:40, Dashing, путь TBOX): Transmission Type `6MT`, Remote Start `Not Exist`, Software Configuration Bar Code начинается с `67 3F 20 E3 …` (38 байт). При старте VCTL (`0x9c9d0`) VP читает конфиг id `0x0E` (`jarl 0x8fefa`), печатает `DID_MANU_CFG_INFO` и берёт **байт 2, маска `0xE0`**. `0x00` или `0x20` → байт `0xfebf6819 = 1`, лог `Mt exist:true`; иначе `0` и `Mt exist:false`. В штрихкоде отчёта байт 2 = `0x20`, то есть **Mt exist = true**, что совпадает со строкой `6MT`. Флаг читается в EXEC (например `0x9e55c`: сравнение с 0/1/2 и запись DID через `FUN_0003ed04`). Это выбор ветки коробки, не шлюз `0x220`. Строка отчёта Remote Start — другое поле того же штрихкода; отдельной подписи в VP у неё нет.
+
+**Кто кладёт `0x220`.** Отдельной DID-команды нет. Это байт 0, биты 4–5 кадра **`0xBF`** (§4.1). На том же кадре — `0x221`/`0x222`/`0x223`, которые CHECK только ждёт (шаг климата). Writer'а `0x21F…0x223` в VP нет. На стенде нет socketcan и `cansend`, кадр с ПК не отправить; без кузовного узла на этой шине буфер остаётся 0. TSP этот байт не пишет.
 
 ### 4.1 Remote Mode — `FUN_0009dbda` (наш образ, DID **`0x220`**)
 
 Читает DID **`0x220`** (`_CurrentTelematicsMode`): `∈ {1,2}` = Remote Mode → возвращает `false` («OK»).
-Иначе — `true` → `CTRL_NOREMOTEMODE` (код `0x6f` для APP, `0x79` для BLE). Это **главный барьер**:
-если TBox не в Remote Mode (обычный режим → не `1`/`2`), LOCK/ENGINE через VP не пройдут.
+Иначе — `true` → `CTRL_NOREMOTEMODE` (код `0x6f` для APP, `0x79` для BLE). Вызывается **только из state 5**,
+то есть когда keystate ON (§4, §4.2). Ветка `keystate OFF` (чтение параметра `0x6B == 1`) до этой
+функции не доходит: стоящую машину TSP проводит без `0x220`.
 
 Декомпиляция в Ghidra-проекте `…\ghidra_proj\TBoxVp` (наш образ `21DA…`, `%TEMP%\rufp\vp_audit_remote.c`):
 
@@ -243,7 +291,7 @@ bool FUN_0009dbda(void) {
 совпадает байт-в-байт, кроме смещений и **одного immediate**: `20 36 32 02` (`0x232`, чужой) vs
 `20 36 20 02` (`0x220`, наш). Т.е. в разных прошивках VP один и тот же флаг Remote Mode разложен
 по разным DID — для машины с нашим образом верен **`0x220`**. Этот номер здесь — **DID таблицы VP**
-(его читает CRT GetDid `0x47`). В `RAW_VALUE_FORMULAS_RU.md` строка `0x1AE`, `0x220` — про другое:
+На CRT 3.3.9 этого блока cmd `0x47` — invalid (§4.2); значение видно в mculog. В `RAW_VALUE_FORMULAS_RU.md` строка `0x1AE`, `0x220` — про другое:
 неизвестные **CAN-id** журнала ГУ («статусы / флаги + счётчик»). Кадр CAN `0x220` и DID `0x220`
 совпадают только числом; по CAN-кадру `_CurrentTelematicsMode` не виден.
 
@@ -268,15 +316,12 @@ TSP с приватным адресом (`10.2.3.100` в `/ydsdata/appdata/yds_
 включается на стороне сервера и подтверждается по CAN — предположение, не проверялось). Локальных конфигов с `telematics`/`remote` на TBox нет (проверены `/etc`,
 `/ydsdata/config`, `/ydsdata/appdata`, `/bin/atcmdsrv`), в `mculog` и `armlog` дампов — ни одной
 строки `_CurrentTelematicsMode=` (10 файлов `mculog`, 2023-11 … 2025-11, 11 `arm_info`), значит
-ни одной VCTL-сессии на этой машине не было и **фактическое значение `0x220` неизвестно**.
+ни одной VCTL-сессии в тех дампах не было. Вечером 02.12.2026 на стенде значение измерено: **0** (§4.2).
 
-**Как прочитать DID `0x220`.** Читает ПК: `python tools/tbox_crt_did_probe.py --did 220`
-(stdlib only). Скрипт шлёт CRT GetDid **`0x47`**, payload `01 02 20`, кадр как
-`TboxProtocol.fillHeader` + XOR с индекса 9:
-`8E 5D 00 0D 00 00 01 00 23 50 00 03 47 01 02 20 37`. Без `--did` тот же скрипт ещё проходит
-набор по умолчанию (`0x232`, `0x33`, `0xE6`, `0x233`, `0x234`); `0x232` оставлен для сверки
-с чужим образом — на машине с нашим ожидается «DID not found» или ноль. Нужен UDP до TBox
-`192.168.225.1:50047` с ПК (RNDIS/ECM).
+**Как прочитать DID `0x220`.** `python tools/tbox_crt_did_probe.py --did 220` шлёт CRT cmd **`0x47`**,
+payload `01 02 20`, кадр `8E 5D 00 0D 00 00 01 00 23 50 00 03 47 01 02 20 37`. На CRT 3.3.9
+этого блока cmd `0x47` invalid (§4.2) — скрипт молчит даже при живом UDP. Рабочее наблюдение:
+послать vctrl при keystate ON и прочитать в mculog строку `_CurrentTelematicsMode=`.
 
 Hex-поле вкладки «Эксперименты» этот запрос не отправляет. Поле принимает ровно **45 байт**
 и `crtVctrlSend` заворачивает их в vctrl, CRT **`0x26`** (`parseVctrlHexFrame` в
@@ -287,8 +332,9 @@ Hex-поле вкладки «Эксперименты» этот запрос �
 ответа не получает: стендовый TBox в конфигурации `PID_7252` (CDC ECM), RNDIS-адаптер `MI_00`
 на ПК в `CM_PROB_FAILED_START`, маршрут к `192.168.225.1` уходит в default route (`192.168.1.1`);
 на самом TBox `br-lan 192.168.225.1/24` без несущей. Из userland TBox UDP-клиента нет (busybox
-`nc` — только TCP, `lua` 5.1 без LuaSocket/nixio, `python` нет). После поднятия RNDIS/ECM
-(§«Подключение TBox к ПК» в `TBOX_PROXY_RU.md`) читает тот же `python tools/tbox_crt_did_probe.py --did 220`.
+`nc` — только TCP, `lua` 5.1 без LuaSocket/nixio, `python` нет). Вечером RNDIS поднят
+(§«RNDIS на стенде» в `TBOX_PROXY_RU.md`): пинг есть, но `tbox_crt_did_probe.py --did 220`
+по-прежнему без ответа, потому что cmd `0x47` этот CRT отвергает (§4.2).
 
 **Где физически живёт `0x220`: привязка DID → кадр приватной CAN TBox (02.12.2026, разбор ROM-таблиц VP).**
 В образе `TBOX_VP.bin` лежат статические таблицы, из которых VP строит свою COM-конфигурацию
@@ -334,11 +380,8 @@ Hex-поле вкладки «Эксперименты» этот запрос �
 отправка), из ROM-шаблона это не выводится. (3) Ни один writer DID (`FUN_0003ed04`) `0x21f…0x223` в VP
 не вызывается, читает `0x220` только шлюз `FUN_0009dbda` — значит, значение в буфер кладёт COM-стек
 (принятый кадр `0xBF` либо `Com_SendSignal` по signal-id, `FUN_0004178c` → `FUN_00040636`), а не DID-API.
-Кто именно кладёт (ECU с шины или код VP/MCU) и **как флаг включается** — по-прежнему не найдено:
-таблицы signal-id и строк `Telematics` (кроме `[APP][VCTL]_CurrentTelematicsMode=`) в образе нет.
-(4) Проверка на машине остаётся прежней: чтение DID `0x220` скриптом с ПК
-(`python tools/tbox_crt_did_probe.py --did 220`, CRT `0x47`, payload `01 02 20`) либо штатным включением
-Remote Mode в приложении; на шине mbCAN этот флаг не наблюдается.
+Имя узла-отправителя в образе не подписано. На стенде без этого узла значение 0 (§4.2).
+(4) На шине mbCAN этот флаг не наблюдается. CRT `0x47` его не читает.
 
 **Та же привязка в образе `JX65_EX` 00.00.03 (2025 г.) — Remote Mode переехал в кадр `0xB3`.**
 Пользователь предоставил прошивку `00.00.03 TRIP 2.zip` (подтверждена как прошивка блока TBox, март 2025):
@@ -557,17 +600,16 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 
 ### 8.3 Следующие шаги
 
-* Проверить на авто кнопки вкладки: VP лог `lock ctrl success`, замки физически; затем
-  `engine` (`00 01 00…` on, `00 00 00…` off).
-* **Remote Mode (DID `0x220`)** — см. §4.1: локального способа включить нет (Monitor DID не пишет,
-  запись через CRT `0x46` в старом боте помечена «не работает», телематика привязана к облаку
-  `10.2.3.100`). Практический путь: включить удалённое управление в штатном приложении
-  Chery/Jetour (консьерж/Remote Control), затем прочитать DID с ПК:
-  `python tools/tbox_crt_did_probe.py --did 220` (нужен UDP до TBox; hex-поле «Экспериментов»
-  шлёт только vctrl `0x26`, §4.1 и §8.2). Если значение `1`/`2`, кнопки вкладки должны дойти
-  до EXEC; иначе VP ответит `0x6f`.
-* Скачать MCU log после команды (кнопка во вкладке, с 1.2.7 листинг работает — §8.2) и приложить
-  к анализу §9; в логе искать `_CurrentTelematicsMode=`, `CTRL_NOREMOTEMODE`, `lock ctrl success`.
+* Проверить на авто кнопки вкладки при выключенном ключе: в mculog должно быть `keystate OFF`,
+  затем `lock ctrl success` и физические замки; затем `engine` (`00 01` on, `00 00` off).
+  На стенде `96071A5F` (02.12.2026) тот же кадр `02 01` дал `keystate ON`,
+  `_CurrentTelematicsMode=0`, `0x6F` — keystate там не 1, до EXEC не доходит (§4.2).
+* **Remote Mode (DID `0x220`)** — шлюз только ветки keystate ON (§4.2). Локально не пишется:
+  CRT `0x46`/`0x47` на прошивке 3.3.9 invalid, SetDid `0x13` адресует только 8-битные DID
+  `0x00…0x24` и `0x80…0x85`. Кадр `0xBF` на столе некому прислать. На машине с ключом OFF
+  этот DID не нужен; с ключом ON кузов уже должен публиковать 1 или 2.
+* Скачать MCU log после команды (кнопка во вкладке, с 1.2.7 листинг работает — §8.2);
+  в логе искать `keystate`, `_CurrentTelematicsMode=`, `CTRL_NOREMOTEMODE`, `lock ctrl success`.
 * Опционально: вывод результата из tbox-proxy лога / CAN-состояния (`0x315`, `0x33`).
 * **Эксперимент «BLE-инфо TBox'а»** (§3.4): с ГУ послать CRT `0x2A` (MCI `0x2f/0x23/0x2a`, payload
   `05`) и снять ответ VP в mculog (`[BLE]vin`, `[BLE]bluetooth_mac/uuid/randnum/passwd`) — это
@@ -582,7 +624,7 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
   для ГУ это неважно, если слать CRT `0x26` **напрямую** (CRT принимает сырые 45 байт).
 * Точная раскладка 26-байтного результата и кодов (`6` = OK? `0xce/0x70/0x6f` = ошибки NM/вольтаж/Remote).
 * Где VP вызывает state machine (dispatcher в RAM-таблице) — для реализации не требуется.
-* **Реальных кадров lock/unlock/engine в логах нет.** Проверены все дампы VP:
+* **Кадр замка со стенда есть (02.12.2026, вечер).** `mculog_20250621112648.log`: `recv_VctrlCmd` `02 01`, `keystate ON`, `_CurrentTelematicsMode=0`, `CTRL_NOREMOTEMODE` / `0x6F` — дважды, второй раз после отвергнутого SetDid `0x46` (§4.2). `lock ctrl success` и `engine ctrl success` по-прежнему не встречались. Старые дампы без единой VCTL-сессии:
   `D:\Dashing\TBox\TBox\ydsdata\mmc0\log\mculog\*.log` (10 файлов, 2023-11 … 2025-11) и
   `…\armlog\arm_info.log.*` (11 файлов), плюс `D:\Dashing\журналы\**` (ГУ-логи Monitor и zip).
   Единственные VCTL-строки — `[APP][VCTL]yds_vctl_init` и `[APP][VCTL]Mt exist:true`
@@ -591,19 +633,7 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
   ни `_CurrentTelematicsMode=` (02.12.2026 — проверка по всем 10 `mculog`)
   не встречаются — в этих дампах ни одной VCTL-сессии не было. Для валидации нужен **новый захват**
   mculog при выполнении команды с ГУ (после включения Remote Mode).
-* **Кто и как выставляет DID `0x220` (`_CurrentTelematicsMode`)** — источник найден частично
-  (§4.1, разбор ROM-таблиц VP 02.12.2026, `tools/vp_did_map.py`): это **байт 0, биты 4–5 кадра `0xBF`**
-  приватной CAN TBox (ком-стек VP: буфер `DAT_000a7078 + 0x4d*0x28`), не переменная DID и не шина mbCAN.
-  Ни одного writer DID `0x21f…0x223` в VP не вызывается — значение кладёт COM-стек; **кто именно**
-  (ECU с шины, MCU по MCI или код VP) — не найдено, таблицы signal-id в образе нет. На TBox нет ни
-  конфигов, ни строк `telematics mode` вне VP-прошивки; признаков записи через CRT в старом боте нет
-  (раздел помечен «не работает»). Разбор APP (§3.3) подтвердил: **ни одной TSP-команды, пишущей `0x220`,
-  в APP нет** — TSP шлёт только `MsgRemoteControlCmd`, а `0x220` читает VP. CAN-id `0x220` журнала ГУ —
-  другой объект (неизвестный счётчик шины mbCAN, `RAW_VALUE_FORMULAS_RU.md`), к DID отношения не имеет.
-  Строка `_CurrentTelematicsMode=` в логах отсутствует, текущее значение на этой машине неизвестно
-  (§4.1 — `python tools/tbox_crt_did_probe.py --did 220` с ПК, когда есть UDP до TBox).
-  Практический вывод: через mbCAN/GU флаг не читается и не пишется — только через CRT (`0x47`) либо
-  штатным включением Remote Mode в приложении.
+* **Кто кладёт DID `0x220`** — кадр `0xBF` приватной CAN (§4.1, §4.2). На том же кадре статусы шага климата, которые VP только ждёт; writer'а `0x21F…0x223` нет. TSP шлёт только `MsgRemoteControlCmd` и этот байт не пишет: при `keystate OFF` он и не нужен. На стенде значение измерено: **0**. CRT `0x46`/`0x47` этот CRT отвергает, 8-битный SetDid `0x13` номер `0x220` не содержит. CAN-id `0x220` журнала ГУ — другой объект (`RAW_VALUE_FORMULAS_RU.md`). Имя узла, который передаёт `0xBF` в машине, по образу не подписано. Код конфигурации TBox (штрихкод дилерского отчёта, `DID_MANU_CFG_INFO`) задаёт флаг `Mt exist` (байт 2, маска `0xE0`), не `0x220`.
   **Привязка прошивко-зависима (02.12.2026):** в образе VP `JX65_EX` 00.00.03 (2025 г.) `0x220` —
   **байт 7, биты 6–10 (5 бит) кадра `0xB3`**, `0x21f` — кадр `0xB0`, LOCK/ENGINE — кадр `0x84`
   (§4.1, «Та же привязка в образе `JX65_EX`»); CAN-ID и раскладка полей приватной шины между

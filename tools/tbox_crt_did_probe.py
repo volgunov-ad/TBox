@@ -9,6 +9,10 @@ Needs a network path to the TBox (HU usb0 / RNDIS on the PC). With the bench TBo
 `PID_7252` (CDC ECM) USB configuration there is no such path from a Windows PC — see
 docs/TBOX_PROXY_RU.md, "Подключение TBox к ПК".
 
+On the bench CRT 3.3.9 (02.12.2026) cmd 0x47 is rejected (`invalid Cmd`). The script still
+builds that frame for the other firmware; on this block the value of DID 0x220 shows up in
+mculog when a vctrl frame arrives with keystate ON. See docs/TBOX_REMOTE_CONTROL_RU.md §4.2.
+
 Examples:
   python tools/tbox_crt_did_probe.py                       # default set incl. 0x220
   python tools/tbox_crt_did_probe.py --did 220 --did 33

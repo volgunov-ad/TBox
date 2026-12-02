@@ -163,14 +163,29 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
    с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
    (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
    TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
-   Поэтому CRT-чтение с этого стенда сейчас не проходит. Вкладка «Эксперименты» → hex-поле шлёт
+   Поэтому CRT-чтение с этого стенда в конфигурации ECM не проходит. Вкладка «Эксперименты» → hex-поле шлёт
    только vctrl: ровно 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`). GetDid `0x47`
-   туда не кладётся — три байта `01 02 20` оставляют «Отправить» выключенной. DID `0x220`
-   (Remote Mode, таблица VP; это не CAN-id `0x220` из `RAW_VALUE_FORMULAS_RU.md`) читает ПК,
-   когда появится UDP до `192.168.225.1:50047` (RNDIS/ECM, пункты 2–3 ниже):
-   `python tools/tbox_crt_did_probe.py --did 220` (read-only CRT GetDid `0x47`, payload `01 02 20`,
-   кадры по `TboxProtocol.fillHeader`, XOR с индекса 9; stdlib only). Подробности —
-   `TBOX_REMOTE_CONTROL_RU.md` §4.1.
+   туда не кладётся — три байта `01 02 20` оставляют «Отправить» выключенной. На CRT 3.3.9 этого блока
+   cmd `0x47` ещё и invalid (`TBOX_REMOTE_CONTROL_RU.md` §4.2): `tbox_crt_did_probe.py --did 220`
+   ответа не получает даже при живом UDP. Значение `0x220` видно в mculog после vctrl, если keystate ON.
+
+**RNDIS на стенде `96071A5F` / `PID_8401` (02.12.2026, вечер).** Пока гаджет в `ecm,serial,ffs,diag,rmnet`,
+шина называет `MI_00` CDC ECM (`Class_02&SubClass_06`), а Windows вешает `usbrndis6` (`oem163.inf`) —
+код 10, `CM_PROB_FAILED_START`. Состав переключается из root shell, не AT-командой. Скрипт надо
+запускать через `setsid` (обычный `nohup … &` adbd гасит вместе с сессией; `adb push` длинного файла
+на этом канале зависает): `echo 0 > /sys/class/android_usb/android0/enable`, затем
+`echo rndis,serial,ffs,diag,rmnet > …/functions`, `echo 1 > …/enable`, `ip link set rndis0 up`,
+`ip link set rndis0 master bridge0`. После этого `bridge0` `192.168.225.1/24` в `LOWER_UP`,
+bus-reported desc становится `RNDIS`, но узел Windows остаётся в коде 43, пока его не выключить
+и включить с правами администратора (`Disable-PnpDevice` / `Enable-PnpDevice`). Дальше адаптер
+«Remote NDIS…» (**Ethernet 4**) Up, DHCP `192.168.225.32/24`, пинг 1–2 мс, DNS `192.168.225.1:53`
+отвечает. CRT cmd `0x01` (payload `00 00`) отвечает с порта **50035**: `CRT version 3.3.9`.
+
+Выбор состава при загрузке — `/data/usb/boot_hsusb_composition`, функция `run_9607`:
+`nwy_config -r usb`. Код 0 → `rndis,…` и `f_rndis/wceis=1`; код 1 и любой другой → `ecm,…`.
+На этом сеансе `-r usb` напечатал уже выставленную строку `rndis,…` и вернул **1**, то есть
+следующая загрузка снова включит ECM и драйвер Windows опять получит код 10. `nwy_config -w`
+интерактивный, постоянную запись режима в этом сеансе не делали.
 
 Вывод: «раньше ethernet с TBox работал» относится к **машинному** TBox (`38851711`, RNDIS; 15.09.2026 его
 интерфейсы с порта `6&21801C3C` были удалены из `setupapi.dev.log`). Стендовый `96071A5F` — другой
@@ -187,8 +202,9 @@ Windows 11 22H2; пакеты Neoway/Qualcomm `41xxx-45xxx` в `Downloads` пу�
    Тот же путь работает и для машинного TBox (`38851711`), если нужен доступ с ПК по USB.
    Права shell на TBox (`id`) и текущее содержимое `adb_keys` заранее не проверены — это первый
    шаг при выполнении.
-2. Перевести стендовый TBox в RNDIS-конфигурацию (как у машинного) — AT-командой модема; список команд
-   и режимов USB MDM9607 в проекте не зафиксирован (документация Neoway).
+2. Перевести гаджет в RNDIS из shell (`rndis,serial,ffs,diag,rmnet` + `rndis0` в `bridge0`) и
+   перезапустить узел Windows — сделано 02.12.2026, см. «RNDIS на стенде» выше. Постоянно это
+   включает `nwy_config -r usb` с кодом 0 в `run_9607`; сейчас код 1, после перезагрузки снова ECM.
 3. Поставить на Windows сторонний CDC-ECM драйвер (пакет Neoway целиком, не пустые каталоги) и
   вручную привязать его к `MI_00` вместо `mydtloem.inf`.
 
