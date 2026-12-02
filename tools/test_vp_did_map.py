@@ -28,21 +28,29 @@ def did_rec(bit_offset: int, bit_len: int, com_idx: int, typ: int, frame: int) -
     return bytes(r)
 
 
-def frame_rec(list_ptr: int, can_id: int, flag: int, dlc: int) -> bytes:
+def frame_rec(list_ptr: int, can_id: int, flag: int, dlc: int, ff8: bool = True) -> bytes:
     r = bytearray(FRAME_REC)
     struct.pack_into("<I", r, 0x08, list_ptr)
-    r[0x24:0x2C] = b"\xff" * 8
+    if ff8:
+        r[0x24:0x2C] = b"\xff" * 8
+    else:
+        # like JX65_EX frames 0x2a / 0x55: other data at +0x24 (counter + FF fill), no FF8
+        struct.pack_into("<I", r, 0x20, 2)
+        struct.pack_into("<I", r, 0x24, 0)
+        r[0x28:0x2C] = b"\xff" * 4
     struct.pack_into("<I", r, 0x2C, can_id)
     struct.pack_into("<I", r, 0x30, flag)
     struct.pack_into("<I", r, 0x34, dlc)
     return bytes(r)
 
 
-def build_image() -> bytes:
+def build_image(base_addr: int = 0, no_ff8_frames=()) -> bytes:
     """DID table (80 records) + signal lists (0x0, 0x10, 0x20, 0x30, padding) + frame table (5).
 
     Mirrors the real image: record 0 is DID 0 (valid), the last DID record also carries FF8 at
     +0x24 (so the frame search must not take it for a frame), lists are 0-terminated.
+    `base_addr` is the ROM address of file offset 0 (pointers inside the records are ROM addresses);
+    frames listed in `no_ff8_frames` are written without the FF8 fill at +0x24.
     """
     did_base = 0x1000
     n_dids = 80
@@ -65,13 +73,13 @@ def build_image() -> bytes:
     list_ptrs = []
     list_bytes = []
     for can_id, flag, dlc, lo, hi in layout:
-        list_ptrs.append(lists_base + sum(len(b) for b in list_bytes))
-        list_bytes.append(b"".join(struct.pack("<I", did_base + i * DID_REC) for i in range(lo, hi)) + struct.pack("<I", 0))
+        list_ptrs.append(lists_base + sum(len(b) for b in list_bytes) + base_addr)
+        list_bytes.append(b"".join(struct.pack("<I", did_base + base_addr + i * DID_REC) for i in range(lo, hi)) + struct.pack("<I", 0))
     img += b"".join(list_bytes)
     img += b"\x00" * 4
     frame_base = len(img)
     for k, (can_id, flag, dlc, lo, hi) in enumerate(layout):
-        img += frame_rec(list_ptrs[k], can_id, flag, dlc)
+        img += frame_rec(list_ptrs[k], can_id, flag, dlc, ff8=k not in no_ff8_frames)
     img += b"\x00" * 0x100
     return bytes(img)
 
@@ -86,7 +94,7 @@ class VpDidMapTest(unittest.TestCase):
         while m._looks_like_did(cls.data, cls.did_base + n * DID_REC):
             n += 1
         cls.dids = m.parse_dids(cls.data, cls.did_base, n)
-        cls.frames = m.parse_frames(cls.data, cls.frame_base)
+        cls.frames = m.parse_frames(cls.data, cls.frame_base, cls.did_base)
         m.attach_dids(cls.data, cls.frames, cls.dids)
 
     def test_finds_tables(self):
@@ -130,11 +138,12 @@ class VpDidMapTest(unittest.TestCase):
         from contextlib import redirect_stdout
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc = m.main(["--image", str(self._write()), "--did", "11", "--frame", "1"])
+            rc = m.main(["--image", str(self._write(self.data)), "--did", "11", "--frame", "1"])
         self.assertEqual(rc, 0)
         out = buf.getvalue()
         self.assertIn("DID table   @ 0x001000: 80 records", out)
         self.assertIn("frame table @ 0x", out)
+        self.assertNotIn("frames without FF8", out)
         self.assertIn("DID 0x0011: frame 0x2 -> CAN-ID 0x300, flag 0, DLC 6; byte 0 bits 4..5, 2 bit", out)
         self.assertIn("frame 0x1: CAN-ID 0x200, flag 0, DLC 6, 6 DIDs", out)
         self.assertIn("DID 0x0007  byte 3 bits 4..5   2 bit", out)
@@ -144,15 +153,70 @@ class VpDidMapTest(unittest.TestCase):
         from contextlib import redirect_stdout
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc = m.main(["--image", str(self._write()), "--did", "7ff"])
+            rc = m.main(["--image", str(self._write(self.data)), "--did", "7ff"])
         self.assertEqual(rc, 0)
         self.assertIn("DID 0x7ff: not in table", buf.getvalue())
 
+    def test_frame_without_ff8_keeps_table_walk(self):
+        """JX65_EX frames 0x2a / 0x55 have no FF8 at +0x24: the table walk must not stop there."""
+        data = build_image(no_ff8_frames=(1, 2))
+        did_base = m.find_did_table(data)
+        frame_base = m.find_frame_table(data, did_base)
+        frames = m.parse_frames(data, frame_base, did_base)
+        self.assertEqual([f.can_id for f in frames], [0x100, 0x200, 0x300, 0x400])
+        dids = m.parse_dids(data, did_base, 80)
+        m.attach_dids(data, frames, dids)
+        by_num = m.by_did_number(dids)
+        self.assertEqual(by_num[10].frame, 1)
+        self.assertEqual(by_num[16].frame, 2)
+        self.assertEqual([self.dids[i].did for i in self.frames[1].dids], list(range(7, 13)))
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = m.main(["--image", str(self._write(data)), "--did", "a", "--frame", "2"])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("frame table @ 0x", out)
+        self.assertIn("frames without FF8 at +0x24: 0x1 0x2", out)
+        self.assertIn("DID 0x000a: frame 0x1 -> CAN-ID 0x200, flag 0, DLC 6", out)
+        self.assertIn("frame 0x2: CAN-ID 0x300, flag 0, DLC 6, 6 DIDs", out)
+
+    def test_base_address_jx65_ex(self):
+        """S-record image (address = file offset + 0x10000): pointers in records are ROM addresses."""
+        data = build_image(base_addr=0x10000, no_ff8_frames=(2,))
+        did_base = m.find_did_table(data)
+        frame_base = m.find_frame_table(data, did_base, 0x10000)
+        frames = m.parse_frames(data, frame_base, did_base, 0x10000)
+        self.assertEqual([f.can_id for f in frames], [0x100, 0x200, 0x300, 0x400])
+        dids = m.parse_dids(data, did_base, 80)
+        m.attach_dids(data, frames, dids, 0x10000)
+        by_num = m.by_did_number(dids)
+        self.assertEqual(by_num[16].frame, 2)
+        self.assertEqual([dids[i].did for i in frames[1].dids], list(range(7, 13)))
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = m.main(["--image", str(self._write(data)), "--base", "0x10000", "--did", "a"])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("DID table   @ 0x001000 (ROM 0x011000): 80 records", out)
+        self.assertIn("frames without FF8 at +0x24: 0x2", out)
+        self.assertIn("DID 0x000a: frame 0x1 -> CAN-ID 0x200, flag 0, DLC 6", out)
+
+    def test_base_address_wrong_is_reported(self):
+        """Without --base the pointers of the S-record image do not resolve: clear error, no traceback."""
+        data = build_image(base_addr=0x10000)
+        with self.assertRaises(SystemExit) as cm:
+            m.find_frame_table(data, m.find_did_table(data))
+        self.assertIn("frame table not found", str(cm.exception))
+
     @classmethod
-    def _write(cls):
+    def _write(cls, data: bytes):
         import tempfile
         f = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
-        f.write(cls.data)
+        f.write(data)
         f.close()
         return f.name
 
