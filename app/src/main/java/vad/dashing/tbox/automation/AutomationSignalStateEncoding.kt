@@ -234,6 +234,24 @@ object AutomationSignalStateEncoding {
         null -> null
     }
 
+    /**
+     * TBox `0x52F` b0 low nibble uses the same encoding as A10 VHAL blow mode
+     * (journal 2026-12-01: 0 face, 1 face+foot, 2 foot, 3 defrost+foot, 4 defrost; 7=auto → null).
+     */
+    fun hvacFanDirectionFromTboxRaw(raw: Int): String? =
+        HvacBlowMode.fromVhalRaw(raw)?.let { mode ->
+            hvacFanDirectionFromRaw(mode.mbCanValue)
+        }
+
+    val atmoLightModeOptions = listOf("off", "on", "forced")
+
+    fun atmoLightModeFromRaw(raw: Int): String? = when (raw) {
+        0 -> "off"
+        1 -> "on"
+        2 -> "forced"
+        else -> null
+    }
+
     fun hudDisplayModeFromRaw(raw: Int): String? = when (raw) {
         CarSettingsHudDomain.HUD_MODE_STANDARD -> "standard"
         CarSettingsHudDomain.HUD_MODE_SNOW -> "snow"
@@ -305,6 +323,7 @@ object AutomationSignalStateEncoding {
     fun stateOptionLabel(raw: String): String = when (raw.trim().lowercase()) {
         "on" -> ruEn("Включено", "On")
         "off" -> ruEn("Выключено", "Off")
+        "forced" -> ruEn("Принудительный", "Forced")
         "standby" -> ruEn("Ожидание", "Standby")
         "active" -> ruEn("Активен", "Active")
         "override" -> ruEn("Перебивка газом", "Throttle override")

@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.R
 import vad.dashing.tbox.mbcan.MbCanBinaryState
 import vad.dashing.tbox.mbcan.UniversalCanRepository
@@ -32,9 +33,20 @@ fun DashboardRearWindowMirrorsDefrostWidgetItem(
     backgroundColor: Color,
     showTitle: Boolean = false,
     titleOverride: String = "",
-    iconScale: Float = 1f
+    iconScale: Float = 1f,
+    useMbCan: Boolean = true,
 ) {
-    val state by UniversalCanRepository.hvacDefrosterState.collectAsStateWithLifecycle()
+    val huState by UniversalCanRepository.hvacDefrosterState.collectAsStateWithLifecycle()
+    val body by CanDataRepository.tboxBodyStatus.collectAsStateWithLifecycle()
+    val state: MbCanBinaryState = if (useMbCan) {
+        huState
+    } else {
+        when (body.hvacRearHeatOn) {
+            true -> MbCanBinaryState.On
+            false -> MbCanBinaryState.Off
+            null -> MbCanBinaryState.Unknown
+        }
+    }
     val controls = LocalWidgetControlAppearance.current
     val iconColor = when (state) {
         is MbCanBinaryState.On -> controls.activeContent

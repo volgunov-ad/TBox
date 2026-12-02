@@ -263,6 +263,8 @@ class CarState:
     inside_air_quality: Optional[int] = None
     is_windows_blocked: Optional[bool] = None
     climate_set_temperature1: Optional[float] = None  # decoded but not in CarDataTab — kept for parity
+    climate_set_temperature2: Optional[float] = None  # 0x52F b6 raw/8 (not when sync echo 1/2)
+    hvac_sync_on: Optional[bool] = None  # 0x52F b6 ∈ {1,2}; tentative 2=on / 1=off
     car_type: str = "1.5_6MT"
     _fuel_buf: FuelLevelBuffer = field(default_factory=FuelLevelBuffer)
 
@@ -472,6 +474,12 @@ class CarState:
             st = u8(b[5]) / 4.0
             if st != 0:
                 self.climate_set_temperature1 = st
+            # b6: right-zone setpoint raw/8, or sync echo 1/2 (CFG 94) — mirror CanFramesProcess
+            right = u8(b[6])
+            if right not in (1, 2) and right != 0:
+                self.climate_set_temperature2 = right / 8.0
+            elif right in (1, 2):
+                self.hvac_sync_on = right == 2
 
         elif can_id == CAN_ID_DISTANCE_TO_FUEL_EMPTY:
             self.distance_to_fuel_empty = read_u16_be(payload, 2)

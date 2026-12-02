@@ -1148,6 +1148,11 @@ internal class WidgetSelectionDialogState(
             useMbCanVhal = false
         } else if (preferUseMbCanVhalDefault) {
             useMbCanVhal = true
+        } else if (
+            WidgetsRepository.preferHuSourceByDefault(key) &&
+            !WidgetsRepository.supportsUseMbCanVhal(previousKey)
+        ) {
+            useMbCanVhal = true
         }
         if (!WidgetsRepository.supportsStepperAdjustIconStyle(key)) {
             stepperAdjustIconStyle = STEPPER_ADJUST_ICON_PLUS_MINUS

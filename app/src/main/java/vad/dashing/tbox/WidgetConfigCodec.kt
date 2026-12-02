@@ -923,7 +923,11 @@ private fun parseWidgetConfigsFromJsonArray(
                         } else {
                             emptyList()
                         },
-                        useMbCanVhal = item.optBoolean("useMbCanVhal", false),
+                        useMbCanVhal = when {
+                            item.has("useMbCanVhal") -> item.getBoolean("useMbCanVhal")
+                            WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(dataKey) -> true
+                            else -> false
+                        },
                         stepperAdjustIconStyle = normalizeStepperAdjustIconStyle(
                             item.optInt("stepperAdjustIconStyle", STEPPER_ADJUST_ICON_PLUS_MINUS),
                         ),

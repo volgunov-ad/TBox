@@ -1355,6 +1355,40 @@ object WidgetsRepository {
     fun supportsDateTimeFormat(dataKey: String): Boolean = isDateTimeWidgetDataKey(dataKey)
 
     /**
+     * Former HU-only climate/EPB tiles that gained a TBox decode path.
+     * JSON without `useMbCanVhal` and first select in the editor keep HU (`true`)
+     * so existing dashboards do not silently switch display to TBox.
+     */
+    private val legacyHuDualSourceWidgetDataKeys: Set<String> = setOf(
+        EPB_PARK_LAMP_WIDGET_DATA_KEY,
+        "hvacAcWidget",
+        "hvacAirRecirculationWidget",
+        "rearWindowMirrorsDefrostWidget",
+        HVAC_SYNC_WIDGET_DATA_KEY,
+        HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_FAN_WIDGET_VERTICAL_DATA_KEY,
+        HVAC_TEMP_LEFT_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_TEMP_LEFT_WIDGET_VERTICAL_DATA_KEY,
+        HVAC_TEMP_RIGHT_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_TEMP_RIGHT_WIDGET_VERTICAL_DATA_KEY,
+        HVAC_BLOW_MODE_CYCLE_WIDGET_DATA_KEY,
+        HVAC_BLOW_MODE_PANEL_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_BLOW_MODE_PANEL_WIDGET_VERTICAL_DATA_KEY,
+    )
+
+    /** True when absent `useMbCanVhal` in saved JSON should load as HU (`true`). */
+    fun defaultsUseMbCanVhalWhenKeyAbsent(dataKey: String): Boolean =
+        dataKey in legacyHuDualSourceWidgetDataKeys
+
+    /**
+     * When the editor switches onto this key from one that did not support the flag,
+     * prefer HU so interactive climate/EPB tiles keep writing/reading the head unit
+     * until the user opts into TBox.
+     */
+    fun preferHuSourceByDefault(dataKey: String): Boolean =
+        dataKey in legacyHuDualSourceWidgetDataKeys
+
+    /**
      * Widget types where [FloatingDashboardWidgetConfig.useMbCanVhal] is available in widget settings.
      */
     fun supportsUseMbCanVhal(dataKey: String): Boolean {
@@ -1389,7 +1423,7 @@ object WidgetsRepository {
             STEER_SPEED_WIDGET_DATA_KEY,
             "voltage",
             "voltage+engineTemperatureWidget",
-        )
+        ) || dataKey in legacyHuDualSourceWidgetDataKeys
     }
 
     /**

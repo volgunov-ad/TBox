@@ -200,6 +200,17 @@ enum class AutomationSignalId(
     DOOR_FRONT_RIGHT("door_front_right", AutomationSignalValueType.STATE),
     DOOR_REAR_LEFT("door_rear_left", AutomationSignalValueType.STATE),
     DOOR_REAR_RIGHT("door_rear_right", AutomationSignalValueType.STATE),
+    /**
+     * Any cabin door ajar. TBox: `0x391` b2=`0xC8` (no per-door split). HU: OR of FL/FR/RL/RR.
+     * Prefer per-door ids when the HU path can name the door.
+     */
+    DOOR_OPEN("door_open", AutomationSignalValueType.STATE),
+    /** Ambient light mode from TBox `0x490` b1 / HU CFG 26: off / on / forced. */
+    ATMO_LIGHT_MODE("atmo_light_mode", AutomationSignalValueType.STATE),
+    /** Ambient brightness raw 0…4 (CFG 27 = raw+1). */
+    ATMO_LIGHT_BRIGHTNESS("atmo_light_brightness"),
+    /** Ambient colour raw 0…7 (CFG 28 = raw+1). */
+    ATMO_LIGHT_COLOR("atmo_light_color"),
     AUDIO_VOLUME_SPEED_MODE("audio_volume_speed_mode", AutomationSignalValueType.STATE),
     AUDIO_KEY_TONE_VOLUME("audio_key_tone_volume"),
     AUDIO_RADAR_ALARM_VOLUME("audio_radar_alarm_volume", AutomationSignalValueType.STATE),

@@ -1,6 +1,7 @@
 package vad.dashing.tbox.automation
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import vad.dashing.tbox.mbcan.FcwSensitivity
 import vad.dashing.tbox.mbcan.AccCruiseDomain
@@ -299,6 +300,32 @@ internal fun headUnitFlowFor(signal: AutomationSignalId): Flow<AutomationSignalV
         AutomationSignalStateEncoding.doorAjarFromOpen(open)?.let(AutomationSignalValue::State)
             ?: AutomationSignalValue.Unavailable
     }
+    AutomationSignalId.DOOR_OPEN -> combine(
+        UniversalCanRepository.doorFrontLeftOpen,
+        UniversalCanRepository.doorFrontRightOpen,
+        UniversalCanRepository.doorRearLeftOpen,
+        UniversalCanRepository.doorRearRightOpen,
+    ) { fl, fr, rl, rr ->
+        val values = listOf(fl, fr, rl, rr)
+        when {
+            values.any { it == true } -> AutomationSignalValue.State("open")
+            values.all { it == false } -> AutomationSignalValue.State("closed")
+            else -> AutomationSignalValue.Unavailable
+        }
+    }
+    AutomationSignalId.ATMO_LIGHT_MODE -> UniversalCanRepository.atmoLightMode.map { raw ->
+        raw?.let(AutomationSignalStateEncoding::atmoLightModeFromRaw)?.let(AutomationSignalValue::State)
+            ?: AutomationSignalValue.Unavailable
+    }
+    // HU CFG 27/28 are 1-based; catalog/API expose the same 0-based raw as TBox `0x490`.
+    AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> UniversalCanRepository.atmoLightBrightness.map { raw ->
+        raw?.minus(1)?.takeIf { it in 0..4 }?.toDouble()?.let(AutomationSignalValue::Number)
+            ?: AutomationSignalValue.Unavailable
+    }
+    AutomationSignalId.ATMO_LIGHT_COLOR -> UniversalCanRepository.atmoLightColor.map { raw ->
+        raw?.minus(1)?.takeIf { it in 0..7 }?.toDouble()?.let(AutomationSignalValue::Number)
+            ?: AutomationSignalValue.Unavailable
+    }
     AutomationSignalId.AUDIO_VOLUME_SPEED_MODE -> UniversalCanRepository.audioVolumeSpeedModeState.map { raw ->
         raw?.let(AutomationSignalStateEncoding::audioVolumeSpeedFromRaw)?.let(AutomationSignalValue::State)
             ?: AutomationSignalValue.Unavailable
@@ -450,7 +477,12 @@ internal fun huInterestForSignal(signal: AutomationSignalId): vad.dashing.tbox.m
     AutomationSignalId.DOOR_FRONT_RIGHT,
     AutomationSignalId.DOOR_REAR_LEFT,
     AutomationSignalId.DOOR_REAR_RIGHT,
+    AutomationSignalId.DOOR_OPEN,
     -> vad.dashing.tbox.mbcan.MbCanSignal.TrunkDoor
+    AutomationSignalId.ATMO_LIGHT_MODE,
+    AutomationSignalId.ATMO_LIGHT_BRIGHTNESS,
+    AutomationSignalId.ATMO_LIGHT_COLOR,
+    -> vad.dashing.tbox.mbcan.MbCanSignal.AmbientLight
     AutomationSignalId.AUDIO_VOLUME_SPEED_MODE -> vad.dashing.tbox.mbcan.MbCanSignal.AudioVolumeSpeed
     AutomationSignalId.AUDIO_KEY_TONE_VOLUME -> vad.dashing.tbox.mbcan.MbCanSignal.AudioKeyToneVolume
     AutomationSignalId.AUDIO_RADAR_ALARM_VOLUME -> vad.dashing.tbox.mbcan.MbCanSignal.AudioRadarAlarmVolume
