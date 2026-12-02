@@ -358,12 +358,19 @@ object CanFramesProcess {
                         val setTemperature1 = unsignedByte(b5).toFloat() / 4f
                         CanDataRepository.updateClimateSetTemperature1(setTemperature1)
                     }
-                    // b0 blow-direction bitmap (F7/47/57/67/77 face family, 17/F0..F4 foot/defrost family);
+                    // b0 high nibble: fan request (journal 2026-12-01).
+                    // 0..7 is the manual level (47/57/67/77/17 → 4/5/6/7/1, matching CFG 38).
+                    // 0xF is auto-on: this byte has no blower speed, so the previous manual
+                    // level is cleared rather than held. CFG keeps reporting the real speed.
+                    // Low nibble is blow direction (stayed 7 across those steps).
                     // b1 HVAC flags: 0x01 recirc on (0x02 off), 0x20 A/C on (0x10 off), 0x80 rear heat on (0x40 off).
+                    val fanNibble = b0.getLeftNibble()
                     val hvacFlags = unsignedByte(b1)
                     CanDataRepository.updateTboxBodyStatus {
                         it.copy(
-                            hvacBlowDirection = unsignedByte(b0),
+                            hvacBlowDirection = b0.getRightNibble(),
+                            hvacFanSpeed = fanNibble.takeIf { level -> level in 0..7 },
+                            hvacFanAuto = fanNibble == 0x0F,
                             hvacRecircOn = (hvacFlags and 0x03) == 0x01,
                             hvacAcOn = (hvacFlags and 0x30) == 0x20,
                             hvacRearHeatOn = (hvacFlags and 0xC0) == 0x80,
@@ -393,10 +400,9 @@ object CanFramesProcess {
                     } else {
                         CanDataRepository.updateOutsideAirQuality(null)
                     }
-                    // b1 HVAC fan speed level (0..7); b3 rising counter, b4 0x40/0x48 status.
-                    CanDataRepository.updateTboxBodyStatus {
-                        it.copy(hvacFanSpeed = unsignedByte(b1).takeIf { v -> v in 0..7 })
-                    }
+                    // b1 is the low byte of the inside AQI word above (journal 2026-12-01:
+                    // only 0x03/0x04/0x05, and those do not follow CFG 38). Not a fan level.
+                    // b3 is a rising counter (it passes 7) and is not a fan level either.
                 } else if (canId == CAN_ID_AMBIENT_LIGHT) {
                     // 00 b1 b2 00 40 00 02 F5 (journal 2026-12-01, co-moving with CFG 26/27/28):
                     // b1 mode 0 off / 1 on / 2 forced.

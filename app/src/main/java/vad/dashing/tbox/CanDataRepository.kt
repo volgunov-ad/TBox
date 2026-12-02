@@ -54,8 +54,13 @@ data class CanFrame(
  * - `0x393` b0: ICM alarm lamp bitmask (not the mbcan `nICM_7_InfoDisplay` value): `0x10` = EPB applied
  *   (level, held while the brake is on), `0x20` = one-frame release flag; [epbApplied] keeps the last
  *   decoded state on frames that carry neither bit.
- * - `0x52F`: b0 blow direction bitmap, b1 HVAC flags (0x01 recirc on, 0x20 A/C on, 0x80 rear heat on).
- * - `0x53A` b1: HVAC fan speed level.
+ * - `0x52F` b0: high nibble is the fan request. Journal 2026-12-01: `0x47/57/67/77/17` →
+ *   manual levels 4/5/6/7/1 (same as CFG 38). `0xF` is auto-on: the byte carries no blower
+ *   speed, so [hvacFanSpeed] is cleared and [hvacFanAuto] is set; the previous manual level
+ *   is not held. Low nibble is blow direction (stayed 7 across those steps).
+ *   b1: HVAC flags (0x01 recirc on, 0x20 A/C on, 0x80 rear heat on).
+ * - `0x53A` b0–b1: inside air-quality word. b1 is that word's low byte (`0x03/04/05` in the
+ *   same journal) and is not a fan level.
  * - `0x313` b4 / `0x316` b5: brake pedal pressed.
  */
 data class TboxBodyStatus(
@@ -69,7 +74,10 @@ data class TboxBodyStatus(
     val hvacRecircOn: Boolean? = null,
     val hvacAcOn: Boolean? = null,
     val hvacRearHeatOn: Boolean? = null,
+    /** Manual fan request 0..7 from `0x52F` b0 high nibble. Null when the nibble is auto (`0xF`) or 8..E. */
     val hvacFanSpeed: Int? = null,
+    /** True when `0x52F` b0 high nibble is `0xF`. False after any other nibble on that frame. */
+    val hvacFanAuto: Boolean? = null,
     val brakePedalPressed: Boolean? = null,
 )
 
@@ -383,6 +391,10 @@ object CanDataRepository {
         )
         insideTemperatureLastTimeNotNull = resolved.lastTimeNotNull
         _insideTemperature.setIfChanged(resolved.value)
+    }
+
+    internal fun resetTboxBodyStatusForTest() {
+        _tboxBodyStatus.value = TboxBodyStatus()
     }
 
     internal fun resetInOutTemperatureStateForTest() {
