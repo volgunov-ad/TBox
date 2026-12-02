@@ -81,7 +81,7 @@
     <string name="experiments_vctrl_lock">Lock</string>
     <string name="experiments_vctrl_engine_on">Engine ON</string>
     <string name="experiments_vctrl_engine_off">Engine OFF</string>
-    <string name="experiments_vctrl_gate_hint">Шлюз MCU перед EXEC: CAN NM wakeup → напряжение АКБ → Remote Mode (DID 0x232 ∈ {1,2}); иначе CTRL_NOREMOTEMODE (0x6f).</string>
+    <string name="experiments_vctrl_gate_hint">Шлюз MCU перед EXEC: CAN NM wakeup → напряжение АКБ → Remote Mode (DID 0x220 ∈ {1,2}); иначе CTRL_NOREMOTEMODE (0x6f).</string>
     <string name="experiments_vctrl_custom_hex">Произвольный кадр (hex, 45 байт)</string>
     <string name="experiments_vctrl_custom_ok">OK: %1$s…</string>
     <string name="experiments_vctrl_custom_bad">Нужно ровно 45 байт в hex (например 02 01 00 00 …), разделитель — пробел.</string>

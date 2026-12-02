@@ -185,7 +185,7 @@ object UdaProtocol {
  * - **LOCK (`0x02`)**: `[1]=1` → DID `0x183←1` (UNLOCK), `[1]=0` → `0x183←2` (LOCK),
  *   then `0x18b←~v`. CHECK waits DID `0xe6`.
  * - **ENGINE (`0x00`)**: `[1]=1` → DID `0x189←1` (ON), else `0x189←2` (OFF). CHECK waits `0x33`.
- * - Gate before EXEC: CAN NM wakeup → voltage → **Remote Mode (DID `0x232` ∈ {1,2})**,
+ * - Gate before EXEC: CAN NM wakeup → voltage → **Remote Mode (DID `0x220` ∈ {1,2})**,
  *   else `CTRL_NOREMOTEMODE` (`0x6f`).
  *
  * So LOCK/ENGINE must be sent as raw CRT `0x26` with **VP types** (`0x02`/`0x00`)

@@ -163,7 +163,7 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
    с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
    (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
    TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
-   Поэтому read-only проверки CRT (DID `0x232`, напряжения) со стенда — только через ГУ/tbox-proxy
+    Поэтому read-only проверки CRT (DID `0x220` Remote Mode, напряжения) со стенда — только через ГУ/tbox-proxy
    (вкладка «Эксперименты» → hex-поле) либо после поднятия RNDIS/ECM-драйвера (пункты 2–3 ниже).
    Готовый скрипт для ПК, когда сеть появится: `python tools/tbox_crt_did_probe.py` (read-only CRT
    GetDid `0x47`, кадры по `TboxProtocol.fillHeader`, XOR с индекса 9; stdlib only).
@@ -351,7 +351,7 @@ state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полн
 | APP `0x14` LOCK / `0x20` ENGINE | **nop** (`return`) | — | VP-switch не знает APP-типов; APP их и не шлёт (DEFAULT) |
 
 Условия VP перед EXEC: CAN NM wakeup → напряжение (`FUN_0009db92`) → **Remote Mode**
-(`FUN_0009dbda`, DID `0x232` ∈ {1,2}; иначе `CTRL_NOREMOTEMODE` `0x6f`) → keystate.
+(`FUN_0009dbda`, DID `0x220` ∈ {1,2} в образе машины `21DA…`; иначе `CTRL_NOREMOTEMODE` `0x6f`) → keystate.
 **Вывод:** для LOCK/ENGINE ГУ должен слать CRT `0x26` **напрямую** с VP-типами
 (`[0]=0x02`/`0x00`, `[1]=1/0`), минуя APP jump table (`recv_cmd_vctrl`).
 

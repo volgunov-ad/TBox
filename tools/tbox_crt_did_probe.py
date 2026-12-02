@@ -10,13 +10,14 @@ Needs a network path to the TBox (HU usb0 / RNDIS on the PC). With the bench TBo
 docs/TBOX_PROXY_RU.md, "Подключение TBox к ПК".
 
 Examples:
-  python tools/tbox_crt_did_probe.py                       # default set incl. 0x232
-  python tools/tbox_crt_did_probe.py --did 232 --did 33
+  python tools/tbox_crt_did_probe.py                       # default set incl. 0x220
+  python tools/tbox_crt_did_probe.py --did 220 --did 33
   python tools/tbox_crt_did_probe.py --host 192.168.225.1 --port 50047 --timeout 3
-  python tools/tbox_crt_did_probe.py --raw 47,01,02,32     # arbitrary CRT payload
+  python tools/tbox_crt_did_probe.py --raw 47,01,02,20     # arbitrary CRT payload
 
-Default DIDs: 0x232 (_CurrentTelematicsMode, Remote Mode gate of VCTL), 0x33 (engine state),
-0xE6 (door lock state), 0x233, 0x234. Values 1 or 2 on 0x232 mean Remote Mode.
+Default DIDs: 0x220 (_CurrentTelematicsMode, Remote Mode gate of VCTL in the car's `21DA…` VP image),
+0x232 (the same flag in the other `6F7E…` VP image, kept for cross-check), 0x33 (engine state),
+0xE6 (door lock state), 0x233, 0x234. Values 1 or 2 on the Remote Mode DID mean Remote Mode.
 
 See docs/TBOX_REMOTE_CONTROL_RU.md §4.1.
 """
@@ -33,7 +34,7 @@ MAGIC = b"\x8e\x5d"
 CRT_TID = 0x23
 SELF_SID = 0x50
 CMD_GET_DID_16 = 0x47
-DEFAULT_DIDS = [0x232, 0x33, 0xE6, 0x233, 0x234]
+DEFAULT_DIDS = [0x220, 0x232, 0x33, 0xE6, 0x233, 0x234]
 
 
 def build_frame(tid: int, sid: int, cmd: int, payload: bytes) -> bytes:
@@ -122,7 +123,7 @@ def main() -> int:
     ap.add_argument("--host", default="192.168.225.1")
     ap.add_argument("--port", type=int, default=50047)
     ap.add_argument("--timeout", type=float, default=2.0)
-    ap.add_argument("--did", action="append", type=lambda s: int(s, 16), help="DID in hex, e.g. 232 (repeatable)")
+    ap.add_argument("--did", action="append", type=lambda s: int(s, 16), help="DID in hex, e.g. 220 (repeatable)")
     ap.add_argument("--raw", help="arbitrary CRT GetDid payload as comma-separated hex bytes")
     args = ap.parse_args()
 
