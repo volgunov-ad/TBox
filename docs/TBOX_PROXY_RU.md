@@ -163,10 +163,14 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
    с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
    (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
    TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
-    Поэтому read-only проверки CRT (DID `0x220` Remote Mode, напряжения) со стенда — только через ГУ/tbox-proxy
-   (вкладка «Эксперименты» → hex-поле) либо после поднятия RNDIS/ECM-драйвера (пункты 2–3 ниже).
-   Готовый скрипт для ПК, когда сеть появится: `python tools/tbox_crt_did_probe.py` (read-only CRT
-   GetDid `0x47`, кадры по `TboxProtocol.fillHeader`, XOR с индекса 9; stdlib only).
+   Поэтому CRT-чтение с этого стенда сейчас не проходит. Вкладка «Эксперименты» → hex-поле шлёт
+   только vctrl: ровно 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`). GetDid `0x47`
+   туда не кладётся — три байта `01 02 20` оставляют «Отправить» выключенной. DID `0x220`
+   (Remote Mode, таблица VP; это не CAN-id `0x220` из `RAW_VALUE_FORMULAS_RU.md`) читает ПК,
+   когда появится UDP до `192.168.225.1:50047` (RNDIS/ECM, пункты 2–3 ниже):
+   `python tools/tbox_crt_did_probe.py --did 220` (read-only CRT GetDid `0x47`, payload `01 02 20`,
+   кадры по `TboxProtocol.fillHeader`, XOR с индекса 9; stdlib only). Подробности —
+   `TBOX_REMOTE_CONTROL_RU.md` §4.1.
 
 Вывод: «раньше ethernet с TBox работал» относится к **машинному** TBox (`38851711`, RNDIS; 15.09.2026 его
 интерфейсы с порта `6&21801C3C` были удалены из `setupapi.dev.log`). Стендовый `96071A5F` — другой
