@@ -1093,6 +1093,7 @@ object MbCanEngineFacade {
         }
         val attached = mutableListOf<Pair<String, Boolean>>()
         attached += "acc" to setSystemModeFieldDeep(true)
+        attached += "icmAlarm" to setIcmAlarmDeep(true)
         attached += "airPurge" to attachDeepFieldListener(
             "mbAirPurgeListener",
             "com.mengbo.mbCan.interfaces.IMBAirPurgeListener",
@@ -1117,6 +1118,70 @@ object MbCanEngineFacade {
             }
         }
         deepExtraListenerProxies.clear()
+        // The ICM alarm proxy stays registered: its OEM unregister would also drop
+        // eMBCAN_ICM_TRIP_INFO (maintenance distance) and the production EPB lamp.
+        icmAlarmDeep = false
+        syncIcmAlarmInfoListener(icmAlarmProduction)
+    }
+
+    /**
+     * Production EPB lamp source: `IMbCanICMAlarmInfoCallback.onAlarmInfo`
+     * (`MBVehicleIcmAlarmInfo.nICM_7_InfoDisplay`, type 49). Registered through the OEM
+     * `registerICMAlarmInfoListener` once; the proxy fans out to production and to the deep
+     * journal mirror, so deep mode reuses it instead of installing its own.
+     */
+    @Volatile
+    private var icmAlarmProduction = false
+    @Volatile
+    private var icmAlarmDeep = false
+    @Volatile
+    private var icmAlarmProxy: Any? = null
+
+    @Synchronized
+    fun syncIcmAlarmInfoListener(active: Boolean) {
+        icmAlarmProduction = active
+        setIcmAlarmDeep(icmAlarmDeep)
+    }
+
+    @Synchronized
+    private fun setIcmAlarmDeep(active: Boolean): Boolean {
+        icmAlarmDeep = active
+        ensureIcmAlarmProxy()
+        return icmAlarmProxy != null || !(icmAlarmProduction || icmAlarmDeep)
+    }
+
+    private fun ensureIcmAlarmProxy() {
+        if (!icmAlarmProduction && !icmAlarmDeep) {
+            // Keep the proxy registered (OEM unregister unsubscribes ICM_TRIP_INFO too);
+            // the handler simply does nothing while both flags are off.
+            return
+        }
+        if (ensureInitialized() !is MbCanAvailability.Available) return
+        if (icmAlarmProxy != null) return
+        val inst = engineInstance ?: return
+        val iface = runCatching {
+            Class.forName("com.mengbo.mbCan.interfaces.IMbCanICMAlarmInfoCallback")
+        }.getOrNull() ?: return
+        val register = runCatching { inst.javaClass.getMethod("registerICMAlarmInfoListener", iface) }
+            .getOrNull() ?: return
+        val proxy = newOemProxy(iface.classLoader, iface) { _, method, args ->
+            oemSafe(method.name) {
+                if (icmAlarmDeep) mirrorDeepCallback(method.name, args)
+                if (icmAlarmProduction && method.name == "onAlarmInfo") {
+                    val info = args?.getOrNull(0) ?: return@oemSafe
+                    val raw = runCatching {
+                        (info.javaClass.getMethod("getnICM_7_InfoDisplay").invoke(info) as? Number)?.toInt()
+                    }.getOrNull()
+                    MbCanRepository.scheduleIcmAlarmEpbPush(raw)
+                }
+            }
+            null
+        }
+        val ok = runCatching {
+            nativeCall { register.invoke(inst, proxy) }
+            true
+        }.getOrDefault(false)
+        if (ok) icmAlarmProxy = proxy
     }
 
     private data class DeepExtraListener(val label: String, val iface: String, val register: String, val unregister: String)
@@ -1178,7 +1243,7 @@ object MbCanEngineFacade {
             DeepExtraListener("rcta", "com.mengbo.mbCan.interfaces.IMbCanRCTAAlarmCallback", "registIMBRCTAAlarmListener", "unRegistIMBRCTAAlarmListener"),
             DeepExtraListener("radar", "com.mengbo.mbCan.interfaces.IMbCanRadarSensorCallback", "registRadarSensorListener", "unregistRadarSensorListener"),
             DeepExtraListener("chime", "com.mengbo.mbCan.interfaces.IMBCanChimeStatusCallback", "registIMBChimeStatusListener", "unRegistIMBChimeStatusListener"),
-            DeepExtraListener("icmAlarm", "com.mengbo.mbCan.interfaces.IMbCanICMAlarmInfoCallback", "registerICMAlarmInfoListener", "unregisterICMAlarmInfoListener"),
+            // icmAlarm: shared production/deep proxy, see syncIcmAlarmInfoListener.
             DeepExtraListener("dvrParam", "com.mengbo.mbCan.interfaces.IMbCanDVRParamCallback", "registerCanDVRParamInfoCallback", "unregisterCanDVRParamInfoCallback"),
         )
 
@@ -1513,6 +1578,25 @@ object MbCanEngineFacade {
             val bcmObj = nativeGetMbCanData(getMbCanData, inst, 21, bcmCls) ?: return null
             val raw = (bcmCls.getMethod("getEPBParkLampSts").invoke(bcmObj) as? Number)?.toInt() ?: return null
             EpbParkLampDomain.decodeOn(raw)
+        }.getOrNull()
+    }
+
+    /**
+     * EPB applied from ICM `MBVehicleIcmAlarmInfo.getnICM_7_InfoDisplay`.
+     * Data type **49** (`eMBCAN_ICM_ALARM_INFO`); the OEM engine caches the last pushed object.
+     * Returns null when the object is absent or the byte is not an EPB tell-tale state.
+     */
+    fun readIcmEpbApplied(): Boolean? {
+        if (ensureInitialized() !is MbCanAvailability.Available) return null
+        val inst = engineInstance ?: return null
+        return runCatching {
+            val engineClass = Class.forName(ENGINE_CLASS)
+            val getMbCanData = engineClass.getMethod("getMbCanData", Int::class.javaPrimitiveType, Class::class.java)
+            val icmAlarmCls = Class.forName("com.mengbo.mbCan.entity.MBVehicleIcmAlarmInfo")
+            val alarmObj = nativeGetMbCanData(getMbCanData, inst, 49, icmAlarmCls) ?: return null
+            val raw = (icmAlarmCls.getMethod("getnICM_7_InfoDisplay").invoke(alarmObj) as? Number)?.toInt()
+                ?: return null
+            EpbParkLampDomain.decodeIcmInfoDisplayApplied(raw)
         }.getOrNull()
     }
 

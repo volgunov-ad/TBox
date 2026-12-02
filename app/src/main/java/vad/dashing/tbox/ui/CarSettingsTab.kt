@@ -62,6 +62,8 @@ import vad.dashing.tbox.mbcan.MbCanBinaryState
 import vad.dashing.tbox.mbcan.MbCanCommand
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
+import vad.dashing.tbox.mbcan.AmbientLightDomain
 import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.ui.theme.tboxBody
@@ -79,6 +81,7 @@ private enum class CarSettingsSection {
     SpeedLimiter,
     Locks,
     Lights,
+    AmbientLight,
     WipersMirrors,
     Windows,
     ClimateExtra,
@@ -277,6 +280,7 @@ private fun signalsForSection(section: CarSettingsSection): Set<MbCanSignal> = w
         MbCanSignal.LowBeamHeight,
         MbCanSignal.TurnFlashCount,
     )
+    CarSettingsSection.AmbientLight -> setOf(MbCanSignal.AmbientLight)
     CarSettingsSection.WipersMirrors -> setOf(
         MbCanSignal.WiperMaintenance,
         MbCanSignal.ParkingRadar,
@@ -473,6 +477,15 @@ fun CarSettingsTab(
                         }
                     },
                 )
+                CarSettingsSection.AmbientLight -> CarSettingsAmbientLightSection(
+                    mbCanOk = mbCanOk,
+                    android10 = headUnitCanMode == HeadUnitCanMode.Android10Vhal,
+                    onSetProperty = { id, value ->
+                        coroutineScope.launch {
+                            UniversalCanRepository.execute(MbCanCommand.SetProperty(id, value))
+                        }
+                    },
+                )
                 CarSettingsSection.WipersMirrors -> CarSettingsWipersMirrorsSection(
                     mbCanOk = mbCanOk,
                     onSetProperty = { id, value -> coroutineScope.launch { UniversalCanRepository.execute(MbCanCommand.SetProperty(id, value)) } },
@@ -530,6 +543,7 @@ private fun sectionTitleRes(section: CarSettingsSection): Int = when (section) {
     CarSettingsSection.SpeedLimiter -> R.string.car_settings_speed_limiter_section_title
     CarSettingsSection.Locks -> R.string.car_settings_locks_section_title
     CarSettingsSection.Lights -> R.string.car_settings_lights_section_title
+    CarSettingsSection.AmbientLight -> R.string.car_settings_ambient_section_title
     CarSettingsSection.WipersMirrors -> R.string.car_settings_wipers_mirrors_section_title
     CarSettingsSection.Windows -> R.string.car_settings_windows_section_title
     CarSettingsSection.ClimateExtra -> R.string.car_settings_climate_section_title
@@ -1011,6 +1025,134 @@ private fun CarSettingsLightsSection(
         selectedRawValue = turnFlashCount,
         enabled = mbCanOk,
         onValueChange = { onSetProperty(MbCanKnownVehiclePropertyId.TURN_FLASH_COUNT, it) },
+    )
+}
+
+@Composable
+private fun atmoLightModeOptions() = listOf(
+    CarSettingsModeOption(AmbientLightDomain.MODE_OFF, stringResource(R.string.car_settings_option_off)),
+    CarSettingsModeOption(AmbientLightDomain.MODE_ON, stringResource(R.string.car_settings_atmo_mode_on)),
+    CarSettingsModeOption(AmbientLightDomain.MODE_FORCE, stringResource(R.string.car_settings_atmo_mode_force)),
+)
+
+@Composable
+private fun atmoLightColorOptions() = listOf(
+    CarSettingsModeOption(1, stringResource(R.string.car_settings_atmo_color_blue)),
+    CarSettingsModeOption(2, stringResource(R.string.car_settings_atmo_color_cyan)),
+    CarSettingsModeOption(3, stringResource(R.string.car_settings_atmo_color_green)),
+    CarSettingsModeOption(4, stringResource(R.string.car_settings_atmo_color_yellow)),
+    CarSettingsModeOption(5, stringResource(R.string.car_settings_atmo_color_orange)),
+    CarSettingsModeOption(6, stringResource(R.string.car_settings_atmo_color_red)),
+    CarSettingsModeOption(7, stringResource(R.string.car_settings_atmo_color_pink)),
+    CarSettingsModeOption(8, stringResource(R.string.car_settings_atmo_color_violet)),
+)
+
+@Composable
+private fun atmoLightStaticEffectOptions() = listOf(
+    CarSettingsModeOption(AmbientLightDomain.EFFECT_OFF, stringResource(R.string.car_settings_option_off)),
+    CarSettingsModeOption(AmbientLightDomain.EFFECT_MONO_BREATHING, stringResource(R.string.car_settings_atmo_effect_mono)),
+    CarSettingsModeOption(AmbientLightDomain.EFFECT_MULTI_BREATHING, stringResource(R.string.car_settings_atmo_effect_multi)),
+)
+
+@Composable
+private fun onOffRawOptions(): List<CarSettingsModeOption> = listOf(
+    CarSettingsModeOption(1, stringResource(R.string.car_settings_option_on)),
+    CarSettingsModeOption(0, stringResource(R.string.car_settings_option_off)),
+)
+
+/**
+ * Ambient (atmosphere) light — the stock A9 `LightFragment` / A10 `CarAmbientLightFragment` set.
+ * Values are the OEM enums on both HUs; A10 writes `T_0407_IHU_6_SET_*`, reads `R_0400_CEM_ALM_1_STAT_*`.
+ */
+@Composable
+private fun CarSettingsAmbientLightSection(
+    mbCanOk: Boolean,
+    android10: Boolean,
+    onSetProperty: (Int, Int) -> Unit,
+) {
+    val mode by UniversalCanRepository.atmoLightMode.collectAsStateWithLifecycle()
+    val brightness by UniversalCanRepository.atmoLightBrightness.collectAsStateWithLifecycle()
+    val color by UniversalCanRepository.atmoLightColor.collectAsStateWithLifecycle()
+    val staticEffect by UniversalCanRepository.atmoLightStaticEffect.collectAsStateWithLifecycle()
+    val colour64 by UniversalCanRepository.atmoLight64Colour.collectAsStateWithLifecycle()
+    val musicRhythm by UniversalCanRepository.atmoLightMusicRhythm.collectAsStateWithLifecycle()
+    val driveModeLink by UniversalCanRepository.atmoLightDriveModeLink.collectAsStateWithLifecycle()
+    val breathingLamp by UniversalCanRepository.atmoLightBreathingLamp.collectAsStateWithLifecycle()
+    val welcomeLamp by UniversalCanRepository.atmoLightWelcomeLamp.collectAsStateWithLifecycle()
+    val onOffOptions = onOffRawOptions()
+    val lightOn = mode != AmbientLightDomain.MODE_OFF && mode != null
+    val modeOptions = atmoLightModeOptions()
+    val colorOptions = atmoLightColorOptions()
+    val effectOptions = atmoLightStaticEffectOptions()
+    val brightnessOptions = (AmbientLightDomain.BRIGHTNESS_MIN..AmbientLightDomain.BRIGHTNESS_MAX).map {
+        CarSettingsModeOption(it, it.toString())
+    }
+    val colour64Options = AmbientLightDomain.COLOUR64_RANGE.map { CarSettingsModeOption(it, it.toString()) }
+
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_mode_title),
+        options = modeOptions,
+        selectedRawValue = mode,
+        enabled = mbCanOk,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT, it) },
+    )
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_brightness_title),
+        options = brightnessOptions,
+        selectedRawValue = brightness,
+        enabled = mbCanOk && lightOn,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.BRIGHTNESS, it) },
+    )
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_color_title),
+        options = colorOptions,
+        selectedRawValue = color,
+        enabled = mbCanOk && lightOn,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR, it) },
+    )
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_effect_title),
+        options = effectOptions,
+        selectedRawValue = staticEffect,
+        enabled = mbCanOk && lightOn,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.STATIC_EFFECT, it) },
+    )
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_64colour_title),
+        options = colour64Options,
+        selectedRawValue = colour64,
+        enabled = mbCanOk && lightOn,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.SET_64COLOUR, it) },
+    )
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_music_title),
+        options = onOffOptions,
+        selectedRawValue = musicRhythm,
+        enabled = mbCanOk && lightOn,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.MUSICAL_RHYTHM, it) },
+    )
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_drive_mode_link_title),
+        options = onOffOptions,
+        selectedRawValue = driveModeLink,
+        enabled = mbCanOk,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE, it) },
+    )
+    if (!android10) {
+        CarSettingsModeButtonsRow(
+            text = stringResource(R.string.car_settings_atmo_breathing_lamp_title),
+            options = onOffOptions,
+            selectedRawValue = breathingLamp,
+            enabled = mbCanOk,
+            onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.BREATHING_LAMP, it) },
+        )
+    }
+    CarSettingsModeButtonsRow(
+        text = stringResource(R.string.car_settings_atmo_welcome_lamp_title),
+        options = onOffOptions,
+        selectedRawValue = welcomeLamp,
+        enabled = mbCanOk,
+        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.WELCOME_LAMP, it) },
     )
 }
 

@@ -424,6 +424,49 @@ object MbCanKnownVehiclePropertyId {
 }
 
 /**
+ * Ambient (atmosphere) light value tables. Property ids live in [MbCanOemVehiclePropertyId]
+ * (`ATMO_LIGHT_BRIGHT` 26, `BRIGHTNESS` 27, `ATMO_LIGHT_COLOR` 28, `BREATHING_LAMP` 29,
+ * `MUSICAL_RHYTHM` 30, `ATMO_LIGHT_ASSOCIATE_DRIVING_MODE` 31, `WELCOME_LAMP` 32,
+ * `SET_64COLOUR` 168, `STATIC_EFFECT` 169) — same enums on A9 `LightFragment` and A10
+ * `CarAmbientLightFragment`.
+ */
+object AmbientLightDomain {
+    const val MODE_OFF = 0
+    const val MODE_ON = 1
+    const val MODE_FORCE = 2
+    const val BRIGHTNESS_MIN = 1
+    const val BRIGHTNESS_MAX = 5
+    val COLOR_RANGE = 1..8
+    const val EFFECT_OFF = 0
+    const val EFFECT_MONO_BREATHING = 1
+    const val EFFECT_MULTI_BREATHING = 3
+    val COLOUR64_RANGE = 0..63
+    val SWITCH_RANGE = 0..1
+
+    fun decodeMode(raw: Int?): Int? = raw?.takeIf { it in MODE_OFF..MODE_FORCE }
+    fun decodeBrightness(raw: Int?): Int? = raw?.takeIf { it in BRIGHTNESS_MIN..BRIGHTNESS_MAX }
+    fun decodeColor(raw: Int?): Int? = raw?.takeIf { it in COLOR_RANGE }
+    fun decodeStaticEffect(raw: Int?): Int? =
+        raw?.takeIf { it == EFFECT_OFF || it == EFFECT_MONO_BREATHING || it == EFFECT_MULTI_BREATHING }
+    fun decodeColour64(raw: Int?): Int? = raw?.takeIf { it in COLOUR64_RANGE }
+    fun decodeSwitch(raw: Int?): Int? = raw?.takeIf { it in SWITCH_RANGE }
+
+    /** Property id → validated raw (null keeps the previous StateFlow value). */
+    fun decode(propertyId: Int, raw: Int?): Int? = when (propertyId) {
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT -> decodeMode(raw)
+        MbCanOemVehiclePropertyId.BRIGHTNESS -> decodeBrightness(raw)
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR -> decodeColor(raw)
+        MbCanOemVehiclePropertyId.STATIC_EFFECT -> decodeStaticEffect(raw)
+        MbCanOemVehiclePropertyId.SET_64COLOUR -> decodeColour64(raw)
+        MbCanOemVehiclePropertyId.MUSICAL_RHYTHM,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE,
+        MbCanOemVehiclePropertyId.BREATHING_LAMP,
+        MbCanOemVehiclePropertyId.WELCOME_LAMP -> decodeSwitch(raw)
+        else -> null
+    }
+}
+
+/**
  * Shade / sunroof / window write helpers shared by mbCAN, VHAL and automations.
  *
  * A9 window JNI takes bytes FR, FL, RR, RL; **−1** leaves that pane unchanged
@@ -1158,6 +1201,66 @@ object MbCanCommandRegistry {
         MbCanCommandSpec(
             propertyId = MbCanKnownVehiclePropertyId.MFS_SET_MINUS,
             policy = MbCanCommandPolicy.SetExact(allowedValues = setOf(AccCruiseDomain.MFS_PULSE_VALUE)),
+        ),
+        // Ambient light (A9 CFG modular 2 / A10 T_0407_IHU_6_SET_*); ids are the OEM ordinals.
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT,
+            policy = MbCanCommandPolicy.SetExact(
+                allowedValues = setOf(
+                    AmbientLightDomain.MODE_OFF,
+                    AmbientLightDomain.MODE_ON,
+                    AmbientLightDomain.MODE_FORCE,
+                )
+            ),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.BRIGHTNESS,
+            policy = MbCanCommandPolicy.SetExact(
+                allowedValues = (AmbientLightDomain.BRIGHTNESS_MIN..AmbientLightDomain.BRIGHTNESS_MAX).toSet()
+            ),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR,
+            policy = MbCanCommandPolicy.SetExact(allowedValues = AmbientLightDomain.COLOR_RANGE.toSet()),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.STATIC_EFFECT,
+            policy = MbCanCommandPolicy.SetExact(
+                allowedValues = setOf(
+                    AmbientLightDomain.EFFECT_OFF,
+                    AmbientLightDomain.EFFECT_MONO_BREATHING,
+                    AmbientLightDomain.EFFECT_MULTI_BREATHING,
+                )
+            ),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.SET_64COLOUR,
+            policy = MbCanCommandPolicy.SetExact(allowedValues = AmbientLightDomain.COLOUR64_RANGE.toSet()),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.MUSICAL_RHYTHM,
+            policy = MbCanCommandPolicy.SetExact(allowedValues = AmbientLightDomain.SWITCH_RANGE.toSet()),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE,
+            policy = MbCanCommandPolicy.SetExact(allowedValues = AmbientLightDomain.SWITCH_RANGE.toSet()),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.BREATHING_LAMP,
+            policy = MbCanCommandPolicy.SetExact(allowedValues = AmbientLightDomain.SWITCH_RANGE.toSet()),
+            refreshSignal = MbCanSignal.AmbientLight,
+        ),
+        MbCanCommandSpec(
+            propertyId = MbCanOemVehiclePropertyId.WELCOME_LAMP,
+            policy = MbCanCommandPolicy.SetExact(allowedValues = AmbientLightDomain.SWITCH_RANGE.toSet()),
+            refreshSignal = MbCanSignal.AmbientLight,
         ),
     ).associateBy { it.propertyId }
 

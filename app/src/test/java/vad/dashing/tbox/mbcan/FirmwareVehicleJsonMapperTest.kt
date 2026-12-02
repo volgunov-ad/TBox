@@ -170,4 +170,26 @@ class FirmwareVehicleJsonMapperTest {
             FirmwareVehicleJsonMapper.resolveWritePropertyId(MbCanKnownVehiclePropertyId.LDW_SWITCH),
         )
     }
+
+    @Test
+    fun ambientLight_resolveStockCarAmbientLightFragmentIds() {
+        fun pair(read: Int, write: Int, logical: Int) {
+            assertEquals(read, FirmwareVehicleJsonMapper.resolveReadPropertyId(logical))
+            assertEquals(write, FirmwareVehicleJsonMapper.resolveWritePropertyId(logical))
+        }
+        pair(289_412_159, 289_412_624, MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT)
+        pair(289_412_161, 289_412_626, MbCanOemVehiclePropertyId.BRIGHTNESS)
+        pair(289_412_160, 289_412_625, MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR)
+        pair(289_412_158, 289_412_623, MbCanOemVehiclePropertyId.STATIC_EFFECT)
+        pair(289_412_156, 289_412_627, MbCanOemVehiclePropertyId.SET_64COLOUR)
+        pair(289_412_168, 289_412_620, MbCanOemVehiclePropertyId.MUSICAL_RHYTHM)
+        pair(289_412_167, 289_412_619, MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE)
+        pair(289_412_166, 289_412_618, MbCanOemVehiclePropertyId.WELCOME_LAMP)
+    }
+
+    @Test
+    fun ambientLight_breathingLampIsA9Only() {
+        assertNull(FirmwareVehicleJsonMapper.peekExplicitReadPropertyId(MbCanOemVehiclePropertyId.BREATHING_LAMP))
+        assertNull(FirmwareVehicleJsonMapper.peekExplicitWritePropertyId(MbCanOemVehiclePropertyId.BREATHING_LAMP))
+    }
 }

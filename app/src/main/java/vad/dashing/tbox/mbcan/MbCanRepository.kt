@@ -64,6 +64,8 @@ enum class MbCanSignal(val subscribeDataTypes: Set<String>) {
     FragranceSwitch(setOf("eMBCAN_CFG_VEHICLE")),
     FragranceSmell(setOf("eMBCAN_CFG_VEHICLE")),
     FragranceConcentration(setOf("eMBCAN_CFG_VEHICLE")),
+    /** Ambient (atmosphere) light cfg block (stock A9 `LightFragment`, A10 `CarAmbientLightFragment`). */
+    AmbientLight(setOf("eMBCAN_CFG_VEHICLE")),
     FirstBlowing(setOf("eMBCAN_CFG_VEHICLE")),
     BtReduceFan(setOf("eMBCAN_CFG_VEHICLE")),
     AutoVentilation(setOf("eMBCAN_CFG_VEHICLE")),
@@ -158,10 +160,15 @@ enum class MbCanSignal(val subscribeDataTypes: Set<String>) {
      */
     Drl(setOf("eMBCAN_VEHICLE_BCM_STATUS")),
     /**
-     * EPB park lamp from BCM `getEPBParkLampSts` (`eMBCAN_VEHICLE_BCM_STATUS`).
-     * Also kept alive via settings telemetry bridge (same as [HighBeam]).
+     * EPB park lamp. A9 primary source is ICM `ICM_ALARM_INFO.nICM_7_InfoDisplay` (type 49,
+     * journal 2026-12-01: **40** pushed ~4 s when the brake is applied, **39** ~4 s while it
+     * releases, then **0** while the brake stays applied — so 40/39 are latched events and 0
+     * keeps the last state) delivered through [MbCanEngineFacade.syncIcmAlarmInfoListener];
+     * BCM `getEPBParkLampSts` (type 21) stays a fallback only — it read **0** while the brake
+     * was applied.
+     * A10: `R_0900_ICM_7_EPBWarningLampSts`.
      */
-    EpbParkLamp(setOf("eMBCAN_VEHICLE_BCM_STATUS")),
+    EpbParkLamp(setOf("eMBCAN_VEHICLE_BCM_STATUS", "eMBCAN_ICM_ALARM_INFO")),
     /**
      * Engine oil pressure warning lamp from ICM drive info
      * (`eMBCAN_VEHICLE_ICM_DRIVE_INFO` type 44). OEM has no settings push callback —
@@ -644,6 +651,24 @@ object MbCanRepository {
     val fragranceSmell: StateFlow<Int?> = _fragranceSmell.asStateFlow()
     private val _fragranceConcentration = MutableStateFlow<Int?>(null)
     val fragranceConcentration: StateFlow<Int?> = _fragranceConcentration.asStateFlow()
+    private val _atmoLightMode = MutableStateFlow<Int?>(null)
+    val atmoLightMode: StateFlow<Int?> = _atmoLightMode.asStateFlow()
+    private val _atmoLightBrightness = MutableStateFlow<Int?>(null)
+    val atmoLightBrightness: StateFlow<Int?> = _atmoLightBrightness.asStateFlow()
+    private val _atmoLightColor = MutableStateFlow<Int?>(null)
+    val atmoLightColor: StateFlow<Int?> = _atmoLightColor.asStateFlow()
+    private val _atmoLightStaticEffect = MutableStateFlow<Int?>(null)
+    val atmoLightStaticEffect: StateFlow<Int?> = _atmoLightStaticEffect.asStateFlow()
+    private val _atmoLight64Colour = MutableStateFlow<Int?>(null)
+    val atmoLight64Colour: StateFlow<Int?> = _atmoLight64Colour.asStateFlow()
+    private val _atmoLightMusicRhythm = MutableStateFlow<Int?>(null)
+    val atmoLightMusicRhythm: StateFlow<Int?> = _atmoLightMusicRhythm.asStateFlow()
+    private val _atmoLightDriveModeLink = MutableStateFlow<Int?>(null)
+    val atmoLightDriveModeLink: StateFlow<Int?> = _atmoLightDriveModeLink.asStateFlow()
+    private val _atmoLightBreathingLamp = MutableStateFlow<Int?>(null)
+    val atmoLightBreathingLamp: StateFlow<Int?> = _atmoLightBreathingLamp.asStateFlow()
+    private val _atmoLightWelcomeLamp = MutableStateFlow<Int?>(null)
+    val atmoLightWelcomeLamp: StateFlow<Int?> = _atmoLightWelcomeLamp.asStateFlow()
     private val _firstBlowingState = MutableStateFlow<MbCanBinaryState>(MbCanBinaryState.Unknown)
     val firstBlowingState: StateFlow<MbCanBinaryState> = _firstBlowingState.asStateFlow()
     private val _btReduceFanState = MutableStateFlow<MbCanBinaryState>(MbCanBinaryState.Unknown)
@@ -848,6 +873,18 @@ object MbCanRepository {
         MbCanKnownVehiclePropertyId.MIRROR_AUTOFOLD_SW,
         MbCanKnownVehiclePropertyId.HIGHBEAM_ADJUST,
         MbCanKnownVehiclePropertyId.TURN_FLASH_COUNT,
+    )
+
+    val ambientLightCfgVehicleIds: Set<Int> = setOf(
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT,
+        MbCanOemVehiclePropertyId.BRIGHTNESS,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR,
+        MbCanOemVehiclePropertyId.STATIC_EFFECT,
+        MbCanOemVehiclePropertyId.SET_64COLOUR,
+        MbCanOemVehiclePropertyId.MUSICAL_RHYTHM,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE,
+        MbCanOemVehiclePropertyId.BREATHING_LAMP,
+        MbCanOemVehiclePropertyId.WELCOME_LAMP,
     )
 
     private val stateEngine = MbCanSignalStateEngine(
@@ -1087,6 +1124,7 @@ object MbCanRepository {
             MbCanKnownVehiclePropertyId.VEHICLE_SPEEDLIMIT_VALUESET,
             MbCanKnownVehiclePropertyId.SUNSHADE_POS,
             MbCanKnownVehiclePropertyId.SUNROOF_CONTROL -> Unit
+            in ambientLightCfgVehicleIds -> Unit
             else -> return
         }
         synchronized(pendingCfgPushes) {
@@ -1270,6 +1308,7 @@ object MbCanRepository {
                         applyShadeRoofCfgPush(item, raw, allowTilt = false)
                     MbCanKnownVehiclePropertyId.SUNROOF_CONTROL ->
                         applyShadeRoofCfgPush(item, raw, allowTilt = true)
+                    in ambientLightCfgVehicleIds -> applyAmbientLightCfgPush(item, raw)
                 }
                 }.onFailure { e ->
                     android.util.Log.e("MbCanRepository", "CFG push apply item=$item failed", e)
@@ -1495,18 +1534,45 @@ object MbCanRepository {
 
     /**
      * Called from [MbCanEngineFacade.registerSettingsTelemetryBridge] BCM callback
-     * (`getEPBParkLampSts`).
+     * (`getEPBParkLampSts`). Fallback source only: on this car the byte stayed **0** while
+     * the brake was applied (journal 2026-12-01), so it is ignored once the ICM lamp
+     * (see [scheduleIcmAlarmEpbPush]) has produced any state.
      */
     fun scheduleEpbParkLampPush(raw: Int?) {
         val on = raw?.let(EpbParkLampDomain::decodeOn)
+        if (on != null && icmEpbLampSeen) {
+            recordPushDebugEvent("telemetry/epb_park_lamp", "bcm raw=$raw ignored: icm latch active")
+            return
+        }
+        scheduleEpbParkLampOn(on, "bcm raw=$raw")
+    }
+
+    /** True once the ICM alarm lamp delivered an applied/releasing event in this process. */
+    @Volatile
+    private var icmEpbLampSeen = false
+
+    /**
+     * Called from [MbCanEngineFacade.syncIcmAlarmInfoListener] `onAlarmInfo`
+     * (`MBVehicleIcmAlarmInfo.getnICM_7_InfoDisplay`). Primary A9 EPB source:
+     * 40 = applied (latch on), 39 = releasing (latch off); the cluster then falls back to
+     * 0 while the brake stays applied, so 0 and other tell-tale bitmaps are not an event
+     * (journal 2026-12-01 22:40).
+     */
+    fun scheduleIcmAlarmEpbPush(infoDisplayRaw: Int?) {
+        val on = infoDisplayRaw?.let(EpbParkLampDomain::decodeIcmInfoDisplayApplied) ?: return
+        icmEpbLampSeen = true
+        scheduleEpbParkLampOn(on, "icm raw=$infoDisplayRaw")
+    }
+
+    private fun scheduleEpbParkLampOn(on: Boolean?, debug: String) {
         synchronized(pendingEpbParkLampPush) {
-            pendingEpbParkLamp = on
+            pendingEpbParkLamp = on ?: return@synchronized
             if (!pendingEpbParkLampFlushScheduled) {
                 pendingEpbParkLampFlushScheduled = true
                 cfgPushHandler.postDelayed(flushEpbParkLampPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/epb_park_lamp", "raw=$raw on=$on")
+        recordPushDebugEvent("telemetry/epb_park_lamp", debug)
     }
 
     /**
@@ -2722,6 +2788,7 @@ object MbCanRepository {
                 MbCanEngineFacade.canGetVehicleParam(MbCanKnownVehiclePropertyId.FRAGRANCE_CONCENTRATION)
                     ?.takeIf { it in 1..3 },
             )
+            MbCanSignal.AmbientLight -> refreshAmbientLight()
             MbCanSignal.FirstBlowing -> refreshSimpleBinary(MbCanKnownVehiclePropertyId.POWER_FIRST_BREATH, _firstBlowingState)
             MbCanSignal.BtReduceFan -> refreshSimpleBinary(MbCanKnownVehiclePropertyId.BT_REDUCED_WIND_SPEED, _btReduceFanState)
             MbCanSignal.AutoVentilation -> refreshSimpleBinary(MbCanKnownVehiclePropertyId.HVAC_VENTILATION_AUTO_SWITCH, _autoVentilationState)
@@ -3952,7 +4019,16 @@ object MbCanRepository {
                 _epbParkLampOnState.value = null
                 return@withContext
             }
-            _epbParkLampOnState.value = MbCanEngineFacade.readEpbParkLampOn()
+            val icmApplied = MbCanEngineFacade.readIcmEpbApplied()
+            if (icmApplied != null) {
+                icmEpbLampSeen = true
+                _epbParkLampOnState.value = icmApplied
+            } else if (icmEpbLampSeen) {
+                // ICM cache already fell back to 0 while the brake stays applied: keep the latch.
+                MbCanDiagnostics.log("DEBUG", "refreshEpbParkLamp keeps icm latch=$_epbParkLampOnState.value")
+            } else {
+                _epbParkLampOnState.value = MbCanEngineFacade.readEpbParkLampOn()
+            }
         }
     }
 
@@ -4632,6 +4708,8 @@ object MbCanRepository {
             val deep = MbCanDiagnostics.deepEnabled.value
             MbCanEngineFacade.syncVehicleCfgCmdListener(needsCfgVehicleListener || deep)
             MbCanEngineFacade.syncAudioCfgCmdListener(needsCfgAudioListener || deep)
+            // ICM alarm push is the primary A9 EPB lamp source; deep mode also mirrors it.
+            MbCanEngineFacade.syncIcmAlarmInfoListener(mergedSignals.contains(MbCanSignal.EpbParkLamp) || deep)
             if (needsSettingsTelemetry || deep) {
                 MbCanEngineFacade.registerSettingsTelemetryBridge()
             } else {
@@ -4704,6 +4782,45 @@ object MbCanRepository {
                 HoldLastKnown.set(_turnFlashCount, raw.takeIf { it in 1..3 })
             MbCanKnownVehiclePropertyId.VEHICLE_DRIVEMODE_6DCT_WET ->
                 HoldLastKnown.set(_carSettingsDriveMode6dctWet, decodeCarSettingsIntZeroToSix(raw))
+        }
+    }
+
+    private fun applyAmbientLightCfgPush(item: Int, raw: Int) {
+        applyAmbientLightRaw(item, raw)
+    }
+
+    /** Raw range filter per ambient-light property ([AmbientLightDomain.decode]); other values keep the last known one. */
+    private fun applyAmbientLightRaw(item: Int, raw: Int?) {
+        val value = AmbientLightDomain.decode(item, raw)
+        when (item) {
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT -> HoldLastKnown.set(_atmoLightMode, value)
+            MbCanOemVehiclePropertyId.BRIGHTNESS -> HoldLastKnown.set(_atmoLightBrightness, value)
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR -> HoldLastKnown.set(_atmoLightColor, value)
+            MbCanOemVehiclePropertyId.STATIC_EFFECT -> HoldLastKnown.set(_atmoLightStaticEffect, value)
+            MbCanOemVehiclePropertyId.SET_64COLOUR -> HoldLastKnown.set(_atmoLight64Colour, value)
+            MbCanOemVehiclePropertyId.MUSICAL_RHYTHM -> HoldLastKnown.set(_atmoLightMusicRhythm, value)
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE -> HoldLastKnown.set(_atmoLightDriveModeLink, value)
+            MbCanOemVehiclePropertyId.BREATHING_LAMP -> HoldLastKnown.set(_atmoLightBreathingLamp, value)
+            MbCanOemVehiclePropertyId.WELCOME_LAMP -> HoldLastKnown.set(_atmoLightWelcomeLamp, value)
+        }
+    }
+
+    private suspend fun refreshAmbientLight() {
+        withContext(stateApplyDispatcher) {
+            if (!MbCanEngineFacade.isInitialized()) {
+                _availability.value = MbCanEngineFacade.probeAvailability()
+                return@withContext
+            }
+            val availability = MbCanEngineFacade.availability
+            _availability.value = availability
+            if (availability !is MbCanAvailability.Available) {
+                MbCanDiagnostics.log("WARN", "refreshAmbientLight unavailable=$availability")
+                return@withContext
+            }
+            for (item in ambientLightCfgVehicleIds) {
+                applyAmbientLightRaw(item, MbCanEngineFacade.canGetVehicleParam(item))
+            }
+            MbCanDiagnostics.log("DEBUG", "refreshAmbientLight refreshed")
         }
     }
 

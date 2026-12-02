@@ -430,12 +430,13 @@ object AutomationSignalCatalog {
         ),
         state(
             AutomationSignalId.EPB_PARK_LAMP,
-            ruEn("Лампа EPB (паркинг)", "EPB lamp (parking)"),
+            ruEn("Ручник (EPB)", "Parking brake (EPB)"),
             headUnitOnly,
             binaryStates,
-            typicalRange = ruEn("Только ГУ. Бинарный статус лампы EPB. ", "HU only. Binary EPB lamp status. ") +
-                ruEn("A9 BCM getEPBParkLampSts (предположена шкала CEM-switch 2=on); ", "A9 BCM getEPBParkLampSts (assumed CEM-switch scale 2=on); ") +
-                ruEn("A10 VHAL R_0900_ICM_7_EPBWarningLampSts (прокси, CEM 1-bit) — уточнить на машине.", "A10 VHAL R_0900_ICM_7_EPBWarningLampSts (proxy, CEM 1-bit) — confirm on the car."),
+            typicalRange = ruEn("Только ГУ. Бинарный статус: ручник затянут / снят. ", "HU only. Binary status: parking brake applied / released. ") +
+                ruEn("A9 ICM nICM_7_InfoDisplay (type 49): 40 — событие «затянут», 39 — событие «снятие», 0 — нет сообщения (статус удерживается до следующего события); ", "A9 ICM nICM_7_InfoDisplay (type 49): 40 is the applied event, 39 is the release event, 0 means no message (the status is latched until the next event); ") +
+                ruEn("BCM getEPBParkLampSts — только запасной источник (на этой машине всегда 0). ", "BCM getEPBParkLampSts is a fallback only (it read 0 on this car). ") +
+                ruEn("A10 VHAL R_0900_ICM_7_EPBWarningLampSts (CEM 1-bit) — уточнить на машине.", "A10 VHAL R_0900_ICM_7_EPBWarningLampSts (CEM 1-bit) — confirm on the car."),
         ),
         state(
             AutomationSignalId.ENGINE_OIL_PRESSURE,

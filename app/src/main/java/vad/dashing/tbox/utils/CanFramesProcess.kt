@@ -45,6 +45,11 @@ object CanFramesProcess {
     private const val CAN_ID_AIR_QUALITY = 0x0000053A
     private const val CAN_ID_SEAT_MODES = 0x000005C4
     private const val CAN_ID_WINDOWS_BLOCKED = 0x000005FF
+    private const val CAN_ID_TURN_STATUS = 0x00000392
+    private const val CAN_ID_ICM_ALARM = 0x00000393
+    private const val CAN_ID_AMBIENT_LIGHT = 0x00000490
+    private const val CAN_ID_FRONT_WHEEL_ESP = 0x00000313
+    private const val CAN_ID_REAR_WHEEL_ESP = 0x00000316
 
     internal const val TBOX_JOURNAL_TAG = "CANDIAG_TBOX"
 
@@ -353,6 +358,17 @@ object CanFramesProcess {
                         val setTemperature1 = unsignedByte(b5).toFloat() / 4f
                         CanDataRepository.updateClimateSetTemperature1(setTemperature1)
                     }
+                    // b0 blow-direction bitmap (F7/47/57/67/77 face family, 17/F0..F4 foot/defrost family);
+                    // b1 HVAC flags: 0x01 recirc on (0x02 off), 0x20 A/C on (0x10 off), 0x80 rear heat on (0x40 off).
+                    val hvacFlags = unsignedByte(b1)
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(
+                            hvacBlowDirection = unsignedByte(b0),
+                            hvacRecircOn = (hvacFlags and 0x03) == 0x01,
+                            hvacAcOn = (hvacFlags and 0x30) == 0x20,
+                            hvacRearHeatOn = (hvacFlags and 0xC0) == 0x80,
+                        )
+                    }
                 } else if (canId == CAN_ID_DISTANCE_TO_FUEL_EMPTY) {
                     val distanceToFuelEmpty =
                         readUInt16BigEndian(rawValue, payloadStart + 2).toUInt()
@@ -377,6 +393,56 @@ object CanFramesProcess {
                     } else {
                         CanDataRepository.updateOutsideAirQuality(null)
                     }
+                    // b1 HVAC fan speed level (0..7); b3 rising counter, b4 0x40/0x48 status.
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(hvacFanSpeed = unsignedByte(b1).takeIf { v -> v in 0..7 })
+                    }
+                } else if (canId == CAN_ID_AMBIENT_LIGHT) {
+                    // 00 b1 b2 00 40 00 02 F5 (journal 2026-12-01, co-moving with CFG 26/27/28):
+                    // b1 mode 0 off / 1 on / 2 forced; b2 & 0x1F = brightness (CFG 27 - 1); b2 >> 5 = colour (CFG 28 - 2).
+                    val mode = unsignedByte(b1)
+                    val packed = unsignedByte(b2)
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(
+                            atmoLightMode = mode.takeIf { v -> v in 0..2 },
+                            atmoLightBrightness = (packed and 0x1F).takeIf { v -> v in 0..4 },
+                            atmoLightColor = (packed shr 5).takeIf { v -> v in 0..3 },
+                        )
+                    }
+                } else if (canId == CAN_ID_TURN_STATUS) {
+                    // b2 nTurnSts 0 off / 1 left / 2 right / 3 hazard; b1 blinks 0x48<->0x4B with hazard.
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(turnStatus = unsignedByte(b2).takeIf { v -> v in 0..3 })
+                    }
+                } else if (canId == CAN_ID_ICM_ALARM) {
+                    // b0 is a cluster tell-tale bitmap, not the mbcan nICM_7_InfoDisplay value
+                    // (journal 2026-12-01: mbcan 40 while tbox shows 11 in the same second).
+                    // 0x10 = EPB applied level: held for the whole time the brake is on (178 frames
+                    // 22:26:35-22:29:32, 14 frames 22:40:07-20, 245 frames 22:40:33-end). 0x20 is a
+                    // one-frame release flag (0x22 @22:29:33 / 22:40:21) sent as 0x10 drops. 0x80 /
+                    // 0xC2 (22:40:04-06) precede the apply and are not EPB. 0x11 / 0x00 idle.
+                    // 0x22 lacks 0x10, so "else -> keep" alone would already latch; 0x20 is explicit.
+                    val alarmMask = unsignedByte(b0)
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(
+                            icmInfoDisplay = alarmMask,
+                            epbApplied = when {
+                                (alarmMask and 0x10) != 0 -> true
+                                (alarmMask and 0x20) != 0 -> false
+                                else -> it.epbApplied
+                            },
+                        )
+                    }
+                } else if (canId == CAN_ID_FRONT_WHEEL_ESP) {
+                    // b4 brake pedal pressed (co-moves with 0x316 b5).
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(brakePedalPressed = (unsignedByte(b4) and 0x01) == 0x01)
+                    }
+                } else if (canId == CAN_ID_REAR_WHEEL_ESP) {
+                    // b5 brake pedal pressed (co-moves with 0x313 b4).
+                    CanDataRepository.updateTboxBodyStatus {
+                        it.copy(brakePedalPressed = (unsignedByte(b5) and 0x01) == 0x01)
+                    }
                 } else if (canId == CAN_ID_SEAT_MODES) {
                     val frontRightSeatMode = b4.extractBitsToUInt(3, 3)
                     val frontLeftSeatMode = b4.extractBitsToUInt(0, 3)
@@ -386,6 +452,8 @@ object CanFramesProcess {
                     val isWindowsBlocked = b4.extractBitsToUInt(0, 1) == 1u
                     CanDataRepository.updateIsWindowsBlocked(isWindowsBlocked)
                 }
+                // 0x391 (BCM lights flash, b2 0xC8 door open), 0x4F0 (EPB actuator echo b0 27/28<->00),
+                // 0x3A6 / 0x3A8 (seat heat/vent status) are journaled raw only — no UI consumer yet.
             } catch (e: Exception) {
                 TboxRepository.addLog(
                     "ERROR", "CRT response",

@@ -1111,6 +1111,25 @@ object Android10VhalRepository {
     val icmManualBrightness: StateFlow<Int?> = _icmManualBrightness.asStateFlow()
     private val _overspeedAlarmKmh = MutableStateFlow<Int?>(null)
     val overspeedAlarmKmh: StateFlow<Int?> = _overspeedAlarmKmh.asStateFlow()
+    private val _atmoLightMode = MutableStateFlow<Int?>(null)
+    val atmoLightMode: StateFlow<Int?> = _atmoLightMode.asStateFlow()
+    private val _atmoLightBrightness = MutableStateFlow<Int?>(null)
+    val atmoLightBrightness: StateFlow<Int?> = _atmoLightBrightness.asStateFlow()
+    private val _atmoLightColor = MutableStateFlow<Int?>(null)
+    val atmoLightColor: StateFlow<Int?> = _atmoLightColor.asStateFlow()
+    private val _atmoLightStaticEffect = MutableStateFlow<Int?>(null)
+    val atmoLightStaticEffect: StateFlow<Int?> = _atmoLightStaticEffect.asStateFlow()
+    private val _atmoLight64Colour = MutableStateFlow<Int?>(null)
+    val atmoLight64Colour: StateFlow<Int?> = _atmoLight64Colour.asStateFlow()
+    private val _atmoLightMusicRhythm = MutableStateFlow<Int?>(null)
+    val atmoLightMusicRhythm: StateFlow<Int?> = _atmoLightMusicRhythm.asStateFlow()
+    private val _atmoLightDriveModeLink = MutableStateFlow<Int?>(null)
+    val atmoLightDriveModeLink: StateFlow<Int?> = _atmoLightDriveModeLink.asStateFlow()
+    private val _atmoLightBreathingLamp = MutableStateFlow<Int?>(null)
+    /** A9 CFG 29 only — no A10 VHAL id, stays null on Android 10. */
+    val atmoLightBreathingLamp: StateFlow<Int?> = _atmoLightBreathingLamp.asStateFlow()
+    private val _atmoLightWelcomeLamp = MutableStateFlow<Int?>(null)
+    val atmoLightWelcomeLamp: StateFlow<Int?> = _atmoLightWelcomeLamp.asStateFlow()
     private val _slaRecognizedSpeedLimitKmh = MutableStateFlow<Int?>(null)
     val slaRecognizedSpeedLimitKmh: StateFlow<Int?> = _slaRecognizedSpeedLimitKmh.asStateFlow()
     private val _slaOnOffState = MutableStateFlow<MbCanBinaryState>(MbCanBinaryState.Unknown)
@@ -1812,6 +1831,10 @@ object Android10VhalRepository {
             MbCanSignal.FragranceSwitch,
             MbCanSignal.FragranceSmell,
             MbCanSignal.FragranceConcentration -> emptySet()
+            // Ambient light: R_0400_CEM_ALM_1_STAT_* (breathing lamp 29 is A9-only).
+            MbCanSignal.AmbientLight -> ambientLightPropertyIds
+                .map { resolved(it) }
+                .toSet()
             MbCanSignal.FirstBlowing -> setOf(resolved(MbCanKnownVehiclePropertyId.POWER_FIRST_BREATH))
             MbCanSignal.BtReduceFan -> setOf(resolved(MbCanKnownVehiclePropertyId.BT_REDUCED_WIND_SPEED))
             MbCanSignal.AutoVentilation -> setOf(resolved(MbCanKnownVehiclePropertyId.HVAC_VENTILATION_AUTO_SWITCH))
@@ -1839,8 +1862,12 @@ object Android10VhalRepository {
                 FirmwareVehicleJsonMapper.VHAL_CEM2_RHR_DOOR_STS,
                 FirmwareVehicleJsonMapper.VHAL_CEM2_HOOD_STS,
             )
-            MbCanSignal.AudioVolume -> setOf(resolved(MbCanKnownAudioPropertyId.VOLUME))
-            MbCanSignal.AudioVolumeSpeed -> setOf(resolved(MbCanKnownAudioPropertyId.VOLUME_SPEED))
+            MbCanSignal.AudioVolume -> setOfNotNull(
+                FirmwareVehicleJsonMapper.resolveAudioReadPropertyId(MbCanKnownAudioPropertyId.VOLUME)
+            )
+            MbCanSignal.AudioVolumeSpeed -> setOfNotNull(
+                FirmwareVehicleJsonMapper.resolveAudioReadPropertyId(MbCanKnownAudioPropertyId.VOLUME_SPEED)
+            )
             // Key/radar, EQ, and sound-field settings are platform-only on A10; do not invent VHAL IDs.
             MbCanSignal.AudioKeyToneVolume,
             MbCanSignal.AudioRadarAlarmVolume,
@@ -2389,6 +2416,36 @@ object Android10VhalRepository {
         _mirrorAutoFoldState.value = MbCanBinaryState.Unknown
     }
 
+    /** Ambient-light logical ids with an A10 status id (breathing lamp 29 is A9-only). */
+    private val ambientLightPropertyIds: List<Int> = listOf(
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT,
+        MbCanOemVehiclePropertyId.BRIGHTNESS,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR,
+        MbCanOemVehiclePropertyId.STATIC_EFFECT,
+        MbCanOemVehiclePropertyId.SET_64COLOUR,
+        MbCanOemVehiclePropertyId.MUSICAL_RHYTHM,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE,
+        MbCanOemVehiclePropertyId.WELCOME_LAMP,
+    )
+
+    /** [vhalPropertyId] is the resolved A10 read id; out-of-range raw keeps the last known value. */
+    private fun applyAmbientLightRaw(vhalPropertyId: Int, raw: Int?) {
+        val logicalId = ambientLightPropertyIds.firstOrNull {
+            (FirmwareVehicleJsonMapper.resolveReadPropertyId(it) ?: it) == vhalPropertyId
+        } ?: return
+        val value = AmbientLightDomain.decode(logicalId, raw)
+        when (logicalId) {
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT -> HoldLastKnown.set(_atmoLightMode, value)
+            MbCanOemVehiclePropertyId.BRIGHTNESS -> HoldLastKnown.set(_atmoLightBrightness, value)
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR -> HoldLastKnown.set(_atmoLightColor, value)
+            MbCanOemVehiclePropertyId.STATIC_EFFECT -> HoldLastKnown.set(_atmoLightStaticEffect, value)
+            MbCanOemVehiclePropertyId.SET_64COLOUR -> HoldLastKnown.set(_atmoLight64Colour, value)
+            MbCanOemVehiclePropertyId.MUSICAL_RHYTHM -> HoldLastKnown.set(_atmoLightMusicRhythm, value)
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE -> HoldLastKnown.set(_atmoLightDriveModeLink, value)
+            MbCanOemVehiclePropertyId.WELCOME_LAMP -> HoldLastKnown.set(_atmoLightWelcomeLamp, value)
+        }
+    }
+
     private suspend fun refreshCertifiedCarSettings(signal: MbCanSignal) {
         val id = when (signal) {
             MbCanSignal.AutoLock -> MbCanKnownVehiclePropertyId.DOOR_AUTO_LOCK
@@ -2626,6 +2683,15 @@ object Android10VhalRepository {
                 HoldLastKnown.set(_icmManualBrightness, raw?.takeIf { it in 1..10 })
             resolved(MbCanKnownVehiclePropertyId.OVERSPEED_ALARM_SET) ->
                 HoldLastKnown.set(_overspeedAlarmKmh, raw?.let(CarSettingsHudDomain::decodeOverspeedKmh))
+            resolved(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT),
+            resolved(MbCanOemVehiclePropertyId.BRIGHTNESS),
+            resolved(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR),
+            resolved(MbCanOemVehiclePropertyId.STATIC_EFFECT),
+            resolved(MbCanOemVehiclePropertyId.SET_64COLOUR),
+            resolved(MbCanOemVehiclePropertyId.MUSICAL_RHYTHM),
+            resolved(MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE),
+            resolved(MbCanOemVehiclePropertyId.WELCOME_LAMP) ->
+                applyAmbientLightRaw(propertyId, raw)
             resolved(MbCanKnownVehiclePropertyId.HVAC_FAN_DIRECTION) ->
                 raw?.let {
                     stateEngine.applyHvacDefrosterFrontCandidate(
@@ -2647,11 +2713,11 @@ object Android10VhalRepository {
                 raw?.let { TrunkDoorRepository.applyVhalOpenRaw(it) }
             resolved(MbCanKnownVehiclePropertyId.TRUNK_REAR_DOOR_MOVE_DIR) ->
                 raw?.let { TrunkDoorRepository.applyMoveDirRaw(it) }
-            resolved(MbCanKnownAudioPropertyId.VOLUME) -> raw?.let {
+            FirmwareVehicleJsonMapper.VHAL_AUDIO_MAIN_VOLUME_ID -> raw?.let {
                 _audioVolumeState.value = it.coerceAtLeast(0)
                 if (it > 0) _audioVolumeLastNonZeroInSession.value = it
             }
-            resolved(MbCanKnownAudioPropertyId.VOLUME_SPEED) ->
+            FirmwareVehicleJsonMapper.VHAL_AUDIO_VOL_VSC_MOD_REQ_ID ->
                 raw?.let {
                     HoldLastKnown.set(_audioVolumeSpeedModeState, decodeAudioVolumeSpeedMode(it))
                     stateEngine.applyVolumeSpeedCandidate(MbCanSignalStateEngine.decodeVolumeSpeedVhalRaw(it))
@@ -2962,6 +3028,7 @@ object Android10VhalRepository {
                 MbCanSignal.IcmBrightnessMode,
                 MbCanSignal.IcmManualBrightness,
                 MbCanSignal.OverspeedAlarm,
+                MbCanSignal.AmbientLight,
                 MbCanSignal.AudioVolume,
                 MbCanSignal.CarSettingsVehicleParams -> Unit
                 MbCanSignal.TjaIca -> stateEngine.applyTjaIcaCandidate(MbCanBinaryState.Unavailable(deniedReason))
@@ -3112,6 +3179,7 @@ object Android10VhalRepository {
                 MbCanSignal.IcmBrightnessMode,
                 MbCanSignal.IcmManualBrightness,
                 MbCanSignal.OverspeedAlarm,
+                MbCanSignal.AmbientLight,
                 MbCanSignal.AudioVolume,
                 MbCanSignal.CarSettingsVehicleParams -> Unit
                 MbCanSignal.TjaIca -> stateEngine.applyTjaIcaCandidate(MbCanBinaryState.Unavailable(reason))
@@ -3519,6 +3587,12 @@ object Android10VhalRepository {
                 readMappedIntProperty(MbCanKnownVehiclePropertyId.OVERSPEED_ALARM_SET)
                     ?.let(CarSettingsHudDomain::decodeOverspeedKmh),
             )
+            MbCanSignal.AmbientLight -> {
+                for (id in ambientLightPropertyIds) {
+                    val propertyId = FirmwareVehicleJsonMapper.resolveReadPropertyId(id) ?: id
+                    applyAmbientLightRaw(propertyId, bridge?.getIntProperty(propertyId))
+                }
+            }
             MbCanSignal.TrunkDoor -> {
                 readMappedIntProperty(MbCanKnownVehiclePropertyId.TRUNK_STATUS)
                     ?.let { TrunkDoorRepository.applyVhalOpenRaw(it) }
@@ -3531,7 +3605,7 @@ object Android10VhalRepository {
             }
             MbCanSignal.AudioVolume -> {
                 val propertyId = FirmwareVehicleJsonMapper
-                    .resolveReadPropertyId(MbCanKnownAudioPropertyId.VOLUME)
+                    .resolveAudioReadPropertyId(MbCanKnownAudioPropertyId.VOLUME)
                     ?: MbCanKnownAudioPropertyId.VOLUME
                 val raw = bridge?.getIntProperty(propertyId)
                 HoldLastKnown.set(_audioVolumeState, raw?.coerceAtLeast(0))
@@ -3539,7 +3613,7 @@ object Android10VhalRepository {
             }
             MbCanSignal.AudioVolumeSpeed -> {
                 val propertyId = FirmwareVehicleJsonMapper
-                    .resolveReadPropertyId(MbCanKnownAudioPropertyId.VOLUME_SPEED)
+                    .resolveAudioReadPropertyId(MbCanKnownAudioPropertyId.VOLUME_SPEED)
                     ?: MbCanKnownAudioPropertyId.VOLUME_SPEED
                 val raw = bridge?.getIntProperty(propertyId)
                 HoldLastKnown.set(_audioVolumeSpeedModeState, raw?.let(::decodeAudioVolumeSpeedMode))
@@ -4121,7 +4195,7 @@ object Android10VhalRepository {
                     ?: return MbCanCommandResult(false, "No audio command policy for propertyId=${command.propertyId}")
                 val policy = spec.policy as? MbCanCommandPolicy.ToggleBinary
                     ?: return MbCanCommandResult(false, "Toggle unsupported for audio propertyId=${command.propertyId}")
-                val effectivePropertyId = FirmwareVehicleJsonMapper.resolveWritePropertyId(command.propertyId)
+                val effectivePropertyId = FirmwareVehicleJsonMapper.resolveAudioWritePropertyId(command.propertyId)
                     ?: command.propertyId
                 permissionDeniedReasonForProperty(effectivePropertyId)?.let {
                     return MbCanCommandResult(false, it)
@@ -4148,7 +4222,7 @@ object Android10VhalRepository {
                 if (!policy.allowedValues.contains(command.value)) {
                     return MbCanCommandResult(false, "Value ${command.value} is not allowed")
                 }
-                val effectivePropertyId = FirmwareVehicleJsonMapper.resolveWritePropertyId(command.propertyId)
+                val effectivePropertyId = FirmwareVehicleJsonMapper.resolveAudioWritePropertyId(command.propertyId)
                     ?: command.propertyId
                 permissionDeniedReasonForProperty(effectivePropertyId)?.let {
                     return MbCanCommandResult(false, it)
@@ -4177,7 +4251,7 @@ object Android10VhalRepository {
             return MbCanCommandResult(false, currentUnavailableReason())
         }
         val target = value.coerceAtLeast(0)
-        val effectiveVolumeId = FirmwareVehicleJsonMapper.resolveWritePropertyId(MbCanKnownAudioPropertyId.VOLUME)
+        val effectiveVolumeId = FirmwareVehicleJsonMapper.resolveAudioWritePropertyId(MbCanKnownAudioPropertyId.VOLUME)
             ?: MbCanKnownAudioPropertyId.VOLUME
         permissionDeniedReasonForProperty(effectiveVolumeId)?.let {
             return MbCanCommandResult(false, it)

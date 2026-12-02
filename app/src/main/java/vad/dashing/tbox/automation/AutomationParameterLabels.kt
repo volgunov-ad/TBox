@@ -158,7 +158,7 @@ object AutomationParameterLabels {
         AutomationSignalId.TURN_SIGNAL_RIGHT -> ruEn("Поворотник правый", "Right turn signal")
         AutomationSignalId.TURN_STABILIZED -> ruEn("Поворотник (стабилизированный)", "Turn signal (stabilized)")
         AutomationSignalId.DRL -> ruEn("ДХО", "DRL")
-        AutomationSignalId.EPB_PARK_LAMP -> ruEn("Лампа EPB (паркинг)", "EPB lamp (parking)")
+        AutomationSignalId.EPB_PARK_LAMP -> ruEn("Ручник (EPB)", "Parking brake (EPB)")
         AutomationSignalId.ENGINE_OIL_PRESSURE -> ruEn("Давление масла (предупреждение)", "Oil pressure (warning)")
         AutomationSignalId.BRAKE_FLUID -> ruEn("Тормозная жидкость (предупреждение)", "Brake fluid (warning)")
         AutomationSignalId.FRM_DX_TAR_OBJ -> "FRM DxTarObj"

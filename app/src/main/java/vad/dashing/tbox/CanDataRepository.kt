@@ -44,9 +44,40 @@ data class CanFrame(
     }
 }
 
+/**
+ * Body / comfort status decoded from the TBox CRT stream (journal 2026-12-01, `CANDIAG_TBOX`).
+ * Each field is owned by one CAN id; `null` until that id has been seen.
+ *
+ * - `0x490`: ambient light mode (0 off / 1 on / 2 forced), brightness 0..4 (= CFG 27 − 1), colour 0..3 (= CFG 28 − 2).
+ * - `0x392` b2: turn status 0 off / 1 left / 2 right / 3 hazard.
+ * - `0x393` b0: ICM alarm lamp bitmask (not the mbcan `nICM_7_InfoDisplay` value): `0x10` = EPB applied
+ *   (level, held while the brake is on), `0x20` = one-frame release flag; [epbApplied] keeps the last
+ *   decoded state on frames that carry neither bit.
+ * - `0x52F`: b0 blow direction bitmap, b1 HVAC flags (0x01 recirc on, 0x20 A/C on, 0x80 rear heat on).
+ * - `0x53A` b1: HVAC fan speed level.
+ * - `0x313` b4 / `0x316` b5: brake pedal pressed.
+ */
+data class TboxBodyStatus(
+    val atmoLightMode: Int? = null,
+    val atmoLightBrightness: Int? = null,
+    val atmoLightColor: Int? = null,
+    val turnStatus: Int? = null,
+    val icmInfoDisplay: Int? = null,
+    val epbApplied: Boolean? = null,
+    val hvacBlowDirection: Int? = null,
+    val hvacRecircOn: Boolean? = null,
+    val hvacAcOn: Boolean? = null,
+    val hvacRearHeatOn: Boolean? = null,
+    val hvacFanSpeed: Int? = null,
+    val brakePedalPressed: Boolean? = null,
+)
+
 object CanDataRepository {
     private val _cruiseSetSpeed = MutableStateFlow<UInt?>(null)
     val cruiseSetSpeed: StateFlow<UInt?> = _cruiseSetSpeed.asStateFlow()
+
+    private val _tboxBodyStatus = MutableStateFlow(TboxBodyStatus())
+    val tboxBodyStatus: StateFlow<TboxBodyStatus> = _tboxBodyStatus.asStateFlow()
 
     private val _wheelsSpeed = MutableStateFlow(Wheels())
     val wheelsSpeed: StateFlow<Wheels> = _wheelsSpeed.asStateFlow()
@@ -370,6 +401,13 @@ object CanDataRepository {
 
     fun updateIsWindowsBlocked(newValue: Boolean) {
         _isWindowsBlocked.setIfChanged(newValue)
+    }
+
+    fun updateTboxBodyStatus(transform: (TboxBodyStatus) -> TboxBodyStatus) {
+        _tboxBodyStatus.update { current ->
+            val next = transform(current)
+            if (next == current) current else next
+        }
     }
 
     fun addCanFrameStructured(canId: String, rawValue: ByteArray, maxFrames: Int = MAX_FRAMES_PER_ID) {

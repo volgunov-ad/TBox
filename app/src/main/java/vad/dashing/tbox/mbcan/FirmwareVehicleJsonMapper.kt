@@ -154,6 +154,10 @@ object FirmwareVehicleJsonMapper {
     const val VHAL_MFS_CANCEL = 289_415_954 // T_0B01_MFS_Cancel
     const val VHAL_MFS_RES_PLUS = 289_415_953 // T_0B01_MFS_RESPlus
     const val VHAL_MFS_SET_MINUS = 289_415_960 // T_0B01_MFS_SETMinus
+    /** A10 main volume (`AUDIO_CURRENT_MAIN_VOLUME`), read and write. */
+    const val VHAL_AUDIO_MAIN_VOLUME_ID = 557_849_090
+    /** A10 volume-vs-speed mode request (`AUDIO_VOL_VSC_MOD_REQ`), read and write. */
+    const val VHAL_AUDIO_VOL_VSC_MOD_REQ_ID = 557_849_227
 
     private data class Tables(
         val sendIds: Set<Int>,
@@ -253,6 +257,11 @@ object FirmwareVehicleJsonMapper {
         MbCanKnownVehiclePropertyId.TRUNK_PLG_CONTROL to 289412638, // T_0403_SET_PLG_Control
         MbCanKnownVehiclePropertyId.MIRROR_FOLD_SWITCH to 289412705, // T_0401_SET_Mirror_Fold_Switch
         MbCanKnownVehiclePropertyId.MIRROR_AUTOFOLD_SW to 289412657, // T_0401_IHU_1_DVD_SET_Mirror_Fold
+        MbCanOemVehiclePropertyId.STATIC_EFFECT to 289_412_623, // T_0407_IHU_6_SET_StaticEffect
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT to 289_412_624, // T_0407_IHU_6_SET_ControlSwitch
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR to 289_412_625, // T_0407_IHU_6_SET_Static_Colour
+        MbCanOemVehiclePropertyId.BRIGHTNESS to 289_412_626, // T_0407_IHU_6_SET_Apiluminance
+        MbCanOemVehiclePropertyId.SET_64COLOUR to 289_412_627, // T_0407_IHU_6_SET_64Colour
         MbCanKnownVehiclePropertyId.SUNSHADE_POS to 289412652, // T_0403_SET_Abat_VentCMD
         MbCanKnownVehiclePropertyId.SUNROOF_CONTROL to 289412653, // T_0403_SET_PSRFCMD
         MbCanKnownVehiclePropertyId.WINDOW_FL_POS to 289415306, // T_0201_IHU_5_FLWindowCon_Req
@@ -272,9 +281,25 @@ object FirmwareVehicleJsonMapper {
         MbCanKnownVehiclePropertyId.MFS_CANCEL to VHAL_MFS_CANCEL,
         MbCanKnownVehiclePropertyId.MFS_RES_PLUS to VHAL_MFS_RES_PLUS,
         MbCanKnownVehiclePropertyId.MFS_SET_MINUS to VHAL_MFS_SET_MINUS,
-        // Audio
-        MbCanKnownAudioPropertyId.VOLUME to 557849090, // AUDIO_CURRENT_MAIN_VOLUME
-        MbCanKnownAudioPropertyId.VOLUME_SPEED to 557849227, // AUDIO_VOL_VSC_MOD_REQ
+        // Ambient light — stock A10 CarAmbientLightFragment / MainServer.intProperty(T_0407_IHU_6_SET_*)
+        MbCanOemVehiclePropertyId.WELCOME_LAMP to 289_412_618, // T_0407_IHU_6_SET_WelcomeWaterLamp
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE to 289_412_619, // T_0407_IHU_6_SET_AssociatedDriverMode
+        MbCanOemVehiclePropertyId.MUSICAL_RHYTHM to 289_412_620, // T_0407_IHU_6_SET_Music
+    )
+
+    /**
+     * Audio translations live in their own map: `MBAudioProperty` ordinals collide with
+     * `MBVehicleProperty` ones (VOLUME **2** = DOOR_IGNOFF_UNLOCK, VOLUME_SPEED **13** =
+     * DOOR_OPEN_WARNING), and a shared `Map<Int, Int>` let the later audio entry win.
+     */
+    private val explicitAudioWriteIdMap: Map<Int, Int> = mapOf(
+        MbCanKnownAudioPropertyId.VOLUME to VHAL_AUDIO_MAIN_VOLUME_ID, // AUDIO_CURRENT_MAIN_VOLUME
+        MbCanKnownAudioPropertyId.VOLUME_SPEED to VHAL_AUDIO_VOL_VSC_MOD_REQ_ID, // AUDIO_VOL_VSC_MOD_REQ
+    )
+
+    private val explicitAudioReadIdMap: Map<Int, Int> = mapOf(
+        MbCanKnownAudioPropertyId.VOLUME to VHAL_AUDIO_MAIN_VOLUME_ID, // AUDIO_CURRENT_MAIN_VOLUME
+        MbCanKnownAudioPropertyId.VOLUME_SPEED to VHAL_AUDIO_VOL_VSC_MOD_REQ_ID, // AUDIO_VOL_VSC_MOD_REQ
     )
 
     private val explicitReadIdMap: Map<Int, Int> = mapOf(
@@ -362,6 +387,15 @@ object FirmwareVehicleJsonMapper {
         MbCanKnownVehiclePropertyId.TRUNK_REAR_DOOR_MOVE_DIR to 289412272, // R_0402_PLG_1_RearDoorMoveDir
         MbCanKnownVehiclePropertyId.TRUNK_STATUS to 289412273, // R_0402_PLG_1_RearDoorStatus
         MbCanKnownVehiclePropertyId.MIRROR_AUTOFOLD_SW to 289412131, // R_0400_CEM_2_Mirror_Fold_Sts
+        // Ambient light status (stock CarAmbientLightFragment LiveData sources)
+        MbCanOemVehiclePropertyId.SET_64COLOUR to 289_412_156, // R_0400_CEM_ALM_1_STAT_64Colour
+        MbCanOemVehiclePropertyId.WELCOME_LAMP to 289_412_166, // R_0400_CEM_ALM_1_STAT_WelcomeWaterLamp
+        MbCanOemVehiclePropertyId.MUSICAL_RHYTHM to 289_412_168, // R_0400_CEM_ALM_1_STAT_Music
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE to 289_412_167, // R_0400_CEM_ALM_1_STAT_AssociatedWithDriverMode
+        MbCanOemVehiclePropertyId.STATIC_EFFECT to 289_412_158, // R_0400_CEM_ALM_1_STAT_StaticEffect
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT to 289_412_159, // R_0400_CEM_ALM_1_STAT_ControlSwitch
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR to 289_412_160, // R_0400_CEM_ALM_1_STAT_Static_Colour
+        MbCanOemVehiclePropertyId.BRIGHTNESS to 289_412_161, // R_0400_CEM_ALM_1_STAT_Apiluminance
         MbCanKnownVehiclePropertyId.SUNSHADE_POS to 289412302, // R_0402_CEM_Abat_VentCMDSts
         MbCanKnownVehiclePropertyId.SUNROOF_CONTROL to 289412303, // R_0402_CEM_PSRFCMDSts
         MbCanKnownVehiclePropertyId.WINDOW_FL_POS to 289412305, // R_0402_CEM_4_FL_WIN_Position
@@ -378,9 +412,6 @@ object FirmwareVehicleJsonMapper {
         MbCanKnownVehiclePropertyId.VEHICLE_DRIVEMODE to 289412123, // R_0400_TCU_G_DriverMode_7
         MbCanKnownVehiclePropertyId.VEHICLE_DRIVEMODE_6DCT_WET to 289412692, // T_0401_IHU_9_DriveMode_6DCT_Wet
         MbCanKnownVehiclePropertyId.VEHICLE_TSR_SWITCH to VHAL_SLA_ON_OFF_STATUS,
-        // Audio
-        MbCanKnownAudioPropertyId.VOLUME to 557849090, // AUDIO_CURRENT_MAIN_VOLUME
-        MbCanKnownAudioPropertyId.VOLUME_SPEED to 557849227, // AUDIO_VOL_VSC_MOD_REQ
     )
 
     fun resolveWritePropertyId(requestedPropertyId: Int): Int? {
@@ -388,6 +419,14 @@ object FirmwareVehicleJsonMapper {
         val tables = loadTables() ?: return null
         return requestedPropertyId.takeIf { tables.sendIds.contains(it) }
     }
+
+    /** Audio-bus translation: [MBAudioProperty] ordinal → VHAL id (see [explicitAudioWriteIdMap]). */
+    fun resolveAudioWritePropertyId(requestedPropertyId: Int): Int? =
+        explicitAudioWriteIdMap[requestedPropertyId]
+
+    /** Audio-bus translation: [MBAudioProperty] ordinal → VHAL id (see [explicitAudioReadIdMap]). */
+    fun resolveAudioReadPropertyId(requestedPropertyId: Int): Int? =
+        explicitAudioReadIdMap[requestedPropertyId]
 
     /** True only for write mappings verified from stock HU apps, without firmware identity fallback. */
     fun hasExplicitWritePropertyId(requestedPropertyId: Int): Boolean =
@@ -413,19 +452,21 @@ object FirmwareVehicleJsonMapper {
         return null
     }
 
-    /** Deep diagnostics: logical mbCAN id → verified A10 VHAL read id pairs from [explicitReadIdMap]. */
-    fun explicitReadEntries(): List<Pair<Int, Int>> = explicitReadIdMap.map { it.key to it.value }
+    /** Deep diagnostics: logical mbCAN id → verified A10 VHAL read id pairs (vehicle + audio). */
+    fun explicitReadEntries(): List<Pair<Int, Int>> =
+        explicitReadIdMap.map { it.key to it.value } + explicitAudioReadIdMap.map { it.key to it.value }
 
-    /** Logical mbCAN id → verified A10 VHAL write id pairs from [explicitWriteIdMap]. */
-    fun explicitWriteEntries(): List<Pair<Int, Int>> = explicitWriteIdMap.map { it.key to it.value }
+    /** Logical mbCAN id → verified A10 VHAL write id pairs (vehicle + audio). */
+    fun explicitWriteEntries(): List<Pair<Int, Int>> =
+        explicitWriteIdMap.map { it.key to it.value } + explicitAudioWriteIdMap.map { it.key to it.value }
 
-    /** Explicit-map-only peek (no firmware send/receive.json probe). */
-    fun peekExplicitReadPropertyId(requestedPropertyId: Int): Int? =
-        explicitReadIdMap[requestedPropertyId]
+    /** Explicit-map-only peek (no firmware send/receive.json probe); vehicle bus by default. */
+    fun peekExplicitReadPropertyId(requestedPropertyId: Int, audio: Boolean = false): Int? =
+        if (audio) explicitAudioReadIdMap[requestedPropertyId] else explicitReadIdMap[requestedPropertyId]
 
-    /** Explicit-map-only peek (no firmware send/receive.json probe). */
-    fun peekExplicitWritePropertyId(requestedPropertyId: Int): Int? =
-        explicitWriteIdMap[requestedPropertyId]
+    /** Explicit-map-only peek (no firmware send/receive.json probe); vehicle bus by default. */
+    fun peekExplicitWritePropertyId(requestedPropertyId: Int, audio: Boolean = false): Int? =
+        if (audio) explicitAudioWriteIdMap[requestedPropertyId] else explicitWriteIdMap[requestedPropertyId]
 
     fun resolveReadPropertyId(requestedPropertyId: Int): Int? {
         explicitReadIdMap[requestedPropertyId]?.let { return it }

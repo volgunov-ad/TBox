@@ -331,6 +331,33 @@ object UniversalCanRepository {
     val fragranceConcentration: StateFlow<Int?> = mode.flatMapLatest {
         if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.fragranceConcentration else flowOf(null)
     }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightMode: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightMode else Android10VhalRepository.atmoLightMode
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightBrightness: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightBrightness else Android10VhalRepository.atmoLightBrightness
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightColor: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightColor else Android10VhalRepository.atmoLightColor
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightStaticEffect: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightStaticEffect else Android10VhalRepository.atmoLightStaticEffect
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLight64Colour: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLight64Colour else Android10VhalRepository.atmoLight64Colour
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightMusicRhythm: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightMusicRhythm else Android10VhalRepository.atmoLightMusicRhythm
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightDriveModeLink: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightDriveModeLink else Android10VhalRepository.atmoLightDriveModeLink
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightBreathingLamp: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightBreathingLamp else flowOf(null)
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val atmoLightWelcomeLamp: StateFlow<Int?> = mode.flatMapLatest {
+        if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.atmoLightWelcomeLamp else Android10VhalRepository.atmoLightWelcomeLamp
+    }.stateIn(scope, SharingStarted.Eagerly, null)
     val firstBlowingState: StateFlow<MbCanBinaryState> = mode.flatMapLatest {
         if (it == HeadUnitCanMode.Android9MbCan) MbCanRepository.firstBlowingState else Android10VhalRepository.firstBlowingState
     }.stateIn(scope, SharingStarted.Eagerly, MbCanBinaryState.Unknown)
