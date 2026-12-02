@@ -66,6 +66,7 @@ public class InstallActivity extends Activity {
     private Button dealerOff;
     private Button uninstallUsb;
     private Button installRootsvc;
+    private Button rebootHu;
     private TextView log;
     private String apkPath;
     private String customImagePath;
@@ -320,6 +321,18 @@ public class InstallActivity extends Activity {
         column.addView(note(
                 "Возврат удаляет DCL и пустые обои, показывает штатные приложения и снимает режим дилера. "
                         + "Root-служба остаётся. Если старая программа флешек ещё стоит — удалите её отдельной кнопкой."));
+
+        column.addView(heading("Перезагрузка"));
+        rebootHu = button("Перезагрузить ГУ");
+        rebootHu.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onRebootClicked();
+            }
+        });
+        column.addView(rebootHu, extraParams);
+        column.addView(note(
+                "Перезагружает головное устройство. Установка, скрытие и обои не меняются."));
 
         log = text("", 20, 0xFFD5DDE4);
         log.setTypeface(Typeface.MONOSPACE);
@@ -797,6 +810,22 @@ public class InstallActivity extends Activity {
                 });
     }
 
+    private void onRebootClicked() {
+        if (running || !isA9()) return;
+        confirm("Перезагрузить ГУ",
+                "Головное устройство перезагрузится. Установка, скрытие и обои не меняются.",
+                "Перезагрузить",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        expectReboot = true;
+                        setBusy(true);
+                        rebootHu.setText("Перезагрузка…");
+                        startReboot(currentPlan(false).toRebootScript());
+                    }
+                });
+    }
+
     private InstallPlan currentPlan(boolean uninstallExisting) {
         return new InstallPlan(
                 apkPath == null ? "" : apkPath,
@@ -834,6 +863,21 @@ public class InstallActivity extends Activity {
                 manual.isChecked(),
                 fileVersion);
         startPrepared(plan.toScript(), true, true, true, false, false);
+    }
+
+    private void startReboot(final String script) {
+        showProgress("Подготовка…");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    armReboot(script);
+                    poll();
+                } catch (Exception e) {
+                    postFail(e);
+                }
+            }
+        }, "dcl-root").start();
     }
 
     private void startRoot(final String script, final boolean reloadWallpaper, final boolean preferSvc) {
@@ -907,6 +951,20 @@ public class InstallActivity extends Activity {
 
     private boolean runInProgress() {
         return RootRun.inProgress(new File(InstallPlan.LOCK_FILE), SystemClock.elapsedRealtime(), bootId());
+    }
+
+    private void armReboot(String script) throws Exception {
+        if (!RootRun.tryAcquire(RootRun.OWNER_INSTALL, SystemClock.elapsedRealtime(), bootId())) {
+            throw new IllegalStateException("Уже выполняется другая команда");
+        }
+        try {
+            new File(InstallPlan.RESULT_FILE).delete();
+            new File(InstallPlan.LOG_FILE).delete();
+            RootExec.armReboot(this, script);
+        } catch (Exception e) {
+            RootRun.release();
+            throw e;
+        }
     }
 
     private void arm(String script, boolean preferSvc) throws Exception {
@@ -1192,6 +1250,7 @@ public class InstallActivity extends Activity {
             if (dealerOff != null) dealerOff.setEnabled(false);
             if (uninstallUsb != null) uninstallUsb.setEnabled(false);
             if (installRootsvc != null) installRootsvc.setEnabled(false);
+            if (rebootHu != null) rebootHu.setEnabled(false);
             setChoicesEnabled(false);
             return;
         }
@@ -1245,6 +1304,10 @@ public class InstallActivity extends Activity {
         if (installRootsvc != null) {
             installRootsvc.setEnabled(!running);
             installRootsvc.setText("Установить / обновить root-службу");
+        }
+        if (rebootHu != null) {
+            rebootHu.setEnabled(!running);
+            rebootHu.setText("Перезагрузить ГУ");
         }
         setChoicesEnabled(!running);
     }

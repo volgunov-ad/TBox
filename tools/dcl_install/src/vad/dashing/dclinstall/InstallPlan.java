@@ -390,6 +390,22 @@ final class InstallPlan {
     }
 
     /**
+     * Reboot only, for the mb_daemon path when {@code power.reboot} is unavailable.
+     * OK is recorded first, then the same background {@code reboot} as {@link #finishScript}.
+     * Staging files stay: this command does not finish an install.
+     */
+    String toRebootScript() {
+        StringBuilder sh = scriptHeader();
+        sh.append("echo STEP reboot\n");
+        sh.append("echo OK\n");
+        sh.append("echo OK > \"$RES\"\n");
+        appendRelease(sh, false);
+        sh.append("sync\n");
+        sh.append("(sleep 2; reboot) &\n");
+        return sh.toString();
+    }
+
+    /**
      * After unlock: let vold scan USB sticks when this launcher needs it, put back the two
      * grants boot drops, and, if the system dropped the boot wallpaper, set it again.
      * Own log and result files, and no payload cleanup, so a running install is untouched.

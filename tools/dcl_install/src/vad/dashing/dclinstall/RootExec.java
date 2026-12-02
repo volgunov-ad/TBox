@@ -31,6 +31,40 @@ final class RootExec {
     }
 
     /**
+     * Reboot the head unit. Prefer rootsvc {@code power.reboot} ({@code svc power reboot}
+     * after the ACK). If the service is down, arm {@code fallbackScript} on the channel.
+     * That script records OK, then {@code (sleep 2; reboot) &}.
+     * A successful {@code power.reboot} releases the single-flight lock here: the shell
+     * script is what deletes it on the channel path, and a reboot that does not happen
+     * must not block the next command.
+     */
+    static void armReboot(Context context, String fallbackScript) throws Exception {
+        waitBootWindow();
+        RootSvcResult result = RootSvcClient.call(
+                RootSvcProtocol.CMD_POWER_REBOOT, null, 5_000L, CLIENT, CLIENT_VERSION);
+        if (!FallbackContract.shouldFallback(result, RootSvcProtocol.CMD_POWER_REBOOT)) {
+            if (result.isOk()) {
+                writeText(InstallPlan.LOG_FILE, "STEP reboot\nOK\n");
+                if (!new File(InstallPlan.RESULT_FILE).isFile()) {
+                    writeText(InstallPlan.RESULT_FILE, "OK\n");
+                }
+                RootRun.release();
+                return;
+            }
+            String detail = result.msg == null ? result.err : result.msg;
+            throw new IllegalStateException(
+                    "rootsvc reboot failed: " + result.kind
+                            + (detail == null ? "" : " " + detail));
+        }
+        Log.i(TAG, "power.reboot fallback: " + result.kind
+                + (result.reason == null ? "" : " " + result.reason));
+        if (context != null) {
+            RootSvcClient.kick(context);
+        }
+        armChannel(fallbackScript, MbDaemon.INSTALL_BODY);
+    }
+
+    /**
      * Short scripts: try {@code script.run}, then channel. {@code timeoutMs} ≤ 120 s.
      */
     static void armShort(Context context, String script, String bodyPath, long timeoutMs)
