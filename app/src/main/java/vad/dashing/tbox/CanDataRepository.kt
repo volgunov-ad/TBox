@@ -48,7 +48,8 @@ data class CanFrame(
  * Body / comfort status decoded from the TBox CRT stream (journal 2026-12-01, `CANDIAG_TBOX`).
  * Each field is owned by one CAN id; `null` until that id has been seen.
  *
- * - `0x490`: ambient light mode (0 off / 1 on / 2 forced), brightness 0..4 (= CFG 27 − 1), colour 0..3 (= CFG 28 − 2).
+ * - `0x490`: ambient light mode (0 off / 1 on / 2 forced), brightness 0..4 (= CFG 27 − 1, low nibble),
+ *   colour 0..7 (= CFG 28 − 1, high nibble). Journal 2026-12-01: `0x21` green, `0x51` red, `0x41` orange.
  * - `0x392` b2: turn status 0 off / 1 left / 2 right / 3 hazard.
  * - `0x393` b0: ICM alarm lamp bitmask (not the mbcan `nICM_7_InfoDisplay` value): `0x10` = EPB applied
  *   (level, held while the brake is on), `0x20` = one-frame release flag; [epbApplied] keeps the last
