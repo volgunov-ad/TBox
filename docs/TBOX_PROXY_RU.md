@@ -322,6 +322,16 @@ APP шлёт удалённое управление как CRT `0x26` с кад
 | `0x32…0x3A` | *(без имени)* | PACK | `0x37`/`0x39` — отдельные handlers |
 | `0x64`/`0x65`/`0x67` | *(без имени)* | PACK | `0x66` — DEFAULT |
 
+**Коррекция 02.12.2026 (наш образ `JX65_CL`/AP_NEOWAY, md5 `bbd6bd28…`, и `JX65_N725`):** колонка
+«Имя (proto)» выше — из protobuf-таблицы **третьей прошивки** (tbox_bot). В нашем образе имена
+`RemoteControlCmdType` привязаны к числам **иначе и совпадают с VP-типами**: `case 0x0` читает
+`EngineParameter`, **`case 0x2` читает `LockParameter`** (`cmd+0x1c` → байт `[0x10]` → `frame[1]`),
+`0x3`/`0x39` — общий handler, `0x1a`/`0x1b` — AutoAir/Scene booking. Веток `0x14`/`0x20` в
+`recv_cmd_vctrl` **нет вообще** (DEFAULT = `return`). PACK в нашем образе: `0x0–0x9, 0xa, 0xb, 0xe,
+0xf, 0x11, 0x12, 0x15–0x1b, 0x32–0x36, 0x38, 0x39, 0x3a`; `IsValid` = `0x00…0x1F, 0x32…0x3B,
+0x64…0x67, 200…201`. Детали и как TSP-команда доходит до MCU —
+[TBOX_REMOTE_CONTROL_RU.md](TBOX_REMOTE_CONTROL_RU.md) §3.3.
+
 **MCU firmware (`TBOX_VP.bin`, 1 MiB):** образ VP на **RH850F1K** (`R7F7015813`),
 стек `Core_V3_0_10` / JX65 (`CanFD/rscan`, CanTp, Dcm). Копия:
 `ydsdata/bakup/TBOX_VP.bin` (= `D:\Tools\1\Dashing\CAN\TBOX_VP.bin`).
@@ -348,7 +358,7 @@ state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полн
 | `0x32` STEERING | active | `0x1bb/0x1bc` → `0x1c2` | |
 | `0x34` STERILIZE | active | `0x1be` | |
 | `0x35`/`0x36` REPID | active | `0x191`/`0x194` | |
-| APP `0x14` LOCK / `0x20` ENGINE | **nop** (`return`) | — | VP-switch не знает APP-типов; APP их и не шлёт (DEFAULT) |
+| APP `0x14` LOCK / `0x20` ENGINE (tbox_bot) | **нет такой ветки** | — | в нашем APP таких case нет (DEFAULT, `return`); в нашем образе TSP `0x02` = LOCK = VP `0x02` (см. коррекцию выше) |
 
 Условия VP перед EXEC: CAN NM wakeup → напряжение (`FUN_0009db92`) → **Remote Mode**
 (`FUN_0009dbda`, DID `0x220` ∈ {1,2} в образе машины `21DA…`; иначе `CTRL_NOREMOTEMODE` `0x6f`) → keystate.
@@ -369,16 +379,21 @@ state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полн
 | CAN ID / DLC | **`0x315`**, DLC **8** | Com IPdu table `@0x6307c` entry `[0x39]` (+28 = CanId) |
 | Values | `[1]=1`→**`0x183←1` (UNLOCK)**, `[1]=0`→**`0x183←2` (LOCK)**; затем `0x18b ← ~v` | EXEC `local_34[0]` = кадр `[1]` |
 
-**Внимание:** APP-имя `0x02` = `FRONT_LIGHT`, но VP трактует тип `0x02` как **LOCK**.
-Исторические Monitor `ACTION_OPEN`/`ACTION_CLOSE` (`frame[9]=1`/`0`) реально управляют
-**центральным замком** (unlock/lock), а не светом. CHECK ждёт DID `0xe6` (состояние замков).
+**Внимание:** в protobuf-таблице третьей прошивки (tbox_bot) `0x02` = `FRONT_LIGHT`, но в **нашем**
+образе APP `case 0x2` читает `LockParameter`, а VP трактует тип `0x02` как **LOCK** — TSP и VP здесь
+согласованы. Исторические Monitor `ACTION_OPEN`/`ACTION_CLOSE` (`frame[9]=1`/`0`) реально управляют
+**центральным замком** (unlock/lock), а не светом: VP читает параметр из `frame[1]`, а в `frame[9]`
+попадал `0` → обе команды уходили как LOCK. CHECK ждёт DID `0xe6` (состояние замков).
 
 Соседи того же IPdu `0x39` / CAN `0x315` (другие VCTL Com ids): `0x181…0x18b`
 (биты 3…63). IPdu `0x38` → CAN `0x301` (только `0x180`); `0x3A` → CAN `0x320`.
 
-BLE-путь: `recv_BleVctrlCmd` (`FUN_0009e9ee`) remap 1→`[0]=2,[0xf]=0` (unlock),
-2→`[0]=2,[0xf]=1` (lock), 3→`[0]=0,[9]=1` (engine on), 4→`[0]=0,[9]=0` (off); в EXEC
-BLE-ветка `0x136←1/2`. Предварительный разбор CRT `0x15`/`0x16` — в `D:\Tools\1\Dashing\CAN\`;
+BLE-путь: `FUN_0009cae8` (`[APP]recv BleVctrlCmd:%d`) remap 1→`[0]=2,[9]=0` (unlock),
+2→`[0]=2,[9]=1` (lock), 3→`[0]=0,[9]=1` (engine on), 4→`[0]=0,[9]=0` (off), 5→`03`, 7/8→`04`,
+9/10→`05`, 11/12→`08`, 21→`35`, 22→`36`; `DAT_febf6822 = 2` (source = BLE), далее тот же ring и
+state machine, тот же шлюз DID `0x220`. Ключи/numlist для BLE-модуля: APP → VP по CRT `0x2A`
+(`app_ap_to_vp`), VP → MCU `0x46`/`0x0c` — [TBOX_REMOTE_CONTROL_RU.md](TBOX_REMOTE_CONTROL_RU.md) §3.4.
+Предварительный разбор CRT `0x15`/`0x16` — в `D:\Tools\1\Dashing\CAN\`;
 старый `TBOX_VP_bin_analysis.md` ошибочно считал образ «дампом».
 
 ---

@@ -165,13 +165,17 @@ object UdaProtocol {
  * (`cmp #0x67` / `ldrls pc, [pc, r1, lsl #2]`). Non-default arms pack fields (often
  * `frame[9]`) and queue/send; the **DEFAULT** arm is an early return — **no MCU send**.
  * See [APP_PACKED_OPCODES]. Named opcodes that DEFAULT include LOCK/ENGINE/SEAT and
- * most of `0x20..0x2F`. Raw CRT `0x26` from the HU bypasses this table.
+ * most of `0x20..0x2F` — **per the tbox_bot name table**. In our APP image
+ * (`JX65_CL`, md5 `bbd6bd28…`) the TSP numbering equals the VP one (`case 0x0` reads
+ * `EngineParameter`, `case 0x2` reads `LockParameter`) and the arms `0x14`/`0x20` do not
+ * exist; docs/TBOX_REMOTE_CONTROL_RU.md §3.3. Raw CRT `0x26` from the HU bypasses this table.
  *
  * ## Monitor OPEN/CLOSE
  *
- * Historical `ACTION_CLOSE` / `ACTION_OPEN` use opcode **`0x02` = FRONT_LIGHT**
- * with `frame[9]=0` / `1`. **But VP treats type `0x02` as LOCK** (see below), so
- * those intents actually lock/unlock the central locking (`0x183←2` / `0x183←1`).
+ * Historical `ACTION_CLOSE` / `ACTION_OPEN` used opcode **`0x02`** (FRONT_LIGHT in the
+ * tbox_bot table, LOCK in our APP and in VP) with `frame[9]=0` / `1`. VP reads the
+ * parameter from `frame[1]`, so both intents left as LOCK (`frame[1]=0`); since 1.2.7 they
+ * are `buildVpLock(false/true)` — `frame[1]=0` / `1` (`0x183←2` / `0x183←1`).
  *
  * ## MCU (`TBOX_VP.bin`, RH850F1K)
  *
@@ -295,8 +299,10 @@ object CrtVctrlProtocol {
 
     /**
      * VP internal types with a non-default arm in the MCU EXEC jump table `@0x9e008`
-     * (`TBOX_VP.bin`, this firmware). These are **VP numbering**, not RemoteControlCmdType.
-     * APP types `0x14` (LOCK) / `0x20` (ENGINE) are unknown to VP (default `return`).
+     * (`TBOX_VP.bin`, this firmware). In our APP image (`JX65_CL`, `recv_cmd_vctrl`) the TSP
+     * `RemoteControlCmdType` numbering **equals** this VP numbering (`case 0x0` reads
+     * `EngineParameter`, `case 0x2` reads `LockParameter`); the `LOCK = 0x14` / `ENGINE = 0x20`
+     * constants above come from a third firmware (tbox_bot) and have no branch in our APP.
      */
     val VP_ACTIVE_TYPES: Set<Int> = setOf(
         VP_ENGINE, VP_AIRCOND, VP_LOCK, VP_FIND, VP_WINDOWS, VP_ROOF_DWM, VP_SEAT,
@@ -441,10 +447,10 @@ object CrtVctrlProtocol {
     fun buildVpEngine(on: Boolean): ByteArray =
         buildVpSimple(VP_ENGINE, if (on) 1 else 0)
 
-    /** APP-type LOCK (`0x14`): DEFAULT in APP jump table — only useful as raw CRT `0x26`. */
+    /** `0x14` from the tbox_bot table: no branch in our APP (`DEFAULT`), VP treats `0x14` as TPMS read. Kept as an experiment only; use [buildVpLock]. */
     fun buildLock(param0: Int): ByteArray = buildSimple(LOCK, param0)
 
-    /** APP-type ENGINE (`0x20`): DEFAULT + fails IsValid — only useful as raw CRT `0x26`. */
+    /** `0x20` from the tbox_bot table: no branch in our APP (`DEFAULT`), VP has no `0x20` arm. Kept as an experiment only; use [buildVpEngine]. */
     fun buildEngine(param0: Int): ByteArray = buildSimple(ENGINE, param0)
 
     /**

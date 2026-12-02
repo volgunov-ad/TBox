@@ -24,11 +24,13 @@ Jython-скрипты в `…\rufp\ghidra_scripts\` (`FixExec.py`, `FixJT.py`, `
 | Условия VP (state machine) | CAN NM wakeup (`FUN_0008317c`) → напряжение OK (`FUN_0009db92`) → **Remote Mode** (`FUN_0009dbda`, DID **`0x220`** ∈ {1,2}; в чужой прошивке VP — `0x232`, §4.1) → keystate/«engine before» → EXEC |
 | Обратный путь | Результат 26 байт (`0xfebf67ad`) → APP через MCI (`FUN_000958b4(0xf,0x2f,0x26,…)` = `FUN_00094fcc`, заголовок `8E 5D`, cmd `0x26`); BLE-модуль — `FUN_000a315e(type, code)` → `FUN_0007d7e2(0x81,[type,code],2)` |
 
-**Важно:** APP (`recv_cmd_vctrl`, `Tbox_bot`'s `send_vctrl_to_mcu`) использует **свою** таблицу
-`RemoteControlCmdType` (`0x14` LOCK, `0x20` ENGINE), но **в MCU не пересылает** `0x14`/`0x20`
-(DEFAULT в jump table) и вообще шлёт кадр с **APP-типом в `[0]`**, а VP-switch идёт по
-**VP-типу**. Поэтому для LOCK/ENGINE ГУ должен слать CRT `0x26` **напрямую с VP-типами**
-(`0x02`/`0x00`) — CRT `MsgHandler` пропускает cmds `0x20…0x3F` в MCU, минуя APP jump table.
+**Важно:** APP-сторона (`recv_cmd_vctrl`, §3.3) кладёт TSP-команду `MsgRemoteControlCmd` в очередь и
+отправляет в MCU тем же CRT `0x26` 45 байт — **без ремапа типов**: `cmdType` → `frame[0]` как есть,
+и нумерация `TSP.RemoteControlCmdType` **совпадает с VP-типами** (`0x00` ENGINE, `0x02` LOCK —
+подтверждено кодом: `case 0x2` читает `LockParameter`). Т.е. кадр Monitor (`[0]=0x02`, `[1]=1/0`)
+— это **и есть штатный TSP-путь**, только в обход MQTT-очереди APP: CRT `MsgHandler` пропускает
+cmds `0x20…0x3F` в MCU напрямую. «APP-типы `0x14` LOCK / `0x20` ENGINE» из старого анализа tbox_bot —
+из **третьей прошивки**, в нашем образе (`JX65_CL`) и в `JX65_N725` таких веток нет (DEFAULT).
 
 ---
 
@@ -68,8 +70,124 @@ FUN_0009da14(0xf, auStack_35, 0x2d);                   // → "APP recv_VctrlCmd
 
 `FUN_000a30f6`: `[BLE]: vctl:%d` → `FUN_0009cae8(param, type)` → `FUN_0009ca62` (not-idle check,
 `[BLE][VCTL] ctrl error, not idle status`, `FUN_000a315e(*p, 0xd)`) → `FUN_0009cab0`
-(buffer full → `DAT_febf6822 = 2`). BLE-типы remap в `FUN_0009e9ee` (`recv_BleVctrlCmd`):
-1→`[0]=2,[0xf]=0` unlock; 2→`[0]=2,[0xf]=1` lock; 3→`[0]=0,[9]=1` engine on; 4→`[0]=0,[9]=0` off.
+(buffer full → `DAT_febf6822 = 2`). BLE-типы remap в `FUN_0009cae8` (`[APP]recv BleVctrlCmd:%d`,
+`DAT_febf6823` = исходный BLE-тип; полный remap — §3.4): 1→`[0]=2,[9]=0` unlock; 2→`[0]=2,[9]=1` lock;
+3→`[0]=0,[9]=1` engine on; 4→`[0]=0,[9]=0` off. Далее — **тот же** ring `0xfebf67cd` и та же
+state machine §4, т.е. тот же шлюз `FUN_0009dbda()` (DID `0x220`): при отказе BLE получает
+`[BLE][VCTRL] vctrl error,no remote mode` + `FUN_000a315e(BleCmd, 0x79)` (`vp_vctl_loop.c:259–270`).
+
+### 3.3 APP: путь TSP → APP → MCU (как штатно включается Remote Control)
+
+Разобрано по Ghidra-выгрузке APP `/ydsapp/run/app` (`D:\Tools\1\Dashing\CAN\app.c`, md5 образа
+`bbd6bd2807c31c6904e466841de8d92e`). Схема:
+
+```
+TSP MQTT  winmu/vehicle/down  (MsgTop, protobuf)
+  └─ tsp_mq_message_callback → mq_msg_rev_handle (app.c:215548)
+       MsgTop.common_head.msg_type:  9 → recv_cmd_vctrl   3 register / 5 login / 7 remote_config
+                                     0x68 remote_config_query  0x6d xcall_queryRes
+                                     0x6e / 0x6f / 0x70 / 0x71 → recv_cmd_ble   (§3.4)
+            └─ recv_cmd_vctrl (app.c:246706): MsgRemoteControlCmd.cmdType → frame[0],
+               параметр → frame[1] (TSP-тип == VP-тип: case 0x2 LOCK LockParameter, case 0x0 ENGINE …)
+               45-байтный кадр → CirqBuffPush(vctrl_req_Buffer)   [очередь 50 × 45]
+            └─ yds_mq_vctrl_loop (основной цикл, app.c:215993) → yds_app_vctrl_queue_state (:245576)
+                 если CirqBuff_State==1 и очередь не пуста и u8ReceiveMcuVctrlFlag → CirqBuffPop
+                 → yds_mq_vctrl_sendto_mcu(frame)  (:244557) = yds_mci_SendDataEx(0x2f,0x23,0x26,…) len 0x2d
+                 т.е. CRT cmd 0x26 — тот же кадр, что шлёт Monitor (CrtVctrlProtocol)
+                 одна команда за раз; таймаут ответа MCU 42 тика (u8ReceiveMCUTime < 0x29)
+                 → отчёт TSP с кодом «нет ответа»; при переполнении очереди старейшая выкидывается
+            └─ yds_mq_vctrl_recv_vp_result (app.c:245772): 0x67 HuAwk → HUM (MCI 0x2f/0x30/0xc);
+               0x1e LightShow → HUM (0x2f/0x30/0xf); 0x18 AutoAir / 0x1b Scene → буфер booking
+               (t_VctrlBooking, повтор через 3 с); иначе → yds_mq_vctrl_report → TSP
+```
+
+Что это даёт:
+
+* **TSP включает Remote Control не «командой», а условиями.** Никакой отдельной TSP-команды
+  «включить Remote Mode» в APP нет: TSP шлёт обычный `MsgRemoteControlCmd`, APP кладёт его в
+  очередь и отправляет в MCU/VP, а VP сам решает по `FUN_0009dbda()` (DID `0x220`). Значение
+  `0x220` пишет **ECU по CAN** (телематика машины), APP его только читает. Поэтому «повторить
+  TSP-путь с ГУ» = послать тот же CRT `0x26` (что Monitor и делает) — шлюз `0x220` он **не обходит**.
+* **Таблица типов TSP = таблица VP.** `RemoteControlCmdType` APP (protobuf enum; `IsValid`
+  `app.c:66244`: валидны `0x00…0x1F`, `0x32…0x3B`, `0x64…0x67`, `200…201`; `n_values = 0x30`),
+  строковый пул `.rodata` — 49 имён в алфавитном порядке: `ACTION_TEST, AIR_CONDETION_LEVEL,
+  AIR_CONDITION, AIR_CONDITION_CTRL, AIR_CONDITION_CTRL_MODE, AIR_PURIFIER, AUTOAIR_TIMELY,
+  AUTO_AIR_CONDITION_CTRL, CHARGE_RESERVE, CLEAN_FAULT_CODE, DEFROSTING, DIGITAL_KEY_CONTROL,
+  DOWNLOAD_CERTIFICATE, ELE_FENCE, ENGINE, FIND_VEHICLE, FRAGRANCE_SYS_CONTROL, FRONT_LIGHT,
+  GET_CAN_STREAM, GET_ECU_CONF_CODE, GET_TBOX_LOG, GREENCABIN_AUTO, GREENCABIN_MANUAL, HU_AWAKEN,
+  KEY_UPDATE, LIGHT_SHOW_CTRL, LIGHT_SHOW_MODEL, LOCK, MANUALAIR_TIMELY, POWER_ON_OFF, POWER_PHEV,
+  QUERY_CERTIFIVCATE, QUERY_ECUINFO, REMOTE_DIAG, REPID_COOLING, REPID_HEATING, RESET_ECU,
+  ROOF_WINDOW, SEAT, SEAT_VEN, SECNE_CTRL, STEERING_WHEEL_HEATING, STERILIZE, TRUNK_DOOR,
+  VEHICLE_EXAM, WINDOWS, WINDOW_ALL, WRITE_CONFIG_CODE, WRITE_VIN`. **Нумерация — как в VP §1**:
+  это видно прямо по коду `recv_cmd_vctrl` — `case 0x0` читает `EngineParameter` (`cmd+0x70`, 1 байт),
+  **`case 0x2` читает `LockParameter`** (`cmd+0x1c` → `_LockParameter_default_instance_`, байт `[0x10]`
+   → `frame[1]`), `0x3`/`0x39` — общий handler, `0x32…0x36/0x38/0x3a` — общий, `0x1a`/`0x1b` —
+   booking (AutoAir/Scene). Одинаково в обоих образах APP: наш **JX65_CL / AP_NEOWAY** (`app.c`,
+  md5 `bbd6bd28…`, `n_values 0x30`) и **JX65_N725** (`app001.c`, `n_values 0x31`, `IsValid ≤ 0x20`).
+  PACK-ветки: `0x0–0x9, 0xa, 0xb, 0xe, 0xf, 0x11, 0x12, 0x15–0x1b, 0x32–0x36, 0x38, 0x39, 0x3a`
+  (в N725 дополнительно `0x1d, 0x1f, 0x37, 0x64, 0x65, 0x67`); `0x14`/`0x20` (и `0xc, 0xd, 0x10,
+  0x13, 0x1c, 0x1f, 0x21…0x31, 0x37, 0x3b, 0x64…0x67` в CL) — **DEFAULT: `return`, в MCU не уходят**.
+  *Точные пары «имя ↔ число» для всех 49 имён по Ghidra-присваиваниям `RemoteControlCmdType_entries._N_4_`
+  восстанавливать нельзя* — в декомпиляции они перемешаны с `RemoteConfigItem_entries` (общий
+  init-блок) и дают ложные пары; для чтения массива нужен бинарник (`EnumEntry` = 12 байт
+  `{name_ptr, number}`, 48 записей, `.data.rel.ro`).
+* `recv_cmd_vctrl` дополнительно обрабатывает: `0x67` HuAwk — не в очередь, сразу `yds_mq_vctrl_recv_hum_HuAwk`
+  (HUM `0x2f/0x30/0xc`); `0x1e` LightShow — `yds_mq_vctrl_recv_hum_LightShow` (HUM `0x2f/0x30/0xf`,
+  результат `errcode` → `CSWTCH_168` → TSP); `0x18` AutoAir / `0x1b` Scene — «booking» (`t_VctrlBooking`
+  + `yds_timer_countdown_ms(…,3000)`, кадр хранится и исполняется по таймеру — «заводит двигатель
+   перед климатом», §4 state 4/7). `0x0c`/`0x0d` (`WRITE_CONFIG_CODE`/`DIGITAL_KEY_CONTROL`
+   по пулу имён) в APP — DEFAULT; в VP `case 0x0c` = `FUN_0003ed04(0x137,…)` (запись DID, без MCU EXEC).
+* `yds_mq_vctrl_Init` (`app.c:245003`): `CirqBuff_Init(vctrl_req_Buffer, vctrlCmd_Req_data, 0x32, 0x2d)`
+  — очередь 50 команд по 45 байт; `Start/Stop/DeInit` — только лог.
+
+### 3.4 BLE / Digital Key: канал APP ↔ VP ↔ BLE-модуль (MCI `0x2A`) и что нужно телефону
+
+Штатный Bluetooth машины — **отдельный BLE-модуль**, подключённый к VP (не к ГУ и не к APP).
+VP общается с ним по UART (приём — `FUN_000a4aae` «`[APP] cmd2:%x data1:%d`», отправка — `FUN_000a42f6`),
+а APP — с VP через **CRT MCI cmd `0x2A`** (`app_ap_to_vp`, `app.c:215120`:
+`yds_mci_SendDataEx(0x2f, 0x23, 0x2a, [type, data…], len+1)`; обратно — `app_vp_to_ap`, `app.c:215149`,
+`recv def type=%d`). CRT сам ничего не разбирает — это маршрутизатор (`0x2f` = «в VP», `0x23` = «от APP»).
+
+| Под-тип `0x2A` | Направление | Что | Где |
+|-----|-----|-----|-----|
+| `5` | APP→VP | «дай BLE-инфо» → VP собирает 39 байт (`vin[17]`, `mac[6]`, `uuid[6]`, `randnum[4]`, `passwd[6]`) и шлёт модулю `FUN_000a42f6(5, buf, 0x27)` | `FUN_000a4346` ← `FUN_000a49ba` case 5; `FUN_000a34d6` |
+| `6` | APP→VP | **записать BLE-ключ** (90 байт, hex-строка от TSP) → VP → MCU cmd **`0x46`** (`FUN_000a437e` → `FUN_000a340c` → `FUN_0007d7e2(0x46, key, 90)`) | `recv_vp_get_write_ble_key_result` |
+| `7` | APP→VP | **записать numlist** (20 байт `key_hash` от TSP) → VP → MCU cmd **`0x0c`** | `FUN_000a438a` → `FUN_000a33ee` |
+| `8` | APP→VP | `FUN_000a4396`: sub `1/2/3` → `DAT_febda148/14c/150` (три слота «разрешённых» параметров) | — |
+| `0xb` | APP→VP | `FUN_000a43fa`: 20-сек таймер, `DAT_febda154=1`, `158 = 1/2` по `[0]` (старт «спаривания»?) | — |
+| `0xe` | APP→VP | `FUN_000a444a`: 4 × u16 → `/100` в `+0x5a/0x5e/0x5c/0x60` (значения от TSP, вероятно пороги/калибровка) | — |
+| `0xf` | APP→VP | `FUN_000a499c`: `DAT_febda159=1`, копия 9 байт → «начать подтверждение ключа» (`FUN_000a4654` → `FUN_000a44f6` → MCU `0xf` 26 байт, таймаут 7 × 100 мс) | `FUN_000a3ba4` (10 мс) |
+| `5/6/7` (ответ) | VP→APP | результат MCU (`blue_result %d, mcu_result %d` / `blue_numlist_result`) → `FUN_000a42f6(6/7,…)` → CRT → `app_vp_to_ap` type 6/7 | `FUN_000a2fdc` / `FUN_000a2fa4` |
+| `1` (от BLE-модуля) | BLE→VP | 90-байтный **unique** (ключ модуля = «TBox-ключ» для TSP) → `FUN_000a340c(buf, 0x5a)` → MCU `0x46` (то же место, что и ключ от TSP) | `FUN_000a4aae` cmd 1 |
+| `2` (от BLE-модуля) | BLE→VP | «модуль проснулся / есть соединение» → `FUN_0007d7e2(0x47)` → `DAT_febda108 = 1` (MCU busy), сброс через 45 тиков | `FUN_000a4aae` cmd 2; `FUN_000a3670` |
+
+TSP-сообщения (`mq_msg_rev_handle` → `recv_cmd_ble`, `app.c:218427`): APP **не разбирает** их сам —
+`SerializeToString(MsgTop)` (≤ 250 байт) в кольцевой буфер `ble_ctx` (25 × 256) → `yds_mq_ble_loop`
+(`app.c:218756`) → по `msg_type`: **`0x70`** `MsgBleKeyUpdate.ble_key_new` (hex → 90 байт) →
+`app_ap_to_vp(6, key, 0x5a)`; **`0x71`** `MsgBleNumberList.key_hash` (hex → 20 байт) →
+`app_ap_to_vp(7, hash, 0x14)`; **`0x6e`** `MsgBleRequest` → `app_ap_to_vp(5,0,0)`. Ответ — через
+10 с таймер (`DAT_00222f44`), `yds_mq_ble_report`: `0x6e` → `MsgBleResponse` msg_type `0x6f`
+(`ble_vin` 17 Б, `mac` 6, `uuid` 6, `randum` 4, `passwd` 6 — то, что модуль вернул на тип 5);
+`0x70/0x71` → `CommonAck` msg_type **`0x1a`** (код `219` = таймаут).
+
+**Вывод по «управлять машиной с телефона через штатный BLE»:**
+
+* BLE-модуль — это **не** Bluetooth ГУ и не generic BLE: он хранит/проверяет ключи (90 байт =
+  unique от TSP, 20 байт numlist = hash телефонов) **в MCU**, и модуль отвечает на команды только
+  «своего» спаренного телефона (digital key). Схема Chery: TSP выдаёт `ble_key_new` (90 Б) и
+  `key_hash` (20 Б) после привязки телефона в приложении; MCU/VP пишут их через `0x46`/`0x0c`.
+* Чтобы телефон стал «ключом», нужно **то же самое, что делает TSP**: (1) получить 90-байтный
+  `unique` TBox'а (BLE-инфо `vin/mac/uuid/randnum/passwd` — тип 5; или `ble_vin`/`mac`/`uuid`/
+  `randum`/`passwd` из `MsgBleResponse`), (2) сгенерировать/получить от TSP `ble_key_new` и
+  `key_hash` — **без TSP это невозможно** (ключ выдаёт облако, APP только транзит). Значит
+  «свой» телефон в штатный BLE-модуль не добавить.
+* **Но**: ГУ может послать VP `app_ap_to_vp(5,0,0)`-эквивалент (CRT `0x2A` type 5) и **прочитать**
+  BLE-инфо TBox'а (VIN/MAC/UUID/rand/passwd), а по `0x2A` type `0xf` — инициировать «подтверждение»
+  (`FUN_000a4654` → `FUN_000a44f6` → MCU `0xf`). Что именно происходит на этом шаге (какой ключ
+  подтверждается), без дампа MCU не видно. Практический вывод: штатный BLE-модуль для «своего»
+  управления с телефона **не подходит** — используйте уже работающий путь: телефон ↔ ГУ по
+  прямому RFCOMM (`PhoneDirectWire`, `docs/PHONE_COMPANION_BLE_PLAN_RU.md` §8) и дальше ГУ →
+  TBox CRT `0x26`.
 
 ---
 
@@ -249,8 +367,12 @@ ENGINE (type 0x00): frame[1] = 1 → DID 0x189 ← 1 (ON)
 
 ## 8. Что это значит для TBox Monitor
 
-1. **LOCK/ENGINE через APP (`recv_cmd_vctrl`) не работают** — APP-типы `0x14`/`0x20` в DEFAULT.
-   Работает только **прямой CRT `0x26`** с VP-типами (`0x02` LOCK, `0x00` ENGINE) и `[1]` = 1/0.
+1. **LOCK/ENGINE с ГУ = штатный TSP-путь.** TSP-типы = VP-типы (`0x02` LOCK, `0x00` ENGINE, §3.3),
+   APP принимает команды только из MQTT `winmu/vehicle/down` (mTLS China Mobile SCM, ключ в SE
+   модема — `docs/TBOX_PROXY_RU.md`, «Облачный канал TBox»), поэтому с ГУ путь — **прямой CRT `0x26`**
+   с теми же типами и `[1]` = 1/0 (то, что шлёт `CrtVctrlProtocol.buildVpLock/buildVpEngine`).
+   `buildLock`/`buildEngine` с `0x14`/`0x20` — из третьей прошивки (tbox_bot), для нашего TBox
+   не существуют (DEFAULT в APP, VP-switch их не знает).
 2. Условия на стороне VP: NM wakeup → напряжение → **Remote Mode (DID `0x220` ∈ {1,2})** → EXEC.
    Без Remote Mode VP ответит `0x6f` «CTRL_NOREMOTEMODE» (BLE: `0x79`).
 3. Результат приходит в APP (26 байт, cmd `0x26`), APP логирует `VCTRL_TYPE_*`. Для ГУ
@@ -326,6 +448,10 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 * Скачать MCU log после команды (кнопка во вкладке, с 1.2.7 листинг работает — §8.2) и приложить
   к анализу §9; в логе искать `_CurrentTelematicsMode=`, `CTRL_NOREMOTEMODE`, `lock ctrl success`.
 * Опционально: вывод результата из tbox-proxy лога / CAN-состояния (`0x315`, `0x33`).
+* **Эксперимент «BLE-инфо TBox'а»** (§3.4): с ГУ послать CRT `0x2A` (MCI `0x2f/0x23/0x2a`, payload
+  `05`) и снять ответ VP в mculog (`[BLE]vin`, `[BLE]bluetooth_mac/uuid/randnum/passwd`) — это
+  покажет, жив ли BLE-модуль на стенде и какой у него MAC. Для управления с телефона это **не нужно**
+  (ключ выдаёт только TSP) — путь остаётся телефон ↔ ГУ по RFCOMM (`PhoneDirectWire`).
 
 ---
 
@@ -346,8 +472,15 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
   mculog при выполнении команды с ГУ (после включения Remote Mode).
 * **Кто и как выставляет DID `0x220` (`_CurrentTelematicsMode`)** — не найдено: на TBox нет ни
   конфигов, ни строк `telematics mode` вне VP-прошивки; признаков записи через CRT в старом боте нет
-  (раздел помечен «не работает»). Строка `_CurrentTelematicsMode=` в логах отсутствует,
-  поэтому текущее значение DID на этой машине неизвестно (см. §4.1 — как прочитать с ГУ).
+  (раздел помечен «не работает»). Разбор APP (§3.3, 02.12.2026) подтвердил: **ни одной TSP-команды,
+  пишущей `0x220`, в APP нет** — TSP шлёт только `MsgRemoteControlCmd`, а `0x220` читает VP. DID
+  пишет ECU по CAN (телематика машины, привязка к облаку Chery). Строка `_CurrentTelematicsMode=` в
+  логах отсутствует, текущее значение на этой машине неизвестно (§4.1 — как прочитать с ГУ).
+* **Штатный BLE-модуль для «своего» телефона** (§3.4): ключ (90 Б) и numlist (20 Б hash) выдаёт TSP
+  (`MsgBleKeyUpdate`/`MsgBleNumberList`), APP — транзит в VP (MCI `0x2A`), VP — в MCU (`0x46`/`0x0c`).
+  Без TSP добавить телефон нельзя; BLE-путь VCTL к тому же проходит тот же шлюз `0x220`
+  (`[BLE][VCTRL] vctrl error,no remote mode`). Открытый пункт — что именно делает MCU на `0x46`/`0x0c`/`0xf`
+  (формат ключа, проверка на модуле): нужен дампа MCU, в APP/VP этого нет.
 * ~~Расхождение адресов `FUN_0009dbda` и `FUN_0009fb5a`~~ — объяснено на аудите 02.12.2026 (§4.1):
   это две разные прошивки VP (`21DA…` наш / `6F7E…` чужой, сдвиг `+0x1F80`), в них разные DID
   (`0x220` / `0x232`). Ghidra-проект `…\ghidra_proj\TBoxVp` — наш образ; при новых адресных ссылках
@@ -370,18 +503,30 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 | `0x9ec5c` | **`vctl_check`** | CHECK switch (JT `0x9ec98`) |
 | `0x9fbde` | **`vctl_result`** | RESULT switch (JT `0x9fc3e`) |
 | `0xa054c` | **`vctl_state_machine`** | state machine (JT `0xa0580`) |
-| `0xa241c` | `crt_cmd26_handler` | handler CRT `0x26` от APP |
-| `0x9da14` | `app_recv_vctrl` | «APP recv_VctrlCmd», push ring |
-| `0x9e9ee` | `ble_vctrl_remap` | BLE→VP remap |
-| `0x9cae8` | `ble_recv_vctrl` | BLE receive |
+| `0xa241c` | `crt_cmd26_handler` | handler CRT `0x26` от APP (а также приём от BLE-модуля — `FUN_000a30f6`) |
+| `0x9da14` | `app_recv_vctrl` | «APP recv_VctrlCmd», push ring, `DAT_febf6822 = 1` |
+| `0x9cae8` | **`ble_vctrl_remap`** | `[APP]recv BleVctrlCmd`, полный remap BLE→VP (§3.4), `DAT_febf6823` = исходный тип |
+| `0x9e9ee` | `ble_vctrl_remap_stub` | пустая (size 1) — не используется |
+| `0x9cab0` | `ble_push_ring` | push в ring, `DAT_febf6822 = 2` (source = BLE) |
+| `0x9ca62` | `ble_not_idle_check` | `[BLE][VCTRL] ctrl error, not idle status` |
 | `0x9db92` | `check_undervolt` | under-voltage |
 | `0x9dbda` | `check_remote_mode` | Remote Mode (DID **`0x220`** ∈ {1,2}), ридер `FUN_0003ee02`; строка `0xb36e0` (§4.1). В чужом образе `6F7E…` — `0x9fb5a`, DID `0x232`, ридер `FUN_0003f7ec` |
 | `0x9dbc6` | `keystate` | keystate read |
 | `0x8317c` | `nm_status` | CAN NM status |
 | `0x3ed04` | `did_write` | запись DID (→ Com → CAN) |
 | `0x3ee02` | `did_read` | чтение DID |
-| `0x7d7e2` | `ble_notify` | уведомление BLE-модуля |
-| `0xa315e` | `ble_vctl_result` | BLE VCTL result (`0x81`) |
+| `0x7d7e2` | **`mcu_send`** | общий отправитель VP→MCU (`0x46` ключ, `0x0c` numlist, `0x47` BLE-опрос, `0x81` результат, `0x43/0x41/0x45/0x44` BLE-периодика, `0x8b` VIN/SN, `0x8e` RTC, `0x2/0x3` ...) |
+| `0xa315e` | `ble_vctl_result` | BLE VCTL result (`0x81 [type,code]`), только при `DAT_febda108 == 0` |
+| `0xa49ba` | **`app_mci_0x2a_dispatch`** | «[APP]Recv Arm Data pData[0]=%d» — приём MCI `0x2A` от APP: `5/6/7/8/0xb/0xe/0xf` → BLE-обработчики (§3.4) |
+| `0xa4346` | `ble_info_send` | тип 5: собрать `vin/mac/uuid/randnum/passwd` → `FUN_000a42f6(5, buf, 0x27)` |
+| `0xa34d6` | `ble_info_build` | сборка 39-байтной BLE-инфо (`FUN_0008fefa(0xf, vin)`, `FUN_000a345c` hex→mac) |
+| `0xa437e` → `0xa340c` | `ble_key_to_mcu` | тип 6: 90-байтный ключ → MCU cmd **`0x46`** |
+| `0xa438a` → `0xa33ee` | `ble_numlist_to_mcu` | тип 7: 20 байт → MCU cmd **`0x0c`** |
+| `0xa4aae` | `ble_module_recv` | «[APP] cmd2:%x data1:%d» — приём от BLE-модуля: cmd 1 (90 Б unique) → MCU `0x46`; cmd 2 → MCU `0x47` («проснулся») |
+| `0xa42f6` | `ble_module_send` | `FUN_000958b4(0xf, 0x2f, 0x2a, [cmd, data], len+1)` → BLE-модуль через CRT |
+| `0xa2fdc` / `0xa2fa4` | `ble_result_from_mcu` | «blue_result %d, mcu_result %d» / numlist → `FUN_000a42f6(6/7, …)` → APP |
+| `0xa34b8` / `0xa3670` | `mcu_busy_set/clr` | `DAT_febda108` («MCU занят BLE») = 1 при MCU `0x47`, сброс через 45 тиков |
+| `0xa4654` / `0xa44f6` | `ble_key_confirm` | тип `0xf`: подтверждение ключа → MCU `0xf` (26 Б), 7 × 100 мс; из `FUN_000a3ba4` (10 мс) |
 
 ## Приложение B. Адреса строк (наш образ, `.rodata`)
 
