@@ -27,6 +27,7 @@ public final class InstallPlanTest {
         failed += check("d20-hide-wallpaper", d20());
         failed += check("d21-rootsvc", d21());
         failed += check("d22-rootsvc-only", d22());
+        failed += check("d23-reboot", d23());
         failed += check("foreign", foreign());
         failed += check("lock", lock());
         failed += check("boot-mark", bootMark());
@@ -364,6 +365,20 @@ public final class InstallPlanTest {
             return "rootsvc-only script still does DCL setup";
         }
         if (script.contains("reboot")) return "rootsvc-only script reboots";
+        return null;
+    }
+
+    private static String d23() {
+        String script = plan(true).toRebootScript();
+        if (!script.contains("echo STEP reboot\n")) return "reboot script has no reboot step";
+        if (!script.contains("(sleep 2; reboot) &\n")) return "reboot script does not background reboot";
+        int ok = script.lastIndexOf("echo OK\n");
+        int reboot = script.indexOf("(sleep 2; reboot) &");
+        if (ok < 0 || reboot < 0 || reboot < ok) return "reboot runs before OK is recorded";
+        if (script.contains("pm install") || script.contains("pm hide") || script.contains("SetWallpaper")) {
+            return "reboot script changes packages or wallpaper";
+        }
+        if (script.contains("rm -rf '/sdcard/dcl_install'")) return "reboot script deletes the staging dir";
         return null;
     }
 
