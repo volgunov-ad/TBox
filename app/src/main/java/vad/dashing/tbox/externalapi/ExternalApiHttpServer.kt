@@ -381,7 +381,9 @@ class ExternalApiHttpServer(
 
     private companion object {
         const val ACCEPT_JOIN_MS = 2_000L
-        const val BIND_ATTEMPTS = 15
-        const val BIND_RETRY_MS = 20L
+        // After the join times out, accept() may still hold the port. Keep
+        // attempts × delay past ~300 ms so that late exit can still bind.
+        const val BIND_ATTEMPTS = 30
+        const val BIND_RETRY_MS = 50L
     }
 }
