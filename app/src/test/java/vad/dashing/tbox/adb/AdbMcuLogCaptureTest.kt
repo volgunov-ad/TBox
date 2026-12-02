@@ -2,6 +2,7 @@ package vad.dashing.tbox.adb
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.text.SimpleDateFormat
@@ -31,6 +32,25 @@ class AdbMcuLogCaptureTest {
         assertNull(AdbMcuLogCapture.parseListedFileName("with space.log"))
         assertNull(AdbMcuLogCapture.parseListedFileName("back\\slash.log"))
         assertNull(AdbMcuLogCapture.parseListedFileName("ls: /ydsdata/mmc0/log/mculog/*.log: No such file or directory"))
+        for (name in unsafeLogNames()) {
+            assertNull(name, AdbMcuLogCapture.parseListedFileName(name))
+            assertNull(name, AdbMcuLogCapture.parseListedFileName("/ydsdata/mmc0/log/mculog/$name"))
+        }
+    }
+
+    @Test
+    fun parseListedFileNames_skipsShellMetacharacters() {
+        val stdout = """
+            /ydsdata/mmc0/log/mculog/ok.log
+            /ydsdata/mmc0/log/mculog/a';id.log
+            /ydsdata/mmc0/log/mculog/${'$'}(id).log
+            /ydsdata/mmc0/log/mculog/a`id`.log
+            /ydsdata/mmc0/log/mculog/a;id.log
+            /ydsdata/mmc0/log/mculog/a|id.log
+            /ydsdata/mmc0/log/mculog/a&id.log
+            ok2.log
+        """.trimIndent()
+        assertEquals(listOf("ok.log", "ok2.log"), AdbMcuLogCapture.parseListedFileNames(stdout))
     }
 
     @Test
@@ -85,10 +105,33 @@ class AdbMcuLogCaptureTest {
             AdbMcuLogCapture.listCommand(),
         )
         assertEquals(
-            "cat /ydsdata/mmc0/log/mculog/mcu_001.log",
+            "cat /ydsdata/mmc0/log/mculog/'mcu_001.log'",
             AdbMcuLogCapture.catCommand("mcu_001.log"),
         )
+        assertEquals(
+            "cat /ydsdata/mmc0/log/mculog/'mcu_002.LOG'",
+            AdbMcuLogCapture.catCommand("mcu_002.LOG"),
+        )
+        assertEquals(
+            "cat /ydsdata/mmc0/log/mculog/'mculog_19700101163156.log'",
+            AdbMcuLogCapture.catCommand("mculog_19700101163156.log"),
+        )
         assertEquals("tbox_mcu_log", AdbMcuLogCapture.DIR_NAME)
+    }
+
+    @Test
+    fun catCommand_rejectsShellMetacharacters() {
+        for (name in unsafeLogNames()) {
+            val error = assertThrows(name, IllegalArgumentException::class.java) {
+                AdbMcuLogCapture.catCommand(name)
+            }
+            assertEquals("unsafe MCU log file name", error.message)
+        }
+        for (name in listOf("../etc/passwd.log", "mcu_001.log/../../etc/passwd", "foo/bar.log")) {
+            assertThrows(name, IllegalArgumentException::class.java) {
+                AdbMcuLogCapture.catCommand(name)
+            }
+        }
     }
 
     @Test
@@ -111,4 +154,34 @@ class AdbMcuLogCaptureTest {
         assertEquals("", AdbMcuLogCapture.emptyListingDetail("", exitCode = 0))
         assertEquals("", AdbMcuLogCapture.emptyListingDetail("  \n", exitCode = null))
     }
+
+    private fun unsafeLogNames(): List<String> = listOf(
+        "a'.log",
+        "a\".log",
+        "a\$.log",
+        "a`id`.log",
+        "a;id.log",
+        "a|id.log",
+        "a&id.log",
+        "a&&id.log",
+        "a\nid.log",
+        "a\rb.log",
+        "a\tb.log",
+        "a b.log",
+        "a*.log",
+        "a?.log",
+        "a<b.log",
+        "a>b.log",
+        "a(b).log",
+        "a[b].log",
+        "a{b}.log",
+        "a!b.log",
+        "a#b.log",
+        "a~b.log",
+        "a\\b.log",
+        "notes.txt",
+        "",
+        ".",
+        "..",
+    )
 }

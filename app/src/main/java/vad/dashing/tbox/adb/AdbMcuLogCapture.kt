@@ -23,18 +23,23 @@ object AdbMcuLogCapture {
      * prints paths). ANSI colour escapes are stripped first: the TBox module is an
      * OpenWrt-style Linux whose `/bin/ls` colours output (`TERM=linux`) even without a
      * tty, so a line arrives as `ESC[1;32m/ydsdata/.../x.logESC[0m` and would otherwise
-     * fail the `.log` suffix check. Rejects `.`/`..`, names with whitespace or path
-     * separators after the last `/`, and anything that is not a `.log` file.
+     * fail the `.log` suffix check. Keeps only a `.log` basename of `[A-Za-z0-9._-]`.
+     * That drops `.`/`..`, whitespace, quotes, `$`, backticks, `;`, `|`, `&`, newlines,
+     * and any other shell metacharacter before `cat` single-quotes the name.
      */
     fun parseListedFileName(line: String): String? {
         val trimmed = stripAnsiEscapes(line).trim()
         if (trimmed.isEmpty()) return null
         val name = trimmed.substringAfterLast('/')
-        if (name.isEmpty() || name == "." || name == "..") return null
-        if (name.any { it.isWhitespace() } || name.contains('\\')) return null
-        if (!name.endsWith(".log", ignoreCase = true)) return null
+        if (!isSafeRemoteLogName(name)) return null
         return name
     }
+
+    private val SAFE_REMOTE_LOG_NAME = Regex("[A-Za-z0-9._-]+")
+
+    /** `.log` basename safe to single-quote into a shell command. */
+    private fun isSafeRemoteLogName(name: String): Boolean =
+        name.endsWith(".log", ignoreCase = true) && SAFE_REMOTE_LOG_NAME.matches(name)
 
     /** Removes CSI/SGR colour sequences (`ESC[...m`) and other `ESC[..` sequences. */
     fun stripAnsiEscapes(line: String): String =
@@ -57,7 +62,15 @@ object AdbMcuLogCapture {
      */
     fun listCommand(): String = "ls --color=never $REMOTE_DIR/$REMOTE_FILE_GLOB"
 
-    fun catCommand(remoteName: String): String = "cat $REMOTE_DIR/$remoteName"
+    /**
+     * `cat` of one listed file. The file name is single-quoted. Names outside
+     * `[A-Za-z0-9._-]` plus a `.log` suffix are rejected so a listing cannot inject
+     * `'`, `$`, backticks, `;`, `|`, `&`, newlines, or other shell metacharacters.
+     */
+    fun catCommand(remoteName: String): String {
+        require(isSafeRemoteLogName(remoteName)) { "unsafe MCU log file name" }
+        return "cat $REMOTE_DIR/'$remoteName'"
+    }
 
     /**
      * Human-readable reason for an empty `ls` result: the first stderr line (e.g.
