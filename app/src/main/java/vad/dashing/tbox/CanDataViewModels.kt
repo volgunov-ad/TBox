@@ -186,6 +186,27 @@ class CanDataViewModel : ViewModel() {
             initialValue = null
         )
 
+    val climateSetTemperature2: StateFlow<Float?> = CanDataRepository.climateSetTemperature2
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
+    val steerAngleEcho: StateFlow<Float?> = CanDataRepository.steerAngleEcho
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
+
+    val espWheelsSpeed: StateFlow<Wheels> = CanDataRepository.espWheelsSpeed
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = Wheels()
+        )
+
     val engineTemperature: StateFlow<Float?> = CanDataRepository.engineTemperature
         .stateIn(
             scope = viewModelScope,
