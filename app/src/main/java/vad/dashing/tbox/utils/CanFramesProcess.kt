@@ -399,14 +399,18 @@ object CanFramesProcess {
                     }
                 } else if (canId == CAN_ID_AMBIENT_LIGHT) {
                     // 00 b1 b2 00 40 00 02 F5 (journal 2026-12-01, co-moving with CFG 26/27/28):
-                    // b1 mode 0 off / 1 on / 2 forced; b2 & 0x1F = brightness (CFG 27 - 1); b2 >> 5 = colour (CFG 28 - 2).
+                    // b1 mode 0 off / 1 on / 2 forced.
+                    // b2 & 0x0F = brightness (CFG 27 - 1, kept 0..4). Bit 4 is colour, so & 0x1F
+                    // drops brightness on 0x51 (low nibble is still 1).
+                    // b2 >> 4 = colour nibble 0..7 (CFG 28 - 1). Journal: 0x21 → 2 (green CFG 3),
+                    // 0x51 → 5 (red CFG 6), 0x41 → 4 (orange CFG 5). >> 5 collapses red and orange.
                     val mode = unsignedByte(b1)
                     val packed = unsignedByte(b2)
                     CanDataRepository.updateTboxBodyStatus {
                         it.copy(
                             atmoLightMode = mode.takeIf { v -> v in 0..2 },
-                            atmoLightBrightness = (packed and 0x1F).takeIf { v -> v in 0..4 },
-                            atmoLightColor = (packed shr 5).takeIf { v -> v in 0..3 },
+                            atmoLightBrightness = (packed and 0x0F).takeIf { v -> v in 0..4 },
+                            atmoLightColor = (packed shr 4).takeIf { v -> v in 0..7 },
                         )
                     }
                 } else if (canId == CAN_ID_TURN_STATUS) {
