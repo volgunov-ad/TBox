@@ -77,14 +77,19 @@ class AutomationSignalCatalogTest {
     }
 
     @Test
-    fun hazardAndDrl_areHeadUnitBinary() {
-        listOf(AutomationSignalId.HAZARD, AutomationSignalId.DRL).forEach { id ->
-            val descriptor = AutomationSignalCatalog.get(id)
-            assertEquals(listOf("off", "on"), descriptor.stateOptions)
-            assertTrue(AutomationSignalSource.HEAD_UNIT in descriptor.sources)
-            assertFalse(AutomationSignalSource.TBOX in descriptor.sources)
-            assertTrue(descriptor.valueHint().isNotBlank())
-        }
+    fun hazard_isDualSourceBinary_drlRemainsHeadUnit() {
+        val hazard = AutomationSignalCatalog.get(AutomationSignalId.HAZARD)
+        assertEquals(listOf("off", "on"), hazard.stateOptions)
+        assertTrue(AutomationSignalSource.HEAD_UNIT in hazard.sources)
+        assertTrue(AutomationSignalSource.TBOX in hazard.sources)
+        assertTrue(hazard.valueHint().isNotBlank())
+
+        val drl = AutomationSignalCatalog.get(AutomationSignalId.DRL)
+        assertEquals(listOf("off", "on"), drl.stateOptions)
+        assertTrue(AutomationSignalSource.HEAD_UNIT in drl.sources)
+        assertFalse(AutomationSignalSource.TBOX in drl.sources)
+        assertTrue(drl.valueHint().isNotBlank())
+
         assertEquals(ruEn("Аварийка", "Hazard lights"), AutomationParameterLabels.signalLabel(AutomationSignalId.HAZARD))
         assertEquals(ruEn("ДХО", "DRL"), AutomationParameterLabels.signalLabel(AutomationSignalId.DRL))
         assertEquals(MbCanSignal.Hazard, huInterestForSignal(AutomationSignalId.HAZARD))
@@ -92,7 +97,7 @@ class AutomationSignalCatalogTest {
     }
 
     @Test
-    fun turnSignalSides_areHeadUnitBinaryMappedToTurnSignals() {
+    fun turnSignalSides_areDualSourceBinaryMappedToTurnSignals() {
         listOf(
             AutomationSignalId.TURN_SIGNAL_LEFT,
             AutomationSignalId.TURN_SIGNAL_RIGHT,
@@ -100,7 +105,7 @@ class AutomationSignalCatalogTest {
             val descriptor = AutomationSignalCatalog.get(id)
             assertEquals(listOf("off", "on"), descriptor.stateOptions)
             assertTrue(AutomationSignalSource.HEAD_UNIT in descriptor.sources)
-            assertFalse(AutomationSignalSource.TBOX in descriptor.sources)
+            assertTrue(AutomationSignalSource.TBOX in descriptor.sources)
             assertTrue(descriptor.valueHint().isNotBlank())
             assertEquals(MbCanSignal.TurnSignals, huInterestForSignal(id))
         }
@@ -300,10 +305,10 @@ class AutomationSignalCatalogTest {
     }
 
     @Test
-    fun brakePedal_isHeadUnitOnlyBinary() {
+    fun brakePedal_isDualSourceBinary() {
         val descriptor = AutomationSignalCatalog.get(AutomationSignalId.BRAKE_PEDAL)
         assertTrue(AutomationSignalSource.HEAD_UNIT in descriptor.sources)
-        assertFalse(AutomationSignalSource.TBOX in descriptor.sources)
+        assertTrue(AutomationSignalSource.TBOX in descriptor.sources)
         val hint = descriptor.valueHint()
         assertTrue(hint, hint.contains(ruEn("Выключено", "Off")))
         assertTrue(hint, hint.contains(ruEn("Включено", "On")))

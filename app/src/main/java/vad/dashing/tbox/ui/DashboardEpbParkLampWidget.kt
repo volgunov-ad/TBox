@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.R
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 
@@ -28,9 +29,12 @@ fun DashboardEpbParkLampWidgetItem(
     backgroundColor: Color,
     showTitle: Boolean = false,
     titleOverride: String = "",
-    iconScale: Float = 1f
+    iconScale: Float = 1f,
+    useMbCan: Boolean = true,
 ) {
-    val epbOn by UniversalCanRepository.epbParkLampOnState.collectAsStateWithLifecycle()
+    val epbOnHu by UniversalCanRepository.epbParkLampOnState.collectAsStateWithLifecycle()
+    val body by CanDataRepository.tboxBodyStatus.collectAsStateWithLifecycle()
+    val epbOn = if (useMbCan) epbOnHu else body.epbApplied
     val controls = LocalWidgetControlAppearance.current
     val iconColor = when (epbOn) {
         true -> controls.activeContent

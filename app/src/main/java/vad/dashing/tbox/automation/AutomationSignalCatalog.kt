@@ -89,8 +89,8 @@ object AutomationSignalCatalog {
         ruEn("Только ГУ. Положение 0…100 %: 0 закрыто, штатная щель 20, комфортное открытие 80, ", "HU only. Position 0…100 %: 0 closed, stock vent 20, comfort open 80, ") +
             ruEn("100 полностью открыто; open (Открыто) — любое открытое положение: 20, 80, 100 и ", "100 fully open; open (Open) — any open position: 20, 80, 100 and ") +
             ruEn("промежуточное (A9 BCM отдаёт там −1). A9 BCM getVehicleWindow; A10 *_WIN_Position.", "in between (A9 BCM returns −1 there). A9 BCM getVehicleWindow; A10 *_WIN_Position.")
-    private val turnSignalTypicalRange =
-        ruEn("Только ГУ. Бинарный статус защёлки поворотника: on с первого кадра мигания ", "HU only. Binary turn-signal latch: on from the first flash frame ") +
+    private val turnSignalHuLatchTypicalRange =
+        ruEn("ГУ: бинарный статус защёлки поворотника: on с первого кадра мигания ", "HU: binary turn-signal latch: on from the first flash frame ") +
             ruEn("(порог «≥4 вспышки» намеренного перестроения не применяется), off через 2,5 с ", "(the “≥4 flashes” intentional lane-change threshold is not applied), off 2.5 s ") +
             ruEn("после последнего мигания. Аварийка защёлку не включает. ", "after the last flash. Hazard lights do not set the latch. ") +
             ruEn("A9 eMBCAN_VEHICLE_TURNLIGHT (мигает), A10 DirectionInd CEM 1-bit (стабилен).", "A9 eMBCAN_VEHICLE_TURNLIGHT (flashing), A10 DirectionInd CEM 1-bit (steady).")
@@ -261,10 +261,10 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.BRAKE_PEDAL,
             ruEn("Педаль тормоза", "Brake pedal"),
-            headUnitOnly,
+            bothSources,
             binaryStates,
-            typicalRange = ruEn("Только ГУ. A9 BrakePedalSts: 2=нажата (on), 1=отпущена (off); ", "HU only. ") +
-                ruEn("A10 VHAL: 1=нажата, 0=отпущена. Прочие — нет значения.", "A10 VHAL: 1=pressed, 0=released. Others — no value."),
+            typicalRange = ruEn("ГУ: A9 BrakePedalSts 2=нажата / 1=отпущена; A10 VHAL 1/0. ", "HU: A9 BrakePedalSts 2=pressed / 1=released; A10 VHAL 1/0. ") +
+                ruEn("TBox: `0x313` b4 / `0x316` b5 bit0.", "TBox: `0x313` b4 / `0x316` b5 bit0."),
         ),
         number(
             AutomationSignalId.CURRENT_GEAR,
@@ -388,35 +388,35 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.HAZARD,
             ruEn("Аварийка", "Hazard lights"),
-            headUnitOnly,
+            bothSources,
             binaryStates,
-            typicalRange = ruEn("Только ГУ. Бинарный статус: включена/выключена. ", "HU only. Binary status: on/off. ") +
-                ruEn("A9 BCM nTurnSts+nDirectionLightSts: 3+1 включена (кнопка и открытый багажник), ", "A9 BCM nTurnSts+nDirectionLightSts: 3+1 on (button and trunk open), ") +
-                ruEn("0+0 / 2+2 / 1+1 выключена. Не мигающий объект поворотников и не nHazardLightSts. ", "0+0 / 2+2 / 1+1 is off. Not a flashing turn-signal object and not nHazardLightSts. ") +
-                "A10 R_0400_CEM_1_HazardLightSW (CEM 1-bit).",
+            typicalRange = ruEn("ГУ: A9 BCM nTurnSts+nDirectionLightSts; A10 CEM HazardLightSW. ", "HU: A9 BCM nTurnSts+nDirectionLightSts; A10 CEM HazardLightSW. ") +
+                ruEn("TBox: `0x392` b2 == 3 (живой статус, не защёлка).", "TBox: `0x392` b2 == 3 (live status, not a latch)."),
         ),
         state(
             AutomationSignalId.TURN_SIGNAL_LEFT,
             ruEn("Поворотник левый", "Left turn signal"),
-            headUnitOnly,
+            bothSources,
             binaryStates,
-            typicalRange = turnSignalTypicalRange,
+            typicalRange = turnSignalHuLatchTypicalRange + " " +
+                ruEn("TBox: `0x392` b2 == 1 (живой кадр, без защёлки 2,5 с).", "TBox: `0x392` b2 == 1 (live frame, no 2.5 s latch)."),
         ),
         state(
             AutomationSignalId.TURN_SIGNAL_RIGHT,
             ruEn("Поворотник правый", "Right turn signal"),
-            headUnitOnly,
+            bothSources,
             binaryStates,
-            typicalRange = turnSignalTypicalRange,
+            typicalRange = turnSignalHuLatchTypicalRange + " " +
+                ruEn("TBox: `0x392` b2 == 2 (живой кадр, без защёлки 2,5 с).", "TBox: `0x392` b2 == 2 (live frame, no 2.5 s latch)."),
         ),
         state(
             AutomationSignalId.TURN_STABILIZED,
             ruEn("Поворотник (стабилизированный)", "Turn signal (stabilized)"),
             headUnitOnly,
             binaryStates,
-            typicalRange = ruEn("Устаревший (скрыт в пикере). Любой борт: on если защёлкнут левый ", "Legacy (hidden in the picker). Either side: on if the left ") +
+            typicalRange = ruEn("Устаревший (скрыт в пикере). Только ГУ. Любой борт: on если защёлкнут левый ", "Legacy (hidden in the picker). HU only. Either side: on if the left ") +
                 ruEn("или правый; аварийка не включает. Предпочитайте turn_signal_left / ", "or the right is latched; hazard lights do not turn it on. Prefer turn_signal_left / ") +
-                "turn_signal_right. $turnSignalTypicalRange",
+                "turn_signal_right. $turnSignalHuLatchTypicalRange",
         ),
         state(
             AutomationSignalId.DRL,
@@ -431,12 +431,10 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.EPB_PARK_LAMP,
             ruEn("Ручник (EPB)", "Parking brake (EPB)"),
-            headUnitOnly,
+            bothSources,
             binaryStates,
-            typicalRange = ruEn("Только ГУ. Бинарный статус: ручник затянут / снят. ", "HU only. Binary status: parking brake applied / released. ") +
-                ruEn("A9 ICM nICM_7_InfoDisplay (type 49): 40 — событие «затянут», 39 — событие «снятие», 0 — нет сообщения (статус удерживается до следующего события); ", "A9 ICM nICM_7_InfoDisplay (type 49): 40 is the applied event, 39 is the release event, 0 means no message (the status is latched until the next event); ") +
-                ruEn("BCM getEPBParkLampSts — только запасной источник (на этой машине всегда 0). ", "BCM getEPBParkLampSts is a fallback only (it read 0 on this car). ") +
-                ruEn("A10 VHAL R_0900_ICM_7_EPBWarningLampSts (CEM 1-bit) — уточнить на машине.", "A10 VHAL R_0900_ICM_7_EPBWarningLampSts (CEM 1-bit) — confirm on the car."),
+            typicalRange = ruEn("ГУ: A9 ICM nICM_7_InfoDisplay события 40/39 с latch; A10 EPBWarningLampSts. ", "HU: A9 ICM nICM_7_InfoDisplay events 40/39 with latch; A10 EPBWarningLampSts. ") +
+                ruEn("TBox: уровень `0x393` bit `0x10` (не процесс `0x4F0`).", "TBox: level `0x393` bit `0x10` (not process `0x4F0`)."),
         ),
         state(
             AutomationSignalId.ENGINE_OIL_PRESSURE,
@@ -523,12 +521,25 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.HVAC_POWER,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_POWER),
-            headUnitOnly,
+            bothSources,
             binaryStates,
+            typicalRange = ruEn("ГУ: CFG HVAC_POWER. TBox: `0x52F` b1 AC 0x20/0x10.", "HU: CFG HVAC_POWER. TBox: `0x52F` b1 AC 0x20/0x10."),
         ),
         state(AutomationSignalId.HVAC_AUTO, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_AUTO), headUnitOnly, binaryStates),
-        state(AutomationSignalId.HVAC_RECIRCULATION, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_RECIRCULATION), headUnitOnly, binaryStates),
-        state(AutomationSignalId.HVAC_SYNC, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_SYNC), headUnitOnly, binaryStates),
+        state(
+            AutomationSignalId.HVAC_RECIRCULATION,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_RECIRCULATION),
+            bothSources,
+            binaryStates,
+            typicalRange = ruEn("ГУ: CFG рециркуляции. TBox: `0x52F` b1 0x01/0x02.", "HU: recirculation CFG. TBox: `0x52F` b1 0x01/0x02."),
+        ),
+        state(
+            AutomationSignalId.HVAC_SYNC,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_SYNC),
+            bothSources,
+            binaryStates,
+            typicalRange = ruEn("ГУ: CFG 94. TBox: `0x52F` b6 ∈ {1,2} (2=вкл / 1=выкл, как mbCAN sync).", "HU: CFG 94. TBox: `0x52F` b6 ∈ {1,2} (2=on / 1=off, same as mbCAN sync)."),
+        ),
         state(
             AutomationSignalId.DRIVE_MODE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.DRIVE_MODE),
@@ -644,7 +655,13 @@ object AutomationSignalCatalog {
             AutomationSignalStateEncoding.hvacCustomOptions,
         ),
         state(AutomationSignalId.FRONT_WINDSCREEN_HEAT, AutomationParameterLabels.signalLabel(AutomationSignalId.FRONT_WINDSCREEN_HEAT), headUnitOnly, binaryStates),
-        state(AutomationSignalId.HVAC_REAR_DEFROSTER, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_REAR_DEFROSTER), headUnitOnly, binaryStates),
+        state(
+            AutomationSignalId.HVAC_REAR_DEFROSTER,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_REAR_DEFROSTER),
+            bothSources,
+            binaryStates,
+            typicalRange = ruEn("ГУ: CFG обогрева заднего стекла. TBox: `0x52F` b1 0x80/0x40.", "HU: rear defroster CFG. TBox: `0x52F` b1 0x80/0x40."),
+        ),
         state(AutomationSignalId.HVAC_AC_CLEAN_WHEN_LOCKED, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_AC_CLEAN_WHEN_LOCKED), headUnitOnly, binaryStates),
         state(AutomationSignalId.HVAC_ANION_PURIFY, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_ANION_PURIFY), headUnitOnly, binaryStates),
         state(AutomationSignalId.FRAGRANCE, AutomationParameterLabels.signalLabel(AutomationSignalId.FRAGRANCE), headUnitOnly, binaryStates),
@@ -668,29 +685,30 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.HVAC_FAN_DIRECTION,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FAN_DIRECTION),
-            headUnitOnly,
+            bothSources,
             AutomationSignalStateEncoding.hvacFanDirectionOptions,
+            typicalRange = ruEn("ГУ: mbCAN/VHAL blow mode. TBox: `0x52F` b0 low nibble (шкала как VHAL; 7=авто → нет значения).", "HU: mbCAN/VHAL blow mode. TBox: `0x52F` b0 low nibble (VHAL scale; 7=auto → no value)."),
         ),
         number(
             AutomationSignalId.HVAC_TEMPERATURE_LEFT,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_TEMPERATURE_LEFT),
             "°C",
-            headUnitOnly,
-            typicalRange = ruEn("Температура в °C", "Temperature in °C"),
+            bothSources,
+            typicalRange = ruEn("ГУ: CFG 37. TBox: `0x52F` b5 raw/4 (0 игнор).", "HU: CFG 37. TBox: `0x52F` b5 raw/4 (0 ignored)."),
         ),
         number(
             AutomationSignalId.HVAC_TEMPERATURE_RIGHT,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_TEMPERATURE_RIGHT),
             "°C",
-            headUnitOnly,
-            typicalRange = ruEn("Температура в °C", "Temperature in °C"),
+            bothSources,
+            typicalRange = ruEn("ГУ: CFG 111. TBox: `0x52F` b6 raw/8 (если b6∉{1,2}).", "HU: CFG 111. TBox: `0x52F` b6 raw/8 (when b6∉{1,2})."),
         ),
         number(
             AutomationSignalId.HVAC_FAN_SPEED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FAN_SPEED),
             "",
-            headUnitOnly,
-            typicalRange = ruEn("Скорость вентилятора 1…7", "Fan speed 1…7"),
+            bothSources,
+            typicalRange = ruEn("ГУ: CFG 38 (1…7). TBox: `0x52F` b0 high nibble 0…7; 0xF=авто → нет числа.", "HU: CFG 38 (1…7). TBox: `0x52F` b0 high nibble 0…7; 0xF=auto → no number."),
         ),
         state(AutomationSignalId.HVAC_FRONT_OFF, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FRONT_OFF), headUnitOnly, binaryStates),
         state(AutomationSignalId.HUD, AutomationParameterLabels.signalLabel(AutomationSignalId.HUD), headUnitOnly, binaryStates),
@@ -783,6 +801,35 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.DOOR_REAR_RIGHT),
             headUnitOnly,
             AutomationSignalStateEncoding.doorAjarOptions,
+        ),
+        state(
+            AutomationSignalId.DOOR_OPEN,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.DOOR_OPEN),
+            bothSources,
+            AutomationSignalStateEncoding.doorAjarOptions,
+            typicalRange = ruEn("Любая дверь салона. TBox: `0x391` b2=`C8` (без разбиения по дверям). ", "Any cabin door. TBox: `0x391` b2=`C8` (no per-door split). ") +
+                ruEn("ГУ: OR по FL/FR/RL/RR. Для конкретной двери — door_front_*.", "HU: OR of FL/FR/RL/RR. For a specific door use door_front_*."),
+        ),
+        state(
+            AutomationSignalId.ATMO_LIGHT_MODE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_MODE),
+            bothSources,
+            AutomationSignalStateEncoding.atmoLightModeOptions,
+            typicalRange = ruEn("off/on/forced. ГУ: CFG 26. TBox: `0x490` b1.", "off/on/forced. HU: CFG 26. TBox: `0x490` b1."),
+        ),
+        number(
+            AutomationSignalId.ATMO_LIGHT_BRIGHTNESS,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_BRIGHTNESS),
+            "",
+            bothSources,
+            typicalRange = ruEn("raw 0…4 (CFG 27 = raw+1). ГУ: CFG 27−1. TBox: `0x490` b2 & 0x0F.", "raw 0…4 (CFG 27 = raw+1). HU: CFG 27−1. TBox: `0x490` b2 & 0x0F."),
+        ),
+        number(
+            AutomationSignalId.ATMO_LIGHT_COLOR,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_COLOR),
+            "",
+            bothSources,
+            typicalRange = ruEn("raw 0…7 (CFG 28 = raw+1). ГУ: CFG 28−1. TBox: `0x490` b2 >> 4.", "raw 0…7 (CFG 28 = raw+1). HU: CFG 28−1. TBox: `0x490` b2 >> 4."),
         ),
         state(
             AutomationSignalId.AUDIO_VOLUME_SPEED_MODE,
@@ -1735,6 +1782,7 @@ object AutomationSignalCatalog {
         AutomationSignalId.DOOR_FRONT_RIGHT,
         AutomationSignalId.DOOR_REAR_LEFT,
         AutomationSignalId.DOOR_REAR_RIGHT,
+        AutomationSignalId.DOOR_OPEN,
         AutomationSignalId.DOOR_AUTO_LOCK,
         AutomationSignalId.DOOR_IGNOFF_UNLOCK,
         AutomationSignalId.DRIVER_UNLOCK_MODE,
@@ -1801,6 +1849,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.HVAC_TEMPERATURE_RIGHT,
         AutomationSignalId.HVAC_FAN_SPEED,
         AutomationSignalId.HVAC_FRONT_OFF,
+        AutomationSignalId.ATMO_LIGHT_MODE,
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS,
+        AutomationSignalId.ATMO_LIGHT_COLOR,
         -> AutomationSignalGroup.CLIMATE
 
         AutomationSignalId.HUD,
@@ -1975,6 +2026,10 @@ object AutomationSignalCatalog {
         AutomationSignalId.DOOR_FRONT_RIGHT -> listOf("дверь", "правая", "передняя")
         AutomationSignalId.DOOR_REAR_LEFT -> listOf("дверь", "левая", "задняя")
         AutomationSignalId.DOOR_REAR_RIGHT -> listOf("дверь", "правая", "задняя")
+        AutomationSignalId.DOOR_OPEN -> listOf("дверь", "открыта", "открыты")
+        AutomationSignalId.ATMO_LIGHT_MODE -> listOf("атмо", "подсветка", "режим")
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> listOf("атмо", "подсветка", "яркость")
+        AutomationSignalId.ATMO_LIGHT_COLOR -> listOf("атмо", "подсветка", "цвет")
         AutomationSignalId.FRONT_LEFT_SEAT_MODE ->
             listOf("сиденье", "подогрев", "вентиляция", "левое", "переднее")
         AutomationSignalId.FRONT_RIGHT_SEAT_MODE ->

@@ -35,7 +35,7 @@ class HuSystemLoadSignalsTest {
                 ),
             )
         }
-        assertEquals(15, ExternalApiConstants.CATALOG_VERSION)
+        assertEquals(16, ExternalApiConstants.CATALOG_VERSION)
         assertEquals(4_000L, HuSystemLoadSignals.SAMPLE_PERIOD_MS)
         assertTrue(HuSystemLoadSignals.CPU_PAIR_GAP_MS in 1L..499L)
         assertEquals(

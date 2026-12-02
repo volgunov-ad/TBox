@@ -701,7 +701,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -836,7 +837,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -850,7 +852,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -864,7 +867,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -920,7 +924,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -937,6 +942,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -953,6 +959,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -970,6 +977,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -987,6 +995,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1004,6 +1013,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1021,6 +1031,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1036,7 +1047,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1053,6 +1065,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1069,6 +1082,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 

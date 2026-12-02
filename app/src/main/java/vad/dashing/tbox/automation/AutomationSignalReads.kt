@@ -387,6 +387,102 @@ internal object AutomationSignalReads {
         AutomationSignalId.INSIDE_AIR_QUALITY -> CanDataRepository.insideAirQuality.uintNumberFlow()
         AutomationSignalId.OUTSIDE_AIR_QUALITY -> CanDataRepository.outsideAirQuality.uintNumberFlow()
         AutomationSignalId.GEAR_BOX_OIL_TEMPERATURE -> CanDataRepository.gearBoxOilTemperature.numberFlow()
+
+        AutomationSignalId.BRAKE_PEDAL -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.brakePedalPressed?.let { pressed ->
+                AutomationSignalValue.State(if (pressed) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HAZARD -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.turnStatus?.let { raw ->
+                AutomationSignalValue.State(if (raw == 3) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.TURN_SIGNAL_LEFT -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.turnStatus?.let { raw ->
+                AutomationSignalValue.State(if (raw == 1) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.TURN_SIGNAL_RIGHT -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.turnStatus?.let { raw ->
+                AutomationSignalValue.State(if (raw == 2) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.EPB_PARK_LAMP -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.epbApplied?.let { applied ->
+                AutomationSignalValue.State(if (applied) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HVAC_POWER -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.hvacAcOn?.let { on ->
+                AutomationSignalValue.State(if (on) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HVAC_RECIRCULATION -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.hvacRecircOn?.let { on ->
+                AutomationSignalValue.State(if (on) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HVAC_SYNC -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.hvacSyncOn?.let { on ->
+                AutomationSignalValue.State(if (on) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HVAC_REAR_DEFROSTER -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.hvacRearHeatOn?.let { on ->
+                AutomationSignalValue.State(if (on) "on" else "off")
+            } ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HVAC_FAN_DIRECTION -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.hvacBlowDirection
+                ?.let(AutomationSignalStateEncoding::hvacFanDirectionFromTboxRaw)
+                ?.let(AutomationSignalValue::State)
+                ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.HVAC_TEMPERATURE_LEFT ->
+            CanDataRepository.climateSetTemperature1.numberFlow()
+
+        AutomationSignalId.HVAC_TEMPERATURE_RIGHT ->
+            CanDataRepository.climateSetTemperature2.numberFlow()
+
+        AutomationSignalId.HVAC_FAN_SPEED -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.hvacFanSpeed?.toDouble()?.let(AutomationSignalValue::Number)
+                ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.DOOR_OPEN -> CanDataRepository.tboxBodyStatus.map { status ->
+            AutomationSignalStateEncoding.doorAjarFromOpen(status.doorOpen)
+                ?.let(AutomationSignalValue::State)
+                ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.ATMO_LIGHT_MODE -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.atmoLightMode
+                ?.let(AutomationSignalStateEncoding::atmoLightModeFromRaw)
+                ?.let(AutomationSignalValue::State)
+                ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.atmoLightBrightness?.toDouble()?.let(AutomationSignalValue::Number)
+                ?: AutomationSignalValue.Unavailable
+        }
+
+        AutomationSignalId.ATMO_LIGHT_COLOR -> CanDataRepository.tboxBodyStatus.map { status ->
+            status.atmoLightColor?.toDouble()?.let(AutomationSignalValue::Number)
+                ?: AutomationSignalValue.Unavailable
+        }
+
         else -> null
     }
 }

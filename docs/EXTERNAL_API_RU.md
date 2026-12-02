@@ -278,7 +278,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 15,
+  "catalogVersion": 16,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
