@@ -31,8 +31,16 @@ class AmbientLightCommandRegistryTest {
     }
 
     @Test
-    fun brightness_acceptsSeekbarLevels() {
-        assertEquals((1..5).toSet(), allowed(MbCanOemVehiclePropertyId.BRIGHTNESS))
+    fun brightness_acceptsStockSliderRaw() {
+        assertEquals((0..8).toSet(), allowed(MbCanOemVehiclePropertyId.BRIGHTNESS))
+        assertEquals(1, AmbientLightDomain.brightnessRawForLevel(1, android10 = false))
+        assertEquals(8, AmbientLightDomain.brightnessRawForLevel(8, android10 = false))
+        assertEquals(0, AmbientLightDomain.brightnessRawForLevel(1, android10 = true))
+        assertEquals(7, AmbientLightDomain.brightnessRawForLevel(8, android10 = true))
+        assertEquals(1, AmbientLightDomain.brightnessLevelFromRaw(1, android10 = false))
+        assertEquals(8, AmbientLightDomain.brightnessLevelFromRaw(7, android10 = true))
+        assertNull(AmbientLightDomain.brightnessLevelFromRaw(0, android10 = false))
+        assertNull(AmbientLightDomain.brightnessLevelFromRaw(8, android10 = true))
     }
 
     @Test
@@ -46,18 +54,18 @@ class AmbientLightCommandRegistryTest {
     }
 
     @Test
-    fun colour64_acceptsRange() {
-        assertEquals((0..63).toSet(), allowed(MbCanOemVehiclePropertyId.SET_64COLOUR))
+    fun colour64_acceptsA9IndexAndA10Top() {
+        assertEquals((0..64).toSet(), allowed(MbCanOemVehiclePropertyId.SET_64COLOUR))
     }
 
     @Test
-    fun binarySwitches_acceptZeroAndOne() {
+    fun switches_acceptA9OnOffAndA10ZeroOne() {
         listOf(
             MbCanOemVehiclePropertyId.MUSICAL_RHYTHM,
             MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE,
-            MbCanOemVehiclePropertyId.BREATHING_LAMP,
             MbCanOemVehiclePropertyId.WELCOME_LAMP,
-        ).forEach { assertEquals(setOf(0, 1), allowed(it)) }
+        ).forEach { assertEquals(setOf(0, 1, 2), allowed(it)) }
+        assertEquals(setOf(1, 2), allowed(MbCanOemVehiclePropertyId.BREATHING_LAMP))
     }
 
     @Test
@@ -81,19 +89,25 @@ class AmbientLightCommandRegistryTest {
 
     @Test
     fun decode_filtersOutOfRangeAndKeepsNull() {
+        assertEquals(AmbientLightDomain.MODE_ON, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT, 0))
+        assertEquals(AmbientLightDomain.MODE_OFF, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT, 1))
         assertEquals(2, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT, 2))
         assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT, 3))
-        assertEquals(5, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BRIGHTNESS, 5))
-        assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BRIGHTNESS, 0))
+        assertEquals(0, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BRIGHTNESS, 0))
+        assertEquals(8, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BRIGHTNESS, 8))
+        assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BRIGHTNESS, 9))
         assertEquals(8, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR, 8))
         assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR, 9))
         assertEquals(3, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.STATIC_EFFECT, 3))
         assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.STATIC_EFFECT, 2))
         assertEquals(63, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.SET_64COLOUR, 63))
-        assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.SET_64COLOUR, 64))
+        assertEquals(64, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.SET_64COLOUR, 64))
+        assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.SET_64COLOUR, 65))
         assertEquals(1, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.WELCOME_LAMP, 1))
-        assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.WELCOME_LAMP, 2))
+        assertEquals(2, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.WELCOME_LAMP, 2))
         assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.WELCOME_LAMP, null))
+        assertEquals(2, AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BREATHING_LAMP, 2))
+        assertNull(AmbientLightDomain.decode(MbCanOemVehiclePropertyId.BREATHING_LAMP, 0))
         assertNull(AmbientLightDomain.decode(MbCanKnownVehiclePropertyId.HUD_SWITCH, 1))
     }
 }

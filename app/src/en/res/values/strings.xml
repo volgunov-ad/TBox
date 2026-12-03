@@ -382,7 +382,6 @@
     <string name="car_settings_atmo_64colour_title">64 colours</string>
     <string name="car_settings_atmo_music_title">Music rhythm</string>
     <string name="car_settings_atmo_drive_mode_link_title">Link to drive mode</string>
-    <string name="car_settings_atmo_breathing_lamp_title">Open-door alarm reinforcement</string>
     <string name="car_settings_atmo_welcome_lamp_title">Welcome / farewell effect</string>
     <string name="car_settings_auto_lock_title">Auto lock</string>
     <string name="car_settings_auto_lock_desc">Automatically lock doors while driving</string>

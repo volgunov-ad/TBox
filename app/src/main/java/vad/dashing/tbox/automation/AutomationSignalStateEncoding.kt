@@ -10,6 +10,7 @@ import vad.dashing.tbox.mbcan.CarSettingsAudioDomain
 import vad.dashing.tbox.mbcan.CarSettingsHudDomain
 import vad.dashing.tbox.mbcan.CarSettingsLocksLightsDomain
 import vad.dashing.tbox.mbcan.AccTimeGap
+import vad.dashing.tbox.mbcan.AmbientLightDomain
 import vad.dashing.tbox.mbcan.FcwSensitivity
 import vad.dashing.tbox.mbcan.FollowMeHomeMode
 import vad.dashing.tbox.mbcan.HvacBlowMode
@@ -245,10 +246,22 @@ object AutomationSignalStateEncoding {
 
     val atmoLightModeOptions = listOf("off", "on", "forced")
 
-    fun atmoLightModeFromRaw(raw: Int): String? = when (raw) {
+    /**
+     * TBox `0x490` b1, journal 2026-12-01: 0 off / 1 on / 2 forced.
+     * This is not the HU CFG 26 table — use [atmoLightModeFromHuRaw] for the head unit.
+     */
+    fun atmoLightModeFromTboxRaw(raw: Int): String? = when (raw) {
         0 -> "off"
         1 -> "on"
         2 -> "forced"
+        else -> null
+    }
+
+    /** HU CFG 26 / `ControlSwitch`: 0 backlight, 1 off, 2 forced. */
+    fun atmoLightModeFromHuRaw(raw: Int): String? = when (raw) {
+        AmbientLightDomain.MODE_ON -> "on"
+        AmbientLightDomain.MODE_OFF -> "off"
+        AmbientLightDomain.MODE_FORCE -> "forced"
         else -> null
     }
 

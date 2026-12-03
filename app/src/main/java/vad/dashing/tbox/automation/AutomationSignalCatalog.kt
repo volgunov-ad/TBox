@@ -815,7 +815,10 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_MODE),
             bothSources,
             AutomationSignalStateEncoding.atmoLightModeOptions,
-            typicalRange = ruEn("off/on/forced. ГУ: CFG 26. TBox: `0x490` b1.", "off/on/forced. HU: CFG 26. TBox: `0x490` b1."),
+            typicalRange = ruEn(
+                "off/on/forced. ГУ CFG 26: 0 подсветка, 1 выкл, 2 принудительный. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
+                "off/on/forced. HU CFG 26: 0 backlight, 1 off, 2 forced. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
+            ),
         ),
         number(
             AutomationSignalId.ATMO_LIGHT_BRIGHTNESS,

@@ -382,7 +382,6 @@
     <string name="car_settings_atmo_64colour_title">64 цвета</string>
     <string name="car_settings_atmo_music_title">Ритм музыки</string>
     <string name="car_settings_atmo_drive_mode_link_title">Связь с режимом вождения</string>
-    <string name="car_settings_atmo_breathing_lamp_title">Усиление сигнализации открытой двери</string>
     <string name="car_settings_atmo_welcome_lamp_title">Эффект приветствия / прощания</string>
     <string name="car_settings_auto_lock_title">Автоматическое запирание</string>
     <string name="car_settings_auto_lock_desc">Автоматически запирать двери во время движения</string>

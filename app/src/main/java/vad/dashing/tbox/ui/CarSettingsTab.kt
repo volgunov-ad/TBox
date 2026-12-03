@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import vad.dashing.tbox.HeadUnitCanMode
 import vad.dashing.tbox.HeadUnitBrightnessRepository
@@ -1054,11 +1056,26 @@ private fun atmoLightStaticEffectOptions() = listOf(
     CarSettingsModeOption(AmbientLightDomain.EFFECT_MULTI_BREATHING, stringResource(R.string.car_settings_atmo_effect_multi)),
 )
 
+/**
+ * A9 `MBWTSwitch` writes 2 on / 1 off. A10 music (and the unconfirmed associate/welcome
+ * writes we still expose) uses 1 on / 0 off.
+ */
 @Composable
-private fun onOffRawOptions(): List<CarSettingsModeOption> = listOf(
-    CarSettingsModeOption(1, stringResource(R.string.car_settings_option_on)),
-    CarSettingsModeOption(0, stringResource(R.string.car_settings_option_off)),
-)
+private fun atmoSwitchOptions(android10: Boolean): List<CarSettingsModeOption> {
+    val on = stringResource(R.string.car_settings_option_on)
+    val off = stringResource(R.string.car_settings_option_off)
+    return if (android10) {
+        listOf(
+            CarSettingsModeOption(AmbientLightDomain.SWITCH_A10_ON, on),
+            CarSettingsModeOption(AmbientLightDomain.SWITCH_A10_OFF, off),
+        )
+    } else {
+        listOf(
+            CarSettingsModeOption(AmbientLightDomain.SWITCH_A9_ON, on),
+            CarSettingsModeOption(AmbientLightDomain.SWITCH_A9_OFF, off),
+        )
+    }
+}
 
 /**
  * Ambient (atmosphere) light — the stock A9 `LightFragment` / A10 `CarAmbientLightFragment` set.
@@ -1077,17 +1094,30 @@ private fun CarSettingsAmbientLightSection(
     val colour64 by UniversalCanRepository.atmoLight64Colour.collectAsStateWithLifecycle()
     val musicRhythm by UniversalCanRepository.atmoLightMusicRhythm.collectAsStateWithLifecycle()
     val driveModeLink by UniversalCanRepository.atmoLightDriveModeLink.collectAsStateWithLifecycle()
-    val breathingLamp by UniversalCanRepository.atmoLightBreathingLamp.collectAsStateWithLifecycle()
     val welcomeLamp by UniversalCanRepository.atmoLightWelcomeLamp.collectAsStateWithLifecycle()
-    val onOffOptions = onOffRawOptions()
+    val switchOptions = atmoSwitchOptions(android10)
     val lightOn = mode != AmbientLightDomain.MODE_OFF && mode != null
     val modeOptions = atmoLightModeOptions()
     val colorOptions = atmoLightColorOptions()
     val effectOptions = atmoLightStaticEffectOptions()
-    val brightnessOptions = (AmbientLightDomain.BRIGHTNESS_MIN..AmbientLightDomain.BRIGHTNESS_MAX).map {
-        CarSettingsModeOption(it, it.toString())
+    val brightnessOptions = (AmbientLightDomain.BRIGHTNESS_LEVEL_MIN..AmbientLightDomain.BRIGHTNESS_LEVEL_MAX).mapNotNull { level ->
+        AmbientLightDomain.brightnessRawForLevel(level, android10)?.let { raw ->
+            CarSettingsModeOption(raw, level.toString())
+        }
     }
-    val colour64Options = AmbientLightDomain.COLOUR64_RANGE.map { CarSettingsModeOption(it, it.toString()) }
+    val colourRange = if (android10) AmbientLightDomain.COLOUR64_A10 else AmbientLightDomain.COLOUR64_A9
+    // Status 0 on A9 is a real colour, and on A10 it means "8-colour palette". A read that
+    // stays at 0 after a pick must not pull the slider back.
+    var heldColour by remember(android10) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(colour64) {
+        val held = heldColour ?: return@LaunchedEffect
+        if (colour64 == held || (colour64 != null && colour64 != 0 && colour64 != held)) {
+            heldColour = null
+        }
+    }
+    val confirmedColour = heldColour ?: colour64?.takeIf { it in colourRange }
+    val colourSliderValue = confirmedColour ?: colourRange.first
+    val colourLabel = confirmedColour?.toString() ?: "—"
 
     CarSettingsModeButtonsRow(
         text = stringResource(R.string.car_settings_atmo_mode_title),
@@ -1117,39 +1147,35 @@ private fun CarSettingsAmbientLightSection(
         enabled = mbCanOk && lightOn,
         onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.STATIC_EFFECT, it) },
     )
-    CarSettingsModeButtonsRow(
+    CarSettingsValueSliderRow(
         text = stringResource(R.string.car_settings_atmo_64colour_title),
-        options = colour64Options,
-        selectedRawValue = colour64,
+        value = colourSliderValue,
+        valueText = colourLabel,
+        minValue = colourRange.first,
+        maxValue = colourRange.last,
         enabled = mbCanOk && lightOn,
-        onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.SET_64COLOUR, it) },
+        onValueChangeFinished = { picked ->
+            heldColour = picked.takeUnless { it == colour64 }
+            onSetProperty(MbCanOemVehiclePropertyId.SET_64COLOUR, picked)
+        },
     )
     CarSettingsModeButtonsRow(
         text = stringResource(R.string.car_settings_atmo_music_title),
-        options = onOffOptions,
+        options = switchOptions,
         selectedRawValue = musicRhythm,
         enabled = mbCanOk && lightOn,
         onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.MUSICAL_RHYTHM, it) },
     )
     CarSettingsModeButtonsRow(
         text = stringResource(R.string.car_settings_atmo_drive_mode_link_title),
-        options = onOffOptions,
+        options = switchOptions,
         selectedRawValue = driveModeLink,
         enabled = mbCanOk,
         onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.ATMO_LIGHT_ASSOCIATE_DRIVING_MODE, it) },
     )
-    if (!android10) {
-        CarSettingsModeButtonsRow(
-            text = stringResource(R.string.car_settings_atmo_breathing_lamp_title),
-            options = onOffOptions,
-            selectedRawValue = breathingLamp,
-            enabled = mbCanOk,
-            onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.BREATHING_LAMP, it) },
-        )
-    }
     CarSettingsModeButtonsRow(
         text = stringResource(R.string.car_settings_atmo_welcome_lamp_title),
-        options = onOffOptions,
+        options = switchOptions,
         selectedRawValue = welcomeLamp,
         enabled = mbCanOk,
         onValueChange = { onSetProperty(MbCanOemVehiclePropertyId.WELCOME_LAMP, it) },
@@ -1760,6 +1786,57 @@ private fun CarSettingsHudSection(
         CarSettingsHudDomain.encodeOverspeedKmh(it)?.let { raw ->
             onSetProperty(MbCanKnownVehiclePropertyId.OVERSPEED_ALARM_SET, raw)
         }
+    }
+}
+
+@Composable
+private fun CarSettingsValueSliderRow(
+    text: String,
+    value: Int,
+    valueText: String,
+    minValue: Int,
+    maxValue: Int,
+    enabled: Boolean,
+    onValueChangeFinished: (Int) -> Unit,
+) {
+    val safeMin = minOf(minValue, maxValue)
+    val safeMax = maxOf(minValue, maxValue)
+    val steps = (safeMax - safeMin - 1).coerceAtLeast(0)
+    var dragging by remember { mutableStateOf<Int?>(null) }
+    val shown = dragging ?: value.coerceIn(safeMin, safeMax)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.weight(0.35f),
+            style = MaterialTheme.typography.tboxTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = if (dragging != null) dragging.toString() else valueText,
+            modifier = Modifier.widthIn(min = 36.dp),
+            style = MaterialTheme.typography.tboxTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = { raw ->
+                dragging = raw.roundToInt().coerceIn(safeMin, safeMax)
+            },
+            onValueChangeFinished = {
+                val picked = dragging ?: return@Slider
+                dragging = null
+                onValueChangeFinished(picked)
+            },
+            valueRange = safeMin.toFloat()..safeMax.toFloat(),
+            steps = steps,
+            enabled = enabled,
+            modifier = Modifier.weight(0.65f),
+        )
     }
 }
 

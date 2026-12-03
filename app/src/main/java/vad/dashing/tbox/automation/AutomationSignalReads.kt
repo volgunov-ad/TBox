@@ -468,7 +468,7 @@ internal object AutomationSignalReads {
 
         AutomationSignalId.ATMO_LIGHT_MODE -> CanDataRepository.tboxBodyStatus.map { status ->
             status.atmoLightMode
-                ?.let(AutomationSignalStateEncoding::atmoLightModeFromRaw)
+                ?.let(AutomationSignalStateEncoding::atmoLightModeFromTboxRaw)
                 ?.let(AutomationSignalValue::State)
                 ?: AutomationSignalValue.Unavailable
         }

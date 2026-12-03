@@ -314,7 +314,7 @@ internal fun headUnitFlowFor(signal: AutomationSignalId): Flow<AutomationSignalV
         }
     }
     AutomationSignalId.ATMO_LIGHT_MODE -> UniversalCanRepository.atmoLightMode.map { raw ->
-        raw?.let(AutomationSignalStateEncoding::atmoLightModeFromRaw)?.let(AutomationSignalValue::State)
+        raw?.let(AutomationSignalStateEncoding::atmoLightModeFromHuRaw)?.let(AutomationSignalValue::State)
             ?: AutomationSignalValue.Unavailable
     }
     // HU CFG 27/28 are 1-based; catalog/API expose the same 0-based raw as TBox `0x490`.
