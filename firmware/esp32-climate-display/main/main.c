@@ -30,15 +30,41 @@ static void on_model_changed(const climate_state_t *state)
     }
 }
 
+static void refresh_ui(void)
+{
+    climate_state_t state;
+    climate_link_info_t info = {
+        .can_mode = CONFIG_CLIMATE_CAN_MODE,
+        .sim_enabled = CONFIG_CLIMATE_UI_SIM,
+    };
+    if (CONFIG_CLIMATE_CAN_MODE) {
+        can_link_stats_t stats;
+        can_link_get_stats(&stats);
+        info.online = stats.online;
+        info.frames = stats.frames;
+        info.dropped = stats.dropped;
+        info.errors = stats.errors;
+    }
+    info.seen = can_map_seen_count();
+    climate_model_get(&state);
+    climate_view_refresh(&state, &info);
+}
+
 static void ui_task(void *arg)
 {
     (void)arg;
-    climate_state_t state;
+    TickType_t last = 0;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(400));
+        while (ulTaskNotifyTake(pdTRUE, 0) > 0) {
+        }
+        TickType_t now = xTaskGetTickCount();
+        if (last != 0 && (TickType_t)(now - last) < pdMS_TO_TICKS(80)) {
+            vTaskDelay(pdMS_TO_TICKS(80) - (now - last));
+        }
+        last = xTaskGetTickCount();
         lvgl_port_lock(0);
-        climate_model_get(&state);
-        climate_view_refresh(&state);
+        refresh_ui();
         lvgl_port_unlock();
     }
 }
@@ -137,12 +163,10 @@ void app_main(void)
 
     lvgl_port_lock(0);
     climate_view_create(lv_screen_active());
-    climate_state_t state;
-    climate_model_get(&state);
-    climate_view_refresh(&state);
+    refresh_ui();
     lvgl_port_unlock();
 
-    if (xTaskCreate(ui_task, "ui", 4096, NULL, 3, &s_ui_task_handle) != pdPASS) {
+    if (xTaskCreate(ui_task, "ui", 8192, NULL, 3, &s_ui_task_handle) != pdPASS) {
         ESP_LOGE(TAG, "ui task create failed");
         return;
     }

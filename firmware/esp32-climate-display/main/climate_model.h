@@ -17,24 +17,121 @@ typedef enum {
     CLIMATE_MODE_DEFROST,
 } climate_mode_t;
 
+/* Snapshot of every TBox CAN field the firmware shows.
+ * Temperatures are 0.1 °C (c10). Formulas live in can_decode.c and match
+ * CanFramesProcess.kt. Fields stay unchanged until a frame that owns them arrives.
+ * front_defrost has no bit in the decoded frames; the screen does not show it. */
 typedef struct {
     int16_t temp_left_c10;
     int16_t temp_right_c10;
     uint8_t fan_speed;
+    bool fan_known;
+    bool fan_auto;
     bool ac_on;
     bool sync_on;
     bool front_defrost;
     bool rear_defrost;
+    bool recirc_on;
     climate_mode_t mode;
+    uint8_t blow_direction;
+    bool blow_known;
+
+    bool inside_known;
+    int16_t inside_c10;
+    bool outside_known;
+    int16_t outside_c10;
+    bool aqi_in_known;
+    uint16_t aqi_in;
+    bool aqi_out_known;
+    uint16_t aqi_out;
+
+    bool speed_known;
+    int16_t speed_c10;
+    bool speed_acc_known;
+    int16_t speed_acc_c10;
+    bool rpm_known;
+    int32_t rpm;
+    bool cool_known;
+    int16_t cool_c10;
+    bool fuel_known;
+    uint8_t fuel_pct;
+    bool range_known;
+    uint16_t range_km;
+    bool volt_known;
+    uint8_t volt_c10;
+    bool odo_known;
+    uint32_t odo_km;
+    bool cons_known;
+    int16_t cons_c10;
+
+    bool gear_known;
+    char gear_mode[4];
+    uint8_t gear_current;
+    uint8_t gear_prep;
+    bool gear_change;
+    char gear_drive[4];
+    char gear_work[4];
+    int16_t oil_c;
+
+    bool cruise_known;
+    uint8_t cruise_kmh;
+    bool service_known;
+    uint16_t service_km;
+    bool brake_force_known;
+    uint8_t brake_force;
+
+    bool steer_known;
+    int16_t steer_c10;
+    bool steer_spd_known;
+    int8_t steer_spd;
+    bool steer_echo_known;
+    int16_t steer_echo_c10;
+
+    bool tire_t_known;
+    int16_t tire_c;
+    bool tire_p_known[4];
+    int16_t tire_p_c100[4];
+    bool wheel_known;
+    int16_t wheel_c10[4];
+    bool esp_known[4];
+    int16_t esp_c10[4];
+
+    bool turn_known;
+    uint8_t turn;
+    bool door_known;
+    bool door_open;
+    bool epb_known;
+    bool epb_applied;
+    bool epb_act_known;
+    uint8_t epb_act;
+    bool pedal_known;
+    bool pedal_pressed;
+
+    bool atmo_mode_known;
+    uint8_t atmo_mode;
+    bool atmo_bri_known;
+    uint8_t atmo_bri;
+    bool atmo_color_known;
+    uint8_t atmo_color;
+
+    bool seat_known;
+    uint8_t seat_left;
+    uint8_t seat_right;
+    bool win_known;
+    bool win_locked;
 } climate_state_t;
 
 typedef void (*climate_change_cb_t)(const climate_state_t *state);
+typedef void (*climate_edit_fn)(climate_state_t *state, void *user);
 
 void climate_model_init(void);
 
 void climate_model_get(climate_state_t *out_state);
 
 void climate_model_set(const climate_state_t *state);
+
+/* Apply a partial update under the model lock. fn must not call back into the model. */
+void climate_model_edit(climate_edit_fn fn, void *user);
 
 void climate_model_set_change_cb(climate_change_cb_t cb);
 
@@ -44,9 +141,13 @@ void climate_model_set_fan(uint8_t speed);
 
 void climate_model_cycle_fan(int delta);
 
+void climate_model_toggle_fan_auto(void);
+
 void climate_model_toggle_ac(void);
 
 void climate_model_toggle_sync(void);
+
+void climate_model_toggle_recirc(void);
 
 void climate_model_toggle_defrost(bool front);
 

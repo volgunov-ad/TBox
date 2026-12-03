@@ -45,7 +45,7 @@ int main(int argc, char *argv[])
     climate_view_create(lv_screen_active());
     climate_state_t state;
     climate_model_get(&state);
-    climate_view_refresh(&state);
+    climate_view_refresh(&state, NULL);
     climate_model_set_change_cb(on_model_changed);
 
     uint32_t sim_last = lv_tick_get();
@@ -65,7 +65,7 @@ int main(int argc, char *argv[])
         if (s_dirty) {
             s_dirty = false;
             climate_model_get(&state);
-            climate_view_refresh(&state);
+            climate_view_refresh(&state, NULL);
         }
 
         uint32_t now = lv_tick_get();

@@ -1,8 +1,24 @@
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
 #include "lvgl.h"
+
 #include "climate_model.h"
+
+typedef struct {
+    bool can_mode;
+    bool sim_enabled;
+    bool online;
+    uint32_t frames;
+    uint32_t dropped;
+    uint32_t errors;
+    size_t seen;
+} climate_link_info_t;
 
 void climate_view_create(lv_obj_t *parent);
 
-void climate_view_refresh(const climate_state_t *state);
+/* link == NULL is the PC simulator: controls stay active and the badge says SIM. */
+void climate_view_refresh(const climate_state_t *state, const climate_link_info_t *link);
