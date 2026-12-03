@@ -14,8 +14,8 @@ import vad.dashing.tbox.ruEn
 
 class TboxDualSourceSignalsTest {
     @Test
-    fun catalogVersion_is16() {
-        assertEquals(16, ExternalApiConstants.CATALOG_VERSION)
+    fun catalogVersion_is17() {
+        assertEquals(17, ExternalApiConstants.CATALOG_VERSION)
     }
 
     @Test
@@ -62,6 +62,8 @@ class TboxDualSourceSignalsTest {
             ruEn("Принудительный", "Forced"),
             AutomationSignalStateEncoding.stateOptionLabel("forced"),
         )
+        val brightnessHint = AutomationSignalCatalog.get(AutomationSignalId.ATMO_LIGHT_BRIGHTNESS).typicalRange
+        assertTrue(brightnessHint.contains("1…8") || brightnessHint.contains("1...8"))
     }
 
     @Test

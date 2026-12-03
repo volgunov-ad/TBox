@@ -473,13 +473,23 @@ internal object AutomationSignalReads {
                 ?: AutomationSignalValue.Unavailable
         }
 
+        // TBox `0x490` low nibble is CFG 27 − 1 (0…4 → screen level 1…5).
         AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> CanDataRepository.tboxBodyStatus.map { status ->
-            status.atmoLightBrightness?.toDouble()?.let(AutomationSignalValue::Number)
+            status.atmoLightBrightness
+                ?.plus(1)
+                ?.takeIf { it in 1..5 }
+                ?.toDouble()
+                ?.let(AutomationSignalValue::Number)
                 ?: AutomationSignalValue.Unavailable
         }
 
+        // TBox `0x490` high nibble is CFG 28 − 1 (0…7 → colour 1…8).
         AutomationSignalId.ATMO_LIGHT_COLOR -> CanDataRepository.tboxBodyStatus.map { status ->
-            status.atmoLightColor?.toDouble()?.let(AutomationSignalValue::Number)
+            status.atmoLightColor
+                ?.plus(1)
+                ?.takeIf { it in 1..8 }
+                ?.toDouble()
+                ?.let(AutomationSignalValue::Number)
                 ?: AutomationSignalValue.Unavailable
         }
 

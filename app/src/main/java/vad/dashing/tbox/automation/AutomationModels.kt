@@ -205,11 +205,11 @@ enum class AutomationSignalId(
      * Prefer per-door ids when the HU path can name the door.
      */
     DOOR_OPEN("door_open", AutomationSignalValueType.STATE),
-    /** Ambient light mode from TBox `0x490` b1 / HU CFG 26: off / on / forced. */
+    /** Ambient light mode: HU CFG 26 (0 backlight / 1 off / 2 forced); TBox `0x490` b1 uses a different 0/1/2 table. */
     ATMO_LIGHT_MODE("atmo_light_mode", AutomationSignalValueType.STATE),
-    /** Ambient brightness raw 0…4 (CFG 27 = raw+1). */
+    /** Ambient brightness screen level 1…8 (HU CFG 27); TBox `0x490` low nibble only reaches 1…5. */
     ATMO_LIGHT_BRIGHTNESS("atmo_light_brightness"),
-    /** Ambient colour raw 0…7 (CFG 28 = raw+1). */
+    /** Ambient colour CFG 28 values 1…8; TBox `0x490` high nibble is CFG − 1. */
     ATMO_LIGHT_COLOR("atmo_light_color"),
     AUDIO_VOLUME_SPEED_MODE("audio_volume_speed_mode", AutomationSignalValueType.STATE),
     AUDIO_KEY_TONE_VOLUME("audio_key_tone_volume"),

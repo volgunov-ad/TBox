@@ -816,8 +816,8 @@ object AutomationSignalCatalog {
             bothSources,
             AutomationSignalStateEncoding.atmoLightModeOptions,
             typicalRange = ruEn(
-                "off/on/forced. ГУ CFG 26: 0 подсветка, 1 выкл, 2 принудительный. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
-                "off/on/forced. HU CFG 26: 0 backlight, 1 off, 2 forced. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
+                "off/on/forced. ГУ CFG 26: 0 подсветка, 1 выкл, 2 принудительный. TBox `0x490` b1: 0 off, 1 on, 2 forced (другая таблица).",
+                "off/on/forced. HU CFG 26: 0 backlight, 1 off, 2 forced. TBox `0x490` b1: 0 off, 1 on, 2 forced (different table).",
             ),
         ),
         number(
@@ -825,14 +825,20 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_BRIGHTNESS),
             "",
             bothSources,
-            typicalRange = ruEn("raw 0…4 (CFG 27 = raw+1). ГУ: CFG 27−1. TBox: `0x490` b2 & 0x0F.", "raw 0…4 (CFG 27 = raw+1). HU: CFG 27−1. TBox: `0x490` b2 & 0x0F."),
+            typicalRange = ruEn(
+                "Уровень экрана 1…8 (как ползунок настроек). ГУ A9 raw=уровень, A10 raw=уровень−1. TBox `0x490` младший ниббл только 1…5 (raw+1).",
+                "Screen level 1…8 (same as settings slider). HU A9 raw=level, A10 raw=level−1. TBox `0x490` low nibble only 1…5 (raw+1).",
+            ),
         ),
         number(
             AutomationSignalId.ATMO_LIGHT_COLOR,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_COLOR),
             "",
             bothSources,
-            typicalRange = ruEn("raw 0…7 (CFG 28 = raw+1). ГУ: CFG 28−1. TBox: `0x490` b2 >> 4.", "raw 0…7 (CFG 28 = raw+1). HU: CFG 28−1. TBox: `0x490` b2 >> 4."),
+            typicalRange = ruEn(
+                "CFG 28: 1…8 (синий…фиолетовый). ГУ as-is. TBox `0x490` старший ниббл = CFG−1.",
+                "CFG 28: 1…8 (blue…violet). HU as-is. TBox `0x490` high nibble = CFG−1.",
+            ),
         ),
         state(
             AutomationSignalId.AUDIO_VOLUME_SPEED_MODE,

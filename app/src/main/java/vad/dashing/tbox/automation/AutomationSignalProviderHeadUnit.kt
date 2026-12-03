@@ -3,6 +3,8 @@ package vad.dashing.tbox.automation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import vad.dashing.tbox.HeadUnitCanMode
+import vad.dashing.tbox.mbcan.AmbientLightDomain
 import vad.dashing.tbox.mbcan.FcwSensitivity
 import vad.dashing.tbox.mbcan.AccCruiseDomain
 import vad.dashing.tbox.mbcan.FollowMeHomeMode
@@ -317,13 +319,22 @@ internal fun headUnitFlowFor(signal: AutomationSignalId): Flow<AutomationSignalV
         raw?.let(AutomationSignalStateEncoding::atmoLightModeFromHuRaw)?.let(AutomationSignalValue::State)
             ?: AutomationSignalValue.Unavailable
     }
-    // HU CFG 27/28 are 1-based; catalog/API expose the same 0-based raw as TBox `0x490`.
-    AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> UniversalCanRepository.atmoLightBrightness.map { raw ->
-        raw?.minus(1)?.takeIf { it in 0..4 }?.toDouble()?.let(AutomationSignalValue::Number)
+    // Screen level 1…8 (A9 raw = level, A10 raw = level − 1). TBox `0x490` only reaches 1…5.
+    AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> combine(
+        UniversalCanRepository.atmoLightBrightness,
+        UniversalCanRepository.mode,
+    ) { raw, mode ->
+        val android10 = mode == HeadUnitCanMode.Android10Vhal
+        raw?.let { AmbientLightDomain.brightnessLevelFromRaw(it, android10) }
+            ?.toDouble()
+            ?.let(AutomationSignalValue::Number)
             ?: AutomationSignalValue.Unavailable
     }
+    // CFG 28 colour 1…8 (same as Car Settings). TBox nibble is CFG − 1.
     AutomationSignalId.ATMO_LIGHT_COLOR -> UniversalCanRepository.atmoLightColor.map { raw ->
-        raw?.minus(1)?.takeIf { it in 0..7 }?.toDouble()?.let(AutomationSignalValue::Number)
+        raw?.takeIf { it in AmbientLightDomain.COLOR_RANGE }
+            ?.toDouble()
+            ?.let(AutomationSignalValue::Number)
             ?: AutomationSignalValue.Unavailable
     }
     AutomationSignalId.AUDIO_VOLUME_SPEED_MODE -> UniversalCanRepository.audioVolumeSpeedModeState.map { raw ->
