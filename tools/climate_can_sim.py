@@ -14,14 +14,15 @@ USB-C и трансивер SN65HVD230, режим listen-only).
 
 Транспорты (только stdlib):
   --mock              печатать кадры в консоль, без железа
-  --slcan COM5        slcan-совместимый адаптер (CANable и клоны), COM / /dev/tty*
+  --gsusb             CANable / candleLight в режиме gs_usb (WinUSB, не COM)
+  --slcan COM5        slcan-совместимый адаптер, COM / /dev/tty*
   --socketcan can0    Linux SocketCAN (CAN_RAW)
 
 Примеры:
   python tools/climate_can_sim.py --mock --frames 5
+  python tools/climate_can_sim.py --gsusb --interval 0.5 --discovery
   python tools/climate_can_sim.py --slcan COM5 --interval 0.5
   python tools/climate_can_sim.py --slcan COM5 --value 22.5
-  python tools/climate_can_sim.py --slcan COM5 --discovery --frames 0
 """
 import argparse
 import struct
@@ -194,6 +195,298 @@ class SlcanCan:
             self._fd = None
 
 
+class GsUsbCan:
+    """CANable gs_usb (candleLight) через WinUSB. На шине 500 кбит/с."""
+
+    GUID = (0xC15B4308, 0x04D3, 0x11E6, (0xB3, 0xEA, 0x60, 0x57, 0x18, 0x9E, 0x64, 0x43))
+
+    def __init__(self, bitrate=500000):
+        if sys.platform != "win32":
+            raise OSError("gs_usb в этом скрипте открывается только на Windows")
+        import ctypes
+        from ctypes import wintypes
+
+        self._ctypes = ctypes
+        self._wintypes = wintypes
+        self._kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._setup = ctypes.WinDLL("setupapi", use_last_error=True)
+        self._winusb = ctypes.WinDLL("winusb", use_last_error=True)
+        self._file = None
+        self._iface = ctypes.c_void_p()
+        self._pipe_out = None
+        self._running = False
+        try:
+            self._open(bitrate)
+        except Exception:
+            self.close()
+            raise
+
+    def _check(self, ok, what):
+        if not ok:
+            err = self._ctypes.get_last_error()
+            raise OSError("%s, ошибка Windows %s" % (what, err))
+
+    def _device_path(self):
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        data1, data2, data3, data4 = self.GUID
+        guid = GUID(data1, data2, data3, (ctypes.c_ubyte * 8)(*data4))
+
+        class IFACE(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("InterfaceClassGuid", GUID),
+                ("Flags", wintypes.DWORD),
+                ("Reserved", ctypes.c_void_p),
+            ]
+
+        self._setup.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+        self._setup.SetupDiGetClassDevsW.argtypes = [
+            ctypes.POINTER(GUID), wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD
+        ]
+        self._setup.SetupDiEnumDeviceInterfaces.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.POINTER(IFACE)
+        ]
+        self._setup.SetupDiGetDeviceInterfaceDetailW.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(IFACE), ctypes.c_void_p,
+            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+        ]
+        self._setup.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+        devs = self._setup.SetupDiGetClassDevsW(
+            ctypes.byref(guid), None, None, 0x12
+        )
+        invalid = ctypes.c_void_p(-1).value
+        if not devs or devs == invalid:
+            raise OSError("не удалось опросить WinUSB")
+        try:
+            info = IFACE()
+            info.cbSize = ctypes.sizeof(IFACE)
+            self._check(
+                self._setup.SetupDiEnumDeviceInterfaces(
+                    devs, None, ctypes.byref(guid), 0, ctypes.byref(info)
+                ),
+                "CANable gs_usb не найден",
+            )
+            needed = wintypes.DWORD(0)
+            self._setup.SetupDiGetDeviceInterfaceDetailW(
+                devs, ctypes.byref(info), None, 0, ctypes.byref(needed), None
+            )
+            buf = ctypes.create_string_buffer(needed.value)
+            cb = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6
+            ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0] = cb
+            self._check(
+                self._setup.SetupDiGetDeviceInterfaceDetailW(
+                    devs, ctypes.byref(info), buf, needed, None, None
+                ),
+                "путь WinUSB не прочитался",
+            )
+            # cbSize occupies the first DWORD; the path itself starts at the next WCHAR.
+            return ctypes.wstring_at(ctypes.addressof(buf) + ctypes.sizeof(wintypes.DWORD))
+        finally:
+            self._setup.SetupDiDestroyDeviceInfoList(devs)
+
+    def _overlapped(self):
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+
+        class OVERLAPPED(ctypes.Structure):
+            _fields_ = [
+                ("Internal", ctypes.c_void_p),
+                ("InternalHigh", ctypes.c_void_p),
+                ("Offset", wintypes.DWORD),
+                ("OffsetHigh", wintypes.DWORD),
+                ("hEvent", ctypes.c_void_p),
+            ]
+
+        self._kernel.CreateEventW.restype = ctypes.c_void_p
+        self._kernel.CreateEventW.argtypes = [
+            ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR
+        ]
+        event = self._kernel.CreateEventW(None, True, False, None)
+        self._check(event, "событие USB")
+        overlapped = OVERLAPPED()
+        overlapped.hEvent = event
+        return overlapped
+
+    def _finish_io(self, ok, overlapped, what):
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+        err = ctypes.get_last_error()
+        if not ok and err not in (0, 997):
+            self._kernel.CloseHandle(overlapped.hEvent)
+            self._raise_usb(what, err)
+        if not ok:
+            self._kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+            self._kernel.WaitForSingleObject.restype = wintypes.DWORD
+            waited = self._kernel.WaitForSingleObject(overlapped.hEvent, 800)
+            if waited != 0:
+                self._kernel.CloseHandle(overlapped.hEvent)
+                raise OSError("%s: CANable не ответил за 0.8 с" % what)
+        transferred = wintypes.DWORD(0)
+        self._winusb.WinUsb_GetOverlappedResult.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL
+        ]
+        done = self._winusb.WinUsb_GetOverlappedResult(
+            self._iface, ctypes.byref(overlapped), ctypes.byref(transferred), False
+        )
+        err = ctypes.get_last_error()
+        self._kernel.CloseHandle(overlapped.hEvent)
+        if not done:
+            self._raise_usb(what, err)
+        return transferred.value
+
+    def _raise_usb(self, what, err):
+        if err == 31:
+            raise OSError(
+                "%s: CANable открылся, но сбросил запрос (Windows 31). "
+                "Выньте адаптер из USB и вставьте снова." % what
+            )
+        raise OSError("%s, ошибка Windows %s" % (what, err))
+
+    def _control(self, request_type, request, value, index, payload):
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+        # The 8-byte setup packet is passed in one register. A ctypes Structure
+        # would be passed as a pointer and the device would stall the request.
+        packet = struct.unpack(
+            "<Q",
+            struct.pack("<BBHHH", request_type, request, value, index, len(payload)),
+        )[0]
+        self._winusb.WinUsb_ControlTransfer.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint64, ctypes.c_void_p, wintypes.ULONG,
+            ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p,
+        ]
+        buf = ctypes.create_string_buffer(payload)
+        overlapped = self._overlapped()
+        transferred = wintypes.ULONG(0)
+        ok = self._winusb.WinUsb_ControlTransfer(
+            self._iface, packet, buf, len(payload), ctypes.byref(transferred), ctypes.byref(overlapped)
+        )
+        got = self._finish_io(ok, overlapped, "контрольный запрос gs_usb %s" % request)
+        return buf.raw[:got]
+
+    def _open(self, bitrate):
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+        path = self._device_path()
+        self._kernel.CreateFileW.restype = ctypes.c_void_p
+        self._kernel.CreateFileW.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+            wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        ]
+        self._kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        self._winusb.WinUsb_Initialize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        self._winusb.WinUsb_Free.argtypes = [ctypes.c_void_p]
+        self._file = self._kernel.CreateFileW(
+            path, 0xC0000000, 3, None, 3, 0x40000080, None
+        )
+        self._check(self._file not in (None, 0, ctypes.c_void_p(-1).value), "WinUSB не открылся")
+        self._check(
+            self._winusb.WinUsb_Initialize(self._file, ctypes.byref(self._iface)),
+            "WinUsb_Initialize",
+        )
+
+        class IFDESC(ctypes.Structure):
+            _fields_ = [
+                ("bLength", ctypes.c_ubyte),
+                ("bDescriptorType", ctypes.c_ubyte),
+                ("bInterfaceNumber", ctypes.c_ubyte),
+                ("bAlternateSetting", ctypes.c_ubyte),
+                ("bNumEndpoints", ctypes.c_ubyte),
+                ("bInterfaceClass", ctypes.c_ubyte),
+                ("bInterfaceSubClass", ctypes.c_ubyte),
+                ("bInterfaceProtocol", ctypes.c_ubyte),
+                ("iInterface", ctypes.c_ubyte),
+            ]
+
+        class PIPE(ctypes.Structure):
+            _fields_ = [
+                ("PipeType", ctypes.c_int),
+                ("PipeId", ctypes.c_ubyte),
+                ("MaximumPacketSize", wintypes.USHORT),
+                ("Interval", ctypes.c_ubyte),
+            ]
+
+        self._winusb.WinUsb_QueryInterfaceSettings.argtypes = [
+            ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_void_p
+        ]
+        self._winusb.WinUsb_QueryPipe.argtypes = [
+            ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_void_p
+        ]
+        desc = IFDESC()
+        self._check(
+            self._winusb.WinUsb_QueryInterfaceSettings(self._iface, 0, ctypes.byref(desc)),
+            "описание интерфейса",
+        )
+        for index in range(desc.bNumEndpoints):
+            pipe = PIPE()
+            self._check(
+                self._winusb.WinUsb_QueryPipe(self._iface, 0, index, ctypes.byref(pipe)),
+                "канал USB",
+            )
+            if pipe.PipeType == 2 and (pipe.PipeId & 0x80) == 0:
+                self._pipe_out = pipe.PipeId
+        if self._pipe_out is None:
+            raise OSError("у gs_usb нет выходного канала")
+
+        self._control(0x41, 0, 1, 0, struct.pack("<I", 0x0000BEEF))
+        raw = self._control(0xC1, 4, 0, 0, b"\x00" * 40)
+        clock = struct.unpack("<10I", raw)[1]
+        timing = self._timing(clock, bitrate)
+        if timing is None:
+            raise OSError("тактовая gs_usb %s Гц, скорость %s не задана" % (clock, bitrate))
+        self._control(0x41, 1, 0, 0, timing)
+        self._control(0x41, 2, 0, 0, struct.pack("<II", 1, 0))
+        self._running = True
+
+    @staticmethod
+    def _timing(clock, bitrate):
+        # prop=1, phase1=12, phase2=2, sjw=1 → 16 квантов, точка 87.5 %.
+        if bitrate <= 0 or clock % bitrate:
+            return None
+        brp = clock // (bitrate * 16)
+        if brp < 1 or brp > 1024:
+            return None
+        return struct.pack("<5I", 1, 12, 2, 1, brp)
+
+    def send(self, can_id, data):
+        payload = struct.pack("<IIBBBB8s", 0, can_id & 0x7FF, len(data), 0, 0, 0, bytes(data).ljust(8, b"\x00"))
+        buf = self._ctypes.create_string_buffer(payload)
+        overlapped = self._overlapped()
+        transferred = self._wintypes.ULONG(0)
+        self._winusb.WinUsb_WritePipe.argtypes = [
+            self._ctypes.c_void_p, self._ctypes.c_ubyte, self._ctypes.c_void_p,
+            self._wintypes.ULONG, self._ctypes.POINTER(self._wintypes.ULONG), self._ctypes.c_void_p,
+        ]
+        ok = self._winusb.WinUsb_WritePipe(
+            self._iface, self._pipe_out, buf, len(payload), self._ctypes.byref(transferred),
+            self._ctypes.byref(overlapped),
+        )
+        self._finish_io(ok, overlapped, "отправка кадра")
+
+    def close(self):
+        if self._iface and self._running:
+            try:
+                self._control(0x41, 2, 0, 0, struct.pack("<II", 0, 0))
+            except OSError:
+                pass
+        if self._iface:
+            self._winusb.WinUsb_Free(self._iface)
+            self._iface = None
+        if self._file:
+            self._kernel.CloseHandle(self._file)
+            self._file = None
+
+
 class SocketcanCan:
     def __init__(self, iface):
         import socket
@@ -216,8 +509,10 @@ def parse_args():
     )
     g = p.add_mutually_exclusive_group()
     g.add_argument("--mock", action="store_true", help="консоль, без железа")
+    g.add_argument("--gsusb", action="store_true", help="CANable gs_usb (WinUSB, без COM)")
     g.add_argument("--slcan", metavar="PORT", help="slcan-адаптер: COM5 / /dev/ttyACM0")
     g.add_argument("--socketcan", metavar="IFACE", help="Linux SocketCAN: can0")
+    p.add_argument("--can-bitrate", type=int, default=500000, help="скорость CAN для gs_usb (500000)")
     p.add_argument("--baud", type=int, default=115200, help="скорость COM slcan (115200)")
     p.add_argument("--interval", type=float, default=1.0, help="период кадров 0x52F, с")
     p.add_argument("--start", type=float, default=16.0, help="низ качания, °C")
@@ -231,15 +526,22 @@ def parse_args():
 
 def main():
     args = parse_args()
-    if args.slcan:
-        can = SlcanCan(args.slcan, args.baud)
-    elif args.socketcan:
-        can = SocketcanCan(args.socketcan)
-    elif args.mock:
-        can = MockCan()
-    else:
-        print("Транспорт не задан: --mock / --slcan PORT / --socketcan IFACE", file=sys.stderr)
-        return 2
+    can = None
+    try:
+        if args.gsusb:
+            can = GsUsbCan(args.can_bitrate)
+        elif args.slcan:
+            can = SlcanCan(args.slcan, args.baud)
+        elif args.socketcan:
+            can = SocketcanCan(args.socketcan)
+        elif args.mock:
+            can = MockCan()
+        else:
+            print("Транспорт не задан: --mock / --gsusb / --slcan PORT / --socketcan IFACE", file=sys.stderr)
+            return 2
+    except OSError as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
     step = max(DEFAULT_STEP_C10, int(round(args.step * 10)))
     lo = TEMP_MIN_C10 + max(0, (int(round(args.start * 10)) - TEMP_MIN_C10) // step) * step
@@ -294,8 +596,12 @@ def main():
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass
+    except OSError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     finally:
-        can.close()
+        if can is not None:
+            can.close()
     return 0
 
 

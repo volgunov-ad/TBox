@@ -112,7 +112,11 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
             .flags.pclk_active_neg = 1,
         },
         .num_fbs = 2,
+        /* PSRAM cannot feed the RGB DMA at 16 MHz. Two internal bounce buffers
+         * copy lines ahead of the scan; without them the picture drifts. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 10,
         .flags.fb_in_psram = 1,
+        .flags.bb_invalidate_cache = 1,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_rgb_panel(&panel_cfg, out_panel), TAG, "RGB panel create failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(*out_panel), TAG, "RGB panel init failed");
