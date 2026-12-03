@@ -3,6 +3,9 @@ package vad.dashing.tbox.externalapi
 object ExternalApiConstants {
     const val API_VERSION = 1
     /**
+     * 17 — ambient-light write actions (`atmo_light_*` can_command) and signal scale
+     * aligned with HU CFG 26/27/28 (mode 0 backlight / 1 off / 2 forced; brightness 1…8;
+     * colour 1…8).
      * 16 — dual-source (TBox vs mbCAN/VHAL) for brake / hazard / turns / EPB / HVAC
      * power·recirc·sync·rear defrost·fan direction·temps·fan speed, plus new
      * `door_open` and ambient-light `atmo_light_*` signals.
@@ -13,7 +16,7 @@ object ExternalApiConstants {
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 16
+    const val CATALOG_VERSION = 17
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

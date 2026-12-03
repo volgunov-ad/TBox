@@ -4,6 +4,7 @@ import vad.dashing.tbox.ruEn
 
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 
 /**
  * Shared Russian labels for automation signal and CAN action catalogs.
@@ -97,6 +98,9 @@ object AutomationParameterLabels {
         MbCanKnownVehiclePropertyId.WINDOW_FR_POS -> ruEn("Стекло переднее правое", "Front right window")
         MbCanKnownVehiclePropertyId.WINDOW_RL_POS -> ruEn("Стекло заднее левое", "Rear left window")
         MbCanKnownVehiclePropertyId.WINDOW_RR_POS -> ruEn("Стекло заднее правое", "Rear right window")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT -> ruEn("Атмоподсветка: режим", "Ambient light: mode")
+        MbCanOemVehiclePropertyId.BRIGHTNESS -> ruEn("Атмоподсветка: яркость", "Ambient light: brightness")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR -> ruEn("Атмоподсветка: цвет", "Ambient light: colour")
         else -> ruEn("CAN-параметр $propertyId", "CAN property $propertyId")
     }
 
@@ -247,9 +251,9 @@ object AutomationParameterLabels {
         AutomationSignalId.DOOR_REAR_LEFT -> ruEn("Дверь: задняя левая", "Door: rear left")
         AutomationSignalId.DOOR_REAR_RIGHT -> ruEn("Дверь: задняя правая", "Door: rear right")
         AutomationSignalId.DOOR_OPEN -> ruEn("Дверь открыта (любая)", "Door open (any)")
-        AutomationSignalId.ATMO_LIGHT_MODE -> ruEn("Атмоподсветка: режим", "Ambient light: mode")
-        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> ruEn("Атмоподсветка: яркость", "Ambient light: brightness")
-        AutomationSignalId.ATMO_LIGHT_COLOR -> ruEn("Атмоподсветка: цвет", "Ambient light: colour")
+        AutomationSignalId.ATMO_LIGHT_MODE -> vehicleLabel(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT)
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> vehicleLabel(MbCanOemVehiclePropertyId.BRIGHTNESS)
+        AutomationSignalId.ATMO_LIGHT_COLOR -> vehicleLabel(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR)
         AutomationSignalId.AUDIO_VOLUME_SPEED_MODE -> audioLabel(MbCanKnownAudioPropertyId.VOLUME_SPEED)
         AutomationSignalId.AUDIO_KEY_TONE_VOLUME -> audioLabel(MbCanKnownAudioPropertyId.VOLUME_KEY)
         AutomationSignalId.AUDIO_RADAR_ALARM_VOLUME -> audioLabel(MbCanKnownAudioPropertyId.VOLUME_RADAR)

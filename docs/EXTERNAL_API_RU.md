@@ -278,7 +278,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 16,
+  "catalogVersion": 17,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -336,7 +336,9 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **15** — отдельные окна камер `camd_window_8` / `9` / `4` / `5` /
+- `catalogVersion` (сейчас **17** — запись атмосферной подсветки `atmo_light_*` и шкалы
+  сигналов как у ГУ CFG 26/27/28; **16** — dual-source климат/ручник/подсветка/`door_open`;
+  **15** — отдельные окна камер `camd_window_8` / `9` / `4` / `5` /
   `0` / `1` / `3` (`on`, если этот id есть в STATUS `windows=`);
   **14** — загрузка ГУ `cpu_usage_percent` / `free_ram_percent` /
   `data_fill_percent` (опрос 4 с), действия `nav_home` / `nav_back` (класс `confirm`, тот же

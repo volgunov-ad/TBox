@@ -353,12 +353,15 @@ private fun CanCommandFields(
                 selected.allowedOperations.first()
             }
             onChange(
-                AutomationAction.CanCommand(
-                    bus = selected.bus,
-                    propertyId = selected.propertyId,
-                    operation = operation,
-                    value = selected.defaultValueFor(canMode),
-                ).let(AutomationCanValueCodec::withPortableKey),
+                AutomationCanValueCodec.withPortableKey(
+                    AutomationAction.CanCommand(
+                        bus = selected.bus,
+                        propertyId = selected.propertyId,
+                        operation = operation,
+                        value = selected.defaultValueFor(canMode),
+                    ),
+                    canMode,
+                ),
             )
         },
     )
@@ -382,7 +385,10 @@ private fun CanCommandFields(
             },
             onValueChange = {
                 onChange(
-                    AutomationCanValueCodec.withPortableKey(action.copy(operation = it, valueKey = null)),
+                    AutomationCanValueCodec.withPortableKey(
+                        action.copy(operation = it, valueKey = null),
+                        canMode,
+                    ),
                 )
             },
             modifier = Modifier.weight(1f),
@@ -408,6 +414,7 @@ private fun CanCommandFields(
                         onChange(
                             AutomationCanValueCodec.withPortableKey(
                                 action.copy(value = selectedValue, valueKey = null),
+                                canMode,
                             ),
                         )
                     },
@@ -1687,18 +1694,21 @@ private fun AddAutomationActionRow(
 
                         is AutomationCanCatalogEntry -> {
                             val entry = selected
-                            AutomationAction.CanCommand(
-                                bus = entry.bus,
-                                propertyId = entry.propertyId,
-                                operation = if (
-                                    AutomationCanOperation.SET in entry.allowedOperations
-                                ) {
-                                    AutomationCanOperation.SET
-                                } else {
-                                    entry.allowedOperations.first()
-                                },
-                                value = entry.defaultValueFor(canMode),
-                            ).let(AutomationCanValueCodec::withPortableKey)
+                            AutomationCanValueCodec.withPortableKey(
+                                AutomationAction.CanCommand(
+                                    bus = entry.bus,
+                                    propertyId = entry.propertyId,
+                                    operation = if (
+                                        AutomationCanOperation.SET in entry.allowedOperations
+                                    ) {
+                                        AutomationCanOperation.SET
+                                    } else {
+                                        entry.allowedOperations.first()
+                                    },
+                                    value = entry.defaultValueFor(canMode),
+                                ),
+                                canMode,
+                            )
                         }
 
                         else -> AutomationAction.Builtin(

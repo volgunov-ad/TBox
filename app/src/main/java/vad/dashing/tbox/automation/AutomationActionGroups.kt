@@ -4,6 +4,7 @@ import vad.dashing.tbox.ruEn
 
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 
 /**
  * User-facing group headers for the merged «Действия» picker (builtin + CAN).
@@ -153,6 +154,12 @@ fun canActionKeywords(bus: AutomationCanBus, propertyId: Int): List<String> = wh
         MbCanKnownVehiclePropertyId.ESP_OFF_SWITCH -> listOf("esp", "стабилизация", "занос")
         MbCanKnownVehiclePropertyId.LIGHTCONTROL -> listOf("фары", "свет", "режим", "габариты")
         MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT -> listOf("фонарь", "противотуманный", "свет")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT ->
+            listOf("атмо", "подсветка", "атмосферная", "режим")
+        MbCanOemVehiclePropertyId.BRIGHTNESS ->
+            listOf("атмо", "подсветка", "атмосферная", "яркость")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR ->
+            listOf("атмо", "подсветка", "атмосферная", "цвет")
         MbCanKnownVehiclePropertyId.DOOR_AUTO_LOCK -> listOf("замки", "двери", "запирание")
         MbCanKnownVehiclePropertyId.DOOR_IGNOFF_UNLOCK ->
             listOf("замки", "двери", "отпирание", "зажигание")
@@ -417,6 +424,9 @@ fun canActionGroup(bus: AutomationCanBus, propertyId: Int): AutomationActionGrou
         MbCanKnownVehiclePropertyId.HIGHBEAM_ADJUST,
         MbCanKnownVehiclePropertyId.TURN_FLASH_COUNT,
         MbCanKnownVehiclePropertyId.CHG_WIRELESS_SWITCH,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT,
+        MbCanOemVehiclePropertyId.BRIGHTNESS,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR,
         -> AutomationActionGroup.CAN_LIGHTS_LOCKS
 
         MbCanKnownVehiclePropertyId.FRONT_LEFT_SEAT_HEAT_VENT_SWITCH,

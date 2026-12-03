@@ -5,6 +5,7 @@ import vad.dashing.tbox.automation.AutomationCanBus
 import vad.dashing.tbox.automation.AutomationSignalId
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 
 /**
  * Russian voice phrases for External API `/v1/catalog` ([voiceAliasesRu]).
@@ -303,6 +304,21 @@ object ExternalApiVoiceAliasesRu {
         AutomationSignalId.HU_SCREEN_BRIGHTNESS to listOf(
             "яркость экрана",
             "какая яркость",
+        ),
+        AutomationSignalId.ATMO_LIGHT_MODE to listOf(
+            "атмоподсветка",
+            "атмосферная подсветка",
+            "режим подсветки",
+        ),
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS to listOf(
+            "яркость подсветки",
+            "яркость атмосферы",
+            "атмо яркость",
+        ),
+        AutomationSignalId.ATMO_LIGHT_COLOR to listOf(
+            "цвет подсветки",
+            "цвет атмосферы",
+            "атмо цвет",
         ),
         AutomationSignalId.HU_SOC_TEMPERATURE to listOf(
             "температура soc",
@@ -888,6 +904,21 @@ object ExternalApiVoiceAliasesRu {
         ),
         MbCanKnownVehiclePropertyId.LIGHTCONTROL to listOf("фары", "свет", "режим фар"),
         MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT to listOf("задний туман", "противотуманки"),
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT to listOf(
+            "атмоподсветка",
+            "атмосферная подсветка",
+            "режим подсветки",
+            "включи подсветку",
+            "выключи подсветку",
+        ),
+        MbCanOemVehiclePropertyId.BRIGHTNESS to listOf(
+            "яркость подсветки",
+            "яркость атмосферы",
+        ),
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR to listOf(
+            "цвет подсветки",
+            "цвет атмосферы",
+        ),
     )
 
     private val AUDIO_CAN_EXTRAS: Map<Int, List<String>> = mapOf(
