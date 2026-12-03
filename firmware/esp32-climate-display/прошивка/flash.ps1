@@ -1,4 +1,4 @@
-﻿# Прошивка Waveshare ESP32-S3-Touch-LCD-7. Запуск: Прошить.cmd [COMx]
+﻿# Flash Waveshare ESP32-S3-Touch-LCD-7. Launch: Прошить.cmd [COMx] (calls this ASCII-named script)
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 
