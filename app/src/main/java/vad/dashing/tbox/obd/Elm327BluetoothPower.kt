@@ -32,12 +32,9 @@ object Elm327BluetoothPower {
     fun isEnabled(): Boolean = adapterOrNull()?.isEnabled == true
 
     /**
-     * Request Bluetooth on and wait until [BluetoothAdapter.STATE_ON] or [timeoutMs].
-     * Returns true when Bluetooth is on.
-     */
-    /**
-     * Turn the radio on only when it stays off. A brief [isEnabled] false during our own
-     * page of a missing ELM must not call [BluetoothAdapter.enable] — that drops every ACL.
+     * Turn the radio on only when it stays off after [Elm327ReconnectPolicy.BT_OFF_SETTLE_MS].
+     * A brief [isEnabled] false during our own page of a missing ELM must not call
+     * [BluetoothAdapter.enable] — that drops every ACL. Returns true when Bluetooth is on.
      */
     @SuppressLint("MissingPermission")
     suspend fun ensureEnabled(context: Context, timeoutMs: Long = 20_000L): Boolean {
@@ -135,11 +132,8 @@ object Elm327BluetoothPower {
                 )
                 if (state == targetState) {
                     done.complete(true)
-                } else if (state == BluetoothAdapter.STATE_OFF &&
-                    targetState == BluetoothAdapter.STATE_ON
-                ) {
-                    // Still turning on from enable(); ignore OFF if we just requested ON.
                 }
+                // OFF while waiting for ON is ignored: enable() can report OFF before STATE_ON.
             }
         }
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)

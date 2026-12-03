@@ -70,15 +70,17 @@ fun DashboardWidgetItem(
     units: Boolean = true,
     dateTimeFormat: String = "",
     textColor: Color? = null,
-    backgroundColor: Color? = null
+    backgroundColor: Color? = null,
+    valueKey: String? = null,
 ) {
     val onlyText: Boolean
 
     val widgetHistory by dashboardManager.getWidgetHistoryFlow(widget.id).collectAsState()
 
-    val valueFlow = remember(widget.dataKey, widget.valueAccuracy, dateTimeFormat) {
+    val flowKey = valueKey ?: widget.dataKey
+    val valueFlow = remember(flowKey, widget.valueAccuracy, dateTimeFormat) {
         dataProvider.getValueFlow(
-            key = widget.dataKey,
+            key = flowKey,
             accuracy = widget.valueAccuracy,
             dateTimeFormat = dateTimeFormat,
         )

@@ -112,6 +112,7 @@ object UiIconCatalog {
             R.string.tab_car_settings,
             R.drawable.ic_tab_car_settings,
         )
+        addIcon("menu.tab.experiments", UiIconCategory.NAVIGATION, R.string.tab_experiments)
 
         addIcon(
             MAIN_SCREEN_SETTINGS,
@@ -176,6 +177,18 @@ object UiIconCatalog {
             UiIconCategory.NAVIGATION,
             R.string.data_title_app_list_widget,
             R.drawable.ic_widget_app_list,
+        )
+        addIcon(
+            "dashboard.system.nav_back",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_android_nav_back_widget,
+            R.drawable.ic_widget_nav_back,
+        )
+        addIcon(
+            "dashboard.system.nav_home",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_android_nav_home_widget,
+            R.drawable.ic_widget_nav_home,
         )
         addIcon("dashboard.vehicle.avh", UiIconCategory.VEHICLE, R.string.data_title_avh_widget, R.drawable.ic_widget_avh)
         addIcon("dashboard.vehicle.hdc", UiIconCategory.VEHICLE, R.string.data_title_hdc_widget, R.drawable.ic_widget_hdc)
@@ -518,6 +531,7 @@ object UiIconCatalog {
             Triple("volume.mute", R.drawable.ic_media_volume_mute, "MUTE"),
             Triple("volume.audio", R.drawable.ic_media_volume_audio, "AUDIO"),
             Triple("player.bluetooth", R.drawable.player_bluetooth, "BLUETOOTH"),
+            Triple("player.radio", R.drawable.player_head_unit_radio, "RADIO"),
             Triple("player.unknown", R.drawable.player_unknown, "UNKNOWN PLAYER"),
         ).forEach { (state, drawable, label) ->
             addIcon(

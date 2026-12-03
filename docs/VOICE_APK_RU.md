@@ -12,6 +12,7 @@ External HTTP API TBox Monitor. Целевая платформа MVP: **тол�
 | [EXTERNAL_API_RU.md](EXTERNAL_API_RU.md) | Контракт HTTP `/v1` |
 | [EXTERNAL_API_USER_GUIDE_RU.md](EXTERNAL_API_USER_GUIDE_RU.md) | Как включить API / токен |
 | [AUTOMATIONS_AI_JSON_GUIDE_RU.md](AUTOMATIONS_AI_JSON_GUIDE_RU.md) | JSON действий и сигналов |
+| [VOICE_AI_AGENT_RU.md](VOICE_AI_AGENT_RU.md) | Следующий слой: облачный/локальный ИИ-агент (дизайн) |
 
 ---
 
@@ -51,10 +52,10 @@ External HTTP API TBox Monitor. Целевая платформа MVP: **тол�
 3. Полностью офлайн STT/TTS/NLU; HTTP только localhost к Monitor.
 4. Активация: UI / wake-word (opt-in) / руль (opt-in) / Intent из Monitor.
 
-Вне MVP:
+Вне MVP (см. [VOICE_AI_AGENT_RU.md](VOICE_AI_AGENT_RU.md)):
 
 - телефон как клиент;
-- LLM / облако;
+- LLM / облако / локальный классификатор;
 - диалог «потеплее ещё» с длинной памятью (короткий относительный adjust — по возможности);
 - RuStore / свой OTA для Voice;
 - замена Vosk на Sherpa (пока не упрёмся в качество).
@@ -100,6 +101,11 @@ Extra (opt): source = ui | wake | hard_key | automation
 ```
 
 Поведение: поднять listening session (STT), как кнопка «Слушать».
+`MainActivity` — `singleTop`: повторный `LISTEN` приходит в `onNewIntent` и
+снова стартует сессию, а не переключает её выкл. `ListenActivity` экспортирован
+для Monitor на том же ГУ (жёсткая кнопка и автоматизации); он только пересылает
+`LISTEN` и не принимает настройки. Cleartext разрешён только для `127.0.0.1` /
+`localhost` (Monitor на ГУ). `android:allowBackup="false"`.
 
 ### 3.2. Builtin / действие автоматизации в Monitor
 
@@ -176,9 +182,23 @@ Extra (opt): source = ui | wake | hard_key | automation
 
 1. Normalize: lowercase, ё→е, пробелы, без пунктуации.
 2. Кандидаты: `voiceAliasesRu` + имена automations.
-3. Score: longest alias / token overlap + порог.
+3. Score: longest alias / token overlap + порог; для вопросов
+   («сколько», «какая», …) — небольшой boost сигналам; для run
+   («запусти», «включи», «выполни», …) — boost автоматизациям.
 4. Приоритет: run automation → invoke → query signal.
-5. Relative «потеплее» — после MVP core, если останется время (GET → ± → invoke).
+5. **Invoke из матчера** для `open_main_screen`, `can_command` **с** `write` и
+   builtins, у которых либо есть `write`, либо действие само по себе без
+   параметров (`media_next`, пауза круиза, …). Builtins с параметрами без `write`
+   (`set_phone_volume`, `camd_recorder`, `dcl_set_smart_acc`, …) и
+   `start_vad_voice` (сам себя) не выбираются — иначе ушёл бы `intValue=0` /
+   `boolValue=false`. `launch_application`, `http_request`, `delay` тоже нет.
+   Слоты: `VoiceSlotParser` (в том числе «двадцать два», «сто пятьдесят») +
+   `VoiceInvokePlanner`. Для `kind=options` (окна, люк, сиденья) «открой»/«вкл»
+   → open / 100% / первое не-off, «закрой»/«выкл» → close / 0% / off, относительный
+   шаг — по индексу списка. Выключенные автоматизации не матчатся.
+6. Relative «потеплее» / «тише» / «ярче» / wifi / cruise — **сделано** (этап F +
+   хвосты); «ещё» повторяет последний relative adjust (~60 с). Cloud
+   `invoke_action` умеет can_command+write и value/delta.
 
 ---
 
@@ -221,7 +241,7 @@ Gradle-задачами `:voice:fetchTtsModel` / `:voice:fetchSttModel` при `
 |---|------|-----|----------|
 | 0 | План + решения | docs | **сделано** |
 | 1 | Каркас `:voice` APK, настройки host/port/token, health | voice | **сделано** |
-| 2 | Catalog cache + NLU + unit-тесты фраз | voice | **сделано** |
+| 2 | Catalog cache + NLU + unit-тесты фраз | voice | **сделано** (полировка aliases + skip can_command в матчере) |
 | 3 | Signals query → текст на экране | voice | **сделано** (кнопка «Выполнить фразу») |
 | 4 | Piper TTS bundle | voice | **сделано** (Irina int8 + sherpa-onnx; озвучка ответа) |
 | 5 | Vosk STT + кнопка «Слушать» | voice | **сделано** (PTT → NLU → TTS) |
@@ -230,6 +250,12 @@ Gradle-задачами `:voice:fetchTtsModel` / `:voice:fetchSttModel` при `
 | 8 | Настройка кнопки руля (Monitor→Intent) | app(+voice) | вкл/выбор/выкл, default выкл |
 | 9 | Wake-word opt-in | voice | своё слово, default выкл; расход батареи/CPU ок на ГУ |
 | 10 | Полевая полировка | оба | ошибки сети, sentinel −40, audio focus |
+| B | Облачные настройки ИИ (пресет/ключ/модель/`/models`) | voice | **сделано** |
+| C | Cloud tool-calling поверх каталога | voice | **сделано** ([VOICE_AI_AGENT_RU.md](VOICE_AI_AGENT_RU.md)) |
+| D | Уточняющий follow-up (1 раунд) | voice | **сделано** |
+| G | Длинные свободные ответы + chunked Piper | voice | **сделано** |
+| E | Локальный офлайн-классификатор (n-gram) | voice | **сделано** |
+| F | Слоты: потеплее / тише / can_command | voice | **сделано** (+ cloud/brightness/wifi/cruise/«ещё»/encrypted key) |
 
 Этапы 7–9 не откладывать «на потом после MVP»: они в scope; порядок после
 рабочего PTT-цикла (1–6).

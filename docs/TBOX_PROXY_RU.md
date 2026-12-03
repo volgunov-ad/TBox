@@ -78,6 +78,142 @@ TBox — **составное** USB-устройство: системный **R
 
 TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell на самом ГУ; к TBox по USB используйте USB-режим.
 
+### Подключение TBox к ПК по USB (диагностика 01.12.2026)
+
+Два экземпляра TBox (`VID_2949` Neoway, `PID_8401`, `MDM9607-MTP`, `bcdDevice 0318`, 8 интерфейсов)
+отличаются **сетевым интерфейсом** — от этого зависит, работает ли ethernet на ПК:
+
+| | TBox из машины (`SN 38851711`) | TBox со стенда (`SN 96071A5F`) |
+|---|---|---|
+| `1:0` / `1:1` | `E0/01/03` (**RNDIS**, IAD) + `0A/00/00` CDC-Data | `02/06/00` — **CDC ECM** (bus-reported `CDC ECM`), без CDC-Data |
+| `1:5` | `FF/42/01` ADB | `FF/42/01` ADB |
+| Остальные | `FF/00/00` ×3, `FF/FF/FF` ×2 | `FF/00/00` ×4, `FF/FF/FF` ×2 (`MI_07` = `FF/FF/FF`) |
+| ГУ (Android) | `rndis_host` → `usb0 192.168.225.x` | работает и так |
+| Windows 10 1909 | RNDIS → `usb_rndis6x`/`usbrndis6`, ethernet был | **ECM не поддерживается** → сетевой интерфейс не поднимается |
+
+Что наблюдалось на ПК (Windows 10.0.18363) со стендовым TBox `96071A5F`:
+
+- `MI_00` (`02/06/00`) Windows по compatible-ID `USB\Class_02&SubClass_06` подменяет RNDIS-драйвером
+  (`oem163.inf` = `mydtloem.inf`, секция `RNDIS.NT.5.1` → `usbrndis6` / `usb80236.sys`, rank `0x80ff2000`,
+  «Not digitally signed»). Драйвер стартует с ошибкой: **код 10**, `ProblemStatus 0xC0000001`,
+  Kernel-PnP 411; адаптер «Подключение по локальной сети 3» без MAC и без состояния. Мастер
+  «Обновить драйвер» (23:02) был отменён (`ERROR_CANCELLED`), в папке
+  `Downloads\41xxx-45xxx_Windows_Driver_Installer_Package` одни каталоги без INF — выбрать не из чего.
+- `MI_07` (`FF/FF/FF`) — в хранилище есть Qualcomm `innosnet.inf` 1.0.7.9 (`oem161`/`oem165`) с ID
+  `USB\VID_2949&PID_8401&MI_07` → сервис `qcusbnet` (`innosusbnet.sys`, NDIS 5.1), адаптер
+  **«Ethernet 3» = NEOWAY HS-USB WWAN Adapter 8401** ставится без ошибки, но **линка нет** (`Disconnected`,
+  `LinkSpeed 0`, APIPA `169.254.62.78` Tentative; NDIS 10317 «Network Interface deleted while PNP Device
+  still exists» в 22:59:52). Это второй по счёту сетевой интерфейс модема (в машинном TBox его нет),
+  в конфигурации MTP он не активен — считать его рабочим путём нельзя.
+- `MI_02/03/04/06` (`FF/00/00`) — код 28, драйверов нет; не критично (диагностические/AT).
+- ADB `MI_05` (`winusb.inf`, `ADB.NT`) — ОК, но `adb devices` показывает **`offline`**. Трассировка
+  adb-сервера с ПК (`ADB_TRACE=usb,transport,auth`, 01.12.2026 23:32): USB-хэндл `MI_05` открывается,
+  пакет `CNXN` (`arg0=0x1000001`, len 291) **записывается**, но ответа нет — ни `AUTH` (не авторизация),
+  ни ответного `CNXN`; через ~1,6 с `BlockingConnectionAdapter: stopping` → `offline`, цикл повторяется.
+  `adb kill-server`/`start-server` не помогает. **Физическое переподключение USB (23:38, `LastArrivalDate`
+  обновился, интерфейсы перечислились заново) не помогло**: тот же `CNXN` без ответа; в первой попытке
+  чтения `AdbReadEndpointSync failed … (31)` = **`ERROR_GEN_FAILURE`** («Устройство, подключённое к системе,
+  не работает») — **мгновенно после записи `CNXN`**, а `(995)` появляется только на отмене чтения самим
+  адаптером. `adb reconnect offline` — то же.
+- **Второй TBox (тот же стендовый `96071A5F`, но в конфигурации `PID_7252`, serial `123456789ABCD`:
+  `MI_00` CDC ECM, `MI_02/04` CDC Serial → COM9/COM10, `MI_06/07` Marvell DIAG/DEBUG, `MI_08` `Neoway`
+  `FF/42/01` ADB) — та же картина: `offline`, `CNXN` записан, первое чтение `(31)`.** Оба TBox на ГУ
+  (Qualcomm) работают, на этом ПК — нет. Это **не** adbd и не ключ: ранее сделанный вывод «adbd завис»
+  был неверным.
+- Что проверено на ПК и исключено: драйвер ADB-интерфейса (`winusb.inf`, `FF/42/01`, GUID
+  `{F72FE0D4-…}` один), реестр (`Device Parameters` чистые, `ConfigFlags 0`), class/device фильтры
+  (`UpperFilters`/`LowerFilters` пусты), `libusb0`/`FlashUSB` остановлены и никому не привязаны,
+  глобальный USB-фильтр VirtualBox пуст (`<USBDeviceFilters/>`), обновлений Windows с 06.2021 нет,
+  ошибок USB-стека в `System` нет. Серверы adb **36.0.0** (SDK, scrcpy) и **37.0.1** (`D:\Tools\platform-tools`)
+  на отдельных портах — одинаково `offline` (37.0.1 за 5 с устройство даже не нашёл).
+- **Решающая проверка: AT-команда `AT` на COM9/COM10 (CDC Serial, `usbser.sys`) → `IOException`
+  «Устройство, подключённое к системе, не работает» (та же ошибка 31).** То есть падают **любые**
+  bulk/interrupt transfers устройства, а control (дескрипторы, enumeration) проходят — это не WinUSB
+  и не adb, а **USB-канал между TBox и хост-контроллером**.
+- TBox подключён напрямую (без хаба) к `USB\ROOT_HUB20\4&1A43899B&0` → **AMD xHCI `PCI\VEN_1002&DEV_4396`
+  (USB 3.0)**. На плате есть и EHCI (`DEV_4397`/`4399`) — другие физические порты. На ПК также
+  установлен `VBoxUSBMon` (`VBoxUSBMon.sys`, SYSTEM_START, RUNNING, обновлён 17.10.2025; VirtualBox 7.2.4,
+  Nox) — глобальный фильтр пуст, но драйвер в IRP-цепочке; остановить без администратора нельзя
+  (`sc stop` → ошибка 5). `USB selective suspend` в схеме питания включён (`0x1`).
+
+  **Итог 02.12.2026: `offline` с ПК на обоих TBox — проблема физического USB-порта на этом ПК**
+  (AMD xHCI `DEV_4396`, порт `ROOT_HUB20\4&1A43899B`: enumeration проходит, bulk/interrupt STALL),
+  не TBox и не adbd. **Подтверждено: после переключения TBox в другой порт (через USB-хаб/накопитель,
+  `ROOT_HUB20\4&1622FF0`) тот же TBox сразу стал `device`**, авторизация не потребовалась (на TBox
+  `ro.adb.secure` отсутствует, shell — `uid=0(root)`). Что проверить при повторении: (а) другой
+  физический USB-порт, желательно USB 2.0 (EHCI); (б) без удлинителя, другой кабель; (в) от
+  администратора `sc stop VBoxUSBMon` (`VBoxUSBMon.sys` RUNNING с 17.10.2025); (г) выключить
+  «Временное отключение USB-порта» в схеме питания; (д) внешний USB 2.0-хаб с питанием. После любого
+  изменения — `adb kill-server; adb start-server; adb devices`.
+- **TBox сам периодически перезагружается** (известная проблема модуля): при этом adb уходит в
+  `offline` на ~10–20 с, `LastArrivalDate` обновляется, `/data/local/tmp` очищается (tmpfs) —
+  скрипты туда класть бессмысленно, выполнять команды inline или через `adb shell sh -c`.
+- **TBox — не Android, а OpenWrt 21.02** (`OW21.02_asr1803n725_rls211__20230812_00_52`, kernel 5.4.195,
+  armv7l, ASR1803): нет `base64`, `stat`, `od`, `getprop` (свойства Android отсутствуют), `/bin/sh` —
+  busybox/ash, круглые скобки в inline-команде — `syntax error`. `/etc/profile` OpenWrt, `TERM=linux`,
+  **`/bin/ls` красит вывод цветом даже без tty** (`ESC[1;32m…ESC[0m`) — см. §MCU log в
+   `TBOX_REMOTE_CONTROL_RU.md` (`ls --color=never`). На ГУ подключение работает потому, что Monitor
+   использует свою пару (`AdbAuthKeys.loadOrCreate(directory)` в `adbcore`).
+ - **UDP до TBox с ПК в конфигурации `PID_7252` не идёт (02.12.2026).** ADB-канал при этом жив
+   (`123456789ABCD device`, root shell), но сетевого пути нет: RNDIS-адаптер `MI_00`
+   (`USB\VID_2949&PID_7252&MI_00`, `rndismp`/`usb_8023`, «Подключение по локальной сети 4») в
+   **`CM_PROB_FAILED_START`**, IPv4 `192.168.225.x` на ПК нет, маршрут к `192.168.225.1` уходит в
+   default route (`192.168.1.1`), `ping` — 100 % потерь. На самом TBox `br-lan 192.168.225.1/24`
+   поднят, но `NO-CARRIER`; `gate` слушает UDP `0.0.0.0:50047` (и `50032…50056`). Проверено
+   с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
+   (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
+   TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
+   Поэтому CRT-чтение с этого стенда в конфигурации ECM не проходит. Вкладка «Эксперименты» → hex-поле шлёт
+   только vctrl: ровно 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`). GetDid `0x47`
+   туда не кладётся — три байта `01 02 20` оставляют «Отправить» выключенной. На CRT 3.3.9 этого блока
+   cmd `0x47` ещё и invalid (`TBOX_REMOTE_CONTROL_RU.md` §4.2): `tbox_crt_did_probe.py --did 220`
+   ответа не получает даже при живом UDP. Значение `0x220` видно в mculog после vctrl, если keystate ON.
+
+**RNDIS на стенде `96071A5F` / `PID_8401` (02.12.2026, вечер).** Пока гаджет в `ecm,serial,ffs,diag,rmnet`,
+шина называет `MI_00` CDC ECM (`Class_02&SubClass_06`), а Windows вешает `usbrndis6` (`oem163.inf`) —
+код 10, `CM_PROB_FAILED_START`. Состав переключается из root shell, не AT-командой. Скрипт надо
+запускать через `setsid` (обычный `nohup … &` adbd гасит вместе с сессией; `adb push` длинного файла
+на этом канале зависает): `echo 0 > /sys/class/android_usb/android0/enable`, затем
+`echo rndis,serial,ffs,diag,rmnet > …/functions`, `echo 1 > …/enable`, `ip link set rndis0 up`,
+`ip link set rndis0 master bridge0`. После этого `bridge0` `192.168.225.1/24` в `LOWER_UP`,
+bus-reported desc становится `RNDIS`, но узел Windows остаётся в коде 43, пока его не выключить
+и включить с правами администратора (`Disable-PnpDevice` / `Enable-PnpDevice`). Дальше адаптер
+«Remote NDIS…» (**Ethernet 4**) Up, DHCP `192.168.225.32/24`, пинг 1–2 мс, DNS `192.168.225.1:53`
+отвечает. CRT cmd `0x01` (payload `00 00`) отвечает с порта **50035**: `CRT version 3.3.9`.
+
+Выбор состава при загрузке — `/data/usb/boot_hsusb_composition`, функция `run_9607`:
+`nwy_config -r usb`. Код 0 → `rndis,…` и `f_rndis/wceis=1`; код 1 и любой другой → `ecm,…`.
+На этом сеансе `-r usb` напечатал уже выставленную строку `rndis,…` и вернул **1**, то есть
+следующая загрузка снова включит ECM и драйвер Windows опять получит код 10. `nwy_config -w`
+интерактивный, постоянную запись режима в этом сеансе не делали.
+
+Вывод: «раньше ethernet с TBox работал» относится к **машинному** TBox (`38851711`, RNDIS; 15.09.2026 его
+интерфейсы с порта `6&21801C3C` были удалены из `setupapi.dev.log`). Стендовый `96071A5F` — другой
+экземпляр с CDC ECM, для Windows 10 нужен сторонний ECM-драйвер (штатный CDC-ECM появился только в
+Windows 11 22H2; пакеты Neoway/Qualcomm `41xxx-45xxx` в `Downloads` пустые). Обходные пути с ПК:
+
+1. Авторизовать ключ ПК через ГУ: Monitor на ГУ → вкладка «ADB» → режим **USB** → «Подключить» к TBox;
+   поле «Команда» выполняет shell на TBox (`AdbRepository.execute`; shell там читал `/ydsdata/...`,
+   т.е. права достаточно высокие — проверить `id`). Ключ ПК — это открытый ключ `~/.android/adbkey.pub`
+   (одна строка). Записать его на TBox в одну строку (пример для поля «Команда»; `<KEY>` — содержимое
+   `adbkey.pub` без переноса):
+   `echo '<KEY>' >> /data/misc/adb/adb_keys && chmod 640 /data/misc/adb/adb_keys && chown system:system /data/misc/adb/adb_keys; cat /data/misc/adb/adb_keys`.
+   Затем на ПК `adb kill-server; adb start-server` (или переподключить USB) — `96071a5f` должен стать `device`.
+   Тот же путь работает и для машинного TBox (`38851711`), если нужен доступ с ПК по USB.
+   Права shell на TBox (`id`) и текущее содержимое `adb_keys` заранее не проверены — это первый
+   шаг при выполнении.
+2. Перевести гаджет в RNDIS из shell (`rndis,serial,ffs,diag,rmnet` + `rndis0` в `bridge0`) и
+   перезапустить узел Windows — сделано 02.12.2026, см. «RNDIS на стенде» выше. Постоянно это
+   включает `nwy_config -r usb` с кодом 0 в `run_9607`; сейчас код 1, после перезагрузки снова ECM.
+3. Поставить на Windows сторонний CDC-ECM драйвер (пакет Neoway целиком, не пустые каталоги) и
+  вручную привязать его к `MI_00` вместо `mydtloem.inf`.
+
+Команды диагностики на ПК: `Get-PnpDevice -PresentOnly | ? InstanceId -match 'VID_2949'`,
+`Get-PnpDeviceProperty -InstanceId <id> -KeyName DEVPKEY_Device_BusReportedDeviceDesc,DEVPKEY_Device_ProblemStatus`,
+`Get-NetAdapter -IncludeHidden`, `Get-WinEvent -LogName Microsoft-Windows-Kernel-PnP/Configuration`,
+`C:\Windows\INF\setupapi.dev.log` (блоки `>>> [Device Install …]`). На ГУ классы интерфейсов:
+`cat /sys/bus/usb/devices/<port>/*:1.*/bInterfaceClass` (`e0/01/03` = RNDIS, `02/06/00` = ECM).
+
 ---
 
 ## Формат пакета (`TboxProtocol`)
@@ -206,41 +342,79 @@ APP шлёт удалённое управление как CRT `0x26` с кад
 | `0x32…0x3A` | *(без имени)* | PACK | `0x37`/`0x39` — отдельные handlers |
 | `0x64`/`0x65`/`0x67` | *(без имени)* | PACK | `0x66` — DEFAULT |
 
-**MCU firmware (`TBOX_VP.bin`, 1 MiB):** образ VP на **RH850F1K** (`R7F7015813`),
+**Коррекция 02.12.2026 (наш образ `JX65_CL`/AP_NEOWAY, md5 `bbd6bd28…`, и `JX65_N725`):** колонка
+«Имя (proto)» выше — из protobuf-таблицы **третьей прошивки** (tbox_bot). В нашем образе имена
+`RemoteControlCmdType` привязаны к числам **иначе и совпадают с VP-типами**: `case 0x0` читает
+`EngineParameter`, **`case 0x2` читает `LockParameter`** (`cmd+0x1c` → байт `[0x10]` → `frame[1]`),
+`0x3`/`0x39` — общий handler, `0x1a`/`0x1b` — AutoAir/Scene booking. Веток `0x14`/`0x20` в
+`recv_cmd_vctrl` **нет вообще** (DEFAULT = `return`). PACK в нашем образе: `0x0–0x9, 0xa, 0xb, 0xe,
+0xf, 0x11, 0x12, 0x15–0x1b, 0x32–0x36, 0x38, 0x39, 0x3a`; `IsValid` = `0x00…0x1F, 0x32…0x3B,
+0x64…0x67, 200…201`. Детали и как TSP-команда доходит до MCU —
+[TBOX_REMOTE_CONTROL_RU.md](TBOX_REMOTE_CONTROL_RU.md) §3.3.
+
+**MCU firmware (`TBOX_VP.bin`, 1 MiB):** образ VP на **RH850F1K** (`R7F7015813`),
 стек `Core_V3_0_10` / JX65 (`CanFD/rscan`, CanTp, Dcm). Копия:
 `ydsdata/bakup/TBOX_VP.bin` (= `D:\Tools\1\Dashing\CAN\TBOX_VP.bin`).
 
-Кадр 45 байт кладётся в `buf+5`; switch по `frame[0]` (`cmp ≤0x3A`, JT `@0x9E008`).
+**VPswitch идёт по СВОИМ типам**, не по `RemoteControlCmdType`: `0x00` ENGINE,
+`0x02` LOCK, `0x03` FIND, `0x04` WINDOWS, `0x05` ROOF/DWM, `0x06` SEAT, `0x0A` PUR,
+`0x18`/`0x1A`/`0x1B` SCENE, `0x32` STEERING, `0x34` STERILIZE, `0x35`/`0x36` REPID,
+`0x38`/`0x39`/`0x3A` windows-all. EXEC — `FUN_0009dfc6` (JT `@0x9e008`, 59 веток),
+CHECK — `FUN_0009ec5c` (JT `@0x9ec98`), RESULT — `FUN_0009fbde` (JT `@0x9fc3e`),
+state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полный разбор:
+[TBOX_REMOTE_CONTROL_RU.md](TBOX_REMOTE_CONTROL_RU.md).
 
-| Opcode | MCU handler | Наблюдение |
-|--------|-------------|------------|
-| `0x02` FRONT_LIGHT | active | Com **`0x183`** → IPdu **`0x39`** → CAN **`0x315`** bits `[10:11]`; param`1`→val`1`, param`0`→val`2` |
-| `0x14` LOCK | **nop** (`dispose`) | как APP DEFAULT; BLE — отдельный remap |
-| `0x20` ENGINE | **nop** на этом path | лог `VCTRL_TYPE_ENGINE` есть у handler `0x00` / BLE |
-| `0x00…0x0A`, `0x18`, `0x1A`, `0x1E`, `0x32…36/38…3A` | active | Com ids кластера `0x180…0x1C2` |
-| прочие named | shared dispose | см. `CrtVctrlProtocol.MCU_ACTIVE_OPCODES` |
+| VP type | MCU handler | Com/DID | Наблюдение |
+|---------|-------------|---------|------------|
+| `0x00` ENGINE | active | **`0x189`** ← `1` ON / `2` OFF | `[1]==1` → ON; иначе OFF; CHECK ждёт `0x33` |
+| `0x02` LOCK | **active** | **`0x183`** ← `1` unlock / `2` lock + `0x18b` ← `~v` | `[1]`: `1`=unlock, `0`=lock; CHECK ждёт `0xe6` |
+| `0x02` FRONT_LIGHT (APP) | active | **`0x183`** → IPdu **`0x39`** → CAN **`0x315`** bits `[10:11]`; param`1`→val`1`, param`0`→val`2` | тот же DID, что и LOCK (в VP `0x02` = LOCK) |
+| `0x03` FIND | active | `0x187` ← 1 | |
+| `0x04` WINDOWS | active | `0x180/0x181/0x184/0x185` | |
+| `0x05` ROOF/DWM | active | `0x182` | |
+| `0x06` SEAT | active | `0x186` | |
+| `0x0A` PUR/FAN | active | `0x18e` | |
+| `0x1B` SCENE | active | `0x1c1` | |
+| `0x32` STEERING | active | `0x1bb/0x1bc` → `0x1c2` | |
+| `0x34` STERILIZE | active | `0x1be` | |
+| `0x35`/`0x36` REPID | active | `0x191`/`0x194` | |
+| APP `0x14` LOCK / `0x20` ENGINE (tbox_bot) | **нет такой ветки** | — | в нашем APP таких case нет (DEFAULT, `return`); в нашем образе TSP `0x02` = LOCK = VP `0x02` (см. коррекцию выше) |
 
-### FRONT_LIGHT → Com / CAN (VP Com-таблицы)
+Условия VP перед EXEC: CAN NM wakeup → напряжение (`FUN_0009db92`) → **Remote Mode**
+(`FUN_0009dbda`, DID `0x220` ∈ {1,2} в образе машины `21DA…`; иначе `CTRL_NOREMOTEMODE` `0x6f`) → keystate.
+**Вывод:** для LOCK/ENGINE ГУ должен слать CRT `0x26` **напрямую** с VP-типами
+(`[0]=0x02`/`0x00`, `[1]=1/0`), минуя APP jump table (`recv_cmd_vctrl`).
+
+### Тип `0x02` → Com `0x183` / CAN `0x315` — это **LOCK**, не FRONT_LIGHT
 
 В `TBOX_VP.bin` нет ASCII-имён `Com_Tx_*` (символы сострижены). Привязка по
 дескриптору сигнала и таблице IPdu:
 
 | Поле | Значение | Где в образе |
 |------|----------|--------------|
-| Logical name | **`FRONT_LIGHT`** (= VCTL opcode / `RemoteControlCmdType`) | — |
-| ComSignalId | **`0x183`** | handler `@0x9E264` (`MOVEA`); record `@0x6d640`; ptr table `@0x71a48[0x183]`→`@0x6d648` |
+| VP type | **`0x02`** = LOCK (RESULT-ветка `0x386` = `"[BLE][VCTL] lock ctrl success"`) | EXEC case `0x26c` (`@0x9e274`) |
+| ComSignalId | **`0x183`** | `MOVEA 0x183` в EXEC; record `@0x6d640`; ptr table `@0x71a48[0x183]`→`@0x6d648` |
 | ComIPduHandleId | **`0x39`** | поле record+0 |
 | Bit layout | start **10**, end **11**, len **2** | record+8…+12 |
 | CAN ID / DLC | **`0x315`**, DLC **8** | Com IPdu table `@0x6307c` entry `[0x39]` (+28 = CanId) |
-| Values | on=`1`, off=`2` | VCTL param `@[9]` → Com set |
+| Values | `[1]=1`→**`0x183←1` (UNLOCK)**, `[1]=0`→**`0x183←2` (LOCK)**; затем `0x18b ← ~v` | EXEC `local_34[0]` = кадр `[1]` |
+
+**Внимание:** в protobuf-таблице третьей прошивки (tbox_bot) `0x02` = `FRONT_LIGHT`, но в **нашем**
+образе APP `case 0x2` читает `LockParameter`, а VP трактует тип `0x02` как **LOCK** — TSP и VP здесь
+согласованы. Исторические Monitor `ACTION_OPEN`/`ACTION_CLOSE` (`frame[9]=1`/`0`) реально управляют
+**центральным замком** (unlock/lock), а не светом: VP читает параметр из `frame[1]`, а в `frame[9]`
+попадал `0` → обе команды уходили как LOCK. CHECK ждёт DID `0xe6` (состояние замков).
 
 Соседи того же IPdu `0x39` / CAN `0x315` (другие VCTL Com ids): `0x181…0x18b`
 (биты 3…63). IPdu `0x38` → CAN `0x301` (только `0x180`); `0x3A` → CAN `0x320`.
 
-В MCU также VCTL-логи `lock/windows/dwm/trunk/findcar/engine ctrl success` (в т.ч. BLE
-`recv_BleVctrlCmd`, JT 1…0x16). Предварительный разбор CRT `0x15`/`0x16` — в
-`D:\Tools\1\Dashing\CAN\`; старый `TBOX_VP_bin_analysis.md` ошибочно считал образ
-«дампом» и частоту байт `0x10…0x17` командами CRT.
+BLE-путь: `FUN_0009cae8` (`[APP]recv BleVctrlCmd:%d`) remap 1→`[0]=2,[9]=0` (unlock),
+2→`[0]=2,[9]=1` (lock), 3→`[0]=0,[9]=1` (engine on), 4→`[0]=0,[9]=0` (off), 5→`03`, 7/8→`04`,
+9/10→`05`, 11/12→`08`, 21→`35`, 22→`36`; `DAT_febf6822 = 2` (source = BLE), далее тот же ring и
+state machine, тот же шлюз DID `0x220`. Ключи/numlist для BLE-модуля: APP → VP по CRT `0x2A`
+(`app_ap_to_vp`), VP → MCU `0x46`/`0x0c` — [TBOX_REMOTE_CONTROL_RU.md](TBOX_REMOTE_CONTROL_RU.md) §3.4.
+Предварительный разбор CRT `0x15`/`0x16` — в `D:\Tools\1\Dashing\CAN\`;
+старый `TBOX_VP_bin_analysis.md` ошибочно считал образ «дампом».
 
 ---
 
@@ -341,6 +515,22 @@ onDataReceived → поток tbox-packet-processor → responseWork(packet)
 
 - Периодический `MDC 0x07` каждые **5 с**; после 2 пропусков — сброс `netState`.
 - APN — каждые **10 с** при регистрации в домашней/роуминговой сети.
+
+### Облачный канал TBox (TSP) — частная APN, не VPN (02.12.2026)
+
+Серверы телематики Chery/Jetour (TSP) адресуются приватными `10.2.x.x`: в конфиге
+`/ydsdata/appdata/yds_app_stm.conf` вписан `10.2.3.100`, фактически APP берёт адрес из DID
+(`[APP][STM]re_tspIp:tsp1:10.2.14.152`, машинный `app_info.log.2`, 19.11.2025) и подключается
+к MQTT `MQ_TSP mosquitto_connect_async res=0 ip=10.2.14.152 port=9001`. Это **не VPN-туннель**:
+на TBox нет ни `tun`/`ppp`/`wg`-интерфейса, ни соответствующих процессов — только модемные
+`ccinet0…7` (ASR1803, в машинных логах — `rmnet_data0/1`). Модем держит **два PDP-контекста**,
+оба с адресами из `10.x`, выданными оператором: `rmnet_data0` `10.59.197.136` (gw `10.59.197.137`,
+«APN1») и `rmnet_data1` `10.50.197.222` (gw `10.50.197.221`, «APN2»), DNS `85.249.22.248`
+(`arm_debug.log`, 12.11.2025). Т.е. SIM TBox — корпоративная с **частной APN** (Carrier Private
+Network): пакеты к TSP уходят в сеть оператора и доходят до `10.2.x.x` только изнутри неё;
+из интернета эти адреса недоступны, и с ГУ/ПК до них пути нет. APN по умолчанию на модуле —
+`cmnet` (`/etc/config/wan_default`, `auto_apn 1`), плюс профили `ims` и `chl_agent`; на стенде
+(без SIM) все `ccinet` `down`, маршрут только `192.168.225.0/24 dev br-lan`.
 
 ---
 

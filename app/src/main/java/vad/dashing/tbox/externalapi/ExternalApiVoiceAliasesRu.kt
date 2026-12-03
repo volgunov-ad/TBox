@@ -121,20 +121,273 @@ object ExternalApiVoiceAliasesRu {
         AutomationSignalId.CURRENT_FUEL_CONSUMPTION to listOf(
             "расход",
             "текущий расход",
+            "какой расход",
+            "мгновенный расход",
         ),
         AutomationSignalId.ODOMETER_KM to listOf(
             "пробег",
             "одометр",
+            "общий пробег",
+        ),
+        AutomationSignalId.DISTANCE_TO_MAINTENANCE_KM to listOf(
+            "до то",
+            "до обслуживания",
+            "осталось до то",
+            "пробег до то",
         ),
         AutomationSignalId.VOLTAGE to listOf(
             "напряжение",
             "аккумулятор",
             "заряд акб",
+            "напряжение бортовой сети",
         ),
         AutomationSignalId.GEAR_MODE to listOf(
             "передача",
             "селектор",
             "prnd",
+            "какая передача",
+        ),
+        AutomationSignalId.CRUISE_SET_SPEED to listOf(
+            "уставка круиза",
+            "скорость круиза",
+            "круиз скорость",
+        ),
+        AutomationSignalId.ACC_STATUS to listOf(
+            "статус acc",
+            "состояние acc",
+            "адаптивный круиз",
+        ),
+        AutomationSignalId.ACC_CRUISE_STATE to listOf(
+            "состояние круиза acc",
+            "круиз acc",
+        ),
+        AutomationSignalId.CCS_CRUISE_STATE to listOf(
+            "состояние круиза ccs",
+            "обычный круиз",
+        ),
+        AutomationSignalId.DRIVE_MODE to listOf(
+            "режим езды",
+            "драйв мод",
+            "какой режим",
+        ),
+        AutomationSignalId.HIGH_BEAM to listOf(
+            "дальний свет",
+            "дальний",
+        ),
+        AutomationSignalId.HEADLIGHT_MODE to listOf(
+            "режим фар",
+            "свет фар",
+            "фары",
+        ),
+        AutomationSignalId.STEERING_WHEEL_HEAT to listOf(
+            "подогрев руля",
+            "обогрев руля",
+            "руль греется",
+        ),
+        AutomationSignalId.FRONT_LEFT_SEAT_MODE to listOf(
+            "сиденье водителя",
+            "подогрев водителя",
+            "вентиляция водителя",
+            "подогрев сиденья",
+            "обогрев сиденья",
+        ),
+        AutomationSignalId.FRONT_RIGHT_SEAT_MODE to listOf(
+            "сиденье пассажира",
+            "подогрев пассажира",
+            "вентиляция пассажира",
+            "обогрев сиденья пассажира",
+        ),
+        AutomationSignalId.REAR_LEFT_SEAT_MODE to listOf(
+            "заднее левое сиденье",
+            "подогрев заднего левого сиденья",
+        ),
+        AutomationSignalId.REAR_RIGHT_SEAT_MODE to listOf(
+            "заднее правое сиденье",
+            "подогрев заднего правого сиденья",
+        ),
+        AutomationSignalId.FRONT_LEFT_WHEEL_PRESSURE to listOf(
+            "давление левое переднее",
+            "давление переднее левое",
+        ),
+        AutomationSignalId.FRONT_RIGHT_WHEEL_PRESSURE to listOf(
+            "давление правое переднее",
+            "давление переднее правое",
+        ),
+        AutomationSignalId.REAR_LEFT_WHEEL_PRESSURE to listOf(
+            "давление левое заднее",
+            "давление заднее левое",
+        ),
+        AutomationSignalId.REAR_RIGHT_WHEEL_PRESSURE to listOf(
+            "давление правое заднее",
+            "давление заднее правое",
+        ),
+        AutomationSignalId.DOOR_FRONT_LEFT to listOf(
+            "дверь водителя",
+            "передняя левая дверь",
+        ),
+        AutomationSignalId.DOOR_FRONT_RIGHT to listOf(
+            "дверь пассажира",
+            "передняя правая дверь",
+        ),
+        AutomationSignalId.DOOR_REAR_LEFT to listOf(
+            "задняя левая дверь",
+        ),
+        AutomationSignalId.DOOR_REAR_RIGHT to listOf(
+            "задняя правая дверь",
+        ),
+        AutomationSignalId.TRUNK_DOOR to listOf(
+            "багажник открыт",
+            "дверь багажника",
+            "состояние багажника",
+        ),
+        AutomationSignalId.SUNROOF to listOf(
+            "люк",
+            "состояние люка",
+            "люк открыт",
+        ),
+        AutomationSignalId.WINDOW_FRONT_LEFT to listOf(
+            "окно водителя",
+            "стекло водителя",
+        ),
+        AutomationSignalId.WINDOW_FRONT_RIGHT to listOf(
+            "окно пассажира",
+            "стекло пассажира",
+        ),
+        AutomationSignalId.WINDOW_REAR_LEFT to listOf(
+            "заднее левое окно",
+        ),
+        AutomationSignalId.WINDOW_REAR_RIGHT to listOf(
+            "заднее правое окно",
+        ),
+        AutomationSignalId.FRONT_WINDSCREEN_HEAT to listOf(
+            "обогрев лобового",
+            "подогрев лобового",
+        ),
+        AutomationSignalId.HVAC_REAR_DEFROSTER to listOf(
+            "обогрев заднего стекла",
+            "обогрев зеркал",
+        ),
+        AutomationSignalId.HVAC_AUTO to listOf(
+            "авто климат",
+            "климат авто",
+            "режим авто климата",
+        ),
+        AutomationSignalId.HVAC_RECIRCULATION to listOf(
+            "рециркуляция",
+            "воздух из салона",
+        ),
+        AutomationSignalId.RAIN_DETECTED to listOf(
+            "дождь",
+            "идёт дождь",
+            "датчик дождя",
+        ),
+        AutomationSignalId.PARKING_RADAR to listOf(
+            "парктроник",
+            "радар парковки",
+        ),
+        AutomationSignalId.WIFI_ENABLED to listOf(
+            "вайфай",
+            "wifi включен",
+            "состояние wifi",
+        ),
+        AutomationSignalId.WIFI_SSID to listOf(
+            "имя wifi",
+            "ssid",
+            "к какой сети подключены",
+        ),
+        AutomationSignalId.HU_MEDIA_VOLUME to listOf(
+            "громкость медиа",
+            "громкость музыки",
+            "какая громкость",
+        ),
+        AutomationSignalId.HU_SCREEN_BRIGHTNESS to listOf(
+            "яркость экрана",
+            "какая яркость",
+        ),
+        AutomationSignalId.HU_SOC_TEMPERATURE to listOf(
+            "температура soc",
+            "температура чипа",
+            "сколько градусов soc",
+        ),
+        AutomationSignalId.HU_CPU_TEMPERATURE to listOf(
+            "температура cpu",
+            "температура процессора",
+            "сколько градусов cpu",
+        ),
+        AutomationSignalId.HU_GPU_TEMPERATURE to listOf(
+            "температура gpu",
+            "температура видеокарты",
+            "сколько градусов gpu",
+        ),
+        AutomationSignalId.CPU_USAGE_PERCENT to listOf(
+            "загрузка процессора",
+            "загрузка cpu",
+            "сколько загружен процессор",
+        ),
+        AutomationSignalId.FREE_RAM_PERCENT to listOf(
+            "свободная память",
+            "сколько свободной памяти",
+            "свободная ram",
+        ),
+        AutomationSignalId.DATA_FILL_PERCENT to listOf(
+            "заполнение диска",
+            "сколько занято data",
+            "место на диске",
+        ),
+        AutomationSignalId.CAMD_SERVICE_LISTENING to listOf(
+            "камеры слушают",
+            "служба камер",
+            "камеры гу на связи",
+        ),
+        AutomationSignalId.CAMD_KEEP_AVM_ENABLED to listOf(
+            "держать avm выключенным",
+            "удержание avm",
+            "штатный avm остановлен",
+        ),
+        AutomationSignalId.CAMD_AVM_STATE to listOf(
+            "штатный avm",
+            "avm запущен",
+            "круговой обзор",
+        ),
+        AutomationSignalId.CAMD_OPEN_WINDOWS to listOf(
+            "открытые окна камер",
+            "какие камеры открыты",
+            "окна камер",
+        ),
+        AutomationSignalId.CAMD_WINDOW_8 to listOf(
+            "передняя камера",
+            "окно передней камеры",
+            "камера 8",
+        ),
+        AutomationSignalId.CAMD_WINDOW_9 to listOf(
+            "задняя камера",
+            "окно задней камеры",
+            "камера 9",
+        ),
+        AutomationSignalId.CAMD_WINDOW_4 to listOf(
+            "левая камера",
+            "окно левой камеры",
+            "камера 4",
+        ),
+        AutomationSignalId.CAMD_WINDOW_5 to listOf(
+            "правая камера",
+            "окно правой камеры",
+            "камера 5",
+        ),
+        AutomationSignalId.CAMD_WINDOW_0 to listOf(
+            "камера салона",
+            "салонная камера",
+            "камера 0",
+        ),
+        AutomationSignalId.CAMD_WINDOW_1 to listOf(
+            "камера oms",
+            "oms камера",
+            "камера 1",
+        ),
+        AutomationSignalId.CAMD_WINDOW_3 to listOf(
+            "камера dms",
+            "dms камера",
+            "камера 3",
         ),
         AutomationSignalId.DCL_ADAS_PANEL_VISIBLE to listOf(
             "панель ADAS DCL",
@@ -308,10 +561,14 @@ object ExternalApiVoiceAliasesRu {
         AutomationSignalId.HVAC_POWER to listOf(
             "кондиционер",
             "климат",
+            "климат включен",
+            "работает ли климат",
+            "состояние климата",
         ),
         AutomationSignalId.HAZARD to listOf(
             "аварийная сигнализация",
             "аварийные огни",
+            "аварийка",
         ),
         AutomationSignalId.TURN_SIGNAL_LEFT to listOf(
             "левый поворотник",
@@ -410,20 +667,88 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.CAMD_RECORDER to "Регистратор камер ГУ",
         AutomationBuiltinActionType.DCL_SET_SMART_ACC to "Умный ACC DCL",
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC to "Переключить Умный ACC DCL",
+        AutomationBuiltinActionType.NAV_HOME to "Домой",
+        AutomationBuiltinActionType.NAV_BACK to "Назад",
     )
 
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
-        AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи"),
-        AutomationBuiltinActionType.MEDIA_PLAY_PAUSE to listOf("пауза", "стоп", "плей пауза"),
+        AutomationBuiltinActionType.NAV_HOME to listOf(
+            "домой",
+            "на главный экран",
+            "кнопка домой",
+        ),
+        AutomationBuiltinActionType.NAV_BACK to listOf(
+            "назад",
+            "кнопка назад",
+            "вернись назад",
+        ),
+        AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
+        AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),
+        AutomationBuiltinActionType.MEDIA_PLAY_PAUSE to listOf(
+            "пауза",
+            "стоп",
+            "плей пауза",
+            "останови музыку",
+            "выключи музыку",
+        ),
         AutomationBuiltinActionType.MEDIA_NEXT to listOf("следующий", "дальше", "некст", "следующий трек"),
         AutomationBuiltinActionType.MEDIA_PREVIOUS to listOf("предыдущий", "назад", "предыдущий трек"),
-        AutomationBuiltinActionType.SET_MEDIA_VOLUME to listOf("громкость", "тише", "громче"),
+        AutomationBuiltinActionType.MEDIA_TOGGLE_LIKE to listOf("лайк", "лайкни", "мне нравится"),
+        // camd_* / place_call — ещё без слотов; volume/brightness/wifi/cruise — хвосты F.
+        AutomationBuiltinActionType.SET_MEDIA_VOLUME to listOf(
+            "тише",
+            "громче",
+            "потише",
+            "погромче",
+            "громкость",
+        ),
+        AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS to listOf(
+            "ярче",
+            "темнее",
+            "посветлее",
+            "потемнее",
+            "яркость",
+            "яркость экрана",
+        ),
+        AutomationBuiltinActionType.WIFI_SET_ENABLED to listOf(
+            "вайфай",
+            "wifi",
+            "включи вайфай",
+            "выключи вайфай",
+            "включи wifi",
+            "выключи wifi",
+        ),
+        AutomationBuiltinActionType.CRUISE_NUDGE to listOf(
+            "круиз плюс",
+            "круиз минус",
+            "плюс круиз",
+            "минус круиз",
+            "быстрее круиз",
+            "медленнее круиз",
+            "увеличь круиз",
+            "убавь круиз",
+        ),
+        AutomationBuiltinActionType.CRUISE_ENGAGE_TO_TARGET to listOf(
+            "уставка круиза",
+            "круиз на",
+        ),
+        AutomationBuiltinActionType.CRUISE_PAUSE to listOf("пауза круиза", "приостанови круиз"),
+        AutomationBuiltinActionType.CRUISE_RESUME to listOf("возобнови круиз", "продолжи круиз"),
+        AutomationBuiltinActionType.CRUISE_FULL_OFF to listOf("выключи круиз", "отключи круиз"),
+        AutomationBuiltinActionType.CRUISE_ACTIVATE_AT_CURRENT_SPEED to listOf(
+            "включи круиз",
+            "круиз на текущей",
+            "круиз по скорости",
+        ),
         AutomationBuiltinActionType.SHOW_TOAST to listOf("тост", "уведомление"),
         AutomationBuiltinActionType.SHOW_ALERT to listOf("алерт", "сообщение на экран"),
         AutomationBuiltinActionType.RESTART_TBOX to listOf("рестарт тбокс", "перезагрузка тбокс"),
         AutomationBuiltinActionType.FINISH_AND_START_TRIP to listOf("новая поездка", "начать поездку"),
-        AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS to listOf("яркость", "сделай ярче", "сделай темнее"),
-        AutomationBuiltinActionType.WIFI_SET_ENABLED to listOf("вайфай", "wifi"),
+        AutomationBuiltinActionType.TOGGLE_APP_DAY_NIGHT_THEME to listOf(
+            "переключить тему",
+            "смени тему",
+            "тема приложения",
+        ),
         AutomationBuiltinActionType.DCL_SET_SMART_ACC to listOf(
             "умный acc",
             "smart acc",
@@ -439,12 +764,6 @@ object ExternalApiVoiceAliasesRu {
             "голосовой помощник",
             "включи голос",
         ),
-        AutomationBuiltinActionType.PLACE_CALL to listOf(
-            "позвони",
-            "набери",
-            "набрать номер",
-            "позвонить",
-        ),
         AutomationBuiltinActionType.ANSWER_CALL to listOf(
             "ответь",
             "принять звонок",
@@ -456,6 +775,7 @@ object ExternalApiVoiceAliasesRu {
             "завершить звонок",
             "сбросить",
         ),
+        // place_call нужен номер — без слотов не матчим разговорными фразами.
     )
 
     private val VEHICLE_CAN_EXTRAS: Map<Int, List<String>> = mapOf(
@@ -503,12 +823,52 @@ object ExternalApiVoiceAliasesRu {
         MbCanKnownVehiclePropertyId.FRONT_LEFT_SEAT_HEAT_VENT_SWITCH to listOf(
             "подогрев сиденья водителя",
             "сиденье водителя",
+            "подогрев сиденья",
+            "обогрев сиденья",
+            "вентиляция сиденья",
+            "вентиляция сиденья водителя",
         ),
         MbCanKnownVehiclePropertyId.FRONT_RIGHT_SEAT_HEAT_VENT_SWITCH to listOf(
             "подогрев сиденья пассажира",
+            "обогрев сиденья пассажира",
             "сиденье пассажира",
+            "вентиляция сиденья пассажира",
+            "подогрев правого сиденья",
+            "обогрев правого сиденья",
+            "подогрев переднего правого сиденья",
+        ),
+        MbCanKnownVehiclePropertyId.REAR_LEFT_SEAT_HEAT_SWITCH to listOf(
+            "подогрев заднего левого сиденья",
+            "подогрев левого заднего сиденья",
+            "обогрев заднего левого сиденья",
+            "обогрев левого заднего сиденья",
+        ),
+        MbCanKnownVehiclePropertyId.REAR_RIGHT_SEAT_HEAT_SWITCH to listOf(
+            "подогрев заднего правого сиденья",
+            "подогрев правого заднего сиденья",
+            "обогрев заднего правого сиденья",
         ),
         MbCanKnownVehiclePropertyId.SUNROOF_CONTROL to listOf("люк", "открой люк", "закрой люк"),
+        MbCanKnownVehiclePropertyId.WINDOW_FL_POS to listOf(
+            "окно водителя",
+            "стекло водителя",
+            "переднее левое окно",
+            "переднее левое стекло",
+        ),
+        MbCanKnownVehiclePropertyId.WINDOW_FR_POS to listOf(
+            "окно пассажира",
+            "стекло пассажира",
+            "переднее правое окно",
+            "переднее правое стекло",
+        ),
+        MbCanKnownVehiclePropertyId.WINDOW_RL_POS to listOf(
+            "заднее левое окно",
+            "заднее левое стекло",
+        ),
+        MbCanKnownVehiclePropertyId.WINDOW_RR_POS to listOf(
+            "заднее правое окно",
+            "заднее правое стекло",
+        ),
         MbCanKnownVehiclePropertyId.TRUNK_PLG_CONTROL to listOf(
             "багажник",
             "открой багажник",
@@ -520,6 +880,11 @@ object ExternalApiVoiceAliasesRu {
             "драйв мод",
             "спорт режим",
             "эко режим",
+            "спорт",
+            "режим снег",
+            "снежный режим",
+            "режим песок",
+            "режим грязь",
         ),
         MbCanKnownVehiclePropertyId.LIGHTCONTROL to listOf("фары", "свет", "режим фар"),
         MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT to listOf("задний туман", "противотуманки"),
@@ -534,8 +899,9 @@ object ExternalApiVoiceAliasesRu {
 
     private val GENERIC_ACTION_ALIASES: Map<String, List<String>> = mapOf(
         "launch_application" to listOf("запустить приложение", "открой приложение"),
-        "open_main_screen" to listOf("открой экран", "главный экран", "открой вкладку"),
+        "open_main_screen" to listOf("открой экран", "главный экран", "открой вкладку", "открой монитор"),
         "http_request" to listOf("http запрос", "веб запрос"),
-        "delay" to listOf("пауза", "задержка", "подожди"),
+        // Без «пауза» — конфликтует с media_play_pause.
+        "delay" to listOf("задержка", "подожди секунд"),
     )
 }

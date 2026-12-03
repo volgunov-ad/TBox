@@ -3,6 +3,9 @@ package vad.dashing.tbox
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import vad.dashing.tbox.esp.EspBleRelayChannel
+import vad.dashing.tbox.esp.EspBleRelayIds
+import vad.dashing.tbox.esp.isEspBleRelayWidgetDataKey
 import vad.dashing.tbox.freeform.FreeformLaunchBounds
 import vad.dashing.tbox.freeform.FreeformLaunchSide
 import vad.dashing.tbox.speedcam.normalizeSpeedCamOverageKmh
@@ -418,6 +421,14 @@ fun serializeWidgetConfigsToJsonArray(
             config.espRelayMode != EspRelayWidgetMode.DEFAULT
         ) {
             obj.put("espRelayMode", config.espRelayMode.storageKey)
+        }
+        if (isEspBleRelayWidgetDataKey(config.dataKey)) {
+            val id = EspBleRelayIds.normalize(config.espBleRelayId)
+            if (id.isNotEmpty()) obj.put("espBleRelayId", id)
+            val channel = config.espBleRelayChannel
+                .takeIf(EspBleRelayChannel::inRange)
+                ?: EspBleRelayChannel.DEFAULT
+            obj.put("espBleRelayChannel", channel)
         }
         if (isCruiseWidgetDataKey(config.dataKey) &&
             config.cruiseControlType != CruiseControlType.DEFAULT
@@ -912,7 +923,11 @@ private fun parseWidgetConfigsFromJsonArray(
                         } else {
                             emptyList()
                         },
-                        useMbCanVhal = item.optBoolean("useMbCanVhal", false),
+                        useMbCanVhal = when {
+                            item.has("useMbCanVhal") -> item.getBoolean("useMbCanVhal")
+                            WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(dataKey) -> true
+                            else -> false
+                        },
                         stepperAdjustIconStyle = normalizeStepperAdjustIconStyle(
                             item.optInt("stepperAdjustIconStyle", STEPPER_ADJUST_ICON_PLUS_MINUS),
                         ),
@@ -985,6 +1000,18 @@ private fun parseWidgetConfigsFromJsonArray(
                             )
                         } else {
                             EspRelayWidgetMode.DEFAULT
+                        },
+                        espBleRelayId = if (isEspBleRelayWidgetDataKey(dataKey)) {
+                            EspBleRelayIds.normalize(item.optString("espBleRelayId", ""))
+                        } else {
+                            ""
+                        },
+                        espBleRelayChannel = if (isEspBleRelayWidgetDataKey(dataKey)) {
+                            item.optInt("espBleRelayChannel", EspBleRelayChannel.DEFAULT)
+                                .takeIf(EspBleRelayChannel::inRange)
+                                ?: EspBleRelayChannel.DEFAULT
+                        } else {
+                            EspBleRelayChannel.DEFAULT
                         },
                         cruiseControlType = if (isCruiseWidgetDataKey(dataKey)) {
                             CruiseControlType.fromStorageKey(

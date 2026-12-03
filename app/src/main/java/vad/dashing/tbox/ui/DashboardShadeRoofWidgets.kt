@@ -133,11 +133,20 @@ private fun ShadeRoofPositionStepperWidget(
     val titleText = titleOverride.trim().ifBlank { defaultTitle }
     val interactions = enableInnerInteractions && available
 
-    fun applyDelta(increase: Boolean) {
+    fun schedulePercent(next: Int) {
         if (!available) return
-        val next = ShadeRoofStepperDomain.stepFromPercent(displayPercent, increase)
         pendingPercent = next
         debounceHost.schedule(scope)
+    }
+
+    fun applyDelta(increase: Boolean) {
+        schedulePercent(ShadeRoofStepperDomain.stepFromPercent(displayPercent, increase))
+    }
+
+    fun applyCenterToggle() {
+        schedulePercent(
+            ShadeRoofStepperDomain.centerTogglePercent(pendingPercent, raw, allowTilt),
+        )
     }
 
     DashboardStepperControlWidget(
@@ -151,7 +160,7 @@ private fun ShadeRoofPositionStepperWidget(
         enableInnerInteractions = interactions,
         onDecrease = { applyDelta(increase = false) },
         onIncrease = { applyDelta(increase = true) },
-        onCenterClick = {},
+        onCenterClick = { applyCenterToggle() },
         onClick = onClick,
         onLongClick = onLongClick,
         elevation = elevation,

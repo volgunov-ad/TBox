@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,11 +19,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import vad.dashing.tbox.R
 import vad.dashing.tbox.WIDGET_TITLE_POSITION_BOTTOM
 import vad.dashing.tbox.normalizeWidgetTitlePosition
 import vad.dashing.tbox.obd.ObdPid
 import vad.dashing.tbox.obd.ObdRepository
+import vad.dashing.tbox.obd.ObdValueStaleness
 import vad.dashing.tbox.valueToString
 
 /**
@@ -44,18 +47,26 @@ fun DashboardObdMetricWidgetItem(
 ) {
     val pid = remember(obdPidId) { ObdPid.fromIdOrDefault(obdPidId) }
     val values by ObdRepository.values.collectAsStateWithLifecycle()
+    val valueAtMs by ObdRepository.valueAtMs.collectAsStateWithLifecycle()
     val connected by ObdRepository.connected.collectAsStateWithLifecycle()
+    val nowMs by produceState(initialValue = System.currentTimeMillis()) {
+        while (true) {
+            delay(1_000L)
+            value = System.currentTimeMillis()
+        }
+    }
     val noData = stringResource(R.string.value_no_data)
     val fieldLabel = stringResource(pid.labelRes)
     val defaultTitle = stringResource(R.string.data_title_obd_metric_widget)
     val titleText = titleOverride.trim().ifBlank { fieldLabel.ifBlank { defaultTitle } }
     val raw = values[pid.id]
+    val fresh = ObdValueStaleness.isFresh(valueAtMs[pid.id], nowMs)
     val decimals = (valueAccuracy ?: pid.defaultAccuracy).coerceIn(0, 2)
     val valueText = when {
-        !connected || raw == null -> noData
+        !connected || raw == null || !fresh -> noData
         else -> valueToString(raw, accuracy = decimals)
     }
-    val unitText = if (showUnit && pid.unitRes != null && raw != null && connected) {
+    val unitText = if (showUnit && pid.unitRes != null && raw != null && connected && fresh) {
         stringResource(pid.unitRes)
     } else {
         ""

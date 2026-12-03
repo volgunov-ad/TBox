@@ -510,6 +510,7 @@ fun TboxScreen(
                     LeftMenuTabField.CAR_SETTINGS.id -> CarSettingsTab(
                         settingsViewModel = settingsViewModel,
                     )
+                    LeftMenuTabField.EXPERIMENTS.id -> ExperimentsTab(onServiceCommand = onServiceCommand)
                     SettingsManager.UPDATE_TAB_KEY -> UpdateTab(
                         updateViewModel = updateViewModel,
                         onOpenInstallPermissionSettings = onOpenInstallPermissionSettings,
@@ -672,6 +673,13 @@ fun AdbTab(
     settingsViewModel: SettingsViewModel,
 ) {
     AdbTabContent(settingsViewModel = settingsViewModel)
+}
+
+@Composable
+fun ExperimentsTab(
+    onServiceCommand: (String, String, String) -> Unit,
+) {
+    ExperimentsTabContent(onServiceCommand = onServiceCommand)
 }
 
 @Composable

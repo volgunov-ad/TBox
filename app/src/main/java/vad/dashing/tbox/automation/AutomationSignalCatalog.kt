@@ -1,5 +1,7 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.ruEn
+
 import java.text.Collator
 import java.util.Locale
 import vad.dashing.tbox.BuildConfig
@@ -19,21 +21,21 @@ data class AutomationSignalNamedValue(
 
 /** User-facing group header for signal pickers. Pure Kotlin, unit-testable. */
 enum class AutomationSignalGroup(val label: String) {
-    ENGINE("Двигатель и КПП"),
-    CLIMATE("Климат и воздух"),
-    BODY("Кузов и комфорт"),
-    ADAS("ADAS и безопасность"),
-    AUDIO("Аудио"),
-    GEO("Геопозиция"),
-    NETWORK("Сеть и модем"),
-    PHONE("Телефон"),
-    MEDIA("Медиа"),
-    TRIPS("Поездки и топливо"),
-    ESP("ESP-компаньон"),
-    APP("Приложение"),
+    ENGINE(ruEn("Двигатель и КПП", "Engine and gearbox")),
+    CLIMATE(ruEn("Климат и воздух", "Climate and air")),
+    BODY(ruEn("Кузов и комфорт", "Body and comfort")),
+    ADAS(ruEn("ADAS и безопасность", "ADAS and safety")),
+    AUDIO(ruEn("Аудио", "Audio")),
+    GEO(ruEn("Геопозиция", "Location")),
+    NETWORK(ruEn("Сеть и модем", "Network and modem")),
+    PHONE(ruEn("Телефон", "Phone")),
+    MEDIA(ruEn("Медиа", "Media")),
+    TRIPS(ruEn("Поездки и топливо", "Trips and fuel")),
+    ESP(ruEn("ESP-компаньон", "ESP companion")),
+    APP(ruEn("Приложение", "App")),
     DCL("DCL"),
-    CAMERAS("Камеры"),
-    ROADS("Дороги"),
+    CAMERAS(ruEn("Камеры", "Cameras")),
+    ROADS(ruEn("Дороги", "Roads")),
 }
 
 data class AutomationSignalDescriptor(
@@ -52,8 +54,8 @@ data class AutomationSignalDescriptor(
         val named = formatNamedValues(namedValues)
         return when {
             named.isNotEmpty() && typicalRange.isNotEmpty() ->
-                "Возможные значения: $named. $typicalRange"
-            named.isNotEmpty() -> "Возможные значения: $named"
+                ruEn("Возможные значения: $named. $typicalRange", "Possible values: $named. $typicalRange")
+            named.isNotEmpty() -> ruEn("Возможные значения: $named", "Possible values: $named")
             else -> typicalRange
         }
     }
@@ -83,431 +85,430 @@ object AutomationSignalCatalog {
         "vent_3",
     )
     private val rearSeatStates = listOf("off", "heat_1", "heat_2", "heat_3")
-    private const val windowPositionTypicalRange =
-        "Только ГУ. Положение 0…100 %: 0 закрыто, штатная щель 20, комфортное открытие 80, " +
-            "100 полностью открыто; open (Открыто) — любое открытое положение: 20, 80, 100 и " +
-            "промежуточное (A9 BCM отдаёт там −1). A9 BCM getVehicleWindow; A10 *_WIN_Position."
-    private const val turnSignalTypicalRange =
-        "Только ГУ. Бинарный статус защёлки поворотника: on с первого кадра мигания " +
-            "(порог «≥4 вспышки» намеренного перестроения не применяется), off через 2,5 с " +
-            "после последнего мигания. Аварийка защёлку не включает. " +
-            "A9 eMBCAN_VEHICLE_TURNLIGHT (мигает), A10 DirectionInd CEM 1-bit (стабилен)."
+    private val windowPositionTypicalRange =
+        ruEn("Только ГУ. Положение 0…100 %: 0 закрыто, штатная щель 20, комфортное открытие 80, ", "HU only. Position 0…100 %: 0 closed, stock vent 20, comfort open 80, ") +
+            ruEn("100 полностью открыто; open (Открыто) — любое открытое положение: 20, 80, 100 и ", "100 fully open; open (Open) — any open position: 20, 80, 100 and ") +
+            ruEn("промежуточное (A9 BCM отдаёт там −1). A9 BCM getVehicleWindow; A10 *_WIN_Position.", "in between (A9 BCM returns −1 there). A9 BCM getVehicleWindow; A10 *_WIN_Position.")
+    private val turnSignalHuLatchTypicalRange =
+        ruEn("ГУ: бинарный статус защёлки поворотника: on с первого кадра мигания ", "HU: binary turn-signal latch: on from the first flash frame ") +
+            ruEn("(порог «≥4 вспышки» намеренного перестроения не применяется), off через 2,5 с ", "(the “≥4 flashes” intentional lane-change threshold is not applied), off 2.5 s ") +
+            ruEn("после последнего мигания. Аварийка защёлку не включает. ", "after the last flash. Hazard lights do not set the latch. ") +
+            ruEn("A9 eMBCAN_VEHICLE_TURNLIGHT (мигает), A10 DirectionInd CEM 1-bit (стабилен).", "A9 eMBCAN_VEHICLE_TURNLIGHT (flashing), A10 DirectionInd CEM 1-bit (steady).")
 
     val entries: List<AutomationSignalDescriptor> = listOf(
         number(
             AutomationSignalId.ENGINE_RPM,
-            "Обороты двигателя",
-            "об/мин",
+            ruEn("Обороты двигателя", "Engine speed"),
+            ruEn("об/мин", "rpm"),
             bothSources,
-            typicalRange = "Значения в об/мин, обычно 0…8000",
+            typicalRange = ruEn("Значения в об/мин, обычно 0…8000", "Values in rpm, usually 0…8000"),
         ),
         number(
             AutomationSignalId.CAR_SPEED,
-            "Скорость автомобиля",
-            "км/ч",
+            ruEn("Скорость автомобиля", "Vehicle speed"),
+            ruEn("км/ч", "km/h"),
             bothSources,
-            typicalRange = "Значения в км/ч, обычно 0…240",
+            typicalRange = ruEn("Значения в км/ч, обычно 0…240", "Values in km/h, usually 0…240"),
         ),
         number(
             AutomationSignalId.ENGINE_TEMPERATURE,
-            "Температура двигателя",
+            ruEn("Температура двигателя", "Engine temperature"),
             "°C",
             bothSources,
-            typicalRange = "Значения в °C. На Android 9 только TBox: mbCAN всегда отдаёт 0",
+            typicalRange = ruEn("Значения в °C. На Android 9 только TBox: mbCAN всегда отдаёт 0", "Values in °C. On Android 9, TBox only: mbCAN always returns 0"),
         ),
         number(
             AutomationSignalId.OUTSIDE_TEMPERATURE,
-            "Температура снаружи",
+            ruEn("Температура снаружи", "Outside temperature"),
             "°C",
             bothSources,
-            typicalRange = "Значения в °C",
+            typicalRange = ruEn("Значения в °C", "Values in °C"),
         ),
         number(
             AutomationSignalId.INSIDE_TEMPERATURE,
-            "Температура в салоне",
+            ruEn("Температура в салоне", "Cabin temperature"),
             "°C",
             tboxOnly,
-            typicalRange = "Значения в °C",
+            typicalRange = ruEn("Значения в °C", "Values in °C"),
         ),
         number(
             AutomationSignalId.FUEL_LEVEL_PERCENT,
-            "Уровень топлива",
+            ruEn("Уровень топлива", "Fuel level"),
             "%",
             bothSources,
-            typicalRange = "Значения в %, обычно 0…100",
+            typicalRange = ruEn("Значения в %, обычно 0…100", "Values in %, usually 0…100"),
         ),
         number(
             AutomationSignalId.ODOMETER_KM,
-            "Одометр",
-            "км",
+            ruEn("Одометр", "Odometer"),
+            ruEn("км", "km"),
             bothSources,
-            typicalRange = "Значения в км",
+            typicalRange = ruEn("Значения в км", "Values in km"),
         ),
         number(
             AutomationSignalId.CURRENT_FUEL_CONSUMPTION,
-            "Текущий расход топлива",
-            "л/100 км",
+            ruEn("Текущий расход топлива", "Current fuel consumption"),
+            ruEn("л/100 км", "L/100 km"),
             bothSources,
-            typicalRange = "Значения в л/100 км",
+            typicalRange = ruEn("Значения в л/100 км", "Values in L/100 km"),
         ),
         number(
             AutomationSignalId.DISTANCE_TO_EMPTY_KM,
-            "Запас хода",
-            "км",
+            ruEn("Запас хода", "Range"),
+            ruEn("км", "km"),
             bothSources,
-            typicalRange = "Значения в км",
+            typicalRange = ruEn("Значения в км", "Values in km"),
         ),
         number(
             AutomationSignalId.DISTANCE_TO_MAINTENANCE_KM,
-            "До обслуживания",
-            "км",
+            ruEn("До обслуживания", "Distance to service"),
+            ruEn("км", "km"),
             bothSources,
-            typicalRange = "Значения в км",
+            typicalRange = ruEn("Значения в км", "Values in km"),
         ),
         number(
             AutomationSignalId.VOLTAGE,
-            "Напряжение",
-            "В",
+            ruEn("Напряжение", "Voltage"),
+            ruEn("В", "V"),
             bothSources,
-            typicalRange = "Значения в В, обычно 11…15. На Android 10 головное устройство отдаёт кадр MCU 0x8305 (шаг 0.1 В)",
+            typicalRange = ruEn("Значения в В, обычно 11…15. На Android 10 головное устройство отдаёт кадр MCU 0x8305 (шаг 0.1 В)", "Values in V, usually 11…15. On Android 10 the head unit sends MCU frame 0x8305 (step 0.1 V)"),
         ),
         number(
             AutomationSignalId.STEERING_ANGLE,
-            "Угол руля",
+            ruEn("Угол руля", "Steering angle"),
             "°",
             bothSources,
-            typicalRange = "Значения в градусах",
+            typicalRange = ruEn("Значения в градусах", "Values in degrees"),
         ),
         number(
             AutomationSignalId.STEERING_SPEED,
-            "Скорость вращения руля",
-            "°/с",
+            ruEn("Скорость вращения руля", "Steering speed"),
+            ruEn("°/с", "°/s"),
             bothSources,
-            typicalRange = "Значения в °/с. На Android 10 только TBox: в VHAL её нет",
+            typicalRange = ruEn("Значения в °/с. На Android 10 только TBox: в VHAL её нет", "Values in °/s. On Android 10, TBox only: it is not in VHAL"),
         ),
         number(
             AutomationSignalId.CRUISE_SET_SPEED,
-            "Уставка круиза",
-            "км/ч",
+            ruEn("Уставка круиза", "Cruise setpoint"),
+            ruEn("км/ч", "km/h"),
             bothSources,
-            typicalRange = "Значения в км/ч",
+            typicalRange = ruEn("Значения в км/ч", "Values in km/h"),
         ),
-        state(AutomationSignalId.GEAR_MODE, "Режим КПП", bothSources, listOf("P", "R", "N", "D")),
+        state(AutomationSignalId.GEAR_MODE, ruEn("Режим КПП", "Gearbox mode"), bothSources, listOf("P", "R", "N", "D")),
         state(
             AutomationSignalId.ACC_STATUS,
-            "Статус ACC (ключ)",
+            ruEn("Статус ACC (ключ)", "ACC status (key)"),
             headUnitOnly,
             AccStatusDomain.STATE_OPTIONS,
-            typicalRange = "Android 9: AccStatus 4=ACC ON, 5=ON, 0…3=выкл. " +
-                "Android 10: MCU_REPLY_ACC_STATUS 1 и 2=ACC ON, 0 и 3=выкл (шкала не 4/5).",
+            typicalRange = ruEn("Android 9: AccStatus 4=ACC ON, 5=ON, 0…3=выкл. ", "Android 9: AccStatus 4=ACC ON, 5=ON, 0…3=off. ") +
+                ruEn("Android 10: MCU_REPLY_ACC_STATUS 1 и 2=ACC ON, 0 и 3=выкл (шкала не 4/5).", "Android 10: MCU_REPLY_ACC_STATUS 1 and 2=ACC ON, 0 and 3=off (scale is not 4/5)."),
         ),
         state(
             AutomationSignalId.IGNITION_KEY,
-            "Положение ключа",
+            ruEn("Положение ключа", "Key position"),
             headUnitOnly,
             IgnitionKeyDomain.OPTIONS,
-            typicalRange = "Положение ключа CEM_2_KeySts / getIgnSts: " +
-                "0=выключено (off), 1=ACC (acc), 2=зажигание (on), 3=стартер (crank). " +
-                "Android 9 и Android 10 одна шкала. Это не «Статус ACC (ключ)».",
+            typicalRange = ruEn("Положение ключа CEM_2_KeySts / getIgnSts: ", "Key position CEM_2_KeySts / getIgnSts: ") +
+                ruEn("0=выключено (off), 1=ACC (acc), 2=зажигание (on), 3=стартер (crank). ", "0=off (off), 1=ACC (acc), 2=ignition (on), 3=starter (crank). ") +
+                ruEn("Android 9 и Android 10 одна шкала. Это не «Статус ACC (ключ)».", "Android 9 and Android 10 share one scale. This is not “ACC status (key)”."),
             namedValues = listOf(
-                AutomationSignalNamedValue("off", "Выключено"),
+                AutomationSignalNamedValue("off", ruEn("Выключено", "Off")),
                 AutomationSignalNamedValue("acc", "ACC"),
-                AutomationSignalNamedValue("on", "Зажигание"),
-                AutomationSignalNamedValue("crank", "Стартер"),
+                AutomationSignalNamedValue("on", ruEn("Зажигание", "Ignition")),
+                AutomationSignalNamedValue("crank", ruEn("Стартер", "Starter")),
             ),
         ),
         state(
             AutomationSignalId.HU_SYSTEM_MODE,
-            "Режим головного устройства",
+            ruEn("Режим головного устройства", "Head unit mode"),
             headUnitOnly,
             HuSystemModeDomain.OPTIONS,
-            typicalRange = "Только Android 9, eMBCAN_SYSTEMMODE. " +
-                "1=ожидание (standby), 2=работа (active), " +
-                "6=15 минут работы ГУ после снятия ACC/зажигания (hold_15m), 7=сон (sleep). " +
-                "hold_15m — не дистанционный запуск. На Android 10 значения нет.",
+            typicalRange = ruEn("Только Android 9, eMBCAN_SYSTEMMODE. ", "Android 9 only, eMBCAN_SYSTEMMODE. ") +
+                ruEn("1=ожидание (standby), 2=работа (active), ", "1=waiting (standby), 2=running (active), ") +
+                ruEn("6=15 минут работы ГУ после снятия ACC/зажигания (hold_15m), 7=сон (sleep). ", "6=15 minutes of HU runtime after ACC/ignition off (hold_15m), 7=sleep (sleep). ") +
+                ruEn("hold_15m — не дистанционный запуск. На Android 10 значения нет.", "hold_15m — not a remote start. No value on Android 10."),
             namedValues = listOf(
-                AutomationSignalNamedValue("standby", "Ожидание"),
-                AutomationSignalNamedValue("active", "Работа"),
-                AutomationSignalNamedValue("hold_15m", "15 минут работы ГУ"),
-                AutomationSignalNamedValue("sleep", "Сон"),
+                AutomationSignalNamedValue("standby", ruEn("Ожидание", "Standby")),
+                AutomationSignalNamedValue("active", ruEn("Работа", "Active")),
+                AutomationSignalNamedValue("hold_15m", ruEn("15 минут работы ГУ", "15 minutes of HU runtime")),
+                AutomationSignalNamedValue("sleep", ruEn("Сон", "Sleep")),
             ),
         ),
         state(
             AutomationSignalId.ACC_CRUISE_STATE,
-            "Состояние ACC (круиз)",
+            ruEn("Состояние ACC (круиз)", "ACC state (cruise)"),
             headUnitOnly,
             AccCruiseDomain.ACC_AUTOMATION_STATE_OPTIONS,
-            typicalRange = "Только ГУ. Off/Standby/Active/Override/Fault из ACCMode: " +
-                "0=off; 1,2,6=standby; 3,4,5=active; 7=override (газ перебивает ACC); 9=fault. " +
-                "Не путать со «Статус ACC (ключ)» (acc_status).",
+            typicalRange = ruEn("Только ГУ. Off/Standby/Active/Override/Fault из ACCMode: ", "HU only. Off/Standby/Active/Override/Fault from ACCMode: ") +
+                ruEn("0=off; 1,2,6=standby; 3,4,5=active; 7=override (газ перебивает ACC); 9=fault. ", "0=off; 1,2,6=standby; 3,4,5=active; 7=override (throttle overrides ACC); 9=fault. ") +
+                ruEn("Не путать со «Статус ACC (ключ)» (acc_status).", "Do not confuse with “ACC status (key)” (acc_status)."),
         ),
         state(
             AutomationSignalId.CCS_CRUISE_STATE,
-            "Состояние CCS (круиз)",
+            ruEn("Состояние CCS (круиз)", "CCS state (cruise)"),
             headUnitOnly,
             AccCruiseDomain.CCS_AUTOMATION_STATE_OPTIONS,
-            typicalRange = "Только ГУ. Off/Standby/Active из CruiseControlStatus: " +
-                "0=off; 1=active; 2=standby. Fault нет (только у ACC).",
+            typicalRange = ruEn("Только ГУ. Off/Standby/Active из CruiseControlStatus: ", "HU only. Off/Standby/Active from CruiseControlStatus: ") +
+                ruEn("0=off; 1=active; 2=standby. Fault нет (только у ACC).", "0=off; 1=active; 2=standby. No Fault (ACC only)."),
         ),
         number(
             AutomationSignalId.GAS_PEDAL,
-            "Педаль газа",
+            ruEn("Педаль газа", "Accelerator pedal"),
             "%",
             headUnitOnly,
-            typicalRange = "Значения в %, обычно 0…100. Невалидный EMS-флаг или вне диапазона — нет значения.",
+            typicalRange = ruEn("Значения в %, обычно 0…100. Невалидный EMS-флаг или вне диапазона — нет значения.", "Values in %, usually 0…100. An invalid EMS flag or a value out of range — no value."),
         ),
         state(
             AutomationSignalId.BRAKE_PEDAL,
-            "Педаль тормоза",
-            headUnitOnly,
+            ruEn("Педаль тормоза", "Brake pedal"),
+            bothSources,
             binaryStates,
-            typicalRange = "Только ГУ. A9 BrakePedalSts: 2=нажата (on), 1=отпущена (off); " +
-                "A10 VHAL: 1=нажата, 0=отпущена. Прочие — нет значения.",
+            typicalRange = ruEn("ГУ: A9 BrakePedalSts 2=нажата / 1=отпущена; A10 VHAL 1/0. ", "HU: A9 BrakePedalSts 2=pressed / 1=released; A10 VHAL 1/0. ") +
+                ruEn("TBox: `0x313` b4 / `0x316` b5 bit0.", "TBox: `0x313` b4 / `0x316` b5 bit0."),
         ),
         number(
             AutomationSignalId.CURRENT_GEAR,
-            "Текущая передача",
+            ruEn("Текущая передача", "Current gear"),
             "",
             bothSources,
-            typicalRange = "Номер передачи в D, обычно 1…8; вне D часто 0. " +
+            typicalRange = ruEn("Номер передачи в D, обычно 1…8; вне D часто 0. ", "Gear number in D, usually 1…8; outside D it is often 0. ") +
                 "A9 BCM getGSM_GearShiftPos / A10 VHAL GSM_GearShiftPos; TBox gearBoxCurrentGear.",
         ),
         number(
             AutomationSignalId.TARGET_GEAR,
-            "Целевая передача",
+            ruEn("Целевая передача", "Target gear"),
             "",
             bothSources,
-            typicalRange = "Подготовленная / целевая передача. " +
-                "A10 VHAL EMS_TargetGearPosition; на Android 9 только TBox gearBoxPreparedGear (в mbCAN нет).",
+            typicalRange = ruEn("Подготовленная / целевая передача. ", "Prepared / target gear. ") +
+                ruEn("A10 VHAL EMS_TargetGearPosition; на Android 9 только TBox gearBoxPreparedGear (в mbCAN нет).", "A10 VHAL EMS_TargetGearPosition; on Android 9, TBox gearBoxPreparedGear only (not in mbCAN)."),
         ),
         number(
             AutomationSignalId.FRONT_LEFT_WHEEL_PRESSURE,
-            "Давление переднего левого колеса",
-            "бар",
+            ruEn("Давление переднего левого колеса", "Front left tire pressure"),
+            ruEn("бар", "bar"),
             bothSources,
-            typicalRange = "Значения в бар",
+            typicalRange = ruEn("Значения в бар", "Values in bar"),
         ),
         number(
             AutomationSignalId.FRONT_RIGHT_WHEEL_PRESSURE,
-            "Давление переднего правого колеса",
-            "бар",
+            ruEn("Давление переднего правого колеса", "Front right tire pressure"),
+            ruEn("бар", "bar"),
             bothSources,
-            typicalRange = "Значения в бар",
+            typicalRange = ruEn("Значения в бар", "Values in bar"),
         ),
         number(
             AutomationSignalId.REAR_LEFT_WHEEL_PRESSURE,
-            "Давление заднего левого колеса",
-            "бар",
+            ruEn("Давление заднего левого колеса", "Rear left tire pressure"),
+            ruEn("бар", "bar"),
             bothSources,
-            typicalRange = "Значения в бар",
+            typicalRange = ruEn("Значения в бар", "Values in bar"),
         ),
         number(
             AutomationSignalId.REAR_RIGHT_WHEEL_PRESSURE,
-            "Давление заднего правого колеса",
-            "бар",
+            ruEn("Давление заднего правого колеса", "Rear right tire pressure"),
+            ruEn("бар", "bar"),
             bothSources,
-            typicalRange = "Значения в бар",
+            typicalRange = ruEn("Значения в бар", "Values in bar"),
         ),
         number(
             AutomationSignalId.FRONT_LEFT_WHEEL_TEMPERATURE,
-            "Температура переднего левого колеса",
+            ruEn("Температура переднего левого колеса", "Front left tire temperature"),
             "°C",
             bothSources,
-            typicalRange = "Значения в °C",
+            typicalRange = ruEn("Значения в °C", "Values in °C"),
         ),
         number(
             AutomationSignalId.FRONT_RIGHT_WHEEL_TEMPERATURE,
-            "Температура переднего правого колеса",
+            ruEn("Температура переднего правого колеса", "Front right tire temperature"),
             "°C",
             bothSources,
-            typicalRange = "Значения в °C",
+            typicalRange = ruEn("Значения в °C", "Values in °C"),
         ),
         number(
             AutomationSignalId.REAR_LEFT_WHEEL_TEMPERATURE,
-            "Температура заднего левого колеса",
+            ruEn("Температура заднего левого колеса", "Rear left tire temperature"),
             "°C",
             bothSources,
-            typicalRange = "Значения в °C",
+            typicalRange = ruEn("Значения в °C", "Values in °C"),
         ),
         number(
             AutomationSignalId.REAR_RIGHT_WHEEL_TEMPERATURE,
-            "Температура заднего правого колеса",
+            ruEn("Температура заднего правого колеса", "Rear right tire temperature"),
             "°C",
             bothSources,
-            typicalRange = "Значения в °C",
+            typicalRange = ruEn("Значения в °C", "Values in °C"),
         ),
         number(
             AutomationSignalId.INSIDE_AIR_QUALITY,
-            "Качество воздуха в салоне",
+            ruEn("Качество воздуха в салоне", "Cabin air quality"),
             "",
             bothSources,
-            typicalRange = "PM2.5, мкг/м³; валидно 1…65534",
+            typicalRange = ruEn("PM2.5, мкг/м³; валидно 1…65534", "PM2.5, µg/m³; valid 1…65534"),
         ),
         number(
             AutomationSignalId.OUTSIDE_AIR_QUALITY,
-            "Качество наружного воздуха",
+            ruEn("Качество наружного воздуха", "Outside air quality"),
             "",
             bothSources,
-            typicalRange = "PM2.5, мкг/м³; валидно 1…65534",
+            typicalRange = ruEn("PM2.5, мкг/м³; валидно 1…65534", "PM2.5, µg/m³; valid 1…65534"),
         ),
-        state(AutomationSignalId.STEERING_WHEEL_HEAT, "Обогрев руля", headUnitOnly, binaryStates),
+        state(AutomationSignalId.STEERING_WHEEL_HEAT, ruEn("Обогрев руля", "Steering wheel heat"), headUnitOnly, binaryStates),
         state(
             AutomationSignalId.WIPER_MAINTENANCE,
-            "Сервисное положение дворников",
+            ruEn("Сервисное положение дворников", "Wiper service position"),
             headUnitOnly,
             binaryStates,
         ),
         state(
             AutomationSignalId.WIPER_STS,
-            "Режим дворников",
+            ruEn("Режим дворников", "Wiper mode"),
             headUnitOnly,
             WiperStsDomain.STATE_OPTIONS,
-            typicalRange = "Только ГУ. TTG: 0=выкл, 1=INT (на части комплектаций иконка AUTO), " +
-                "2=Low, 3=High. Не сервисное положение дворников.",
+            typicalRange = ruEn("Только ГУ. TTG: 0=выкл, 1=INT (на части комплектаций иконка AUTO), ", "HU only. TTG: 0=off, 1=INT (on some trims the icon is AUTO), ") +
+                ruEn("2=Low, 3=High. Не сервисное положение дворников.", "2=Low, 3=High. Not the wiper service position."),
         ),
         state(
             AutomationSignalId.RAIN_DETECTED,
-            "Детектор дождя",
+            ruEn("Детектор дождя", "Rain sensor"),
             headUnitOnly,
             binaryStates,
-            typicalRange = "Только ГУ. CEM 1-bit: 1=дождь (S_RAIN TRUE), 0=сухо. " +
+            typicalRange = ruEn("Только ГУ. CEM 1-bit: 1=дождь (S_RAIN TRUE), 0=сухо. ", "HU only. CEM 1-bit: 1=rain (S_RAIN TRUE), 0=dry. ") +
                 "A9 BCM getRainDetectedSts, A10 R_0400_CEM_2_RainDetected. " +
-                "Не отказ датчика RainSensorFailSts.",
+                ruEn("Не отказ датчика RainSensorFailSts.", "Not a RainSensorFailSts sensor failure."),
         ),
         state(
             AutomationSignalId.HIGH_BEAM,
-            "Дальний свет",
+            ruEn("Дальний свет", "High beam"),
             headUnitOnly,
             binaryStates,
-            typicalRange = "Только ГУ. Бинарный статус: включён/выключен. " +
+            typicalRange = ruEn("Только ГУ. Бинарный статус: включён/выключен. ", "HU only. Binary status: on/off. ") +
                 "A9 BCM stLightSts.nHighBeamSts, A10 R_0404_CEM_2_HighBeamSts (CEM 1-bit). " +
-                "Не режим LIGHTCONTROL 1…4.",
+                ruEn("Не режим LIGHTCONTROL 1…4.", "Not LIGHTCONTROL mode 1…4."),
         ),
         state(
             AutomationSignalId.HAZARD,
-            "Аварийка",
-            headUnitOnly,
+            ruEn("Аварийка", "Hazard lights"),
+            bothSources,
             binaryStates,
-            typicalRange = "Только ГУ. Бинарный статус: включена/выключена. " +
-                "A9 BCM nTurnSts+nDirectionLightSts: 3+1 включена (кнопка и открытый багажник), " +
-                "0+0 / 2+2 / 1+1 выключена. Не мигающий объект поворотников и не nHazardLightSts. " +
-                "A10 R_0400_CEM_1_HazardLightSW (CEM 1-bit).",
+            typicalRange = ruEn("ГУ: A9 BCM nTurnSts+nDirectionLightSts; A10 CEM HazardLightSW. ", "HU: A9 BCM nTurnSts+nDirectionLightSts; A10 CEM HazardLightSW. ") +
+                ruEn("TBox: `0x392` b2 == 3 (живой статус, не защёлка).", "TBox: `0x392` b2 == 3 (live status, not a latch)."),
         ),
         state(
             AutomationSignalId.TURN_SIGNAL_LEFT,
-            "Поворотник левый",
-            headUnitOnly,
+            ruEn("Поворотник левый", "Left turn signal"),
+            bothSources,
             binaryStates,
-            typicalRange = turnSignalTypicalRange,
+            typicalRange = turnSignalHuLatchTypicalRange + " " +
+                ruEn("TBox: `0x392` b2 == 1 (живой кадр, без защёлки 2,5 с).", "TBox: `0x392` b2 == 1 (live frame, no 2.5 s latch)."),
         ),
         state(
             AutomationSignalId.TURN_SIGNAL_RIGHT,
-            "Поворотник правый",
-            headUnitOnly,
+            ruEn("Поворотник правый", "Right turn signal"),
+            bothSources,
             binaryStates,
-            typicalRange = turnSignalTypicalRange,
+            typicalRange = turnSignalHuLatchTypicalRange + " " +
+                ruEn("TBox: `0x392` b2 == 2 (живой кадр, без защёлки 2,5 с).", "TBox: `0x392` b2 == 2 (live frame, no 2.5 s latch)."),
         ),
         state(
             AutomationSignalId.TURN_STABILIZED,
-            "Поворотник (стабилизированный)",
+            ruEn("Поворотник (стабилизированный)", "Turn signal (stabilized)"),
             headUnitOnly,
             binaryStates,
-            typicalRange = "Устаревший (скрыт в пикере). Любой борт: on если защёлкнут левый " +
-                "или правый; аварийка не включает. Предпочитайте turn_signal_left / " +
-                "turn_signal_right. $turnSignalTypicalRange",
+            typicalRange = ruEn("Устаревший (скрыт в пикере). Только ГУ. Любой борт: on если защёлкнут левый ", "Legacy (hidden in the picker). HU only. Either side: on if the left ") +
+                ruEn("или правый; аварийка не включает. Предпочитайте turn_signal_left / ", "or the right is latched; hazard lights do not turn it on. Prefer turn_signal_left / ") +
+                "turn_signal_right. $turnSignalHuLatchTypicalRange",
         ),
         state(
             AutomationSignalId.DRL,
-            "ДХО",
+            ruEn("ДХО", "DRL"),
             headUnitOnly,
             binaryStates,
-            typicalRange = "Только ГУ. Бинарный статус: включены/выключены. " +
-                "A9 BCM stLightSts.nDRLSts: 2 включены / 1 выключены " +
-                "(журнал: гаснут при аварийке и при открытом багажнике). " +
-                "A10 R_0404_CEM_2_DRLSts — CEM 1-bit, шкала на этой машине не подтверждена.",
+            typicalRange = ruEn("Только ГУ. Бинарный статус: включены/выключены. ", "HU only. Binary status: on/off. ") +
+                ruEn("A9 BCM stLightSts.nDRLSts: 2 включены / 1 выключены ", "A9 BCM stLightSts.nDRLSts: 2 on / 1 off ") +
+                ruEn("(журнал: гаснут при аварийке и при открытом багажнике). ", "(log: they go out with the hazard lights and with the trunk open). ") +
+                ruEn("A10 R_0404_CEM_2_DRLSts — CEM 1-bit, шкала на этой машине не подтверждена.", "A10 R_0404_CEM_2_DRLSts — CEM 1-bit, scale not confirmed on this car."),
         ),
         state(
             AutomationSignalId.EPB_PARK_LAMP,
-            "Лампа EPB (паркинг)",
-            headUnitOnly,
+            ruEn("Ручник (EPB)", "Parking brake (EPB)"),
+            bothSources,
             binaryStates,
-            typicalRange = "Только ГУ. Бинарный статус лампы EPB. " +
-                "A9 BCM getEPBParkLampSts (предположена шкала CEM-switch 2=on); " +
-                "A10 VHAL R_0900_ICM_7_EPBWarningLampSts (прокси, CEM 1-bit) — уточнить на машине.",
+            typicalRange = ruEn("ГУ: A9 ICM nICM_7_InfoDisplay события 40/39 с latch; A10 EPBWarningLampSts. ", "HU: A9 ICM nICM_7_InfoDisplay events 40/39 with latch; A10 EPBWarningLampSts. ") +
+                ruEn("TBox: уровень `0x393` bit `0x10` (не процесс `0x4F0`).", "TBox: level `0x393` bit `0x10` (not process `0x4F0`)."),
         ),
         state(
             AutomationSignalId.ENGINE_OIL_PRESSURE,
-            "Давление масла (предупреждение)",
+            ruEn("Давление масла (предупреждение)", "Oil pressure (warning)"),
             headUnitOnly,
             binaryStates,
-            typicalRange = "Только ГУ. on = предупреждение (проблема), off = норма. " +
-                "A9 ICM drive info getICM_EngineOil (type 44, только poll); " +
-                "A10 VHAL R_0900_ICM_4_Engine_Oil_Pressure (CEM 1-bit, TBD на машине).",
+            typicalRange = ruEn("Только ГУ. on = предупреждение (проблема), off = норма. ", "HU only. on = warning (a problem), off = normal. ") +
+                ruEn("A9 ICM drive info getICM_EngineOil (type 44, только poll); ", "A9 ICM drive info getICM_EngineOil (type 44, poll only); ") +
+                ruEn("A10 VHAL R_0900_ICM_4_Engine_Oil_Pressure (CEM 1-bit, TBD на машине).", "A10 VHAL R_0900_ICM_4_Engine_Oil_Pressure (CEM 1-bit, TBD on the car)."),
         ),
         state(
             AutomationSignalId.BRAKE_FLUID,
-            "Тормозная жидкость (предупреждение)",
+            ruEn("Тормозная жидкость (предупреждение)", "Brake fluid (warning)"),
             headUnitOnly,
             binaryStates,
-            typicalRange = "Только ГУ. on = предупреждение (проблема), off = норма. " +
-                "A9 ICM drive info getICM_Brakefluid (type 44, только poll); " +
-                "A10 VHAL R_0900_ICM_4_Brake_Fuel_Level (CEM 1-bit, TBD на машине).",
+            typicalRange = ruEn("Только ГУ. on = предупреждение (проблема), off = норма. ", "HU only. on = warning (a problem), off = normal. ") +
+                ruEn("A9 ICM drive info getICM_Brakefluid (type 44, только poll); ", "A9 ICM drive info getICM_Brakefluid (type 44, poll only); ") +
+                ruEn("A10 VHAL R_0900_ICM_4_Brake_Fuel_Level (CEM 1-bit, TBD на машине).", "A10 VHAL R_0900_ICM_4_Brake_Fuel_Level (CEM 1-bit, TBD on the car)."),
         ),
         number(
             AutomationSignalId.FRM_DX_TAR_OBJ,
             "FRM DxTarObj",
             "",
             headUnitOnly,
-            typicalRange = "Только ГУ. Сырое FRM_3_DxTarObj при ObjValid=1; иначе нет значения.",
+            typicalRange = ruEn("Только ГУ. Сырое FRM_3_DxTarObj при ObjValid=1; иначе нет значения.", "HU only. Raw FRM_3_DxTarObj when ObjValid=1; otherwise no value."),
         ),
         state(
             AutomationSignalId.SUNSHADE,
-            "Шторка",
+            ruEn("Шторка", "Sunshade"),
             headUnitOnly,
             BodyComfortDomain.SHADE_STATE_OPTIONS,
-            typicalRange = "Только ГУ. Проценты 0…100 с шагом 10 (0% закрыто, 100% открыто). " +
-                "A9: canGet/cfg 46 (в BCM шторки нет). A10: Abat_VentCMDSts.",
+            typicalRange = ruEn("Только ГУ. Проценты 0…100 с шагом 10 (0% закрыто, 100% открыто). ", "HU only. Percent 0…100 in steps of 10 (0% closed, 100% open). ") +
+                ruEn("A9: canGet/cfg 46 (в BCM шторки нет). A10: Abat_VentCMDSts.", "A9: canGet/cfg 46 (no sunshade in BCM). A10: Abat_VentCMDSts."),
         ),
         state(
             AutomationSignalId.SUNROOF,
-            "Люк",
+            ruEn("Люк", "Sunroof"),
             headUnitOnly,
             BodyComfortDomain.ROOF_STATE_OPTIONS,
-            typicalRange = "Только ГУ. Проценты 0…100 с шагом 10 + tilt (откинут: чтение 102 " +
-                "или 10%). A9: canGet/cfg 45 (не BCM getSunRoof: там −1). A10: PSRFCMDSts.",
+            typicalRange = ruEn("Только ГУ. Проценты 0…100 с шагом 10 + tilt (откинут: чтение 102 ", "HU only. Percent 0…100 in steps of 10 + tilt (tilted: reading 102 ") +
+                ruEn("или 10%). A9: canGet/cfg 45 (не BCM getSunRoof: там −1). A10: PSRFCMDSts.", "or 10%). A9: canGet/cfg 45 (not BCM getSunRoof: it returns −1 there). A10: PSRFCMDSts."),
         ),
         state(
             AutomationSignalId.WINDOW_FRONT_LEFT,
-            "Стекло переднее левое",
+            ruEn("Стекло переднее левое", "Front left window"),
             headUnitOnly,
             BodyComfortDomain.WINDOW_STATE_OPTIONS,
             typicalRange = windowPositionTypicalRange,
         ),
         state(
             AutomationSignalId.WINDOW_FRONT_RIGHT,
-            "Стекло переднее правое",
+            ruEn("Стекло переднее правое", "Front right window"),
             headUnitOnly,
             BodyComfortDomain.WINDOW_STATE_OPTIONS,
             typicalRange = windowPositionTypicalRange,
         ),
         state(
             AutomationSignalId.WINDOW_REAR_LEFT,
-            "Стекло заднее левое",
+            ruEn("Стекло заднее левое", "Rear left window"),
             headUnitOnly,
             BodyComfortDomain.WINDOW_STATE_OPTIONS,
             typicalRange = windowPositionTypicalRange,
         ),
         state(
             AutomationSignalId.WINDOW_REAR_RIGHT,
-            "Стекло заднее правое",
+            ruEn("Стекло заднее правое", "Rear right window"),
             headUnitOnly,
             BodyComfortDomain.WINDOW_STATE_OPTIONS,
             typicalRange = windowPositionTypicalRange,
         ),
-        state(AutomationSignalId.PARKING_RADAR, "Парковочный радар", headUnitOnly, binaryStates),
+        state(AutomationSignalId.PARKING_RADAR, ruEn("Парковочный радар", "Parking radar"), headUnitOnly, binaryStates),
         state(
             AutomationSignalId.REAR_FOG,
-            "Задний противотуманный фонарь",
+            ruEn("Задний противотуманный фонарь", "Rear fog light"),
             headUnitOnly,
             binaryStates,
         ),
@@ -520,18 +521,31 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.HVAC_POWER,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_POWER),
-            headUnitOnly,
+            bothSources,
             binaryStates,
+            typicalRange = ruEn("ГУ: CFG HVAC_POWER. TBox: `0x52F` b1 AC 0x20/0x10.", "HU: CFG HVAC_POWER. TBox: `0x52F` b1 AC 0x20/0x10."),
         ),
         state(AutomationSignalId.HVAC_AUTO, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_AUTO), headUnitOnly, binaryStates),
-        state(AutomationSignalId.HVAC_RECIRCULATION, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_RECIRCULATION), headUnitOnly, binaryStates),
-        state(AutomationSignalId.HVAC_SYNC, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_SYNC), headUnitOnly, binaryStates),
+        state(
+            AutomationSignalId.HVAC_RECIRCULATION,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_RECIRCULATION),
+            bothSources,
+            binaryStates,
+            typicalRange = ruEn("ГУ: CFG рециркуляции. TBox: `0x52F` b1 0x01/0x02.", "HU: recirculation CFG. TBox: `0x52F` b1 0x01/0x02."),
+        ),
+        state(
+            AutomationSignalId.HVAC_SYNC,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_SYNC),
+            bothSources,
+            binaryStates,
+            typicalRange = ruEn("ГУ: CFG 94. TBox: `0x52F` b6 ∈ {1,2} (2=вкл / 1=выкл, как mbCAN sync).", "HU: CFG 94. TBox: `0x52F` b6 ∈ {1,2} (2=on / 1=off, same as mbCAN sync)."),
+        ),
         state(
             AutomationSignalId.DRIVE_MODE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.DRIVE_MODE),
             headUnitOnly,
             AutomationSignalStateEncoding.driveModeOptions,
-            typicalRange = "Стандартный режим движения ГУ (ECO, NOR, SPT и др.)",
+            typicalRange = ruEn("Стандартный режим движения ГУ (ECO, NOR, SPT и др.)", "HU standard drive mode (ECO, NOR, SPT, and others)"),
         ),
         state(
             AutomationSignalId.HEADLIGHT_MODE,
@@ -539,28 +553,28 @@ object AutomationSignalCatalog {
             headUnitOnly,
             AutomationSignalStateEncoding.headlightOptions,
         ),
-        state(AutomationSignalId.REVERSE_GEAR, "Задняя передача", headUnitOnly, binaryStates),
+        state(AutomationSignalId.REVERSE_GEAR, ruEn("Задняя передача", "Reverse"), headUnitOnly, binaryStates),
         state(
             AutomationSignalId.FRONT_LEFT_SEAT_MODE,
-            "Левое переднее сиденье",
+            ruEn("Левое переднее сиденье", "Front left seat"),
             headUnitOnly,
             frontSeatStates,
         ),
         state(
             AutomationSignalId.FRONT_RIGHT_SEAT_MODE,
-            "Правое переднее сиденье",
+            ruEn("Правое переднее сиденье", "Front right seat"),
             headUnitOnly,
             frontSeatStates,
         ),
         state(
             AutomationSignalId.REAR_LEFT_SEAT_MODE,
-            "Левое заднее сиденье",
+            ruEn("Левое заднее сиденье", "Rear left seat"),
             headUnitOnly,
             rearSeatStates,
         ),
         state(
             AutomationSignalId.REAR_RIGHT_SEAT_MODE,
-            "Правое заднее сиденье",
+            ruEn("Правое заднее сиденье", "Rear right seat"),
             headUnitOnly,
             rearSeatStates,
         ),
@@ -589,7 +603,7 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.WIPER_SENSITIVITY),
             "",
             headUnitOnly,
-            typicalRange = "Уровень 1…4",
+            typicalRange = ruEn("Уровень 1…4", "Level 1…4"),
         ),
         state(AutomationSignalId.REAR_WIPER, AutomationParameterLabels.signalLabel(AutomationSignalId.REAR_WIPER), headUnitOnly, binaryStates),
         state(AutomationSignalId.MIRROR_AUTO_FOLD, AutomationParameterLabels.signalLabel(AutomationSignalId.MIRROR_AUTO_FOLD), headUnitOnly, binaryStates),
@@ -598,14 +612,14 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.LOW_BEAM_HEIGHT),
             "",
             headUnitOnly,
-            typicalRange = "Уровень 1…4",
+            typicalRange = ruEn("Уровень 1…4", "Level 1…4"),
         ),
         number(
             AutomationSignalId.TURN_FLASH_COUNT,
             AutomationParameterLabels.signalLabel(AutomationSignalId.TURN_FLASH_COUNT),
             "",
             headUnitOnly,
-            typicalRange = "CAN 1/2/3 → 3/5/7 миганий",
+            typicalRange = ruEn("CAN 1/2/3 → 3/5/7 миганий", "CAN 1/2/3 → 3/5/7 flashes"),
         ),
         state(
             AutomationSignalId.LAS_MODE,
@@ -641,7 +655,13 @@ object AutomationSignalCatalog {
             AutomationSignalStateEncoding.hvacCustomOptions,
         ),
         state(AutomationSignalId.FRONT_WINDSCREEN_HEAT, AutomationParameterLabels.signalLabel(AutomationSignalId.FRONT_WINDSCREEN_HEAT), headUnitOnly, binaryStates),
-        state(AutomationSignalId.HVAC_REAR_DEFROSTER, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_REAR_DEFROSTER), headUnitOnly, binaryStates),
+        state(
+            AutomationSignalId.HVAC_REAR_DEFROSTER,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_REAR_DEFROSTER),
+            bothSources,
+            binaryStates,
+            typicalRange = ruEn("ГУ: CFG обогрева заднего стекла. TBox: `0x52F` b1 0x80/0x40.", "HU: rear defroster CFG. TBox: `0x52F` b1 0x80/0x40."),
+        ),
         state(AutomationSignalId.HVAC_AC_CLEAN_WHEN_LOCKED, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_AC_CLEAN_WHEN_LOCKED), headUnitOnly, binaryStates),
         state(AutomationSignalId.HVAC_ANION_PURIFY, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_ANION_PURIFY), headUnitOnly, binaryStates),
         state(AutomationSignalId.FRAGRANCE, AutomationParameterLabels.signalLabel(AutomationSignalId.FRAGRANCE), headUnitOnly, binaryStates),
@@ -650,14 +670,14 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.FRAGRANCE_SMELL),
             headUnitOnly,
             AutomationSignalStateEncoding.fragranceSmellOptions,
-            typicalRange = "Только Android 9 mbCAN",
+            typicalRange = ruEn("Только Android 9 mbCAN", "Android 9 mbCAN only"),
         ),
         state(
             AutomationSignalId.FRAGRANCE_CONCENTRATION,
             AutomationParameterLabels.signalLabel(AutomationSignalId.FRAGRANCE_CONCENTRATION),
             headUnitOnly,
             AutomationSignalStateEncoding.fragranceConcentrationOptions,
-            typicalRange = "Только Android 9 mbCAN",
+            typicalRange = ruEn("Только Android 9 mbCAN", "Android 9 mbCAN only"),
         ),
         state(AutomationSignalId.HVAC_FIRST_BLOWING, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FIRST_BLOWING), headUnitOnly, binaryStates),
         state(AutomationSignalId.BT_REDUCE_FAN, AutomationParameterLabels.signalLabel(AutomationSignalId.BT_REDUCE_FAN), headUnitOnly, binaryStates),
@@ -665,29 +685,30 @@ object AutomationSignalCatalog {
         state(
             AutomationSignalId.HVAC_FAN_DIRECTION,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FAN_DIRECTION),
-            headUnitOnly,
+            bothSources,
             AutomationSignalStateEncoding.hvacFanDirectionOptions,
+            typicalRange = ruEn("ГУ: mbCAN/VHAL blow mode. TBox: `0x52F` b0 low nibble (шкала как VHAL; 7=авто → нет значения).", "HU: mbCAN/VHAL blow mode. TBox: `0x52F` b0 low nibble (VHAL scale; 7=auto → no value)."),
         ),
         number(
             AutomationSignalId.HVAC_TEMPERATURE_LEFT,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_TEMPERATURE_LEFT),
             "°C",
-            headUnitOnly,
-            typicalRange = "Температура в °C",
+            bothSources,
+            typicalRange = ruEn("ГУ: CFG 37. TBox: `0x52F` b5 raw/4 (0 игнор).", "HU: CFG 37. TBox: `0x52F` b5 raw/4 (0 ignored)."),
         ),
         number(
             AutomationSignalId.HVAC_TEMPERATURE_RIGHT,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_TEMPERATURE_RIGHT),
             "°C",
-            headUnitOnly,
-            typicalRange = "Температура в °C",
+            bothSources,
+            typicalRange = ruEn("ГУ: CFG 111. TBox: `0x52F` b6 raw/8 (если b6∉{1,2}).", "HU: CFG 111. TBox: `0x52F` b6 raw/8 (when b6∉{1,2})."),
         ),
         number(
             AutomationSignalId.HVAC_FAN_SPEED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FAN_SPEED),
             "",
-            headUnitOnly,
-            typicalRange = "Скорость вентилятора 1…7",
+            bothSources,
+            typicalRange = ruEn("ГУ: CFG 38 (1…7). TBox: `0x52F` b0 high nibble 0…7; 0xF=авто → нет числа.", "HU: CFG 38 (1…7). TBox: `0x52F` b0 high nibble 0…7; 0xF=auto → no number."),
         ),
         state(AutomationSignalId.HVAC_FRONT_OFF, AutomationParameterLabels.signalLabel(AutomationSignalId.HVAC_FRONT_OFF), headUnitOnly, binaryStates),
         state(AutomationSignalId.HUD, AutomationParameterLabels.signalLabel(AutomationSignalId.HUD), headUnitOnly, binaryStates),
@@ -696,14 +717,14 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.HUD_HEIGHT),
             "",
             headUnitOnly,
-            typicalRange = "Уровень 1…10",
+            typicalRange = ruEn("Уровень 1…10", "Level 1…10"),
         ),
         number(
             AutomationSignalId.HUD_BRIGHTNESS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HUD_BRIGHTNESS),
             "",
             headUnitOnly,
-            typicalRange = "Уровень 1…10 — яркость проекции HUD (не экран ГУ и не приборная панель).",
+            typicalRange = ruEn("Уровень 1…10 — яркость проекции HUD (не экран ГУ и не приборная панель).", "Level 1…10 — HUD projection brightness (not the HU screen and not the instrument cluster)."),
         ),
         state(
             AutomationSignalId.HUD_DISPLAY_MODE,
@@ -723,14 +744,14 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.ICM_BRIGHTNESS),
             "",
             headUnitOnly,
-            typicalRange = "Уровень 1…10 — яркость комбинации приборов / ICM (не экран ГУ и не HUD).",
+            typicalRange = ruEn("Уровень 1…10 — яркость комбинации приборов / ICM (не экран ГУ и не HUD).", "Level 1…10 — instrument cluster / ICM brightness (not the HU screen and not the HUD)."),
         ),
         number(
             AutomationSignalId.OVERSPEED_ALARM,
             AutomationParameterLabels.signalLabel(AutomationSignalId.OVERSPEED_ALARM),
-            "км/ч",
+            ruEn("км/ч", "km/h"),
             headUnitOnly,
-            typicalRange = "30…230 км/ч с шагом 5",
+            typicalRange = ruEn("30…230 км/ч с шагом 5", "30…230 km/h in steps of 5"),
         ),
         state(
             AutomationSignalId.STEERING_MODE,
@@ -782,73 +803,105 @@ object AutomationSignalCatalog {
             AutomationSignalStateEncoding.doorAjarOptions,
         ),
         state(
+            AutomationSignalId.DOOR_OPEN,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.DOOR_OPEN),
+            bothSources,
+            AutomationSignalStateEncoding.doorAjarOptions,
+            typicalRange = ruEn("Любая дверь салона. TBox: `0x391` b2=`C8` (без разбиения по дверям). ", "Any cabin door. TBox: `0x391` b2=`C8` (no per-door split). ") +
+                ruEn("ГУ: OR по FL/FR/RL/RR. Для конкретной двери — door_front_*.", "HU: OR of FL/FR/RL/RR. For a specific door use door_front_*."),
+        ),
+        state(
+            AutomationSignalId.ATMO_LIGHT_MODE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_MODE),
+            bothSources,
+            AutomationSignalStateEncoding.atmoLightModeOptions,
+            typicalRange = ruEn(
+                "off/on/forced. ГУ CFG 26: 0 подсветка, 1 выкл, 2 принудительный. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
+                "off/on/forced. HU CFG 26: 0 backlight, 1 off, 2 forced. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
+            ),
+        ),
+        number(
+            AutomationSignalId.ATMO_LIGHT_BRIGHTNESS,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_BRIGHTNESS),
+            "",
+            bothSources,
+            typicalRange = ruEn("raw 0…4 (CFG 27 = raw+1). ГУ: CFG 27−1. TBox: `0x490` b2 & 0x0F.", "raw 0…4 (CFG 27 = raw+1). HU: CFG 27−1. TBox: `0x490` b2 & 0x0F."),
+        ),
+        number(
+            AutomationSignalId.ATMO_LIGHT_COLOR,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_COLOR),
+            "",
+            bothSources,
+            typicalRange = ruEn("raw 0…7 (CFG 28 = raw+1). ГУ: CFG 28−1. TBox: `0x490` b2 >> 4.", "raw 0…7 (CFG 28 = raw+1). HU: CFG 28−1. TBox: `0x490` b2 >> 4."),
+        ),
+        state(
             AutomationSignalId.AUDIO_VOLUME_SPEED_MODE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_VOLUME_SPEED_MODE),
             headUnitOnly,
             AutomationSignalStateEncoding.audioVolumeSpeedOptions,
-            typicalRange = "Только Android 9 mbCAN",
+            typicalRange = ruEn("Только Android 9 mbCAN", "Android 9 mbCAN only"),
         ),
         number(
             AutomationSignalId.AUDIO_KEY_TONE_VOLUME,
             AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_KEY_TONE_VOLUME),
             "",
             headUnitOnly,
-            typicalRange = "0 выкл, 1…3 уровень. Только Android 9 mbCAN",
+            typicalRange = ruEn("0 выкл, 1…3 уровень. Только Android 9 mbCAN", "0 off, 1…3 level. Android 9 mbCAN only"),
         ),
         state(
             AutomationSignalId.AUDIO_RADAR_ALARM_VOLUME,
             AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_RADAR_ALARM_VOLUME),
             headUnitOnly,
             AutomationSignalStateEncoding.audioRadarVolumeOptions,
-            typicalRange = "Только Android 9 mbCAN",
+            typicalRange = ruEn("Только Android 9 mbCAN", "Android 9 mbCAN only"),
         ),
         state(
             AutomationSignalId.AUDIO_EQ_MODE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_MODE),
             headUnitOnly,
             AutomationSignalStateEncoding.audioEqModeOptions,
-            typicalRange = "Только Android 9 mbCAN",
+            typicalRange = ruEn("Только Android 9 mbCAN", "Android 9 mbCAN only"),
         ),
-        number(AutomationSignalId.AUDIO_EQ_BASS, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_BASS), "", headUnitOnly, typicalRange = "Уровень 0…14, Android 9"),
-        number(AutomationSignalId.AUDIO_EQ_MIDDLE, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_MIDDLE), "", headUnitOnly, typicalRange = "Уровень 0…14, Android 9"),
-        number(AutomationSignalId.AUDIO_EQ_TREBLE, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_TREBLE), "", headUnitOnly, typicalRange = "Уровень 0…14, Android 9"),
-        number(AutomationSignalId.AUDIO_BALANCE, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_BALANCE), "", headUnitOnly, typicalRange = "Уровень 0…14, Android 9"),
-        number(AutomationSignalId.AUDIO_FADER, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_FADER), "", headUnitOnly, typicalRange = "Уровень 0…14, Android 9"),
+        number(AutomationSignalId.AUDIO_EQ_BASS, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_BASS), "", headUnitOnly, typicalRange = ruEn("Уровень 0…14, Android 9", "Level 0…14, Android 9")),
+        number(AutomationSignalId.AUDIO_EQ_MIDDLE, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_MIDDLE), "", headUnitOnly, typicalRange = ruEn("Уровень 0…14, Android 9", "Level 0…14, Android 9")),
+        number(AutomationSignalId.AUDIO_EQ_TREBLE, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_EQ_TREBLE), "", headUnitOnly, typicalRange = ruEn("Уровень 0…14, Android 9", "Level 0…14, Android 9")),
+        number(AutomationSignalId.AUDIO_BALANCE, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_BALANCE), "", headUnitOnly, typicalRange = ruEn("Уровень 0…14, Android 9", "Level 0…14, Android 9")),
+        number(AutomationSignalId.AUDIO_FADER, AutomationParameterLabels.signalLabel(AutomationSignalId.AUDIO_FADER), "", headUnitOnly, typicalRange = ruEn("Уровень 0…14, Android 9", "Level 0…14, Android 9")),
         AutomationSignalDescriptor(
             id = AutomationSignalId.GEO_POSITION,
-            label = "Геопозиция",
+            label = ruEn("Геопозиция", "Location"),
             sources = appOnly,
             group = AutomationSignalGroup.GEO,
-            typicalRange = "Текущая точка GeoDisplay (GNSS или подмена)",
+            typicalRange = ruEn("Текущая точка GeoDisplay (GNSS или подмена)", "Current GeoDisplay point (GNSS or mock)"),
             keywords = signalKeywords(AutomationSignalId.GEO_POSITION),
         ),
         number(
             AutomationSignalId.GEO_ALTITUDE_M,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_ALTITUDE_M),
-            "м",
+            ruEn("м", "m"),
             appOnly,
-            typicalRange = "Высота GeoDisplay, м. Unavailable при NONE/LOST.",
+            typicalRange = ruEn("Высота GeoDisplay, м. Unavailable при NONE/LOST.", "GeoDisplay altitude, m. Unavailable on NONE/LOST."),
         ),
         number(
             AutomationSignalId.GEO_SPEED_KMH,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_SPEED_KMH),
-            "км/ч",
+            ruEn("км/ч", "km/h"),
             appOnly,
-            typicalRange = "Отображаемая скорость GeoDisplay (GNSS/CAN/retention). " +
-                "Unavailable при NONE/LOST.",
+            typicalRange = ruEn("Отображаемая скорость GeoDisplay (GNSS/CAN/retention). ", "GeoDisplay displayed speed (GNSS/CAN/retention). ") +
+                ruEn("Unavailable при NONE/LOST.", "Unavailable on NONE/LOST."),
         ),
         state(
             AutomationSignalId.GEO_SPEED_SOURCE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_SPEED_SOURCE),
             appOnly,
             GeoAutomationSignals.SPEED_SOURCE_OPTIONS,
-            typicalRange = "gnss / can / retention — источник скорости GeoDisplay; " +
-                "none — нет LIVE/RETAINING снимка.",
+            typicalRange = ruEn("gnss / can / retention — источник скорости GeoDisplay; ", "gnss / can / retention — GeoDisplay speed source; ") +
+                ruEn("none — нет LIVE/RETAINING снимка.", "none — no LIVE/RETAINING snapshot."),
             namedValues = listOf(
                 AutomationSignalNamedValue("gnss", "GNSS"),
                 AutomationSignalNamedValue("can", "CAN"),
-                AutomationSignalNamedValue("retention", "Удержание"),
-                AutomationSignalNamedValue("none", "Нет данных"),
+                AutomationSignalNamedValue("retention", ruEn("Удержание", "Hold")),
+                AutomationSignalNamedValue("none", ruEn("Нет данных", "No data")),
             ),
         ),
         number(
@@ -856,322 +909,374 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_BEARING_DEG),
             "°",
             appOnly,
-            typicalRange = "Курс / bearing, градусы. Unavailable без надёжного bearing или при NONE/LOST.",
+            typicalRange = ruEn("Курс / bearing, градусы. Unavailable без надёжного bearing или при NONE/LOST.", "Course / bearing, degrees. Unavailable without a reliable bearing or on NONE/LOST."),
         ),
         number(
             AutomationSignalId.GEO_SATELLITES_VISIBLE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_SATELLITES_VISIBLE),
             "",
             appOnly,
-            typicalRange = "Спутники в поле зрения. Unavailable при NONE/LOST.",
+            typicalRange = ruEn("Спутники в поле зрения. Unavailable при NONE/LOST.", "Satellites in view. Unavailable on NONE/LOST."),
         ),
         number(
             AutomationSignalId.GEO_SATELLITES_USED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_SATELLITES_USED),
             "",
             appOnly,
-            typicalRange = "Спутники в решении фикса. Unavailable при NONE/LOST.",
+            typicalRange = ruEn("Спутники в решении фикса. Unavailable при NONE/LOST.", "Satellites used in the fix. Unavailable on NONE/LOST."),
         ),
         state(
             AutomationSignalId.GEO_FIX_VALID,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_FIX_VALID),
             appOnly,
             binaryStates,
-            typicalRange = "on/off — правдивость GNSS (gnssTruthful), отдельно от locate_status.",
+            typicalRange = ruEn("on/off — правдивость GNSS (gnssTruthful), отдельно от locate_status.", "on/off — GNSS truthfulness (gnssTruthful), separate from locate_status."),
         ),
         state(
             AutomationSignalId.GEO_SOURCE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEO_SOURCE),
             appOnly,
             GeoAutomationSignals.GEO_SOURCE_OPTIONS,
-            typicalRange = "Активный источник геопозиции из настроек: tbox / companion / android / usb / phone.",
+            typicalRange = ruEn("Активный источник геопозиции из настроек: tbox / companion / android / usb / phone.", "Active location source from settings: tbox / companion / android / usb / phone."),
         ),
-        state(AutomationSignalId.ESP_GPIO_IN_0, "ESP-вход 0", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_GPIO_IN_1, "ESP-вход 1", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_GPIO_IN_2, "ESP-вход 2", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_GPIO_IN_3, "ESP-вход 3", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_RELAY_0, "ESP-реле 0", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_RELAY_1, "ESP-реле 1", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_RELAY_0, "BLE-реле 0", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_RELAY_1, "BLE-реле 1", appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_BOUND, "ESP BLE пульт привязан", appOnly, binaryStates),
+        state(AutomationSignalId.ESP_GPIO_IN_0, ruEn("ESP-вход 0", "ESP input 0"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_GPIO_IN_1, ruEn("ESP-вход 1", "ESP input 1"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_GPIO_IN_2, ruEn("ESP-вход 2", "ESP input 2"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_GPIO_IN_3, ruEn("ESP-вход 3", "ESP input 3"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_RELAY_0, ruEn("ESP-реле 0", "ESP relay 0"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_RELAY_1, ruEn("ESP-реле 1", "ESP relay 1"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_BLE_RELAY_0, ruEn("BLE-реле 0", "BLE relay 0"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_BLE_RELAY_1, ruEn("BLE-реле 1", "BLE relay 1"), appOnly, binaryStates),
+        state(AutomationSignalId.ESP_BLE_BOUND, ruEn("ESP BLE пульт привязан", "ESP BLE remote paired"), appOnly, binaryStates),
         number(
             AutomationSignalId.ESP_BLE_BATTERY,
-            "ESP BLE батарея пульта",
+            ruEn("ESP BLE батарея пульта", "ESP BLE remote battery"),
             "%",
             appOnly,
-            typicalRange = "0…100 %, последнее значение с allowlisted Shelly Blu",
+            typicalRange = ruEn("0…100 %, последнее значение с allowlisted Shelly Blu", "0…100 %, last value from an allowlisted Shelly Blu"),
         ),
         state(
             AutomationSignalId.WIFI_ENABLED,
             "Wi-Fi",
             appOnly,
             binaryStates,
-            typicalRange = "Только клиентский Wi-Fi ГУ (wlan0). on — радио включено, off — выключено. " +
-                "Точка доступа ГУ (SoftAP) не учитывается.",
+            typicalRange = ruEn("Только клиентский Wi-Fi ГУ (wlan0). on — радио включено, off — выключено. ", "HU client Wi-Fi only (wlan0). on — the radio is on, off — it is off. ") +
+                ruEn("Точка доступа ГУ (SoftAP) не учитывается.", "The HU hotspot (SoftAP) is not counted."),
         ),
         state(
             AutomationSignalId.WIFI_ASSOCIATED,
-            "Wi-Fi: подключение к сети",
+            ruEn("Wi-Fi: подключение к сети", "Wi-Fi: network connection"),
             appOnly,
             binaryStates,
-            typicalRange = "on — есть ассоциация с любой сохранённой сетью; off — нет ассоциации " +
-                "или радио выключено (явный off, не «нет значения»).",
+            typicalRange = ruEn("on — есть ассоциация с любой сохранённой сетью; off — нет ассоциации ", "on — associated with any saved network; off — no association ") +
+                ruEn("или радио выключено (явный off, не «нет значения»).", "or the radio is off (an explicit off, not “no value”)."),
         ),
         state(
             AutomationSignalId.WIFI_SSID,
-            "Wi-Fi: точка доступа",
+            ruEn("Wi-Fi: точка доступа", "Wi-Fi: hotspot"),
             appOnly,
-            typicalRange = "SSID текущей сети или none, если радио выключено или ассоциации нет. " +
-                "Выбор из сохранённых сетей ГУ.",
+            typicalRange = ruEn("SSID текущей сети или none, если радио выключено или ассоциации нет. ", "SSID of the current network, or none if the radio is off or there is no association. ") +
+                ruEn("Выбор из сохранённых сетей ГУ.", "Chosen from the saved networks on the HU."),
         ),
         state(
             AutomationSignalId.HU_INTERNET_STATUS,
-            "Интернет ГУ",
+            ruEn("Интернет ГУ", "HU internet"),
             appOnly,
             listOf("unknown", "checking", "online", "offline"),
-            typicalRange = "HTTP(S) проверка URL с вкладки «Модем». online — сразу после удачной " +
-                "проверки; offline — после двух подряд неудачных; unknown — монитор не запущен. " +
-                "checking почти не публикуется (чтобы не дёргать автоматизации).",
+            typicalRange = ruEn("HTTP(S) проверка URL с вкладки «Модем». online — сразу после удачной ", "HTTP(S) URL check from the Modem tab. online — right after a successful ") +
+                ruEn("проверки; offline — после двух подряд неудачных; unknown — монитор не запущен. ", "check; offline — after two failures in a row; unknown — the monitor is not running. ") +
+                ruEn("checking почти не публикуется (чтобы не дёргать автоматизации).", "checking is rarely published (so automations are not triggered)."),
         ),
         state(
             AutomationSignalId.WIFI_MODEM_LINK_STATUS,
-            "Wi‑Fi модем: связь",
+            ruEn("Wi‑Fi модем: связь", "Wi‑Fi modem: link"),
             appOnly,
             vad.dashing.tbox.wifimodem.ModemAutomationStates.LINK_OPTIONS,
-            typicalRange = "HTTP-связь с админкой Wi‑Fi модема при источнике «Wi‑Fi HTTP»: " +
-                "ok / auth_failed / unreachable / error; idle — источник TBox или поллер не запущен.",
+            typicalRange = ruEn("HTTP-связь с админкой Wi‑Fi модема при источнике «Wi‑Fi HTTP»: ", "HTTP link to the Wi‑Fi modem admin page when the source is “Wi‑Fi HTTP”: ") +
+                ruEn("ok / auth_failed / unreachable / error; idle — источник TBox или поллер не запущен.", "ok / auth_failed / unreachable / error; idle — TBox source, or the poller is not running."),
         ),
         state(
             AutomationSignalId.PHONE_HFP_CONNECTED,
-            "Телефон HFP",
+            ruEn("Телефон HFP", "HFP phone"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off — профиль Headset Client подключён к телефону. " +
-                "Нужен для исходящего place_call и плитки «Набрать номер».",
+            typicalRange = ruEn("on/off — профиль Headset Client подключён к телефону. ", "on/off — the Headset Client profile is connected to the phone. ") +
+                ruEn("Нужен для исходящего place_call и плитки «Набрать номер».", "Required for an outgoing place_call and the “Dial number” tile."),
         ),
         state(
             AutomationSignalId.PHONE_CALL_STATE,
-            "Состояние звонка",
+            ruEn("Состояние звонка", "Call state"),
             appOnly,
             vad.dashing.tbox.phone.PhoneCallState.OPTIONS,
             typicalRange = "idle / dialing / active / incoming / held / unknown. " +
-                "Наблюдение через BluetoothHeadsetClient (best-effort из процесса Monitor); " +
-                "unknown — observer не поднят / нет permission / список звонков не читается.",
+                ruEn("Наблюдение через BluetoothHeadsetClient (best-effort из процесса Monitor); ", "Observed via BluetoothHeadsetClient (best-effort from the Monitor process); ") +
+                ruEn("unknown — observer не поднят / нет permission / список звонков не читается.", "unknown — observer not started / no permission / the call list cannot be read."),
         ),
         state(
             AutomationSignalId.PHONE_CALL_DIRECTION,
-            "Направление звонка",
+            ruEn("Направление звонка", "Call direction"),
             appOnly,
             vad.dashing.tbox.phone.PhoneCallDirection.OPTIONS,
-            typicalRange = "none / outgoing / incoming по текущему HFP-вызову.",
+            typicalRange = ruEn("none / outgoing / incoming по текущему HFP-вызову.", "none / outgoing / incoming for the current HFP call."),
         ),
         state(
             AutomationSignalId.PHONE_CALL_NUMBER,
-            "Номер звонка",
+            ruEn("Номер звонка", "Call number"),
             appOnly,
-            typicalRange = "Текущий или последний известный номер (строка). Может быть пустым. " +
-                "PII: отдаётся в /v1/signals по запросу ids.",
+            typicalRange = ruEn("Текущий или последний известный номер (строка). Может быть пустым. ", "Current or last known number (string). It may be empty. ") +
+                ruEn("PII: отдаётся в /v1/signals по запросу ids.", "PII: exposed in /v1/signals when ids are requested."),
         ),
         state(
             AutomationSignalId.MODEM_MOBILE_DATA,
-            "Модем: передача данных",
+            ruEn("Модем: передача данных", "Modem: mobile data"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off по apnStatus (TBox MDC или Wi‑Fi модем). " +
-                "То же readback, что после действия wifi_modem_set_data.",
+            typicalRange = ruEn("on/off по apnStatus (TBox MDC или Wi‑Fi модем). ", "on/off from apnStatus (TBox MDC or Wi‑Fi modem). ") +
+                ruEn("То же readback, что после действия wifi_modem_set_data.", "The same readback as after the wifi_modem_set_data action."),
         ),
         state(
             AutomationSignalId.MODEM_NET_TYPE,
-            "Модем: тип сети",
+            ruEn("Модем: тип сети", "Modem: network type"),
             appOnly,
             vad.dashing.tbox.wifimodem.ModemAutomationStates.NET_TYPE_OPTIONS,
-            typicalRange = "2g / 3g / 4g / none из netStatus вкладки «Модем» (TBox или Wi‑Fi HTTP).",
+            typicalRange = ruEn("2g / 3g / 4g / none из netStatus вкладки «Модем» (TBox или Wi‑Fi HTTP).", "2g / 3g / 4g / none from netStatus on the Modem tab (TBox or Wi‑Fi HTTP)."),
         ),
         state(
             AutomationSignalId.MODEM_SIM_STATUS,
-            "Модем: SIM",
+            ruEn("Модем: SIM", "Modem: SIM"),
             appOnly,
             vad.dashing.tbox.wifimodem.ModemAutomationStates.SIM_OPTIONS,
-            typicalRange = "none / ready / pin / error / unknown из simStatus вкладки «Модем».",
+            typicalRange = ruEn("none / ready / pin / error / unknown из simStatus вкладки «Модем».", "none / ready / pin / error / unknown from simStatus on the Modem tab."),
         ),
         state(
             AutomationSignalId.FOREGROUND_APP,
-            "Приложение на экране",
+            ruEn("Приложение на экране", "App on screen"),
             appOnly,
-            typicalRange = "Пакет приложения на переднем плане. Нужен доступ к статистике " +
-                "использования. Опрос 1 с, окно событий 10 с; пустой опрос держит последний пакет. " +
-                "Пакет самого TBox учитывается, только если открыт главный экран. Без разрешения " +
-                "сигнала нет. Камера 360 com.mengbo.avm учитывается по штатному оверлею " +
-                "(Settings.Global avm_state), даже если UsageStats держит предыдущее приложение.",
+            typicalRange = ruEn("Пакет приложения на переднем плане. Нужен доступ к статистике ", "Foreground app package. Needs access to usage ") +
+                ruEn("использования. Опрос 1 с, окно событий 10 с; пустой опрос держит последний пакет. ", "stats. Polling is 1 s, the event window is 10 s; an empty poll keeps the last package. ") +
+                ruEn("Пакет самого TBox учитывается, только если открыт главный экран. Без разрешения ", "The TBox package itself counts only when the home screen is open. Without the permission ") +
+                ruEn("сигнала нет. Камера 360 com.mengbo.avm учитывается по штатному оверлею ", "there is no signal. The 360 camera com.mengbo.avm is counted from the stock overlay ") +
+                ruEn("(Settings.Global avm_state), даже если UsageStats держит предыдущее приложение.", "(Settings.Global avm_state), even if UsageStats still holds the previous app."),
         ),
         state(
             AutomationSignalId.DCL_ADAS_PANEL_VISIBLE,
-            "DCL: панель ADAS",
+            ruEn("DCL: панель ADAS", "DCL: ADAS panel"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из DCL UI state (adasPanelVisible). Нет значения, пока лаунчер " +
-                "DCL не отдал снимок. Не путать с UsageStats sticky-hide.",
+            typicalRange = ruEn("on/off из DCL UI state (adasPanelVisible). Нет значения, пока лаунчер ", "on/off from DCL UI state (adasPanelVisible). No value until the ") +
+                ruEn("DCL не отдал снимок. Не путать с UsageStats sticky-hide.", "DCL launcher returns a snapshot. Do not confuse with UsageStats sticky-hide."),
         ),
         state(
             AutomationSignalId.DCL_TOP_BAR_VISIBLE,
-            "DCL: верхняя панель",
+            ruEn("DCL: верхняя панель", "DCL: top bar"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из DCL UI state (topBarVisible).",
+            typicalRange = ruEn("on/off из DCL UI state (topBarVisible).", "on/off from DCL UI state (topBarVisible)."),
         ),
         state(
             AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE,
-            "DCL: нижняя панель",
+            ruEn("DCL: нижняя панель", "DCL: bottom bar"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из DCL UI state (bottomBarVisible).",
+            typicalRange = ruEn("on/off из DCL UI state (bottomBarVisible).", "on/off from DCL UI state (bottomBarVisible)."),
         ),
         state(
             AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED,
-            "DCL: шторка уведомлений",
+            ruEn("DCL: шторка уведомлений", "DCL: notification shade"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из DCL UI state (notificationShadeExpanded). Нет значения, " +
-                "пока лаунчер не отдал снимок или поле отсутствует (старый DCL).",
+            typicalRange = ruEn("on/off из DCL UI state (notificationShadeExpanded). Нет значения, ", "on/off from DCL UI state (notificationShadeExpanded). No value ") +
+                ruEn("пока лаунчер не отдал снимок или поле отсутствует (старый DCL).", "until the launcher returns a snapshot or the field is missing (old DCL)."),
         ),
         state(
             AutomationSignalId.DCL_SCREEN_MODE,
-            "DCL: режим экрана",
+            ruEn("DCL: режим экрана", "DCL: screen mode"),
             appOnly,
             listOf("home", "single", "full_width", "fullscreen", "split"),
-            typicalRange = "home / single / full_width / fullscreen / split из DCL screenMode. " +
-                "Типичный рецепт: скрыть плавающие панели при screenMode=fullscreen или когда " +
-                "бары скрыты (state_equals + toggle_hide_floating_panels).",
+            typicalRange = ruEn("home / single / full_width / fullscreen / split из DCL screenMode. ", "home / single / full_width / fullscreen / split from DCL screenMode. ") +
+                ruEn("Типичный рецепт: скрыть плавающие панели при screenMode=fullscreen или когда ", "Typical recipe: hide floating panels when screenMode=fullscreen or when ") +
+                ruEn("бары скрыты (state_equals + toggle_hide_floating_panels).", "the bars are hidden (state_equals + toggle_hide_floating_panels)."),
         ),
         state(
             AutomationSignalId.DCL_SMART_ACC_ACTIVE,
-            "DCL: Умный ACC",
+            ruEn("DCL: Умный ACC", "DCL: Smart ACC"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из DCL Smart ACC (smartAccActive). Не путать с CAN " +
-                "acc_cruise_state. Нет значения, пока лаунчер не отдал снимок.",
+            typicalRange = ruEn("on/off из DCL Smart ACC (smartAccActive). Не путать с CAN ", "on/off from DCL Smart ACC (smartAccActive). Do not confuse with CAN ") +
+                ruEn("acc_cruise_state. Нет значения, пока лаунчер не отдал снимок.", "acc_cruise_state. No value until the launcher returns a snapshot."),
         ),
         state(
             AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED,
-            "DCL: АСС по ограничению (настройка)",
+            ruEn("DCL: АСС по ограничению (настройка)", "DCL: ACC by speed limit (setting)"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off — опция лаунчера «Скорость АСС по ограничению скорости» " +
+            typicalRange = ruEn("on/off — опция лаунчера «Скорость АСС по ограничению скорости» ", "on/off — launcher option “ACC speed from the speed limit” ") +
                 "(smartAccConfigEnabled).",
         ),
         state(
             AutomationSignalId.DCL_SMART_ACC_CRUISE_STATE,
-            "DCL: состояние круиза (Smart ACC)",
+            ruEn("DCL: состояние круиза (Smart ACC)", "DCL: cruise state (Smart ACC)"),
             appOnly,
             listOf("Off", "Standby", "Active", "Override", "Fault"),
-            typicalRange = "Off / Standby / Active / Override / Fault из DCL cruiseState. " +
-                "Не путать с CAN acc_cruise_state.",
+            typicalRange = ruEn("Off / Standby / Active / Override / Fault из DCL cruiseState. ", "Off / Standby / Active / Override / Fault from DCL cruiseState. ") +
+                ruEn("Не путать с CAN acc_cruise_state.", "Do not confuse with CAN acc_cruise_state."),
         ),
         number(
             AutomationSignalId.DCL_EFFECTIVE_SPEED_LIMIT,
-            "DCL: эффективный лимит, км/ч",
-            "км/ч",
+            ruEn("DCL: эффективный лимит, км/ч", "DCL: effective limit, km/h"),
+            ruEn("км/ч", "km/h"),
             appOnly,
-            typicalRange = "Распознанное ограничение со знака или навигатора (effectiveSpeedLimit). " +
-                "Нет значения, если лимит неизвестен или поле отсутствует.",
+            typicalRange = ruEn("Распознанное ограничение со знака или навигатора (effectiveSpeedLimit). ", "Recognized limit from a sign or the navigator (effectiveSpeedLimit). ") +
+                ruEn("Нет значения, если лимит неизвестен или поле отсутствует.", "No value if the limit is unknown or the field is missing."),
         ),
         number(
             AutomationSignalId.DCL_SMART_ACC_SPEED_OFFSET,
-            "DCL: оффсет АСС, км/ч",
-            "км/ч",
+            ruEn("DCL: оффсет АСС, км/ч", "DCL: ACC offset, km/h"),
+            ruEn("км/ч", "km/h"),
             appOnly,
-            typicalRange = "adasAccSpeedOffset из getSmartAccState (например +0 / +19).",
+            typicalRange = ruEn("adasAccSpeedOffset из getSmartAccState (например +0 / +19).", "adasAccSpeedOffset from getSmartAccState (for example +0 / +19)."),
         ),
         number(
             AutomationSignalId.DCL_SMART_ACC_TARGET_SPEED,
-            "DCL: целевая скорость АСС, км/ч",
-            "км/ч",
+            ruEn("DCL: целевая скорость АСС, км/ч", "DCL: ACC target speed, km/h"),
+            ruEn("км/ч", "km/h"),
             appOnly,
-            typicalRange = "targetSpeed = limit + offset из getSmartAccState.",
+            typicalRange = ruEn("targetSpeed = limit + offset из getSmartAccState.", "targetSpeed = limit + offset from getSmartAccState."),
         ),
         state(
             AutomationSignalId.CAMD_RECORDER_ENABLED,
-            "Камеры ГУ: регистратор включён",
+            ruEn("Камеры ГУ: регистратор включён", "HU Cameras: recorder on"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из STATUS rec_enabled= (мастер-переключатель REC ON/OFF). " +
-                "Не путать с camd_recording_active. Нет значения, пока camd не ответил STATUS " +
-                "с этим полем или пакет не установлен.",
+            typicalRange = ruEn("on/off из STATUS rec_enabled= (мастер-переключатель REC ON/OFF). ", "on/off from STATUS rec_enabled= (REC ON/OFF master switch). ") +
+                ruEn("Не путать с camd_recording_active. Нет значения, пока camd не ответил STATUS ", "Do not confuse with camd_recording_active. No value until camd replies STATUS ") +
+                ruEn("с этим полем или пакет не установлен.", "with this field, or the pack is not installed."),
         ),
         state(
             AutomationSignalId.CAMD_RECORDING_ACTIVE,
-            "Камеры ГУ: запись идёт",
+            ruEn("Камеры ГУ: запись идёт", "HU Cameras: recording"),
             appOnly,
             binaryStates,
-            typicalRange = "on/off из STATUS rec_active= (конвейер записи вооружён). " +
-                "Отдельно от camd_recorder_enabled: enabled может быть on при ожидании носителя.",
+            typicalRange = ruEn("on/off из STATUS rec_active= (сегменты сейчас пишутся). ", "on/off from STATUS rec_active= (segments are being written now). ") +
+                ruEn("Отдельно от camd_recorder_enabled: enabled может быть on при ожидании носителя.", "Separate from camd_recorder_enabled: enabled can be on while waiting for storage."),
         ),
         state(
+            AutomationSignalId.CAMD_SERVICE_LISTENING,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_SERVICE_LISTENING),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on — STATUS ответил; off — порт молчит, пакет не установлен или опрос ещё не вернул ответ. ",
+                "on — STATUS replied; off — the port is closed, the package is not installed, or the poll has not returned yet. ",
+            ) + ruEn(
+                "Общий опрос CamdStatusRepository раз в 5 с, службу не будит.",
+                "Shared CamdStatusRepository poll every 5 s; it does not wake the service.",
+            ),
+        ),
+        state(
+            AutomationSignalId.CAMD_KEEP_AVM_ENABLED,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_KEEP_AVM_ENABLED),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on/off из STATUS keep_avm= (держать штатный AVM остановленным). ",
+                "on/off from STATUS keep_avm= (hold stock AVM stopped). ",
+            ) + ruEn(
+                "Не путать с действием camd_keep_avm. Нет значения, пока camd не ответил STATUS.",
+                "Do not confuse with the camd_keep_avm action. No value until camd replies STATUS.",
+            ),
+        ),
+        state(
+            AutomationSignalId.CAMD_AVM_STATE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_AVM_STATE),
+            appOnly,
+            listOf("running", "stopped"),
+            typicalRange = ruEn(
+                "running / stopped из STATUS avm=. Нет значения, пока camd не ответил STATUS.",
+                "running / stopped from STATUS avm=. No value until camd replies STATUS.",
+            ),
+        ),
+        state(
+            AutomationSignalId.CAMD_OPEN_WINDOWS,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CAMD_OPEN_WINDOWS),
+            appOnly,
+            typicalRange = ruEn(
+                "none, если окон нет; иначе id через запятую как в STATUS windows= (например 4,8). ",
+                "none when no window is open; otherwise comma-separated ids as in STATUS windows= (for example 4,8). ",
+            ) + ruEn(
+                "Условие и триггер проверяют вхождение: 4 истинно для 4,8 и 8,4; 4,8 — когда открыты оба; none — только когда окон нет. ",
+                "A condition or trigger checks membership: 4 is true for 4,8 and 8,4; 4,8 — when both are open; none — only when no window is open. ",
+            ) + ruEn(
+                "Нет значения, пока camd не ответил STATUS.",
+                "No value until camd replies STATUS.",
+            ),
+        ),
+        *camdWindowOpenDescriptors().toTypedArray(),
+        state(
             AutomationSignalId.APP_THEME_MODE,
-            "Тема приложения: режим",
+            ruEn("Тема приложения: режим", "App theme: mode"),
             appOnly,
             listOf("manual_day", "manual_night", "auto_day", "auto_night"),
-            typicalRange = "manual_day / manual_night — ручная тема (ГУ или локальная тема " +
-                "приложения, если оно отвязано от системы), auto_day / auto_night — штатный " +
-                "авто день/ночь ГУ с текущим разрешением. Один триггер «любой день/ночь» — " +
-                "сигнал app_theme. Тот же режим, что у переключателя темы и действий " +
+            typicalRange = ruEn("manual_day / manual_night — ручная тема (ГУ или локальная тема ", "manual_day / manual_night — manual theme (HU or local theme ") +
+                ruEn("приложения, если оно отвязано от системы), auto_day / auto_night — штатный ", "of the app, if it is detached from the system), auto_day / auto_night — the stock ") +
+                ruEn("авто день/ночь ГУ с текущим разрешением. Один триггер «любой день/ночь» — ", "HU auto day/night with the current resolution. One “any day/night” trigger — ") +
+                ruEn("сигнал app_theme. Тот же режим, что у переключателя темы и действий ", "the app_theme signal. The same mode as the theme switch and the actions ") +
                 "toggle_app_day_night_theme / enable_head_unit_auto_theme / " +
                 "set_hu_day_night_theme (light/dark/auto).",
         ),
         state(
             AutomationSignalId.APP_THEME,
-            "Тема приложения: сейчас",
+            ruEn("Тема приложения: сейчас", "App theme: now"),
             appOnly,
             listOf("day", "night"),
-            typicalRange = "Эффективная тема в моменте: day — светлая, night — тёмная, " +
-                "ручная или разрешённая авто-режимом. Триггер «День» срабатывает и на ручной, " +
-                "и на авто-день; «Ночь» — и на ручную, и на авто-ночь.",
+            typicalRange = ruEn("Эффективная тема в моменте: day — светлая, night — тёмная, ", "Effective theme right now: day — light, night — dark, ") +
+                ruEn("ручная или разрешённая авто-режимом. Триггер «День» срабатывает и на ручной, ", "manual or allowed by auto mode. The “Day” trigger fires on manual ") +
+                ruEn("и на авто-день; «Ночь» — и на ручную, и на авто-ночь.", "and on auto day; “Night” fires on both manual and auto night."),
         ),
         number(
             AutomationSignalId.HU_SCREEN_BRIGHTNESS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HU_SCREEN_BRIGHTNESS),
             "",
             appOnly,
-            typicalRange = "Только приложение. Уровень 1…10 — подсветка экрана ГУ " +
-                "(Car Settings → Экраны). Три яркости: экран ГУ / HUD / приборная панель (ICM) — " +
-                "разные сигналы. A9: Settings.System screen_brightness; A10: Adayo getSysBacklight.",
+            typicalRange = ruEn("Только приложение. Уровень 1…10 — подсветка экрана ГУ ", "App only. Level 1…10 — HU screen backlight ") +
+                ruEn("(Car Settings → Экраны). Три яркости: экран ГУ / HUD / приборная панель (ICM) — ", "(Car Settings → Displays). Three brightnesses: HU screen / HUD / instrument cluster (ICM) — ") +
+                ruEn("разные сигналы. A9: Settings.System screen_brightness; A10: Adayo getSysBacklight.", "different signals. A9: Settings.System screen_brightness; A10: Adayo getSysBacklight."),
         ),
         state(
             AutomationSignalId.HU_SCREEN_AUTO_BRIGHTNESS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HU_SCREEN_AUTO_BRIGHTNESS),
             appOnly,
             binaryStates,
-            typicalRange = "on/off — автоподсветка экрана ГУ (не тема день/ночь, не HUD/ICM). " +
-                "A9: auto_bright; A10: getDayNightMode 1=auto / 4=manual для яркости.",
+            typicalRange = ruEn("on/off — автоподсветка экрана ГУ (не тема день/ночь, не HUD/ICM). ", "on/off — HU screen auto-brightness (not the day/night theme, not HUD/ICM). ") +
+                ruEn("A9: auto_bright; A10: getDayNightMode 1=auto / 4=manual для яркости.", "A9: auto_bright; A10: getDayNightMode 1=auto / 4=manual for brightness."),
         ),
         number(
             AutomationSignalId.HU_MEDIA_VOLUME,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HU_MEDIA_VOLUME),
             "",
             appOnly,
-            typicalRange = "Микшер ГУ 0…31 (не mbCAN EQ). Car Settings → Аудио.",
+            typicalRange = ruEn("Микшер ГУ 0…31 (не mbCAN EQ). Car Settings → Аудио.", "HU mixer 0…31 (not mbCAN EQ). Car Settings → Audio."),
         ),
         number(
             AutomationSignalId.HU_PHONE_VOLUME,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HU_PHONE_VOLUME),
             "",
             appOnly,
-            typicalRange = "Микшер ГУ 1…31. Car Settings → Аудио.",
+            typicalRange = ruEn("Микшер ГУ 1…31. Car Settings → Аудио.", "HU mixer 1…31. Car Settings → Audio."),
         ),
         number(
             AutomationSignalId.HU_NAVI_VOLUME,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HU_NAVI_VOLUME),
             "",
             appOnly,
-            typicalRange = "Микшер ГУ 0…10. Car Settings → Аудио.",
+            typicalRange = ruEn("Микшер ГУ 0…10. Car Settings → Аудио.", "HU mixer 0…10. Car Settings → Audio."),
         ),
         number(
             AutomationSignalId.HU_VOICE_VOLUME,
             AutomationParameterLabels.signalLabel(AutomationSignalId.HU_VOICE_VOLUME),
             "",
             appOnly,
-            typicalRange = "Микшер ГУ 2…10 (TTS). Car Settings → Аудио.",
+            typicalRange = ruEn("Микшер ГУ 2…10 (TTS). Car Settings → Аудио.", "HU mixer 2…10 (TTS). Car Settings → Audio."),
         ),
         state(
             AutomationSignalId.HU_HEADREST_SPEAKER,
@@ -1180,203 +1285,287 @@ object AutomationSignalCatalog {
             listOf("only", "assist", "off"),
             typicalRange = "only / assist / off (UI 1/2/3). A9 mbCAN audio 37; A10 SettingsSvc.",
         ),
+        number(
+            AutomationSignalId.HU_SOC_TEMPERATURE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HU_SOC_TEMPERATURE),
+            "°C",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. °C, thermal-зона SoC: Android 9 — aoss-usr, Android 10 — cls0. ",
+                "App only. °C, SoC thermal zone: Android 9 — aoss-usr, Android 10 — cls0. ",
+            ) + ruEn(
+                "Нет зоны или нечитаемый файл — значения нет. Опрос раз в 3 с, как блок «Устройство».",
+                "No zone or an unreadable file — no value. Polled every 3 s, same as the Device block.",
+            ),
+        ),
+        number(
+            AutomationSignalId.HU_CPU_TEMPERATURE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HU_CPU_TEMPERATURE),
+            "°C",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. °C, самая горячая зона CPU-кластера (cpuss-* / cpu-1-*), только Android 9. ",
+                "App only. °C, hottest CPU-cluster zone (cpuss-* / cpu-1-*), Android 9 only. ",
+            ) + ruEn(
+                "На Android 10 значения нет. Опрос раз в 3 с.",
+                "No value on Android 10. Polled every 3 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.HU_GPU_TEMPERATURE,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.HU_GPU_TEMPERATURE),
+            "°C",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. °C, зона gpu-usr, только Android 9. ",
+                "App only. °C, gpu-usr zone, Android 9 only. ",
+            ) + ruEn(
+                "На Android 10 значения нет. Опрос раз в 3 с.",
+                "No value on Android 10. Polled every 3 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.CPU_USAGE_PERCENT,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.CPU_USAGE_PERCENT),
+            "%",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. 0…100, доля занятости между двумя снимками /proc/stat (как плитка cpuUsage). ",
+                "App only. 0…100, busy share between two /proc/stat snapshots (same as the cpuUsage tile). ",
+            ) + ruEn(
+                "Два снимка снимаются внутри одного замера (пауза 200 мс), поэтому разовый запрос уже получает число. ",
+                "Two snapshots are taken inside one sample (200 ms apart), so a one-shot read already gets a number. ",
+            ) + ruEn(
+                "Нечитаемый /proc/stat или нулевая дельта — значения нет. Следующие замеры раз в 4 с. ",
+                "An unreadable /proc/stat or a zero delta — no value. Later samples every 4 s. ",
+            ) + ruEn(
+                "Загрузка отдельных ядер остаётся только в блоке «Информация».",
+                "Per-core load stays on the Information block only.",
+            ),
+        ),
+        number(
+            AutomationSignalId.FREE_RAM_PERCENT,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.FREE_RAM_PERCENT),
+            "%",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. 0…100, свободно / всего (как плитка freeRamPercent). ",
+                "App only. 0…100, free / total (same as the freeRamPercent tile). ",
+            ) + ruEn(
+                "Нечитаемая память — значения нет. Опрос раз в 4 с.",
+                "Unreadable memory — no value. Polled every 4 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.DATA_FILL_PERCENT,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.DATA_FILL_PERCENT),
+            "%",
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. 0…100, насколько заполнен том /data (usedPercent, как блок «Информация»). ",
+                "App only. 0…100, how full the /data volume is (usedPercent, same as the Information block). ",
+            ) + ruEn(
+                "Нечитаемый том — значения нет. Опрос раз в 4 с.",
+                "An unreadable volume — no value. Polled every 4 s.",
+            ),
+        ),
         state(
             AutomationSignalId.TBOX_CONNECTED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.TBOX_CONNECTED),
             appOnly,
             binaryStates,
-            typicalRange = "on — UDP-связь с TBox через tbox-proxy; off — нет связи. " +
-                "Источник app, чтобы при обрыве было значение off, а не «нет сигнала».",
+            typicalRange = ruEn("on — UDP-связь с TBox через tbox-proxy; off — нет связи. ", "on — UDP link with TBox via tbox-proxy; off — no link. ") +
+                ruEn("Источник app, чтобы при обрыве было значение off, а не «нет сигнала».", "The source is app, so a dropout is the value off rather than “no signal”."),
         ),
         number(
             AutomationSignalId.MODEM_SIGNAL_LEVEL,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_SIGNAL_LEVEL),
             "",
             appOnly,
-            typicalRange = "Уровень сигнала модема (CSQ → «палочки»), обычно 0…5; 0 — нет данных. " +
-                "TBox MDC или Wi‑Fi HTTP sink в netState.",
+            typicalRange = ruEn("Уровень сигнала модема (CSQ → «палочки»), обычно 0…5; 0 — нет данных. ", "Modem signal level (CSQ → “bars”), usually 0…5; 0 — no data. ") +
+                ruEn("TBox MDC или Wi‑Fi HTTP sink в netState.", "TBox MDC or Wi‑Fi HTTP sink in netState."),
         ),
         number(
             AutomationSignalId.MODEM_RSSI_DBM,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_RSSI_DBM),
-            "дБм",
+            ruEn("дБм", "dBm"),
             appOnly,
-            typicalRange = "RSSI/RSRP дБм: signalDbm с Wi‑Fi модема или CSQ→dBm (2·CSQ−113) " +
-                "для TBox при CSQ 0…31. Unavailable при CSQ 99 / без значения. " +
-                "IMEI/ICCID/IMSI не отдаются.",
+            typicalRange = ruEn("RSSI/RSRP дБм: signalDbm с Wi‑Fi модема или CSQ→dBm (2·CSQ−113) ", "RSSI/RSRP dBm: signalDbm from the Wi‑Fi modem or CSQ→dBm (2·CSQ−113) ") +
+                ruEn("для TBox при CSQ 0…31. Unavailable при CSQ 99 / без значения. ", "for TBox when CSQ is 0…31. Unavailable at CSQ 99 / when there is no value. ") +
+                ruEn("IMEI/ICCID/IMSI не отдаются.", "IMEI/ICCID/IMSI are not exposed."),
         ),
         state(
             AutomationSignalId.MODEM_REGISTERED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_REGISTERED),
             appOnly,
             binaryStates,
-            typicalRange = "on — домашняя сеть или роуминг; off — нет сети / поиск / отказ / иное.",
+            typicalRange = ruEn("on — домашняя сеть или роуминг; off — нет сети / поиск / отказ / иное.", "on — home network or roaming; off — no network / searching / denied / other."),
         ),
         state(
             AutomationSignalId.MODEM_OPERATOR,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_OPERATOR),
             appOnly,
-            typicalRange = "Имя оператора (строка) или нет значения. Без IMEI/ICCID/IMSI.",
+            typicalRange = ruEn("Имя оператора (строка) или нет значения. Без IMEI/ICCID/IMSI.", "Operator name (string), or no value. No IMEI/ICCID/IMSI."),
         ),
         state(
             AutomationSignalId.MODEM_SOURCE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_SOURCE),
             appOnly,
             vad.dashing.tbox.wifimodem.ModemAutomationStates.MODEM_SOURCE_OPTIONS,
-            typicalRange = "Активный источник модема из настроек: tbox / wifi_http.",
+            typicalRange = ruEn("Активный источник модема из настроек: tbox / wifi_http.", "Active modem source from settings: tbox / wifi_http."),
         ),
         number(
             AutomationSignalId.MODEM_THROUGHPUT_DOWN_KBPS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_THROUGHPUT_DOWN_KBPS),
-            "кбит/с",
+            ruEn("кбит/с", "kbit/s"),
             appOnly,
-            typicalRange = "Downlink throughput Wi‑Fi HTTP модема (из bytes/s). " +
-                "Unavailable на пути TBox MDC или когда модем не отдал скорость.",
+            typicalRange = ruEn("Downlink throughput Wi‑Fi HTTP модема (из bytes/s). ", "Downlink throughput of the Wi‑Fi HTTP modem (from bytes/s). ") +
+                ruEn("Unavailable на пути TBox MDC или когда модем не отдал скорость.", "Unavailable on the TBox MDC path, or when the modem did not report a speed."),
         ),
         number(
             AutomationSignalId.MODEM_THROUGHPUT_UP_KBPS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MODEM_THROUGHPUT_UP_KBPS),
-            "кбит/с",
+            ruEn("кбит/с", "kbit/s"),
             appOnly,
-            typicalRange = "Uplink throughput Wi‑Fi HTTP модема (из bytes/s). " +
-                "Unavailable на пути TBox MDC или когда модем не отдал скорость.",
+            typicalRange = ruEn("Uplink throughput Wi‑Fi HTTP модема (из bytes/s). ", "Uplink throughput of the Wi‑Fi HTTP modem (from bytes/s). ") +
+                ruEn("Unavailable на пути TBox MDC или когда модем не отдал скорость.", "Unavailable on the TBox MDC path, or when the modem did not report a speed."),
         ),
         state(
             AutomationSignalId.LOCATE_STATUS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.LOCATE_STATUS),
             appOnly,
             binaryStates,
-            typicalRange = "on — у активного источника геопозиции (TBox / компаньон / Android / USB) " +
-                "есть фиксация; off — нет. GeoDisplayRepository.state.locateStatus.",
+            typicalRange = ruEn("on — у активного источника геопозиции (TBox / компаньон / Android / USB) ", "on — the active location source (TBox / companion / Android / USB) ") +
+                ruEn("есть фиксация; off — нет. GeoDisplayRepository.state.locateStatus.", "has a fix; off — it does not. GeoDisplayRepository.state.locateStatus."),
         ),
         number(
             AutomationSignalId.FUEL_LEVEL_PERCENT_FILTERED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.FUEL_LEVEL_PERCENT_FILTERED),
             "%",
             appOnly,
-            typicalRange = "Отфильтрованный % топлива во время активной поездки " +
-                "(TripTelemetryRepository). Без активной поездки — нет значения.",
+            typicalRange = ruEn("Отфильтрованный % топлива во время активной поездки ", "Filtered fuel % during an active trip ") +
+                ruEn("(TripTelemetryRepository). Без активной поездки — нет значения.", "(TripTelemetryRepository). No active trip — no value."),
         ),
         number(
             AutomationSignalId.FUEL_LEVEL_LITERS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.FUEL_LEVEL_LITERS),
-            "л",
+            ruEn("л", "L"),
             appOnly,
-            typicalRange = "Калиброванные литры (+15 °C) во время активной поездки. " +
-                "Без поездки / калибровки — нет значения.",
+            typicalRange = ruEn("Калиброванные литры (+15 °C) во время активной поездки. ", "Calibrated liters (+15 °C) during an active trip. ") +
+                ruEn("Без поездки / калибровки — нет значения.", "No trip / no calibration — no value."),
         ),
         number(
             AutomationSignalId.GEAR_BOX_OIL_TEMPERATURE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.GEAR_BOX_OIL_TEMPERATURE),
             "°C",
             tboxOnly,
-            typicalRange = "Температура масла КПП с TBox CAN, °C.",
+            typicalRange = ruEn("Температура масла КПП с TBox CAN, °C.", "Gearbox oil temperature from TBox CAN, °C."),
         ),
         number(
             AutomationSignalId.ACTIVE_TRIP_DISTANCE_KM,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ACTIVE_TRIP_DISTANCE_KM),
-            "км",
+            ruEn("км", "km"),
             appOnly,
-            typicalRange = "Пробег открытой текущей поездки (не «суточной»). Нет активной — нет значения.",
+            typicalRange = ruEn("Пробег открытой текущей поездки (не «суточной»). Нет активной — нет значения.", "Distance of the open current trip (not the “daily” one). No active trip — no value."),
         ),
         number(
             AutomationSignalId.ACTIVE_TRIP_AVG_FUEL_L100KM,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ACTIVE_TRIP_AVG_FUEL_L100KM),
-            "л/100км",
+            ruEn("л/100км", "L/100km"),
             appOnly,
-            typicalRange = "Средний расход активной поездки, л/100 км. Нужен ненулевой пробег.",
+            typicalRange = ruEn("Средний расход активной поездки, л/100 км. Нужен ненулевой пробег.", "Average consumption of the active trip, L/100 km. A non-zero distance is required."),
         ),
         number(
             AutomationSignalId.ACTIVE_TRIP_DURATION_S,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ACTIVE_TRIP_DURATION_S),
-            "с",
+            ruEn("с", "s"),
             appOnly,
-            typicalRange = "Длительность активной поездки в секундах (движение+простой+стоянка).",
+            typicalRange = ruEn("Длительность активной поездки в секундах (движение+простой+стоянка).", "Active trip duration in seconds (moving+idle+parked)."),
         ),
         number(
             AutomationSignalId.ACTIVE_TRIP_MOTOR_HOURS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ACTIVE_TRIP_MOTOR_HOURS),
-            "ч",
+            ruEn("ч", "h"),
             appOnly,
-            typicalRange = "Моточасы активной поездки (движение+простой), десятичные часы.",
+            typicalRange = ruEn("Моточасы активной поездки (движение+простой), десятичные часы.", "Engine hours of the active trip (moving+idle), decimal hours."),
         ),
         number(
             AutomationSignalId.MOTOR_HOURS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MOTOR_HOURS),
-            "ч",
+            ruEn("ч", "h"),
             appOnly,
-            typicalRange = "Накопленные моточасы приложения (CarDataRepository).",
+            typicalRange = ruEn("Накопленные моточасы приложения (CarDataRepository).", "Accumulated app engine hours (CarDataRepository)."),
         ),
         state(
             AutomationSignalId.MEDIA_TITLE,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MEDIA_TITLE),
             appOnly,
-            typicalRange = "Название трека из активной MediaSession. " +
-                "Любой плеер, который сейчас играет; виджет музыки не нужен. " +
-                "Нужен доступ к уведомлениям. Без сессии — нет значения.",
+            typicalRange = ruEn("Название трека из активной MediaSession. ", "Track title from the active MediaSession. ") +
+                ruEn("Любой плеер, который сейчас играет; виджет музыки не нужен. ", "Any player that is playing now; a music widget is not needed. ") +
+                ruEn("Нужен доступ к уведомлениям. Без сессии — нет значения.", "Notification access is required. No session — no value."),
         ),
         state(
             AutomationSignalId.MEDIA_ARTIST,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MEDIA_ARTIST),
             appOnly,
-            typicalRange = "Исполнитель из активной MediaSession. " +
-                "Любой плеер, который сейчас играет; виджет музыки не нужен. " +
-                "Нужен доступ к уведомлениям. Без сессии — нет значения.",
+            typicalRange = ruEn("Исполнитель из активной MediaSession. ", "Artist from the active MediaSession. ") +
+                ruEn("Любой плеер, который сейчас играет; виджет музыки не нужен. ", "Any player that is playing now; a music widget is not needed. ") +
+                ruEn("Нужен доступ к уведомлениям. Без сессии — нет значения.", "Notification access is required. No session — no value."),
         ),
         state(
             AutomationSignalId.MEDIA_PLAYING,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MEDIA_PLAYING),
             appOnly,
             binaryStates,
-            typicalRange = "on — сессия играет, off — на паузе. " +
-                "Берётся играющая сессия, иначе последняя с названием. Виджет не нужен.",
+            typicalRange = ruEn("on — сессия играет, off — на паузе. ", "on — the session is playing, off — paused. ") +
+                ruEn("Берётся играющая сессия, иначе последняя с названием. Виджет не нужен.", "Uses the playing session, otherwise the last one with a title. No widget is needed."),
         ),
         number(
             AutomationSignalId.MEDIA_POSITION_MS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MEDIA_POSITION_MS),
-            "мс",
+            ruEn("мс", "ms"),
             appOnly,
-            typicalRange = "Позиция в миллисекундах на момент чтения. " +
-                "Между событиями плеера дорисовывается по скорости, как у виджета музыки.",
+            typicalRange = ruEn("Позиция в миллисекундах на момент чтения. ", "Position in milliseconds at the time of the read. ") +
+                ruEn("Между событиями плеера дорисовывается по скорости, как у виджета музыки.", "Between player events it is filled in from the playback rate, like the music widget."),
         ),
         number(
             AutomationSignalId.MEDIA_DURATION_MS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.MEDIA_DURATION_MS),
-            "мс",
+            ruEn("мс", "ms"),
             appOnly,
-            typicalRange = "Длительность трека в миллисекундах. 0 — сессия длительность не сообщила.",
+            typicalRange = ruEn("Длительность трека в миллисекундах. 0 — сессия длительность не сообщила.", "Track duration in milliseconds. 0 — the session did not report a duration."),
         ),
         state(
             AutomationSignalId.ROAD_HIGHWAY_CLASS,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ROAD_HIGHWAY_CLASS),
             appOnly,
             AutomationRoadMatchSignals.HIGHWAY_CLASS_OPTIONS,
-            typicalRange = "Класс OSM-ребра после привязки к карте (motorway, primary, residential, …). " +
-                "Без match / без ребра — сигнала нет. Поднимает matcher без коррекции позы; " +
-                "не SpeedCam и не SLA с шины.",
+            typicalRange = ruEn("Класс OSM-ребра после привязки к карте (motorway, primary, residential, …). ", "OSM edge class after map matching (motorway, primary, residential, …). ") +
+                ruEn("Без match / без ребра — сигнала нет. Поднимает matcher без коррекции позы; ", "No match / no edge — no signal. Starts the matcher without pose correction; ") +
+                ruEn("не SpeedCam и не SLA с шины.", "not SpeedCam and not SLA from the bus."),
         ),
         number(
             AutomationSignalId.ROAD_SPEED_LIMIT_KMH,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ROAD_SPEED_LIMIT_KMH),
-            "км/ч",
+            ruEn("км/ч", "km/h"),
             appOnly,
-            typicalRange = "Текущий posted OSM maxspeed на matched-ребре (км/ч). " +
-                "Без match или без maxspeed в паке — сигнала нет. Только OSM match, " +
-                "не fallback с радара SpeedCam и не slaSpeedLimitWidget. " +
-                "Смена лимита: NumericThreshold с выключенным rearm (каждое новое число).",
+            typicalRange = ruEn("Текущий posted OSM maxspeed на matched-ребре (км/ч). ", "Current posted OSM maxspeed on the matched edge (km/h). ") +
+                ruEn("Без match или без maxspeed в паке — сигнала нет. Только OSM match, ", "No match, or no maxspeed in the pack — no signal. OSM match only, ") +
+                ruEn("не fallback с радара SpeedCam и не slaSpeedLimitWidget. ", "not a fallback from the SpeedCam radar and not slaSpeedLimitWidget. ") +
+                ruEn("Смена лимита: NumericThreshold с выключенным rearm (каждое новое число).", "Limit change: NumericThreshold with rearm off (every new number)."),
         ),
         state(
             AutomationSignalId.ROAD_TUNNEL,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ROAD_TUNNEL),
             appOnly,
             binaryStates,
-            typicalRange = "Тоннель / Tunnel (OSM на matched-ребре). " +
-                "Условие: on — в тоннеле, off — вне тоннеля. " +
-                "Триггер: on — въезд в тоннель (off→on), off — выезд из тоннеля (on→off). " +
-                "Без match — сигнала нет. Поднимает matcher без коррекции позы; не SpeedCam.",
+            typicalRange = ruEn("Тоннель / Tunnel (OSM на matched-ребре). ", "Tunnel (OSM on the matched edge). ") +
+                ruEn("Условие: on — в тоннеле, off — вне тоннеля. ", "Condition: on — in a tunnel, off — outside a tunnel. ") +
+                ruEn("Триггер: on — въезд в тоннель (off→on), off — выезд из тоннеля (on→off). ", "Trigger: on — enter tunnel (off→on), off — exit tunnel (on→off). ") +
+                ruEn("Без match — сигнала нет. Поднимает matcher без коррекции позы; не SpeedCam.", "No match — no signal. Starts the matcher without pose correction; not SpeedCam."),
             namedValues = listOf(
-                AutomationSignalNamedValue("off", ruEnLabel("Вне тоннеля", "Outside")),
-                AutomationSignalNamedValue("on", ruEnLabel("В тоннеле", "Inside")),
+                AutomationSignalNamedValue("off", ruEn("Вне тоннеля", "Outside")),
+                AutomationSignalNamedValue("on", ruEn("В тоннеле", "Inside")),
             ),
         ),
         state(
@@ -1384,14 +1573,14 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.ROAD_SETTLEMENT),
             appOnly,
             binaryStates,
-            typicalRange = "Населённый пункт / Settlement (OSM на matched-ребре). " +
-                "Условие: on — в НП, off — вне НП. " +
-                "Триггер: on — въезд в НП (off→on), off — выезд из НП (on→off). " +
-                "Без match — сигнала нет. Нужен пакет с полем settlement. " +
-                "Поднимает matcher без коррекции позы; не SpeedCam.",
+            typicalRange = ruEn("Населённый пункт / Settlement (OSM на matched-ребре). ", "Settlement (OSM on the matched edge). ") +
+                ruEn("Условие: on — в НП, off — вне НП. ", "Condition: on — in a settlement, off — outside a settlement. ") +
+                ruEn("Триггер: on — въезд в НП (off→on), off — выезд из НП (on→off). ", "Trigger: on — enter settlement (off→on), off — exit settlement (on→off). ") +
+                ruEn("Без match — сигнала нет. Нужен пакет с полем settlement. ", "No match — no signal. A pack with a settlement field is required. ") +
+                ruEn("Поднимает matcher без коррекции позы; не SpeedCam.", "Starts the matcher without pose correction; not SpeedCam."),
             namedValues = listOf(
-                AutomationSignalNamedValue("off", ruEnLabel("Вне НП", "Outside")),
-                AutomationSignalNamedValue("on", ruEnLabel("В НП", "Inside")),
+                AutomationSignalNamedValue("off", ruEn("Вне НП", "Outside")),
+                AutomationSignalNamedValue("on", ruEn("В НП", "Inside")),
             ),
         ),
     )
@@ -1596,6 +1785,7 @@ object AutomationSignalCatalog {
         AutomationSignalId.DOOR_FRONT_RIGHT,
         AutomationSignalId.DOOR_REAR_LEFT,
         AutomationSignalId.DOOR_REAR_RIGHT,
+        AutomationSignalId.DOOR_OPEN,
         AutomationSignalId.DOOR_AUTO_LOCK,
         AutomationSignalId.DOOR_IGNOFF_UNLOCK,
         AutomationSignalId.DRIVER_UNLOCK_MODE,
@@ -1662,6 +1852,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.HVAC_TEMPERATURE_RIGHT,
         AutomationSignalId.HVAC_FAN_SPEED,
         AutomationSignalId.HVAC_FRONT_OFF,
+        AutomationSignalId.ATMO_LIGHT_MODE,
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS,
+        AutomationSignalId.ATMO_LIGHT_COLOR,
         -> AutomationSignalGroup.CLIMATE
 
         AutomationSignalId.HUD,
@@ -1742,6 +1935,12 @@ object AutomationSignalCatalog {
         AutomationSignalId.HU_NAVI_VOLUME,
         AutomationSignalId.HU_VOICE_VOLUME,
         AutomationSignalId.HU_HEADREST_SPEAKER,
+        AutomationSignalId.HU_SOC_TEMPERATURE,
+        AutomationSignalId.HU_CPU_TEMPERATURE,
+        AutomationSignalId.HU_GPU_TEMPERATURE,
+        AutomationSignalId.CPU_USAGE_PERCENT,
+        AutomationSignalId.FREE_RAM_PERCENT,
+        AutomationSignalId.DATA_FILL_PERCENT,
         AutomationSignalId.TBOX_CONNECTED,
         -> AutomationSignalGroup.APP
 
@@ -1760,6 +1959,17 @@ object AutomationSignalCatalog {
 
         AutomationSignalId.CAMD_RECORDER_ENABLED,
         AutomationSignalId.CAMD_RECORDING_ACTIVE,
+        AutomationSignalId.CAMD_SERVICE_LISTENING,
+        AutomationSignalId.CAMD_KEEP_AVM_ENABLED,
+        AutomationSignalId.CAMD_AVM_STATE,
+        AutomationSignalId.CAMD_OPEN_WINDOWS,
+        AutomationSignalId.CAMD_WINDOW_8,
+        AutomationSignalId.CAMD_WINDOW_9,
+        AutomationSignalId.CAMD_WINDOW_4,
+        AutomationSignalId.CAMD_WINDOW_5,
+        AutomationSignalId.CAMD_WINDOW_0,
+        AutomationSignalId.CAMD_WINDOW_1,
+        AutomationSignalId.CAMD_WINDOW_3,
         -> AutomationSignalGroup.CAMERAS
         AutomationSignalId.FUEL_LEVEL_PERCENT_FILTERED,
         AutomationSignalId.FUEL_LEVEL_LITERS,
@@ -1819,6 +2029,10 @@ object AutomationSignalCatalog {
         AutomationSignalId.DOOR_FRONT_RIGHT -> listOf("дверь", "правая", "передняя")
         AutomationSignalId.DOOR_REAR_LEFT -> listOf("дверь", "левая", "задняя")
         AutomationSignalId.DOOR_REAR_RIGHT -> listOf("дверь", "правая", "задняя")
+        AutomationSignalId.DOOR_OPEN -> listOf("дверь", "открыта", "открыты")
+        AutomationSignalId.ATMO_LIGHT_MODE -> listOf("атмо", "подсветка", "режим")
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> listOf("атмо", "подсветка", "яркость")
+        AutomationSignalId.ATMO_LIGHT_COLOR -> listOf("атмо", "подсветка", "цвет")
         AutomationSignalId.FRONT_LEFT_SEAT_MODE ->
             listOf("сиденье", "подогрев", "вентиляция", "левое", "переднее")
         AutomationSignalId.FRONT_RIGHT_SEAT_MODE ->
@@ -1887,7 +2101,6 @@ object AutomationSignalCatalog {
         AutomationSignalId.ACC_STATUS -> listOf("ключ", "зажигание")
         AutomationSignalId.IGNITION_KEY -> listOf("ключ", "зажигание", "стартер")
         AutomationSignalId.HU_SYSTEM_MODE -> listOf("гу", "сон", "питание")
-        AutomationSignalId.ACC_TIME_GAP -> listOf("круиз", "дистанция")
         AutomationSignalId.CURRENT_GEAR -> listOf("кпп", "передача")
         AutomationSignalId.TARGET_GEAR -> listOf("кпп", "передача")
         AutomationSignalId.FRONT_LEFT_WHEEL_PRESSURE -> listOf("колесо", "шина", "давление")
@@ -1971,6 +2184,12 @@ object AutomationSignalCatalog {
         AutomationSignalId.HU_NAVI_VOLUME -> listOf("громкость", "звук", "навигатор")
         AutomationSignalId.HU_VOICE_VOLUME -> listOf("громкость", "звук", "голос")
         AutomationSignalId.HU_HEADREST_SPEAKER -> listOf("динамик", "подголовник")
+        AutomationSignalId.HU_SOC_TEMPERATURE -> listOf("температура", "гу", "soc", "чип")
+        AutomationSignalId.HU_CPU_TEMPERATURE -> listOf("температура", "гу", "cpu", "процессор")
+        AutomationSignalId.HU_GPU_TEMPERATURE -> listOf("температура", "гу", "gpu", "видео")
+        AutomationSignalId.CPU_USAGE_PERCENT -> listOf("загрузка", "cpu", "процессор", "гу")
+        AutomationSignalId.FREE_RAM_PERCENT -> listOf("память", "ram", "свободно", "гу")
+        AutomationSignalId.DATA_FILL_PERCENT -> listOf("диск", "data", "заполнение", "память")
         AutomationSignalId.APP_THEME_MODE -> listOf("тема", "день", "ночь")
         AutomationSignalId.APP_THEME -> listOf("тема", "день", "ночь")
         AutomationSignalId.FOREGROUND_APP -> listOf("приложение", "запущено", "экран")
@@ -2008,7 +2227,13 @@ object AutomationSignalCatalog {
         AutomationSignalId.ROAD_SETTLEMENT -> listOf("нп", "город", "населённый")
         AutomationSignalId.CAMD_RECORDER_ENABLED -> listOf("камеры", "регистратор", "запись")
         AutomationSignalId.CAMD_RECORDING_ACTIVE -> listOf("камеры", "запись")
-        else -> emptyList()
+        AutomationSignalId.CAMD_SERVICE_LISTENING -> listOf("камеры", "служба", "порт")
+        AutomationSignalId.CAMD_KEEP_AVM_ENABLED -> listOf("камеры", "avm", "удержание")
+        AutomationSignalId.CAMD_AVM_STATE -> listOf("камеры", "avm", "круговой")
+        AutomationSignalId.CAMD_OPEN_WINDOWS -> listOf("камеры", "окна", "открыты")
+        else -> camdWindowOpenSpec(id)?.let { spec ->
+            listOf("камеры", "окно", spec.nameRu.lowercase(), "камера ${spec.cameraId}")
+        } ?: emptyList()
     }
 
     /** UI label for a state option; prefers catalog [AutomationSignalDescriptor.namedValues]. */
@@ -2023,15 +2248,15 @@ object AutomationSignalCatalog {
     fun triggerStateOptionLabel(signal: AutomationSignalId, raw: String): String {
         if (signal == AutomationSignalId.ROAD_TUNNEL) {
             return when (raw.trim().lowercase()) {
-                "on" -> ruEnLabel("Въезд в тоннель", "Enter tunnel")
-                "off" -> ruEnLabel("Выезд из тоннеля", "Exit tunnel")
+                "on" -> ruEn("Въезд в тоннель", "Enter tunnel")
+                "off" -> ruEn("Выезд из тоннеля", "Exit tunnel")
                 else -> stateOptionLabel(signal, raw)
             }
         }
         if (signal == AutomationSignalId.ROAD_SETTLEMENT) {
             return when (raw.trim().lowercase()) {
-                "on" -> ruEnLabel("Въезд в НП", "Enter settlement")
-                "off" -> ruEnLabel("Выезд из НП", "Exit settlement")
+                "on" -> ruEn("Въезд в НП", "Enter settlement")
+                "off" -> ruEn("Выезд из НП", "Exit settlement")
                 else -> stateOptionLabel(signal, raw)
             }
         }
@@ -2045,24 +2270,76 @@ object AutomationSignalCatalog {
         -> "on"
         else -> get(signal).stateOptions.firstOrNull()
     }
+
+    private fun camdWindowOpenDescriptors(): List<AutomationSignalDescriptor> =
+        CAMD_WINDOW_OPEN_SPECS.map { spec ->
+            state(
+                spec.signal,
+                camdWindowOpenLabel(spec),
+                appOnly,
+                binaryStates,
+                typicalRange = ruEn(
+                    "on — окно «${spec.nameRu}» (вход ${spec.cameraId}) есть в STATUS windows=; ",
+                    "on — the ${spec.nameEn} window (input ${spec.cameraId}) is in STATUS windows=; ",
+                ) + ruEn(
+                    "off — STATUS есть, этого окна нет. Нет значения, пока camd не ответил. ",
+                    "off — STATUS is present and this window is not. No value until camd replies. ",
+                ) + ruEn(
+                    "Тот же опрос, что у camd_open_windows, раз в 5 с, службу не будит.",
+                    "Same poll as camd_open_windows, every 5 s; it does not wake the service.",
+                ),
+            )
+        }
 }
 
-private fun ruEnLabel(ru: String, en: String): String =
-    if (BuildConfig.FLAVOR.trim().lowercase() == "en") en else ru
+/** Known camd window inputs from [vad.dashing.tbox.CAMD_WINDOW_CAMERA_IDS], one on/off signal each. */
+internal data class CamdWindowOpenSpec(
+    val cameraId: Int,
+    val signal: AutomationSignalId,
+    val nameRu: String,
+    val nameEn: String,
+)
+
+internal val CAMD_WINDOW_OPEN_SPECS: List<CamdWindowOpenSpec> = listOf(
+    CamdWindowOpenSpec(8, AutomationSignalId.CAMD_WINDOW_8, "передняя", "front"),
+    CamdWindowOpenSpec(9, AutomationSignalId.CAMD_WINDOW_9, "задняя", "rear"),
+    CamdWindowOpenSpec(4, AutomationSignalId.CAMD_WINDOW_4, "левая", "left"),
+    CamdWindowOpenSpec(5, AutomationSignalId.CAMD_WINDOW_5, "правая", "right"),
+    CamdWindowOpenSpec(0, AutomationSignalId.CAMD_WINDOW_0, "салон", "cabin"),
+    CamdWindowOpenSpec(1, AutomationSignalId.CAMD_WINDOW_1, "OMS", "OMS"),
+    CamdWindowOpenSpec(3, AutomationSignalId.CAMD_WINDOW_3, "DMS", "DMS"),
+)
+
+internal fun camdWindowOpenSpec(signal: AutomationSignalId): CamdWindowOpenSpec? =
+    CAMD_WINDOW_OPEN_SPECS.firstOrNull { it.signal == signal }
+
+internal val CAMD_WINDOW_OPEN_SIGNAL_IDS: Set<AutomationSignalId> =
+    CAMD_WINDOW_OPEN_SPECS.map { it.signal }.toSet()
+
+internal fun camdWindowOpenLabel(spec: CamdWindowOpenSpec): String = ruEn(
+    "Камеры ГУ: ${spec.nameRu} (${spec.cameraId})",
+    "HU Cameras: ${spec.nameEn} (${spec.cameraId})",
+)
 
 private fun formatNamedValues(values: List<AutomationSignalNamedValue>): String =
     values.joinToString { named ->
         val label = named.label.trim()
         val value = named.value.trim()
         when {
-            label.isEmpty() -> value
-            label.equals(value, ignoreCase = true) -> value
+            // Case-sensitive: English "Off" must stay next to storage key "off".
+            label.isEmpty() || label == value -> value
             else -> "$label ($value)"
         }
     }
 
 private val automationLabelCollator: Collator =
-    Collator.getInstance(Locale.forLanguageTag("ru-RU")).apply {
+    Collator.getInstance(
+        if (BuildConfig.FLAVOR.trim().lowercase() == "en") {
+            Locale.ENGLISH
+        } else {
+            Locale.forLanguageTag("ru-RU")
+        },
+    ).apply {
         strength = Collator.PRIMARY
     }
 

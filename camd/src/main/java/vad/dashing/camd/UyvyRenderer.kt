@@ -1,6 +1,5 @@
 package vad.dashing.camd
 
-import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -11,7 +10,8 @@ import android.os.Handler
 import android.system.Os
 import android.util.Log
 import android.view.Surface
-import android.view.TextureView
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -27,7 +27,7 @@ import java.nio.channels.FileChannel
  * Two slots follow the 64-byte header. `seq` grows only after `slot` is published.
  */
 internal class UyvyRenderer(
-    private val view: TextureView,
+    private val view: SurfaceView,
     private val frame: File,
     private val main: Handler,
     initialRotation: Int = 0,
@@ -39,8 +39,10 @@ internal class UyvyRenderer(
     private val stockView: CamdStockView? = null,
     /** API / window source id for WARN logs on GL/render failure (P2-2). */
     private val inputId: Int = -1,
+    /** true when frames stopped arriving after the first one, false when they resume. */
+    private val onStall: (Boolean) -> Unit = {},
     private val onFirstFrame: () -> Unit,
-) : TextureView.SurfaceTextureListener {
+) : SurfaceHolder.Callback {
 
     private val mirror = stockView?.mirror ?: false
 
@@ -107,10 +109,10 @@ internal class UyvyRenderer(
 
     fun start() {
         started = true
-        view.surfaceTextureListener = this
-        if (view.isAvailable) {
-            val surface = view.surfaceTexture ?: return
-            onSurfaceTextureAvailable(surface, view.width, view.height)
+        view.holder.addCallback(this)
+        val surface = view.holder.surface
+        if (surface != null && surface.isValid && view.width > 0 && view.height > 0) {
+            startThread(surface, view.width, view.height)
         }
     }
 
@@ -121,13 +123,28 @@ internal class UyvyRenderer(
         joinThread()
     }
 
-    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+    override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        surfaceWidth = width.coerceAtLeast(1)
+        surfaceHeight = height.coerceAtLeast(1)
+        settingsVersion += 1
+        startThread(holder.surface, width, height)
+    }
+
+    // The holder's Surface is gone once this returns, so the GL thread must be stopped first.
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        token += 1
+        running = false
+        joinThread()
+    }
+
+    private fun startThread(surface: Surface, width: Int, height: Int) {
         if (!started) return
         val previous = thread
         if (previous != null && previous.isAlive) return
         surfaceWidth = width.coerceAtLeast(1)
         surfaceHeight = height.coerceAtLeast(1)
-        surface.setDefaultBufferSize(surfaceWidth, surfaceHeight)
         val myToken = token
         running = true
         thread = Thread({ render(surface, myToken) }, "camd-gl").apply {
@@ -136,46 +153,27 @@ internal class UyvyRenderer(
         }
     }
 
-    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-        surfaceWidth = width.coerceAtLeast(1)
-        surfaceHeight = height.coerceAtLeast(1)
-        surface.setDefaultBufferSize(surfaceWidth, surfaceHeight)
-    }
-
-    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-        token += 1
-        running = false
-        joinThread()
-        return thread?.isAlive != true
-    }
-
-    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-
     private fun joinThread() {
         val worker = thread ?: return
         runCatching { worker.join(1_000) }
         if (!worker.isAlive) thread = null
     }
 
-    private fun render(surfaceTexture: SurfaceTexture, myToken: Long) {
-        val window = Surface(surfaceTexture)
+    private fun render(window: Surface, myToken: Long) {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         if (display == EGL14.EGL_NO_DISPLAY) {
             warnGl("eglGetDisplay failed")
-            window.release()
             return
         }
         val version = IntArray(2)
         if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
             warnGl("eglInitialize failed")
-            window.release()
             return
         }
         val config = chooseConfig(display)
         if (config == null) {
             warnGl("eglChooseConfig failed")
             EGL14.eglTerminate(display)
-            window.release()
             return
         }
         val context = EGL14.eglCreateContext(
@@ -191,13 +189,17 @@ internal class UyvyRenderer(
             if (surface != null && surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
             if (context != null && context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
             EGL14.eglTerminate(display)
-            window.release()
             return
         }
         EGL14.eglMakeCurrent(display, surface, surface, context)
+        // Until the first frame an empty surface would show what lies under the overlay.
+        GLES20.glClearColor(0f, 0f, 0f, if (shape == CamdShape.CIRCLE) 0f else 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        EGL14.eglSwapBuffers(display, surface)
         val program = buildProgram()
-        val texture = IntArray(1)
-        GLES20.glGenTextures(1, texture, 0)
+        // [0] glTexSubImage2D upload, [1] bound to the shared AhbFrameTexture buffer.
+        val texture = IntArray(2)
+        GLES20.glGenTextures(2, texture, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
@@ -231,8 +233,9 @@ internal class UyvyRenderer(
         val drawCurrent: (UyvySlot) -> Unit = { published ->
             GLES20.glViewport(0, 0, surfaceWidth.coerceAtLeast(1), surfaceHeight.coerceAtLeast(1))
             GLES20.glUseProgram(program)
-            // Transparent clear so discarded circle corners stay transparent in the buffer.
-            GLES20.glClearColor(0f, 0f, 0f, 0f)
+            // Circle corners stay transparent; the rest is opaque black, since nothing in the
+            // window is drawn under the surface.
+            GLES20.glClearColor(0f, 0f, 0f, if (shape == CamdShape.CIRCLE) 0f else 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             GLES20.glUniform1i(uTex, 0)
             GLES20.glUniform1f(uStock, if (stockView != null) 1f else 0f)
@@ -279,15 +282,28 @@ internal class UyvyRenderer(
         var mappedLength = 0L
         var source: RandomAccessFile? = null
         var pixels: ByteBuffer? = null
+        var directUpload = true
+        var ahb: AhbFrameTexture? = null
+        var ahbAllowed = true
+        var activeTexture = texture[0]
+        val drawFrame: (UyvySlot) -> Unit = { published ->
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeTexture)
+            drawCurrent(published)
+            if (activeTexture == texture[1]) ahb?.fenceAfterDraw()
+        }
         var lastSeq = 0
         var uploadedWidth = 0
         var uploadedHeight = 0
         var sawFrame = false
+        var stalled = false
+        var lastFrameMs = 0L
         var idle = 0
         var lastSettingsVersion = settingsVersion
+        if (program == 0) warnGl("shader build failed")
         try {
             while (running && myToken == token && program != 0) {
                 if (!windowAttached) {
+                    lastFrameMs = System.currentTimeMillis()
                     idle = 0
                     Thread.sleep(16)
                     continue
@@ -305,9 +321,14 @@ internal class UyvyRenderer(
                 }
                 val published = readUyvySlot(buffer)
                 if (published == null || published.seq == lastSeq) {
+                    if (sawFrame && !stalled && System.currentTimeMillis() - lastFrameMs > STALL_MS) {
+                        stalled = true
+                        runCatching { Log.i(TAG, "нет кадров input=$inputId seq=$lastSeq") }
+                        main.post { onStall(true) }
+                    }
                     if (lastSettingsVersion != settingsVersion) {
                         lastSettingsVersion = settingsVersion
-                        if (!redrawCurrentFrame(display, surface, published, drawCurrent)) {
+                        if (!redrawCurrentFrame(display, surface, published, drawFrame)) {
                             break
                         }
                     }
@@ -317,48 +338,93 @@ internal class UyvyRenderer(
                 }
                 idle = 0
                 val bytes = published.slotBytes
-                val copy = pixels?.takeIf { it.capacity() == bytes } ?: ByteBuffer.allocateDirect(bytes).also {
-                    pixels = it
+                val slotOffset = UYVY_HEADER + published.slot * bytes
+                if (ahbAllowed) {
+                    var target = ahb
+                    if (target == null || target.width != published.width || target.height != published.height) {
+                        target?.release()
+                        target = AhbFrameTexture.create(published.width, published.height, texture[1])
+                        ahb = target
+                        if (target == null) {
+                            ahbAllowed = false
+                            warnGl("shared frame buffer unavailable, using glTexSubImage2D")
+                        }
+                    }
+                    if (target != null && !target.write(buffer, slotOffset, bytes)) {
+                        warnGl("shared frame buffer write failed, using glTexSubImage2D")
+                        target.release()
+                        ahb = null
+                        ahbAllowed = false
+                    }
                 }
-                copy.clear()
-                val viewBuffer = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-                viewBuffer.position(UYVY_HEADER + published.slot * bytes)
-                viewBuffer.limit(UYVY_HEADER + published.slot * bytes + bytes)
-                copy.put(viewBuffer)
+                activeTexture = if (ahbAllowed && ahb != null) texture[1] else texture[0]
+                if (activeTexture == texture[0]) {
+                    val slotView = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                    slotView.position(slotOffset)
+                    slotView.limit(slotOffset + bytes)
+                    val upload = if (directUpload) {
+                        slotView.slice()
+                    } else {
+                        val copy = pixels?.takeIf { it.capacity() == bytes } ?: ByteBuffer.allocateDirect(bytes).also {
+                            pixels = it
+                        }
+                        copy.clear()
+                        copy.put(slotView)
+                        copy.position(0)
+                        copy
+                    }
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
+                    val uploaded = runCatching {
+                        if (uploadedWidth != published.width || uploadedHeight != published.height) {
+                            GLES20.glTexImage2D(
+                                GLES20.GL_TEXTURE_2D,
+                                0,
+                                GLES20.GL_RGBA,
+                                published.width / 2,
+                                published.height,
+                                0,
+                                GLES20.GL_RGBA,
+                                GLES20.GL_UNSIGNED_BYTE,
+                                upload,
+                            )
+                            uploadedWidth = published.width
+                            uploadedHeight = published.height
+                        } else {
+                            GLES20.glTexSubImage2D(
+                                GLES20.GL_TEXTURE_2D,
+                                0,
+                                0,
+                                0,
+                                published.width / 2,
+                                published.height,
+                                GLES20.GL_RGBA,
+                                GLES20.GL_UNSIGNED_BYTE,
+                                upload,
+                            )
+                        }
+                    }
+                    if (uploaded.isFailure) {
+                        if (!directUpload) throw uploaded.exceptionOrNull()!!
+                        // A read-only mapping the GL binding cannot take: fall back to a private copy.
+                        warnGl("direct texture upload failed, copying frames", uploaded.exceptionOrNull())
+                        directUpload = false
+                        uploadedWidth = 0
+                        continue
+                    }
+                }
+                // GL has taken the pixels once the call returns. If the grabber moved on meanwhile it
+                // may have been writing into this slot, so the frame is dropped and the newer one drawn.
                 if (buffer.getInt(16) != published.seq) continue
-                idle = 0
-                copy.position(0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
-                if (uploadedWidth != published.width || uploadedHeight != published.height) {
-                    GLES20.glTexImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        0,
-                        GLES20.GL_RGBA,
-                        published.width / 2,
-                        published.height,
-                        0,
-                        GLES20.GL_RGBA,
-                        GLES20.GL_UNSIGNED_BYTE,
-                        copy,
-                    )
-                    uploadedWidth = published.width
-                    uploadedHeight = published.height
-                } else {
-                    GLES20.glTexSubImage2D(
-                        GLES20.GL_TEXTURE_2D,
-                        0,
-                        0,
-                        0,
-                        published.width / 2,
-                        published.height,
-                        GLES20.GL_RGBA,
-                        GLES20.GL_UNSIGNED_BYTE,
-                        copy,
-                    )
-                }
-                drawCurrent(published)
+                drawFrame(published)
                 if (!EGL14.eglSwapBuffers(display, surface)) break
                 lastSeq = published.seq
+                val pauseMs = System.currentTimeMillis() - lastFrameMs
+                lastFrameMs += pauseMs
+                if (stalled) {
+                    stalled = false
+                    runCatching { Log.i(TAG, "кадры вернулись input=$inputId seq=${published.seq} пауза $pauseMs мс") }
+                    main.post { onStall(false) }
+                }
                 if (!sawFrame) {
                     sawFrame = true
                     main.post { onFirstFrame() }
@@ -371,13 +437,13 @@ internal class UyvyRenderer(
             warnGl("GL/render failure", error)
         } finally {
             runCatching { source?.close() }
-            GLES20.glDeleteTextures(1, texture, 0)
+            ahb?.release()
+            GLES20.glDeleteTextures(2, texture, 0)
             if (program != 0) GLES20.glDeleteProgram(program)
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             EGL14.eglDestroySurface(display, surface)
             EGL14.eglDestroyContext(display, context)
             EGL14.eglTerminate(display)
-            window.release()
         }
     }
 
@@ -445,7 +511,7 @@ internal class UyvyRenderer(
     }
 
     private fun chooseConfig(display: EGLDisplay): EGLConfig? {
-        // Alpha size 8 is required for shape=circle: without it the SurfaceTexture
+        // Alpha size 8 is required for shape=circle: without it the surface
         // buffer has no alpha channel and the outside-circle area renders black.
         val attribs = intArrayOf(
             EGL14.EGL_RED_SIZE, 8,
@@ -517,6 +583,7 @@ internal class UyvyRenderer(
 
     internal companion object {
         private const val TAG = "CamdGl"
+        private const val STALL_MS = 3_000L
 
         const val VERTEX = """
             attribute vec2 aPos;

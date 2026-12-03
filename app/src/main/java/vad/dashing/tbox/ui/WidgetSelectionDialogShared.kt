@@ -140,6 +140,8 @@ import vad.dashing.tbox.normalizeHvacTempWidgetStepTenths
 import vad.dashing.tbox.isHvacTempWidgetDataKey
 import vad.dashing.tbox.STEPPER_ADJUST_ICON_PLUS_MINUS
 import vad.dashing.tbox.EspRelayWidgetMode
+import vad.dashing.tbox.esp.EspBleRelayChannel
+import vad.dashing.tbox.esp.isEspBleRelayWidgetDataKey
 import vad.dashing.tbox.isEspRelayWidgetDataKey
 import vad.dashing.tbox.normalizePanelGridSpacingDp
 import vad.dashing.tbox.DEFAULT_PANEL_COLLAPSE_ON_STRIP_TAP
@@ -986,6 +988,20 @@ internal class WidgetSelectionDialogState(
             EspRelayWidgetMode.DEFAULT
         },
     )
+    var espBleRelayId by mutableStateOf(
+        if (isEspBleRelayWidgetDataKey(initialConfig.dataKey)) {
+            initialConfig.espBleRelayId
+        } else {
+            ""
+        },
+    )
+    var espBleRelayChannel by mutableIntStateOf(
+        if (isEspBleRelayWidgetDataKey(initialConfig.dataKey)) {
+            initialConfig.espBleRelayChannel
+        } else {
+            0
+        },
+    )
     var cruiseControlType by mutableStateOf(
         if (isCruiseWidgetDataKey(initialConfig.dataKey)) {
             initialConfig.cruiseControlType
@@ -1132,6 +1148,11 @@ internal class WidgetSelectionDialogState(
             useMbCanVhal = false
         } else if (preferUseMbCanVhalDefault) {
             useMbCanVhal = true
+        } else if (
+            WidgetsRepository.preferHuSourceByDefault(key) &&
+            !WidgetsRepository.supportsUseMbCanVhal(previousKey)
+        ) {
+            useMbCanVhal = true
         }
         if (!WidgetsRepository.supportsStepperAdjustIconStyle(key)) {
             stepperAdjustIconStyle = STEPPER_ADJUST_ICON_PLUS_MINUS
@@ -1141,6 +1162,10 @@ internal class WidgetSelectionDialogState(
         }
         if (!WidgetsRepository.supportsEspRelayMode(key)) {
             espRelayMode = EspRelayWidgetMode.DEFAULT
+        }
+        if (!isEspBleRelayWidgetDataKey(key)) {
+            espBleRelayId = ""
+            espBleRelayChannel = EspBleRelayChannel.DEFAULT
         }
         if (!isCruiseWidgetDataKey(key)) {
             cruiseControlType = CruiseControlType.DEFAULT
@@ -1598,6 +1623,12 @@ internal class WidgetSelectionDialogState(
             } else {
                 EspRelayWidgetMode.DEFAULT
             },
+            espBleRelayId = if (isEspBleRelayWidgetDataKey(selectedDataKey)) espBleRelayId else "",
+            espBleRelayChannel = if (isEspBleRelayWidgetDataKey(selectedDataKey)) {
+                espBleRelayChannel
+            } else {
+                EspBleRelayChannel.DEFAULT
+            },
             cruiseControlType = if (isCruiseWidgetDataKey(selectedDataKey)) {
                 cruiseControlType
             } else {
@@ -2030,6 +2061,12 @@ internal class WidgetSelectionDialogState(
             cfg.espRelayMode
         } else {
             EspRelayWidgetMode.DEFAULT
+        }
+        espBleRelayId = if (isEspBleRelayWidgetDataKey(selectedDataKey)) cfg.espBleRelayId else ""
+        espBleRelayChannel = if (isEspBleRelayWidgetDataKey(selectedDataKey)) {
+            cfg.espBleRelayChannel
+        } else {
+            EspBleRelayChannel.DEFAULT
         }
         if (isCruiseWidgetDataKey(selectedDataKey)) {
             cruiseControlType = cfg.cruiseControlType

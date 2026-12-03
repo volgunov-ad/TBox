@@ -48,6 +48,7 @@ enum class LeftMenuTabField(
     WIDGETS("widgets", R.string.tab_widgets),
     MAIN_SCREEN_SETTINGS("main_screen_settings", R.string.tab_main_screen_settings, locked = true),
     CAR_SETTINGS("car_settings", R.string.tab_car_settings),
+    EXPERIMENTS("experiments", R.string.tab_experiments),
     ;
 
     val iconKey: String
@@ -78,6 +79,7 @@ enum class LeftMenuTabField(
             INFO,
             CAN,
             WIDGETS,
+            EXPERIMENTS,
         )
     }
 }

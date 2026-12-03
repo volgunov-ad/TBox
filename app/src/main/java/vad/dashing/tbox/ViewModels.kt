@@ -411,6 +411,18 @@ object WidgetsRepository {
             R.string.data_title_free_ram_percent,
             R.string.unit_percent,
         ),
+        HU_SOC_TEMPERATURE_WIDGET_DATA_KEY to DataTitle(
+            R.string.data_title_hu_soc_temperature,
+            R.string.unit_celsius,
+        ),
+        HU_CPU_TEMPERATURE_WIDGET_DATA_KEY to DataTitle(
+            R.string.data_title_hu_cpu_temperature,
+            R.string.unit_celsius,
+        ),
+        HU_GPU_TEMPERATURE_WIDGET_DATA_KEY to DataTitle(
+            R.string.data_title_hu_gpu_temperature,
+            R.string.unit_celsius,
+        ),
         "activeTripWidget" to DataTitle(R.string.data_title_active_trip_widget),
         "activeTripWidgetSimple" to DataTitle(R.string.data_title_active_trip_widget_simple),
         "activeTripWidgetMini" to DataTitle(R.string.data_title_active_trip_widget_mini),
@@ -554,6 +566,8 @@ object WidgetsRepository {
         ),
         APP_LAUNCHER_WIDGET_DATA_KEY to DataTitle(R.string.data_title_app_launcher_widget),
         APP_LIST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_app_list_widget),
+        ANDROID_NAV_BACK_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_back_widget),
+        ANDROID_NAV_HOME_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_home_widget),
         HTTP_REQUEST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_http_request_widget),
         PHONE_DIAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_phone_dial_widget),
         AUTOMATION_TRIGGER_WIDGET_DATA_KEY to DataTitle(
@@ -562,6 +576,7 @@ object WidgetsRepository {
         CAMD_WINDOW_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_window_widget),
         CAMD_KEEP_AVM_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_keep_avm_widget),
         CAMD_RECORDER_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_recorder_widget),
+        CAMD_RECORDER_SOS_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_sos_widget),
         EMPTY_TILE_WIDGET_DATA_KEY to DataTitle(R.string.data_title_empty_tile_widget),
         "restartTbox" to DataTitle(R.string.data_title_restart_tbox),
         "espConnected" to DataTitle(R.string.data_title_esp_connected),
@@ -632,6 +647,9 @@ object WidgetsRepository {
         "dateWidget" to WidgetDescription(R.string.widget_desc_date),
         CPU_USAGE_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_cpu_usage),
         FREE_RAM_PERCENT_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_free_ram_percent),
+        HU_SOC_TEMPERATURE_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_hu_soc_temperature),
+        HU_CPU_TEMPERATURE_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_hu_cpu_temperature),
+        HU_GPU_TEMPERATURE_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_hu_gpu_temperature),
         "activeTripWidget" to WidgetDescription(
             R.string.widget_desc_active_trip,
             R.string.widget_actions_active_trip,
@@ -983,6 +1001,14 @@ object WidgetsRepository {
             R.string.widget_desc_app_list,
             R.string.widget_actions_app_list,
         ),
+        ANDROID_NAV_BACK_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_android_nav_back,
+            R.string.widget_actions_android_nav_back,
+        ),
+        ANDROID_NAV_HOME_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_android_nav_home,
+            R.string.widget_actions_android_nav_home,
+        ),
         HTTP_REQUEST_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_http_request,
             R.string.widget_actions_http_request,
@@ -1006,6 +1032,10 @@ object WidgetsRepository {
         CAMD_RECORDER_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_camd_recorder,
             R.string.widget_actions_camd_recorder,
+        ),
+        CAMD_RECORDER_SOS_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_camd_sos,
+            R.string.widget_actions_camd_sos,
         ),
         EMPTY_TILE_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_empty_tile),
         "restartTbox" to WidgetDescription(
@@ -1173,6 +1203,8 @@ object WidgetsRepository {
             EXTERNAL_WIDGET_DATA_KEY,
             APP_LAUNCHER_WIDGET_DATA_KEY,
             APP_LIST_WIDGET_DATA_KEY,
+            ANDROID_NAV_BACK_WIDGET_DATA_KEY,
+            ANDROID_NAV_HOME_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,
             MUSIC_WIDGET_DATA_KEY,
             MUSIC_COVER_WIDGET_DATA_KEY,
@@ -1189,6 +1221,7 @@ object WidgetsRepository {
             CAMD_WINDOW_WIDGET_DATA_KEY,
             CAMD_KEEP_AVM_WIDGET_DATA_KEY,
             CAMD_RECORDER_WIDGET_DATA_KEY,
+            CAMD_RECORDER_SOS_WIDGET_DATA_KEY,
             "timeWidget",
             "dateWidget",
             DRIVE_MODE_WIDGET_DATA_KEY,
@@ -1229,12 +1262,15 @@ object WidgetsRepository {
             MUSIC_BUTTONS_WIDGET_VERTICAL_DATA_KEY,
             APP_LAUNCHER_WIDGET_DATA_KEY,
             APP_LIST_WIDGET_DATA_KEY,
+            ANDROID_NAV_BACK_WIDGET_DATA_KEY,
+            ANDROID_NAV_HOME_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
             CAMD_WINDOW_WIDGET_DATA_KEY,
             CAMD_KEEP_AVM_WIDGET_DATA_KEY,
             CAMD_RECORDER_WIDGET_DATA_KEY,
+            CAMD_RECORDER_SOS_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,
             MEDIA_VOLUME_WIDGET_HORIZONTAL_DATA_KEY,
             MEDIA_VOLUME_WIDGET_VERTICAL_DATA_KEY,
@@ -1319,6 +1355,40 @@ object WidgetsRepository {
     fun supportsDateTimeFormat(dataKey: String): Boolean = isDateTimeWidgetDataKey(dataKey)
 
     /**
+     * Former HU-only climate/EPB tiles that gained a TBox decode path.
+     * JSON without `useMbCanVhal` and first select in the editor keep HU (`true`)
+     * so existing dashboards do not silently switch display to TBox.
+     */
+    private val legacyHuDualSourceWidgetDataKeys: Set<String> = setOf(
+        EPB_PARK_LAMP_WIDGET_DATA_KEY,
+        "hvacAcWidget",
+        "hvacAirRecirculationWidget",
+        "rearWindowMirrorsDefrostWidget",
+        HVAC_SYNC_WIDGET_DATA_KEY,
+        HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_FAN_WIDGET_VERTICAL_DATA_KEY,
+        HVAC_TEMP_LEFT_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_TEMP_LEFT_WIDGET_VERTICAL_DATA_KEY,
+        HVAC_TEMP_RIGHT_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_TEMP_RIGHT_WIDGET_VERTICAL_DATA_KEY,
+        HVAC_BLOW_MODE_CYCLE_WIDGET_DATA_KEY,
+        HVAC_BLOW_MODE_PANEL_WIDGET_HORIZONTAL_DATA_KEY,
+        HVAC_BLOW_MODE_PANEL_WIDGET_VERTICAL_DATA_KEY,
+    )
+
+    /** True when absent `useMbCanVhal` in saved JSON should load as HU (`true`). */
+    fun defaultsUseMbCanVhalWhenKeyAbsent(dataKey: String): Boolean =
+        dataKey in legacyHuDualSourceWidgetDataKeys
+
+    /**
+     * When the editor switches onto this key from one that did not support the flag,
+     * prefer HU so interactive climate/EPB tiles keep writing/reading the head unit
+     * until the user opts into TBox.
+     */
+    fun preferHuSourceByDefault(dataKey: String): Boolean =
+        dataKey in legacyHuDualSourceWidgetDataKeys
+
+    /**
      * Widget types where [FloatingDashboardWidgetConfig.useMbCanVhal] is available in widget settings.
      */
     fun supportsUseMbCanVhal(dataKey: String): Boolean {
@@ -1353,7 +1423,7 @@ object WidgetsRepository {
             STEER_SPEED_WIDGET_DATA_KEY,
             "voltage",
             "voltage+engineTemperatureWidget",
-        )
+        ) || dataKey in legacyHuDualSourceWidgetDataKeys
     }
 
     /**

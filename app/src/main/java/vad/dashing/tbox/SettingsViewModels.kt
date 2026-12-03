@@ -864,6 +864,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = false
         )
 
+    val floatingPanelsLiveEditEnabled = settingsManager.floatingPanelsLiveEditEnabledFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+
     val floatingPanelsShowOnServiceStartDelaySeconds =
         settingsManager.floatingPanelsShowOnServiceStartDelaySecondsFlow
             .stateIn(
@@ -1353,6 +1360,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = false
+        )
+
+    val mainScreenPanelsLiveEditEnabled = settingsManager.mainScreenPanelsLiveEditEnabledFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
         )
 
     val mainScreenPanelPageNumber = activeMainScreenPanelConfig
@@ -3316,6 +3330,12 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
+    fun saveMainScreenPanelsLiveEditEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsManager.saveMainScreenPanelsLiveEditEnabled(enabled)
+        }
+    }
+
     fun saveMainScreenShowLayoutGrid(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveMainScreenShowLayoutGrid(enabled)
@@ -3450,6 +3470,12 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     fun saveFloatingPanelsAllowBeyondScreen(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveFloatingPanelsAllowBeyondScreen(enabled)
+        }
+    }
+
+    fun saveFloatingPanelsLiveEditEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsManager.saveFloatingPanelsLiveEditEnabled(enabled)
         }
     }
 

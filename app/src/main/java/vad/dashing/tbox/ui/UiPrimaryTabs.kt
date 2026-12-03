@@ -81,6 +81,9 @@ import vad.dashing.tbox.MIN_PANEL_LAYOUT_SNAP_DP
 import vad.dashing.tbox.MAX_PANEL_LAYOUT_SNAP_DP
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.wifimodem.WifiModemModel
+import vad.dashing.tbox.wifimodem.netStatusLabel
+import vad.dashing.tbox.wifimodem.regStatusLabel
+import vad.dashing.tbox.wifimodem.simStatusLabel
 import vad.dashing.tbox.wifimodem.ModemSource
 import vad.dashing.tbox.wifimodem.ModemThroughputFormat
 import vad.dashing.tbox.wifimodem.WifiModemLinkStatus
@@ -280,9 +283,24 @@ fun ModemTabContent(
                             )
                         }
                     }
-                    item { StatusRow(stringResource(R.string.status_registration), netState.regStatus) }
-                    item { StatusRow(stringResource(R.string.status_sim), netState.simStatus) }
-                    item { StatusRow(stringResource(R.string.status_network), netState.netStatus) }
+                    item {
+                        StatusRow(
+                            stringResource(R.string.status_registration),
+                            regStatusLabel(netState.regStatus),
+                        )
+                    }
+                    item {
+                        StatusRow(
+                            stringResource(R.string.status_sim),
+                            simStatusLabel(netState.simStatus),
+                        )
+                    }
+                    item {
+                        StatusRow(
+                            stringResource(R.string.status_network),
+                            netStatusLabel(netState.netStatus),
+                        )
+                    }
                     item {
                         StatusRow(
                             stringResource(R.string.status_apn),
@@ -2117,6 +2135,8 @@ fun FloatingPanelsSettingsTabContent(
         settingsViewModel.floatingPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val floatingPanelsAllowBeyondScreen by
         settingsViewModel.floatingPanelsAllowBeyondScreen.collectAsStateWithLifecycle()
+    val floatingPanelsLiveEditEnabled by
+        settingsViewModel.floatingPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val floatingPanelsAboveSystemBars by
         settingsViewModel.floatingPanelsAboveSystemBars.collectAsStateWithLifecycle()
     val overlayAccessibilityWindowManager by
@@ -2363,6 +2383,13 @@ fun FloatingPanelsSettingsTabContent(
                 }
 
                 FloatingPanelsSection.COMMON -> {
+        SettingSwitch(
+            floatingPanelsLiveEditEnabled,
+            { enabled -> settingsViewModel.saveFloatingPanelsLiveEditEnabled(enabled) },
+            stringResource(R.string.settings_panels_live_edit_title),
+            stringResource(R.string.settings_panels_live_edit_desc),
+            true,
+        )
         SettingSliderInt(
             value = floatingPanelsLayoutSnapDp,
             onValueChange = { settingsViewModel.saveFloatingPanelsLayoutSnapDp(it) },
@@ -4215,6 +4242,7 @@ fun InfoTabContent(
     val hwVersion by settingsViewModel.hwVersion.collectAsStateWithLifecycle()
     val vinCode by settingsViewModel.vinCode.collectAsStateWithLifecycle()
     val isExpertModeEnabled by settingsViewModel.isExpertModeEnabled.collectAsStateWithLifecycle()
+    val headUnitCanMode by settingsViewModel.headUnitCanMode.collectAsStateWithLifecycle()
     var updateVersionButtonEnabled by remember { mutableStateOf(true) }
     var udaDtcDialogVisible by remember { mutableStateOf(false) }
 
@@ -4231,7 +4259,10 @@ fun InfoTabContent(
             .padding(18.dp)
     ) {
         LazyColumn(modifier = Modifier.weight(1f)) {
+            item { SettingsTitle(stringResource(R.string.info_device_section)) }
+            item { HuTemperaturesSection(headUnitCanMode = headUnitCanMode) }
             item { HuSystemLoadSection() }
+            item { RootSvcSettingsCard(headUnitCanMode = headUnitCanMode) }
             item { HuSystemNetworksSection() }
             item { HuUsbDevicesSection() }
             item { MqttStatusInfoSection() }

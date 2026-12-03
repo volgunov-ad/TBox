@@ -44,12 +44,77 @@ data class CanFrame(
     }
 }
 
+/**
+ * Body / comfort status decoded from the TBox CRT stream (journal 2026-12-01, `CANDIAG_TBOX`).
+ * Each field is owned by one CAN id; `null` until that id has been seen.
+ *
+ * - `0x490`: ambient light mode (0 off / 1 on / 2 forced), brightness 0..4 (= CFG 27 − 1, low nibble),
+ *   colour 0..7 (= CFG 28 − 1, high nibble). Journal 2026-12-01: `0x21` green, `0x51` red, `0x41` orange.
+ * - `0x392` b2: turn status 0 off / 1 left / 2 right / 3 hazard.
+ * - `0x393` b0: ICM alarm lamp bitmask (not the mbcan `nICM_7_InfoDisplay` value): `0x10` = EPB applied
+ *   (level, held while the brake is on), `0x20` = one-frame release flag; [epbApplied] keeps the last
+ *   decoded state on frames that carry neither bit.
+ * - `0x4F0` b0: EPB **actuator process** (not level): `0x28` applying, `0x27` releasing, else idle.
+ *   Level stays on [epbApplied] from `0x393`.
+ * - `0x52F` b0: high nibble is the fan request. Journal 2026-12-01: `0x47/57/67/77/17` →
+ *   manual levels 4/5/6/7/1 (same as CFG 38). `0xF` is auto-on: the byte carries no blower
+ *   speed, so [hvacFanSpeed] is cleared and [hvacFanAuto] is set; the previous manual level
+ *   is not held. Low nibble is blow direction (stayed 7 across those steps).
+ *   b1: HVAC flags (0x01 recirc on, 0x20 A/C on, 0x80 rear heat on).
+ *   b6: right-zone setpoint (`raw/8`) or sync echo (`1`/`2`, co-moving with CFG 94).
+ * - `0x53A` b0–b1: inside air-quality word. b1 is that word's low byte (`0x03/04/05` in the
+ *   same journal) and is not a fan level.
+ * - `0x313` b4 / `0x316` b5: brake pedal pressed.
+ * - `0x391` b2: `0xC8` = door open (MARK «разблок»); other values clear the flag. Turn/hazard
+ *   flash on b0 is not decoded here (use `0x392`).
+ */
+data class TboxBodyStatus(
+    val atmoLightMode: Int? = null,
+    val atmoLightBrightness: Int? = null,
+    val atmoLightColor: Int? = null,
+    val turnStatus: Int? = null,
+    val icmInfoDisplay: Int? = null,
+    val epbApplied: Boolean? = null,
+    /**
+     * EPB actuator process from `0x4F0` b0 (not the applied level).
+     * `0x28` applying, `0x27` releasing, `0` idle after the pulse; other idle-ish values
+     * (e.g. `0x20`) also map to `0`.
+     */
+    val epbActuatorProcess: Int? = null,
+    val hvacBlowDirection: Int? = null,
+    val hvacRecircOn: Boolean? = null,
+    val hvacAcOn: Boolean? = null,
+    val hvacRearHeatOn: Boolean? = null,
+    /** Manual fan request 0..7 from `0x52F` b0 high nibble. Null when the nibble is auto (`0xF`) or 8..E. */
+    val hvacFanSpeed: Int? = null,
+    /** True when `0x52F` b0 high nibble is `0xF`. False after any other nibble on that frame. */
+    val hvacFanAuto: Boolean? = null,
+    /**
+     * Sync echo from `0x52F` b6 when the byte is `1` or `2` (CFG 94). Tentative polarity:
+     * `2` → on, `1` → off. Temperature values on b6 do not update this field.
+     */
+    val hvacSyncOn: Boolean? = null,
+    val brakePedalPressed: Boolean? = null,
+    /** True while `0x391` b2 is `0xC8` (door open). Cleared on any other b2 value. */
+    val doorOpen: Boolean? = null,
+)
+
 object CanDataRepository {
     private val _cruiseSetSpeed = MutableStateFlow<UInt?>(null)
     val cruiseSetSpeed: StateFlow<UInt?> = _cruiseSetSpeed.asStateFlow()
 
+    private val _tboxBodyStatus = MutableStateFlow(TboxBodyStatus())
+    val tboxBodyStatus: StateFlow<TboxBodyStatus> = _tboxBodyStatus.asStateFlow()
+
     private val _wheelsSpeed = MutableStateFlow(Wheels())
     val wheelsSpeed: StateFlow<Wheels> = _wheelsSpeed.asStateFlow()
+
+    /**
+     * ESP wheel speeds from `0x313` (front → wheel1/2) and `0x316` (rear → wheel3/4),
+     * scale `raw / 117.9` (pearson 1.00 vs `0x310` /16). Separate from [wheelsSpeed].
+     */
+    private val _espWheelsSpeed = MutableStateFlow(Wheels())
+    val espWheelsSpeed: StateFlow<Wheels> = _espWheelsSpeed.asStateFlow()
 
     private val _wheelsPressure = MutableStateFlow(Wheels())
     val wheelsPressure: StateFlow<Wheels> = _wheelsPressure.asStateFlow()
@@ -59,6 +124,10 @@ object CanDataRepository {
 
     private val _climateSetTemperature1 = MutableStateFlow<Float?>(null)
     val climateSetTemperature1: StateFlow<Float?> = _climateSetTemperature1.asStateFlow()
+
+    /** Right-zone HVAC setpoint from `0x52F` b6 as `raw/8` (not used when b6 is sync echo 1/2). */
+    private val _climateSetTemperature2 = MutableStateFlow<Float?>(null)
+    val climateSetTemperature2: StateFlow<Float?> = _climateSetTemperature2.asStateFlow()
 
     private val _engineRPM = MutableStateFlow<Float?>(null)
     val engineRPM: StateFlow<Float?> = _engineRPM.asStateFlow()
@@ -80,6 +149,10 @@ object CanDataRepository {
 
     private val _steerAngle = MutableStateFlow<Float?>(null)
     val steerAngle: StateFlow<Float?> = _steerAngle.asStateFlow()
+
+    /** Steer-angle echo from `0x394` b2–b3 (`(raw−32767)/16`); does not overwrite [steerAngle] from `0xC4`. */
+    private val _steerAngleEcho = MutableStateFlow<Float?>(null)
+    val steerAngleEcho: StateFlow<Float?> = _steerAngleEcho.asStateFlow()
 
     private val _steerSpeed = MutableStateFlow<Int?>(null)
     val steerSpeed: StateFlow<Int?> = _steerSpeed.asStateFlow()
@@ -229,6 +302,20 @@ object CanDataRepository {
         _wheelsSpeed.setIfChanged(newValue)
     }
 
+    fun updateEspFrontWheelSpeeds(leftKmH: Float, rightKmH: Float) {
+        _espWheelsSpeed.update { current ->
+            val next = current.copy(wheel1 = leftKmH, wheel2 = rightKmH)
+            if (next == current) current else next
+        }
+    }
+
+    fun updateEspRearWheelSpeeds(leftKmH: Float, rightKmH: Float) {
+        _espWheelsSpeed.update { current ->
+            val next = current.copy(wheel3 = leftKmH, wheel4 = rightKmH)
+            if (next == current) current else next
+        }
+    }
+
     fun updateWheelsPressure(newValue: Wheels) {
         _wheelsPressure.setIfChanged(newValue)
     }
@@ -265,12 +352,20 @@ object CanDataRepository {
         _steerAngle.setIfChanged(newValue)
     }
 
+    fun updateSteerAngleEcho(newValue: Float?) {
+        _steerAngleEcho.setIfChanged(newValue)
+    }
+
     fun updateSteerSpeed(newValue: Int) {
         _steerSpeed.setIfChanged(newValue)
     }
 
     fun updateClimateSetTemperature1(newValue: Float) {
         _climateSetTemperature1.setIfChanged(newValue)
+    }
+
+    fun updateClimateSetTemperature2(newValue: Float) {
+        _climateSetTemperature2.setIfChanged(newValue)
     }
 
     fun updateEngineTemperature(newValue: Float) {
@@ -353,6 +448,19 @@ object CanDataRepository {
         _insideTemperature.setIfChanged(resolved.value)
     }
 
+    internal fun resetTboxBodyStatusForTest() {
+        _tboxBodyStatus.value = TboxBodyStatus()
+    }
+
+    internal fun resetHighConfidenceDecodeStateForTest() {
+        _tboxBodyStatus.value = TboxBodyStatus()
+        _climateSetTemperature1.value = null
+        _climateSetTemperature2.value = null
+        _espWheelsSpeed.value = Wheels()
+        _steerAngle.value = null
+        _steerAngleEcho.value = null
+    }
+
     internal fun resetInOutTemperatureStateForTest() {
         outsideTemperatureLastTimeNotNull = null
         insideTemperatureLastTimeNotNull = null
@@ -370,6 +478,13 @@ object CanDataRepository {
 
     fun updateIsWindowsBlocked(newValue: Boolean) {
         _isWindowsBlocked.setIfChanged(newValue)
+    }
+
+    fun updateTboxBodyStatus(transform: (TboxBodyStatus) -> TboxBodyStatus) {
+        _tboxBodyStatus.update { current ->
+            val next = transform(current)
+            if (next == current) current else next
+        }
     }
 
     fun addCanFrameStructured(canId: String, rawValue: ByteArray, maxFrames: Int = MAX_FRAMES_PER_ID) {

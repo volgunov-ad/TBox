@@ -114,11 +114,13 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
 | **Опасные команды** | тумблер разрешения ADB / `dangerous` (по умолчанию выкл.) |
 | **Справка** | коротко: для чего API; подробности — [EXTERNAL_API_USER_GUIDE_RU.md](EXTERNAL_API_USER_GUIDE_RU.md) |
 
-Диалог подтверждения для локальных приложений на ГУ (`ExternalApiLocalConsentActivity`) открывается
-поверх любого экрана автоматически при запросе через `ContentProvider` (нельзя закрыть Back /
-тапом снаружи — только «Разрешить» / «Отклонить»). Тот же pending дублируется в разделе «API»
-рядом с HTTP pairing. **Ручной вход в режим HTTP pairing и управление доверенными клиентами**
-тоже находятся в разделе «API».
+Диалог подтверждения на ГУ — оверлей `TYPE_APPLICATION_OVERLAY` (`ExternalApiConnectPromptOverlay`):
+для локальных приложений при запросе через `ContentProvider` и для HTTP `pair/request` при активном
+режиме pairing. Показывается **только при включённом сервере API**. Нельзя закрыть Back /
+тапом снаружи — только «Разрешить» / «Отклонить». Тот же pending дублируется в разделе «API».
+Если нет права «поверх других окон», для локальных клиентов остаётся запасной
+`ExternalApiLocalConsentActivity`. **Ручной вход в режим HTTP pairing и управление доверенными
+клиентами** тоже находятся в разделе «API».
 
 ---
 
@@ -138,8 +140,8 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
 ### 5.1. Автоподключение приложений на ГУ (`content://vad.dashing.tbox.localaccess`)
 
 Реализовано в `ExternalApiLocalAccessProvider`, `ExternalApiLocalAccess`,
-`ExternalApiLocalConsentActivity` (`:app`) и общем клиентском модуле `shared/localaccess/`
-(`LocalAccessContract`, `LocalAccessClient`).
+`ExternalApiConnectPromptOverlay` / `ExternalApiLocalConsentActivity` (`:app`) и общем
+клиентском модуле `shared/localaccess/` (`LocalAccessContract`, `LocalAccessClient`).
 
 1. **Верификация вызывающего пакета через Binder:**
    - Приложение-спутник вызывает `ContentResolver.call(Uri.parse("content://vad.dashing.tbox.localaccess"), method, null, extras)`.
@@ -151,7 +153,7 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
    - Для пакета вычисляется SHA-256 сертификата подписи APK (`PackageManager.GET_SIGNING_CERTIFICATES` → `certSha256`, lowercase hex без двоеточий). Сертификат в `ExternalApiLocalClients` не прошивается: при первом «Разрешить» Monitor запоминает digest вызвавшего APK. Эталонный digest релизной подписи DCL (`launcher-ru-release.apk`, apksigner): `c78bcd6ff57fa4ea119cae592e145c0ec6b8bc2222b36ec7320972a40544a512` (ранее фигурировал `55c85c…` от другого артефакта/ключа — в allowlist не используется).
 2. **Однократное подтверждение пользователем (`getAccess`, `interactive = true`):**
    - При первом открытии TBox MQTT, VAD Voice или Dashing Club Launcher без сохранённого токена (либо по кнопке «Отправить запрос») клиент вызывает `LocalAccessClient.awaitAccess(context)`: сначала `getAccess(interactive = true)`, затем опрос `getAccess(interactive = false)` раз в `1 с` (до `120 с`), пока статус равен `"pending"`.
-   - Если клиент `local:<packageName>` с этим `certSha256` ещё не в списке доверенных, Monitor запускает прозрачную `ExternalApiLocalConsentActivity` поверх текущего экрана с диалогом подтверждения («Разрешить приложению „TBox MQTT“ (`vad.dashing.mqtt`) доступ к API?») — включать режим pairing в «Настройки → API» не нужно.
+   - Если клиент `local:<packageName>` с этим `certSha256` ещё не в списке доверенных и сервер API **включён**, Monitor показывает оверлей `SYSTEM_ALERT_WINDOW` с подтверждением («Разрешить приложению „TBox MQTT“ (`vad.dashing.mqtt`) доступ к API?») — включать режим pairing в «Настройки → API» не нужно. Без права оверлея — запасная `ExternalApiLocalConsentActivity`. Пока сервер API выключен, оверлей не показывается; pending всё равно виден в **Настройки → API**.
    - При нажатии **«Разрешить»** (`approveLocalConsent`) Monitor регистрирует доверенного клиента `local:<packageName>` с привязкой к `packageName` и `certSha256`. При **«Отклонить»** пакет помечается отклонённым (`status = "denied"`) до следующей интерактивной попытки. Диалог **нельзя** закрыть Back / тапом снаружи — только явными кнопками; пока ответа нет, тот же pending виден в **Настройки → API** (рядом с HTTP pairing) и там тоже можно Разрешить / Отклонить. Случайный dismiss pending **не** сбрасывает (`status` остаётся `"pending"`).
 3. **Выдача и автоматическая ротация токена (`getAccess`):**
    - Когда пакет уже подтверждён (`ExternalApiAuth.isLocalClientTrusted`), любой вызов `getAccess` (в том числе фоновый с `interactive = false`) сразу генерирует **новый** `accessToken`, обновляет `tokenHash` у `local:<packageName>` (прежний токен перестаёт действовать) и возвращает `Bundle`:
@@ -177,7 +179,8 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
 1. **Настройки → API → «Подключить приложение»** → режим pairing **вкл.** (таймер **`120 с`**, `PAIRING_TIMEOUT_MS`, либо ручное выключение на том же экране).
 2. Клиент: `POST /v1/pair/request` с именем клиента `clientName`, стабильным `clientId` и опциональным `clientKind` (до `10` ожидающих заявок одновременно, `MAX_PENDING_PAIR_REQUESTS`).
 3. Клиент опрашивает `GET /v1/pair/status?requestId=<uuid>`. Пока заявка не рассмотрена, возвращается `{"status": "pending"}`.
-4. На ГУ в разделе «API» нажимается «Разрешить» (с подтверждением в диалоге) или «Отклонить».
+4. На ГУ поверх экрана появляется оверлей **«Разрешить подключение?»** (тот же UX, что у DCL/MQTT);
+   дублируется строкой в разделе «API». «Разрешить» / «Отклонить» — в оверлее или в настройках.
 5. При **Разрешить** Monitor генерирует `accessToken`, сохраняет клиента в доверенных и **автоматически выключает** режим pairing (`stopPairing()`). Пока режим выключен, новые `pair/request` получают `403 pairing_inactive`.
 6. Следующий опрос `GET /v1/pair/status?requestId=<uuid>` возвращает `status: "approved"` и `accessToken` **ровно один раз** (`takeRequestForPoll` удаляет решённую заявку при выдаче; повторный запрос с тем же `requestId` вернёт `404 not_found`). Невостребованный результат `approved` / `denied` хранится `10 минут` (`PAIR_RESULT_TTL_MS`).
 7. Дальнейшие вызовы API: заголовок `Authorization: Bearer <accessToken>`.
@@ -255,6 +258,11 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 
 ## 7. Контракт HTTP v1
 
+Машиночитаемая спека всех маршрутов и схем JSON: [openapi.yaml](openapi.yaml)
+(OpenAPI 3.1, совместима со Swagger UI / Postman / openapi-spec-validator).
+Авторитетный источник — код: `ExternalApiRouter.kt` / `ExternalApiConstants.kt`;
+спека обновляется вручную вместе с ними.
+
 Общие соглашения:
 
 - `Content-Type: application/json; charset=utf-8`
@@ -270,7 +278,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 10,
+  "catalogVersion": 16,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -328,7 +336,16 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **10** — регистратор camd: действие `camd_recorder`,
+- `catalogVersion` (сейчас **15** — отдельные окна камер `camd_window_8` / `9` / `4` / `5` /
+  `0` / `1` / `3` (`on`, если этот id есть в STATUS `windows=`);
+  **14** — загрузка ГУ `cpu_usage_percent` / `free_ram_percent` /
+  `data_fill_percent` (опрос 4 с), действия `nav_home` / `nav_back` (класс `confirm`, тот же
+  путь доступности, что плитки «Домой»/«Назад»), статус камер `camd_service_listening` /
+  `camd_keep_avm_enabled` / `camd_avm_state` / `camd_open_windows` (общий опрос STATUS 5 с);
+  **13** — температуры ГУ `hu_soc_temperature` / `hu_cpu_temperature` /
+  `hu_gpu_temperature`, source `app`; на Android 10 CPU и GPU значения нет;
+  **12** — write+signalId у builtin brightness/wifi/cruise_nudge/engage;
+  **11** — расширенные `voiceAliasesRu` для голоса; **10** — регистратор camd: действие `camd_recorder`,
   сигналы `camd_recorder_enabled` / `camd_recording_active`; **9** — DCL Smart ACC: сигналы `dcl_smart_acc_*` /
   `dcl_effective_speed_limit` и builtin `dcl_set_smart_acc` / `dcl_toggle_smart_acc`;
   **8** — сигнал `dcl_notification_shade_expanded`;
@@ -337,13 +354,15 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   **5** — read-only обогащение гео/модема отдельными signal id;
   **4** — у `can_command` добавлены `operations`, `signalId` и `write`, а у builtin `set_media_volume` — `write`).
 
-`write` — схема записи для сопряжённого клиента (TBox MQTT). Поле аддитивное: голосовой клиент его не читает.
+`write` — схема записи для сопряжённых клиентов (TBox MQTT и VAD Voice).
+Voice читает `write` / `signalId` / `operations` для слотов («потеплее», «тише», «ярче»,
+wifi, круиз, can_command on/off).
 
 | `write.kind` | Смысл |
 |--------------|--------|
-| `binary` | пары `off`/`on` → значение invoke |
+| `binary` | пары `off`/`on` → значение invoke (у `wifi_set_enabled` → `boolValue`) |
 | `options` | `state` как у сигнала, `value` — тело команды (ключ или целое) |
-| `number` | `min`/`max`/`step`/`unit` и пары «число сигнала → value» (для builtin `set_media_volume` — диапазон `0..31`, `step = 1`, `options = []`) |
+| `number` | `min`/`max`/`step`/`unit` и пары «число сигнала → value»; builtins: volume `0..31`, brightness `1..10`, cruise_nudge `±1`, cruise_engage `30..150` |
 | `pulse` | кнопки `open`/`close`, без `signalId` |
 
 Если для `can_command` пару надёжно построить нельзя, `write` = `null`, а `signalId` всё равно указывает сигнал-подтверждение, когда он один. `catalogVersion` **3** остаётся в истории как aliases + `start_vad_voice`.
@@ -498,6 +517,9 @@ UI правил и HTTP API получали их одновременно. Су
 | G7 | `media_title`, `media_artist`, `media_playing`, `media_position_ms`, `media_duration_ms` | активная медиасессия (трек, артист, статус воспроизведения, позиция и длительность), `app` | **в каталоге** |
 | Дорога | `road_highway_class`, `road_speed_limit_kmh`, `road_tunnel`, `road_settlement` | OSM map-matching: класс дороги, ограничение скорости, тоннель и населённый пункт (on/off), `app` | **в каталоге** |
 | Свет / кузов | `hazard`, `drl`, `high_beam`, `rain_detected`, `wiper_sts` | аварийка, ДХО, дальний свет, датчик дождя, режим дворников, `head_unit` | **в каталоге** |
+| ГУ | `hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature` | температуры SoC/CPU/GPU головного устройства, °C, `app`; на Android 10 CPU и GPU значения нет | **в каталоге** (`catalogVersion` **13**) |
+| ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU (два снимка `/proc/stat` внутри замера, разовый запрос получает число), свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; дальше опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
+| Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` | служба слушает, удержание AVM, `running`/`stopped`, список окон (`none` или `4,8`; условие — вхождение id) и `on`/`off` на каждый вход 8/9/4/5/0/1/3; опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **15**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4
 (`geo_altitude_m` … `geo_source`, `modem_rssi_dbm` … `modem_throughput_*_kbps`). Без PII
@@ -514,7 +536,8 @@ UI правил и HTTP API получали их одновременно. Су
 Дополнительно для голоса (не отдельные signal id): таблица **`voiceAliasesRu`** в выдаче
 `/v1/catalog` (код: `ExternalApiVoiceAliasesRu` — label + curated RU-фразы для сигналов и
 действий). `catalogVersion = 3` (+ aliases); схема write — 4; гео/модем enrichment — **5**;
-HFP phone — **6**; окна камер и удержание штатного AVM — **7**.
+HFP phone — **6**; окна камер и удержание штатного AVM — **7**; загрузка ГУ, «Домой»/«Назад»
+и статус камер — **14**.
 
 ### Не в блокирующем списке v1
 
@@ -529,7 +552,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
 | `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
-| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
+| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
 | `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop` | только если в Monitor включён тумблер опасных команд |
 
 Точная разметка `safety` по каждому builtin/can_command — в `ExternalApiActionSafety.kt` + поле `safety` в `/v1/catalog`.
@@ -545,7 +568,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Слой | Реализация |
 |------|------------|
 | STT | офлайн RU Vosk (`vosk-model-small-ru`) |
-| NLU | `voiceAliasesRu` + имена автоматизаций по `/v1/catalog` и `/v1/automations`; без LLM |
+| NLU | `voiceAliasesRu` + имена автоматизаций по `/v1/catalog` и `/v1/automations`; без LLM (дизайн агента: [VOICE_AI_AGENT_RU.md](VOICE_AI_AGENT_RU.md)) |
 | Транспорт | единичные HTTP-запросы к `127.0.0.1:<port>/v1` + автообновление токена через `LocalAccessClient` |
 | TTS | встроенный офлайн Piper (`irina-medium-int8` / Sherpa-ONNX); системный TTS ГУ не используется |
 

@@ -270,14 +270,14 @@ object ExpertRawCanCatalog {
         "VHAL_MFS_SET_MINUS" to FirmwareVehicleJsonMapper.VHAL_MFS_SET_MINUS,
     )
 
-    /** Production explicit map wins. Name-matched candidates fill the rest for this window only. */
+    /** Production explicit map wins (per bus). Name-matched candidates fill the rest for this window only. */
     private fun explicitOrCandidateRead(bus: ExpertRawCanBus, mbCanId: Int): Int? =
-        FirmwareVehicleJsonMapper.peekExplicitReadPropertyId(mbCanId)
+        FirmwareVehicleJsonMapper.peekExplicitReadPropertyId(mbCanId, audio = bus == ExpertRawCanBus.Audio)
             ?: ExpertRawVhalCandidates.readId(bus, mbCanId)
 
-    /** Production explicit map wins. Name-matched candidates fill the rest for this window only. */
+    /** Production explicit map wins (per bus). Name-matched candidates fill the rest for this window only. */
     private fun explicitOrCandidateWrite(bus: ExpertRawCanBus, mbCanId: Int): Int? =
-        FirmwareVehicleJsonMapper.peekExplicitWritePropertyId(mbCanId)
+        FirmwareVehicleJsonMapper.peekExplicitWritePropertyId(mbCanId, audio = bus == ExpertRawCanBus.Audio)
             ?: ExpertRawVhalCandidates.writeId(bus, mbCanId)
 
     /** Empty [query] returns [params] unchanged (no HU-mode filtering). */

@@ -1,10 +1,11 @@
-import com.android.build.gradle.internal.api.BaseVariantOutputImpl
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+extra["apkSlug"] = "camd"
+apply(from = rootProject.file("gradle/apk-release.gradle"))
 
 android {
     namespace = "vad.dashing.camd"
@@ -15,9 +16,9 @@ android {
         applicationId = "vad.dashing.camd"
         minSdk = 28
         targetSdk = 36
-        versionCode = 13
+        versionCode = 34
 
-        versionName = "0.8.5"
+        versionName = "0.9.16"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -28,26 +29,9 @@ android {
         }
     }
 
-    signingConfigs {
-        getByName("debug") {
-            storeFile = rootProject.file("keystore/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
-
-    applicationVariants.all {
-        outputs.all {
-            (this as BaseVariantOutputImpl).outputFileName =
-                "tbox-camd-${versionName}-${buildType.name}.apk"
         }
     }
 
@@ -84,6 +68,7 @@ tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
 }
 
 dependencies {
+    implementation(project(":rootclient"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -94,4 +79,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
 
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }

@@ -51,10 +51,17 @@ import vad.dashing.tbox.normalizeFuelLitersDisplayMode
 import vad.dashing.tbox.trip.TripRepository
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
+import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
+import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
 import vad.dashing.tbox.EMPTY_TILE_WIDGET_DATA_KEY
 import vad.dashing.tbox.EspRelayWidgetMode
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_UNSET_VALUE_KEY
+import vad.dashing.tbox.esp.EspBleRelayChannel
+import vad.dashing.tbox.esp.EspBleRelayIds
+import vad.dashing.tbox.esp.espBleRelayValueKey
 import vad.dashing.tbox.AUTOMATION_TRIGGER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_KEEP_AVM_WIDGET_DATA_KEY
+import vad.dashing.tbox.CAMD_RECORDER_SOS_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
 import vad.dashing.tbox.CamdWindowCrop
@@ -694,7 +701,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -829,7 +837,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -843,7 +852,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -857,7 +867,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -913,7 +924,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -930,6 +942,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -946,6 +959,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -963,6 +977,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -980,6 +995,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -997,6 +1013,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1014,6 +1031,7 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1029,7 +1047,8 @@ fun DashboardWidgetRenderer(
                 backgroundColor = widgetBackgroundColor,
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
-                iconScale = widgetConfig.iconScale
+                iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1046,6 +1065,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1062,6 +1082,7 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
+                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1351,6 +1372,38 @@ fun DashboardWidgetRenderer(
             )
         }
 
+        ANDROID_NAV_BACK_WIDGET_DATA_KEY -> {
+            DashboardAndroidNavWidgetItem(
+                iconRes = R.drawable.ic_widget_nav_back,
+                defaultTitleRes = R.string.data_title_android_nav_back_widget,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
+            )
+        }
+
+        ANDROID_NAV_HOME_WIDGET_DATA_KEY -> {
+            DashboardAndroidNavWidgetItem(
+                iconRes = R.drawable.ic_widget_nav_home,
+                defaultTitleRes = R.string.data_title_android_nav_home_widget,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
+            )
+        }
+
         HTTP_REQUEST_WIDGET_DATA_KEY -> {
             DashboardHttpRequestWidgetItem(
                 widget = widget,
@@ -1458,6 +1511,20 @@ fun DashboardWidgetRenderer(
 
         CAMD_RECORDER_WIDGET_DATA_KEY -> {
             DashboardCamdRecorderWidgetItem(
+                isEditMode = isEditMode,
+                onEditClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                backgroundColor = widgetBackgroundColor,
+                textColor = widgetTextColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+            )
+        }
+
+        CAMD_RECORDER_SOS_WIDGET_DATA_KEY -> {
+            DashboardCamdRecorderSosWidgetItem(
                 isEditMode = isEditMode,
                 onEditClick = onClick,
                 onLongClick = onLongClick,
@@ -2440,32 +2507,23 @@ fun DashboardWidgetRenderer(
 
         "espBleRelay0", "espBleRelay1" -> {
             val context = androidx.compose.ui.platform.LocalContext.current
-            val index = if (widget.dataKey == "espBleRelay0") 0 else 1
+            val relayId = EspBleRelayIds.normalize(widgetConfig.espBleRelayId)
+            val channel = widgetConfig.espBleRelayChannel
             val relayMode = widgetConfig.espRelayMode
-            fun startRelayToggle() {
+            fun startRelay(action: String, pulse: Boolean) {
+                if (relayId.isEmpty() || !EspBleRelayChannel.inRange(channel)) return
                 context.startService(
-                    android.content.Intent(context, vad.dashing.tbox.BackgroundService::class.java).apply {
-                        action = vad.dashing.tbox.BackgroundService.ACTION_ESP_BLE_RELAY_TOGGLE
-                        putExtra(
-                            vad.dashing.tbox.BackgroundService.EXTRA_ESP_BLE_RELAY_INDEX,
-                            index,
-                        )
-                    }
-                )
-            }
-            fun startRelayPulse() {
-                context.startService(
-                    android.content.Intent(context, vad.dashing.tbox.BackgroundService::class.java).apply {
-                        action = vad.dashing.tbox.BackgroundService.ACTION_ESP_BLE_RELAY_PULSE
-                        putExtra(
-                            vad.dashing.tbox.BackgroundService.EXTRA_ESP_BLE_RELAY_INDEX,
-                            index,
-                        )
-                        putExtra(
-                            vad.dashing.tbox.BackgroundService.EXTRA_ESP_RELAY_DURATION_MS,
-                            EspRelayWidgetMode.BUTTON_PULSE_MS,
-                        )
-                    }
+                    Intent(context, BackgroundService::class.java).apply {
+                        this.action = action
+                        putExtra(BackgroundService.EXTRA_ESP_BLE_RELAY_ID, relayId)
+                        putExtra(BackgroundService.EXTRA_ESP_BLE_RELAY_CHANNEL, channel)
+                        if (pulse) {
+                            putExtra(
+                                BackgroundService.EXTRA_ESP_RELAY_DURATION_MS,
+                                EspRelayWidgetMode.BUTTON_PULSE_MS,
+                            )
+                        }
+                    },
                 )
             }
             DashboardWidgetItem(
@@ -2474,15 +2532,26 @@ fun DashboardWidgetRenderer(
                 onClick = {
                     if (enableInnerInteractions && !isEditMode) {
                         when (relayMode) {
-                            EspRelayWidgetMode.BUTTON -> startRelayPulse()
-                            EspRelayWidgetMode.RELAY -> startRelayToggle()
+                            EspRelayWidgetMode.BUTTON -> startRelay(
+                                BackgroundService.ACTION_ESP_BLE_RELAY_PULSE,
+                                pulse = true,
+                            )
+                            EspRelayWidgetMode.RELAY -> startRelay(
+                                BackgroundService.ACTION_ESP_BLE_RELAY_TOGGLE,
+                                pulse = false,
+                            )
                         }
                     } else {
                         onClick()
                     }
                 },
                 onDoubleClick = if (enableInnerInteractions && !isEditMode) {
-                    { startRelayToggle() }
+                    {
+                        startRelay(
+                            BackgroundService.ACTION_ESP_BLE_RELAY_TOGGLE,
+                            pulse = false,
+                        )
+                    }
                 } else {
                     {}
                 },
@@ -2495,7 +2564,12 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 units = widgetConfig.showUnit,
                 backgroundColor = widgetBackgroundColor,
-                textColor = widgetTextColor
+                textColor = widgetTextColor,
+                valueKey = if (relayId.isEmpty()) {
+                    ESP_BLE_RELAY_UNSET_VALUE_KEY
+                } else {
+                    espBleRelayValueKey(relayId, channel)
+                },
             )
         }
 

@@ -1,9 +1,12 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.ruEn
+
 import java.util.UUID
 import vad.dashing.tbox.AppLauncherLaunchMode
 import vad.dashing.tbox.AUTOMATION_TRIGGER_WIDGET_TOGGLE_INT
 import vad.dashing.tbox.DEFAULT_HTTP_REQUEST_WIDGET_YAML
+import vad.dashing.tbox.esp.EspBleRelayIds
 import vad.dashing.tbox.freeform.FreeformLaunchBounds
 import vad.dashing.tbox.freeform.FreeformLaunchSide
 
@@ -197,6 +200,17 @@ enum class AutomationSignalId(
     DOOR_FRONT_RIGHT("door_front_right", AutomationSignalValueType.STATE),
     DOOR_REAR_LEFT("door_rear_left", AutomationSignalValueType.STATE),
     DOOR_REAR_RIGHT("door_rear_right", AutomationSignalValueType.STATE),
+    /**
+     * Any cabin door ajar. TBox: `0x391` b2=`0xC8` (no per-door split). HU: OR of FL/FR/RL/RR.
+     * Prefer per-door ids when the HU path can name the door.
+     */
+    DOOR_OPEN("door_open", AutomationSignalValueType.STATE),
+    /** Ambient light mode from TBox `0x490` b1 / HU CFG 26: off / on / forced. */
+    ATMO_LIGHT_MODE("atmo_light_mode", AutomationSignalValueType.STATE),
+    /** Ambient brightness raw 0…4 (CFG 27 = raw+1). */
+    ATMO_LIGHT_BRIGHTNESS("atmo_light_brightness"),
+    /** Ambient colour raw 0…7 (CFG 28 = raw+1). */
+    ATMO_LIGHT_COLOR("atmo_light_color"),
     AUDIO_VOLUME_SPEED_MODE("audio_volume_speed_mode", AutomationSignalValueType.STATE),
     AUDIO_KEY_TONE_VOLUME("audio_key_tone_volume"),
     AUDIO_RADAR_ALARM_VOLUME("audio_radar_alarm_volume", AutomationSignalValueType.STATE),
@@ -279,9 +293,49 @@ enum class AutomationSignalId(
      */
     CAMD_RECORDER_ENABLED("camd_recorder_enabled", AutomationSignalValueType.STATE),
     /**
-     * Camd recording pipeline armed (`rec_active=`). Not the same as [CAMD_RECORDER_ENABLED].
+     * Camd dashcam segments actually being written (`rec_active=`). Not the same as
+     * [CAMD_RECORDER_ENABLED]: enabled may be on while waiting for media.
      */
     CAMD_RECORDING_ACTIVE("camd_recording_active", AutomationSignalValueType.STATE),
+    /**
+     * «Камеры ГУ» answered STATUS (`on`) or the shared poll got nothing (`off`).
+     * `off` covers a closed port, a missing package, and the moment before the first poll.
+     * The poll does not start the service.
+     */
+    CAMD_SERVICE_LISTENING("camd_service_listening", AutomationSignalValueType.STATE),
+    /**
+     * STATUS `keep_avm=`: `on` holds stock AVM stopped. Unavailable until camd answers.
+     * Not the `camd_keep_avm` action.
+     */
+    CAMD_KEEP_AVM_ENABLED("camd_keep_avm_enabled", AutomationSignalValueType.STATE),
+    /**
+     * STATUS `avm=`: `running` / `stopped` (other tokens pass through).
+     * Unavailable until camd answers.
+     */
+    CAMD_AVM_STATE("camd_avm_state", AutomationSignalValueType.STATE),
+    /**
+     * Open camera windows from STATUS `windows=`: `none`, or comma-separated ids (`4,8`).
+     * A condition/trigger matches when every expected id is open (`4` matches `4,8`).
+     * Unavailable until camd answers.
+     */
+    CAMD_OPEN_WINDOWS("camd_open_windows", AutomationSignalValueType.STATE),
+    /**
+     * Camera window 8 (front) from STATUS `windows=`.
+     * `on` when 8 is open, `off` when STATUS is present and 8 is not, Unavailable until camd answers.
+     */
+    CAMD_WINDOW_8("camd_window_8", AutomationSignalValueType.STATE),
+    /** Camera window 9 (rear). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_9("camd_window_9", AutomationSignalValueType.STATE),
+    /** Camera window 4 (left). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_4("camd_window_4", AutomationSignalValueType.STATE),
+    /** Camera window 5 (right). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_5("camd_window_5", AutomationSignalValueType.STATE),
+    /** Camera window 0 (cabin). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_0("camd_window_0", AutomationSignalValueType.STATE),
+    /** Camera window 1 (OMS). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_1("camd_window_1", AutomationSignalValueType.STATE),
+    /** Camera window 3 (DMS). Same states as [CAMD_WINDOW_8]. */
+    CAMD_WINDOW_3("camd_window_3", AutomationSignalValueType.STATE),
     APP_THEME_MODE("app_theme_mode", AutomationSignalValueType.STATE),
     APP_THEME("app_theme", AutomationSignalValueType.STATE),
     /** Head-unit screen backlight UI level 1…10 (not HUD / ICM). */
@@ -295,6 +349,38 @@ enum class AutomationSignalId(
     HU_VOICE_VOLUME("hu_voice_volume"),
     /** Headrest speaker: `only` / `assist` / `off`. */
     HU_HEADREST_SPEAKER("hu_headrest_speaker", AutomationSignalValueType.STATE),
+    /**
+     * Head-unit SoC temperature °C. Same thermal zones as the widgets and Info tab:
+     * A9 `aoss-usr`, A10 `cls0`.
+     */
+    HU_SOC_TEMPERATURE("hu_soc_temperature"),
+    /**
+     * Hottest head-unit CPU-cluster temperature °C (A9 `cpuss-*` / `cpu-1-*`).
+     * Unavailable on Android 10, where those zones are absent.
+     */
+    HU_CPU_TEMPERATURE("hu_cpu_temperature"),
+    /**
+     * Head-unit GPU temperature °C (A9 `gpu-usr`).
+     * Unavailable on Android 10, where the zone is absent.
+     */
+    HU_GPU_TEMPERATURE("hu_gpu_temperature"),
+    /**
+     * Aggregate CPU busy share, 0…100, between two `/proc/stat` samples taken inside one read
+     * ([vad.dashing.tbox.utils.SystemMetricsReader.cpuUsagePercent], same as the `cpuUsage` tile).
+     * The pair gap is short enough for a one-shot `GET /v1/signals`. Unavailable when
+     * `/proc/stat` cannot be read or the counters do not move.
+     */
+    CPU_USAGE_PERCENT("cpu_usage_percent"),
+    /**
+     * Free RAM as a percent of total (`availMem` / `totalMem`),
+     * same formula as the `freeRamPercent` tile. Unavailable when memory info cannot be read.
+     */
+    FREE_RAM_PERCENT("free_ram_percent"),
+    /**
+     * How full `/data` is, 0…100 ([vad.dashing.tbox.utils.SystemMetricsReader.readDiskUsage]
+     * used percent, same as Info «Заполнение» for `/data`). Unavailable when the volume cannot be read.
+     */
+    DATA_FILL_PERCENT("data_fill_percent"),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**
@@ -663,6 +749,14 @@ sealed interface AutomationTrigger {
         val expectedState: String,
         val holdMillis: Long = AUTOMATION_DEFAULT_HOLD_MS,
         val startupBehavior: AutomationStartupBehavior = AutomationStartupBehavior.INITIALIZE_ONLY,
+        /**
+         * Paired BLE relay id when [signal] is [AutomationSignalId.ESP_BLE_RELAY_0]
+         * or [AutomationSignalId.ESP_BLE_RELAY_1]. Blank is an old slot-only rule;
+         * it is not read as “whatever board is at that index now”.
+         */
+        val relayId: String = "",
+        /** 0-based mask bit. 0 is the X1 coil (shown as channel 1). */
+        val relayChannel: Int = 0,
     ) : AutomationTrigger
 
     data class Geofence(
@@ -714,6 +808,10 @@ sealed interface AutomationCondition {
         val signal: AutomationSignalId,
         val source: AutomationSignalSource,
         val expectedState: String,
+        /** Paired BLE relay id for [AutomationSignalId.ESP_BLE_RELAY_0]/[AutomationSignalId.ESP_BLE_RELAY_1]. */
+        val relayId: String = "",
+        /** 0-based mask bit. 0 is the X1 coil (shown as channel 1). */
+        val relayChannel: Int = 0,
     ) : AutomationCondition
 
     data class TriggeredBy(
@@ -940,6 +1038,12 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      */
     CAMD_RECORDER("camd_recorder"),
     /**
+     * Dashcam emergency save (camd 0.8.6+), one-shot `REC SOS` (alias `REC SAVE`).
+     * No parameters. Replies: `OK state=rec_sos started|busy`; errors
+     * `error=rec_off` / `error=no_sos_folder`. The dashcam must be on.
+     */
+    CAMD_RECORDER_SOS("camd_recorder_sos"),
+    /**
      * DCL Smart ACC on/off via `setSmartAcc`.
      * [AutomationAction.Builtin.boolValue] = enabled.
      * [AutomationAction.Builtin.intValue] > 0 → optional `targetSpeed` km/h; `0` = omit.
@@ -948,7 +1052,17 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      */
     DCL_SET_SMART_ACC("dcl_set_smart_acc"),
     /** DCL Smart ACC toggle via `toggleSmartAcc`. No parameters. */
-    DCL_TOGGLE_SMART_ACC("dcl_toggle_smart_acc");
+    DCL_TOGGLE_SMART_ACC("dcl_toggle_smart_acc"),
+    /**
+     * Android soft-nav Home (`GLOBAL_ACTION_HOME`).
+     * Same accessibility path as the `androidNavHomeWidget` tile. No parameters.
+     */
+    NAV_HOME("nav_home"),
+    /**
+     * Android soft-nav Back (`GLOBAL_ACTION_BACK`).
+     * Same accessibility path as the `androidNavBackWidget` tile. No parameters.
+     */
+    NAV_BACK("nav_back");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =
@@ -1077,8 +1191,8 @@ data class AutomationDefinition(
 }
 
 internal fun duplicatedAutomationName(name: String): String {
-    val base = name.trim().ifEmpty { "Автоматизация" }
-    return "$base (копия)"
+    val base = name.trim().ifEmpty { ruEn("Автоматизация", "Automation") }
+    return ruEn("$base (копия)", "$base (copy)")
 }
 
 data class AutomationDocument(
@@ -1094,7 +1208,31 @@ data class AutomationSignalKey(
      * Compared case-insensitively via normalized lowercase form from the codec/UI.
      */
     val mac: String? = null,
+    /**
+     * Paired BLE relay id for [AutomationSignalId.ESP_BLE_RELAY_0]/[AutomationSignalId.ESP_BLE_RELAY_1].
+     * Null is not an index lookup.
+     */
+    val relayId: String? = null,
+    /** 0-based mask bit for that board. Ignored for every other signal. */
+    val relayChannel: Int = 0,
 )
+
+internal fun bleRelaySignalKey(
+    signal: AutomationSignalId,
+    source: AutomationSignalSource,
+    relayId: String,
+    relayChannel: Int,
+): AutomationSignalKey {
+    if (!isBleRelaySignal(signal)) {
+        return AutomationSignalKey(signal, source)
+    }
+    return AutomationSignalKey(
+        signal = signal,
+        source = source,
+        relayId = EspBleRelayIds.normalize(relayId).ifBlank { null },
+        relayChannel = relayChannel,
+    )
+}
 
 /** Non-blank MAC only for [AutomationSignalId.ESP_BLE_BATTERY]; otherwise null. */
 fun automationSignalMacOrNull(signal: AutomationSignalId, mac: String): String? {

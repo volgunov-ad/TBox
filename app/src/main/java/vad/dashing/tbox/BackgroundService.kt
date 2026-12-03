@@ -43,17 +43,21 @@ import vad.dashing.tbox.speedcam.SpeedCamPackManagerHolder
 import vad.dashing.tbox.speedcam.SpeedCamRepository
 import vad.dashing.tbox.speedcam.SpeedCamUiState
 import vad.dashing.tbox.speedcam.SpeedCamWidgetPresence
+import vad.dashing.tbox.esp.BleRelaySendResult
 import vad.dashing.tbox.esp.EspCompanionManager
 import vad.dashing.tbox.hotspot.HuSoftApRouter
 import vad.dashing.tbox.obd.Elm327Manager
 import vad.dashing.tbox.obd.ObdInterestAggregator
 import vad.dashing.tbox.obd.ObdRepository
+import vad.dashing.tbox.esp.EspBleRelayChannel
+import vad.dashing.tbox.esp.EspBleRelayIds
 import vad.dashing.tbox.esp.EspCompanionRepository
 import vad.dashing.tbox.esp.PhoneUsbEvent
 import vad.dashing.tbox.phoneble.PhoneDirectServer
 import vad.dashing.tbox.esp.AndroidLocationSource
 import vad.dashing.tbox.esp.LocationSource
 import vad.dashing.tbox.wifimodem.ModemConnectionCheck
+import vad.dashing.tbox.wifimodem.ModemStatusCodes
 import vad.dashing.tbox.wifimodem.ModemSource
 import vad.dashing.tbox.wifimodem.WifiModemModel
 import vad.dashing.tbox.wifimodem.WifiModemPoller
@@ -90,6 +94,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -118,6 +123,7 @@ import vad.dashing.tbox.automation.AutomationRoadMatchTracking
 import vad.dashing.tbox.automation.AutomationRuntimeState
 import vad.dashing.tbox.automation.AutomationServiceActions
 import vad.dashing.tbox.automation.AutomationStore
+import vad.dashing.tbox.automation.EspBleRelayTargetMigration
 import vad.dashing.tbox.automation.AutomationSystemEventBus
 import vad.dashing.tbox.externalapi.ExternalApiController
 import vad.dashing.tbox.externalapi.ExternalApiControllerHolder
@@ -224,6 +230,7 @@ class BackgroundService : Service() {
     private val udaDtcReadTicket = AtomicInteger(0)
     /** Delays companion USB claim until service startup and HU USB-host settle complete. */
     private var espCompanionStartJob: Job? = null
+    private var bleRelayMigrateJob: Job? = null
     private var elm327Manager: Elm327Manager? = null
     private var elm327StartJob: Job? = null
     private var androidLocationSource: AndroidLocationSource? = null
@@ -258,6 +265,7 @@ class BackgroundService : Service() {
     private var mockLocationJob: MockLocationJob? = null
     private var constantDrAutoCalibJob: vad.dashing.tbox.location.ConstantDrAutoCalibJob? = null
     private var speedCamTickerJob: Job? = null
+    private var androidNavAccessibilityJob: Job? = null
     /** Last live-usable source point for GeoDisplay when mock is off (junk discarded). */
     @Volatile private var lastUsableLocForDisplay: LocValues? = null
     private lateinit var floatingDashboards: StateFlow<List<FloatingDashboardConfig>>
@@ -587,6 +595,7 @@ class BackgroundService : Service() {
         const val EXTRA_ESP_RELAY_DURATION_MS = "esp_relay_duration_ms"
         const val EXTRA_ESP_BLE_RELAY_INDEX = "esp_ble_relay_index"
         const val EXTRA_ESP_BLE_RELAY_ID = "esp_ble_relay_id"
+        const val EXTRA_ESP_BLE_RELAY_CHANNEL = "esp_ble_relay_channel"
         const val ACTION_ESP_UM980_CMD = "vad.dashing.tbox.ESP_UM980_CMD"
         const val EXTRA_ESP_UM980_CMD = "esp_um980_cmd"
         const val EXTRA_ESP_UM980_CMDS = "esp_um980_cmds"
@@ -1085,7 +1094,7 @@ class BackgroundService : Service() {
             runAutomationNowCallback = { automationId ->
                 val engine = automationEngine
                 if (engine == null) {
-                    "Фоновая служба ещё не готова"
+                    ruEn("Фоновая служба ещё не готова", "Background service is not ready yet")
                 } else {
                     engine.requestRunNow(automationId)
                     null
@@ -1485,7 +1494,7 @@ class BackgroundService : Service() {
                 if (refuelId.isNotEmpty()) {
                     runFuelCalibrationTrain(refuelId)
                 } else {
-                    TboxRepository.addLog("WARN", "Fuel calibration", "train: пустой refuel id")
+                    TboxRepository.addLog("WARN", "Fuel calibration", ruEn("train: пустой refuel id", "train: empty refuel id"))
                 }
             }
             ACTION_REFRESH_REFUEL_PRICES -> {
@@ -1493,7 +1502,7 @@ class BackgroundService : Service() {
                 if (refuelId.isNotEmpty()) {
                     refreshRefuelPrice(refuelId)
                 } else {
-                    TboxRepository.addLog("WARN", "Fuel price", "refresh: пустой refuel id")
+                    TboxRepository.addLog("WARN", "Fuel price", ruEn("refresh: пустой refuel id", "refresh: empty refuel id"))
                 }
             }
             ACTION_STOP -> performServiceStopIfRunning()
@@ -1582,7 +1591,7 @@ class BackgroundService : Service() {
                         TboxRepository.addLog("WARN", "Automation", "run now: engine not ready")
                         AutomationRuntimeState.markRejected(
                             automationId,
-                            "Фоновая служба ещё не готова",
+                            ruEn("Фоновая служба ещё не готова", "Background service is not ready yet"),
                             System.currentTimeMillis(),
                         )
                     } else {
@@ -1779,13 +1788,13 @@ class BackgroundService : Service() {
             }
             ACTION_ESP_BLE_RELAY_SET -> {
                 val on = intent.getIntExtra(EXTRA_ESP_RELAY_MASK, 0) != 0
-                withBleRelayTarget(intent) { target ->
-                    espCompanionManager?.setBleRelayState(target, on)
+                bleRelayCommandTarget(intent)?.let { (id, channel) ->
+                    espCompanionManager?.setBleRelayState(id, on, channel)
                 }
             }
             ACTION_ESP_BLE_RELAY_TOGGLE -> {
-                withBleRelayTarget(intent) { target ->
-                    espCompanionManager?.toggleBleRelay(target)
+                bleRelayCommandTarget(intent)?.let { (id, channel) ->
+                    espCompanionManager?.toggleBleRelay(id, channel)
                 }
             }
             ACTION_ESP_BLE_RELAY_PULSE -> {
@@ -1793,8 +1802,8 @@ class BackgroundService : Service() {
                     EXTRA_ESP_RELAY_DURATION_MS,
                     EspRelayWidgetMode.BUTTON_PULSE_MS,
                 )
-                withBleRelayTarget(intent) { target ->
-                    espCompanionManager?.pulseBleRelay(target, durationMs)
+                bleRelayCommandTarget(intent)?.let { (id, channel) ->
+                    espCompanionManager?.pulseBleRelay(id, durationMs, channel)
                 }
             }
             ACTION_ESP_UM980_CMD -> {
@@ -2129,41 +2138,80 @@ class BackgroundService : Service() {
         servicePhase = ServiceLifecyclePhase.Idle
     }
 
-    /** BLE relay target: board id string or 0-based index into the paired list. */
-    private fun withBleRelayTarget(intent: Intent, block: (Any) -> Unit) {
-        val id = intent.getStringExtra(EXTRA_ESP_BLE_RELAY_ID)?.trim().orEmpty()
-        if (id.isNotEmpty()) {
-            block(id)
-            return
+    /**
+     * Board id plus mask bit. A missing id is not filled from [EXTRA_ESP_BLE_RELAY_INDEX]:
+     * that slot moves when a board is forgotten.
+     */
+    private fun bleRelayCommandTarget(intent: Intent): Pair<String, Int>? {
+        val id = EspBleRelayIds.normalize(intent.getStringExtra(EXTRA_ESP_BLE_RELAY_ID))
+        if (id.isEmpty()) return null
+        val channel = intent.getIntExtra(EXTRA_ESP_BLE_RELAY_CHANNEL, EspBleRelayChannel.DEFAULT)
+        if (!EspBleRelayChannel.inRange(channel)) return null
+        return id to channel
+    }
+
+    private suspend fun runBleRelayCommand(
+        id: String,
+        channel: Int,
+        needKnownMask: Boolean,
+        send: suspend (String, EspCompanionManager) -> Pair<BleRelaySendResult, String>,
+    ): AutomationActionResult {
+        val manager = espCompanionManager
+            ?: return AutomationActionResult.failure(ruEn("ESP-компаньон недоступен", "ESP companion unavailable"))
+        val key = EspBleRelayIds.normalize(id)
+        if (key.isEmpty() || !EspBleRelayChannel.inRange(channel)) {
+            return AutomationActionResult.failure(
+                ruEn("Выберите плату и канал BLE-реле", "Choose a BLE relay board and channel"),
+            )
         }
-        val index = intent.getIntExtra(EXTRA_ESP_BLE_RELAY_INDEX, -1)
-        if (index >= 0) {
-            block(index)
+        if (EspCompanionRepository.bleRelays.value.none { it.id == key }) {
+            return AutomationActionResult.failure(ruEn("BLE-реле не найдено", "BLE relay is missing"))
+        }
+        if (!EspCompanionRepository.bleRelayOnline(key)) {
+            return AutomationActionResult.failure(ruEn("BLE-реле не на связи", "BLE relay is offline"))
+        }
+        if (needKnownMask && !EspCompanionRepository.bleRelayMaskKnown(key)) {
+            return AutomationActionResult.failure(
+                ruEn("Состояние BLE-реле неизвестно", "BLE relay state is unknown"),
+            )
+        }
+        val (result, queued) = send(key, manager)
+        return when (result) {
+            BleRelaySendResult.Queued -> AutomationActionResult.ok(queued)
+            BleRelaySendResult.Offline -> AutomationActionResult.failure(
+                ruEn("BLE-реле не на связи", "BLE relay is offline"),
+            )
+            BleRelaySendResult.NoRelay -> AutomationActionResult.failure(
+                ruEn("BLE-реле не найдено", "BLE relay is missing"),
+            )
+            BleRelaySendResult.Failed -> AutomationActionResult.failure(
+                ruEn("Команда BLE-реле не принята", "BLE relay command was rejected"),
+            )
         }
     }
 
     private fun automationServiceActions(): AutomationServiceActions =
         object : AutomationServiceActions {
             override suspend fun finishAndStartTrip(): AutomationActionResult {
-                if (!isRunning) return AutomationActionResult.failure("Служба остановлена")
+                if (!isRunning) return AutomationActionResult.failure(ruEn("Служба остановлена", "Service stopped"))
                 finishActiveTripAndStartNew()
-                return AutomationActionResult.ok("Поездка завершена, новая начата")
+                return AutomationActionResult.ok(ruEn("Поездка завершена, новая начата", "Trip finished, a new one started"))
             }
 
             override suspend fun restartTbox(): AutomationActionResult {
-                if (!isRunning) return AutomationActionResult.failure("Служба остановлена")
+                if (!isRunning) return AutomationActionResult.failure(ruEn("Служба остановлена", "Service stopped"))
                 crtRebootTbox()
-                return AutomationActionResult.ok("Команда перезапуска TBox отправлена")
+                return AutomationActionResult.ok(ruEn("Команда перезапуска TBox отправлена", "TBox restart command sent"))
             }
 
             override suspend fun applyFloatingPanelVisibility(
                 action: AutomationAction.Builtin,
             ): AutomationActionResult {
-                if (!isRunning) return AutomationActionResult.failure("Служба остановлена")
+                if (!isRunning) return AutomationActionResult.failure(ruEn("Служба остановлена", "Service stopped"))
                 val scope = action.floatingPanelScope()
                 val panelId = action.floatingPanelId()
                 if (scope == AutomationFloatingPanelScope.SELECTED && panelId == null) {
-                    return AutomationActionResult.failure("Выберите плавающую панель")
+                    return AutomationActionResult.failure(ruEn("Выберите плавающую панель", "Select a floating panel"))
                 }
                 val panelIds = panelId?.let(::setOf).orEmpty()
                 val op = action.floatingPanelVisibilityOp()
@@ -2197,18 +2245,18 @@ class BackgroundService : Service() {
             override suspend fun applyFloatingPanelEnabled(
                 action: AutomationAction.Builtin,
             ): AutomationActionResult {
-                if (!isRunning) return AutomationActionResult.failure("Служба остановлена")
+                if (!isRunning) return AutomationActionResult.failure(ruEn("Служба остановлена", "Service stopped"))
                 val scope = action.floatingPanelScope()
                 val panelId = action.floatingPanelId()
                 if (scope == AutomationFloatingPanelScope.SELECTED && panelId == null) {
-                    return AutomationActionResult.failure("Выберите плавающую панель")
+                    return AutomationActionResult.failure(ruEn("Выберите плавающую панель", "Select a floating panel"))
                 }
                 val current = settingsManager.floatingDashboardsFlow.first()
                 if (
                     scope == AutomationFloatingPanelScope.SELECTED &&
                     current.none { it.id == panelId }
                 ) {
-                    return AutomationActionResult.failure("Плавающая панель не найдена")
+                    return AutomationActionResult.failure(ruEn("Плавающая панель не найдена", "Floating panel not found"))
                 }
                 val op = action.floatingPanelEnabledOp()
                 val updated = when (scope) {
@@ -2255,18 +2303,18 @@ class BackgroundService : Service() {
             ): AutomationActionResult {
                 val id = automationId.trim()
                 if (id.isEmpty()) {
-                    return AutomationActionResult.failure("ID автоматизации пуст")
+                    return AutomationActionResult.failure(ruEn("ID автоматизации пуст", "Automation id is empty"))
                 }
                 val store = AutomationStore(this@BackgroundService)
                 val snapshot = store.snapshots.first()
                 val target = snapshot.document.automations.firstOrNull { it.id == id }
-                    ?: return AutomationActionResult.failure("Автоматизация не найдена")
+                    ?: return AutomationActionResult.failure(ruEn("Автоматизация не найдена", "Automation not found"))
                 if (target.enabled == enabled) {
                     return AutomationActionResult.ok(
                         if (enabled) {
-                            "Автоматизация уже включена"
+                            ruEn("Автоматизация уже включена", "Automation is already on")
                         } else {
-                            "Автоматизация уже выключена"
+                            ruEn("Автоматизация уже выключена", "Automation is already off")
                         },
                     )
                 }
@@ -2274,73 +2322,71 @@ class BackgroundService : Service() {
                     onSuccess = {
                         AutomationActionResult.ok(
                             if (enabled) {
-                                "Автоматизация включена"
+                                ruEn("Автоматизация включена", "Automation turned on")
                             } else {
-                                "Автоматизация выключена"
+                                ruEn("Автоматизация выключена", "Automation turned off")
                             },
                         )
                     },
                     onFailure = { error ->
                         AutomationActionResult.failure(
-                            error.message ?: "Не удалось изменить включение автоматизации",
+                            error.message ?: ruEn("Не удалось изменить включение автоматизации", "Couldn't change whether the automation is on"),
                         )
                     },
                 )
             }
 
             override suspend fun setEspBleRelayState(
-                index: Int,
+                id: String,
+                channel: Int,
                 on: Boolean,
-            ): AutomationActionResult {
-                val manager = espCompanionManager
-                    ?: return AutomationActionResult.failure("ESP-компаньон недоступен")
-                val id = EspCompanionRepository.bleRelays.value.getOrNull(index)?.id
-                    ?: return AutomationActionResult.failure("BLE-реле $index не сопряжено")
-                manager.setBleRelayState(id, on)
-                return AutomationActionResult.ok(
-                    if (on) "BLE-реле замкнуто" else "BLE-реле разомкнуто",
-                )
+            ): AutomationActionResult = runBleRelayCommand(id, channel, needKnownMask = true) { key, manager ->
+                val result = manager.setBleRelayAwait(key, on, channel)
+                result to if (on) {
+                    ruEn("Команда замыкания поставлена в очередь", "Close command queued")
+                } else {
+                    ruEn("Команда размыкания поставлена в очередь", "Open command queued")
+                }
             }
 
-            override suspend fun toggleEspBleRelay(index: Int): AutomationActionResult {
-                val manager = espCompanionManager
-                    ?: return AutomationActionResult.failure("ESP-компаньон недоступен")
-                val id = EspCompanionRepository.bleRelays.value.getOrNull(index)?.id
-                    ?: return AutomationActionResult.failure("BLE-реле $index не сопряжено")
-                manager.toggleBleRelay(id)
-                return AutomationActionResult.ok("BLE-реле переключено")
-            }
+            override suspend fun toggleEspBleRelay(id: String, channel: Int): AutomationActionResult =
+                runBleRelayCommand(id, channel, needKnownMask = true) { key, manager ->
+                    val mask = EspCompanionRepository.bleRelayMaskOrNull(key)
+                        ?: return@runBleRelayCommand BleRelaySendResult.Failed to ""
+                    manager.setBleRelayAwait(
+                        key,
+                        !EspBleRelayChannel.isClosed(mask, channel),
+                        channel,
+                    ) to ruEn("Команда переключения поставлена в очередь", "Toggle command queued")
+                }
 
             override suspend fun pulseEspBleRelay(
-                index: Int,
+                id: String,
+                channel: Int,
                 durationMillis: Long?,
-            ): AutomationActionResult {
-                val manager = espCompanionManager
-                    ?: return AutomationActionResult.failure("ESP-компаньон недоступен")
-                val id = EspCompanionRepository.bleRelays.value.getOrNull(index)?.id
-                    ?: return AutomationActionResult.failure("BLE-реле $index не сопряжено")
-                manager.pulseBleRelay(
-                    id,
+            ): AutomationActionResult = runBleRelayCommand(id, channel, needKnownMask = false) { key, manager ->
+                manager.pulseBleRelayAwait(
+                    key,
                     durationMillis ?: EspRelayWidgetMode.BUTTON_PULSE_MS,
-                )
-                return AutomationActionResult.ok("Импульс BLE-реле запущен")
+                    channel,
+                ) to ruEn("Импульс поставлен в очередь", "Pulse queued")
             }
 
             override suspend fun setEspRelayMask(mask: Int): AutomationActionResult {
                 val manager = espCompanionManager
-                    ?: return AutomationActionResult.failure("ESP-компаньон недоступен")
+                    ?: return AutomationActionResult.failure(ruEn("ESP-компаньон недоступен", "ESP companion unavailable"))
                 manager.setRelayMask(mask)
-                return AutomationActionResult.ok("Маска ESP-реле установлена")
+                return AutomationActionResult.ok(ruEn("Маска ESP-реле установлена", "ESP relay mask set"))
             }
 
             override suspend fun toggleEspRelay(channel: Int): AutomationActionResult {
                 if (channel !in 0..7) {
-                    return AutomationActionResult.failure("Канал ESP-реле должен быть 0–7")
+                    return AutomationActionResult.failure(ruEn("Канал ESP-реле должен быть 0–7", "ESP relay channel must be 0–7"))
                 }
                 val manager = espCompanionManager
-                    ?: return AutomationActionResult.failure("ESP-компаньон недоступен")
+                    ?: return AutomationActionResult.failure(ruEn("ESP-компаньон недоступен", "ESP companion unavailable"))
                 manager.toggleRelay(channel)
-                return AutomationActionResult.ok("ESP-реле переключено")
+                return AutomationActionResult.ok(ruEn("ESP-реле переключено", "ESP relay toggled"))
             }
 
             override suspend fun pulseEspRelay(
@@ -2348,20 +2394,20 @@ class BackgroundService : Service() {
                 durationMillis: Long?,
             ): AutomationActionResult {
                 if (channel !in 0..7) {
-                    return AutomationActionResult.failure("Канал ESP-реле должен быть 0–7")
+                    return AutomationActionResult.failure(ruEn("Канал ESP-реле должен быть 0–7", "ESP relay channel must be 0–7"))
                 }
                 val manager = espCompanionManager
-                    ?: return AutomationActionResult.failure("ESP-компаньон недоступен")
+                    ?: return AutomationActionResult.failure(ruEn("ESP-компаньон недоступен", "ESP companion unavailable"))
                 manager.pulseRelay(
                     channel = channel,
                     durationMs = durationMillis ?: EspRelayWidgetMode.BUTTON_PULSE_MS,
                 )
-                return AutomationActionResult.ok("Импульс ESP-реле запущен")
+                return AutomationActionResult.ok(ruEn("Импульс ESP-реле запущен", "ESP relay pulse started"))
             }
 
             override suspend fun rebootGnssModule(): AutomationActionResult {
                 runGnssModuleSoftReboot()
-                return AutomationActionResult.ok("Команда перезапуска GNSS отправлена")
+                return AutomationActionResult.ok(ruEn("Команда перезапуска GNSS отправлена", "GNSS restart command sent"))
             }
 
             override suspend fun setSimulatedLocationSourceLoss(
@@ -2373,44 +2419,44 @@ class BackgroundService : Service() {
                     TboxRepository.updateIsLocValuesTrue(false)
                 }
                 return AutomationActionResult.ok(
-                    if (enabled) "Потеря геоисточника включена" else "Потеря геоисточника выключена",
+                    if (enabled) ruEn("Потеря геоисточника включена", "Location-source loss turned on") else ruEn("Потеря геоисточника выключена", "Location-source loss turned off"),
                 )
             }
 
             override suspend fun setWifiModemMobileDataEnabled(
                 enabled: Boolean,
             ): AutomationActionResult {
-                if (!isRunning) return AutomationActionResult.failure("Служба остановлена")
+                if (!isRunning) return AutomationActionResult.failure(ruEn("Служба остановлена", "Service stopped"))
                 val source = if (::modemSource.isInitialized) modemSource.value else ModemSource.TBOX
                 if (source != ModemSource.WIFI_HTTP) {
                     return AutomationActionResult.failure(
-                        "Источник модема не Wi‑Fi HTTP — действие недоступно",
+                        ruEn("Источник модема не Wi‑Fi HTTP — действие недоступно", "Modem source is not Wi‑Fi HTTP — action unavailable"),
                     )
                 }
                 val poller = wifiModemPoller
-                    ?: return AutomationActionResult.failure("Wi‑Fi модем не запущен")
+                    ?: return AutomationActionResult.failure(ruEn("Wi‑Fi модем не запущен", "Wi‑Fi modem is not running"))
                 poller.setMobileDataEnabled(enabled)
                 return AutomationActionResult.ok(
                     if (enabled) {
-                        "Команда включения данных Wi‑Fi модема отправлена"
+                        ruEn("Команда включения данных Wi‑Fi модема отправлена", "Wi‑Fi modem data-on command sent")
                     } else {
-                        "Команда выключения данных Wi‑Fi модема отправлена"
+                        ruEn("Команда выключения данных Wi‑Fi модема отправлена", "Wi‑Fi modem data-off command sent")
                     },
                 )
             }
 
             override suspend fun rebootWifiModem(): AutomationActionResult {
-                if (!isRunning) return AutomationActionResult.failure("Служба остановлена")
+                if (!isRunning) return AutomationActionResult.failure(ruEn("Служба остановлена", "Service stopped"))
                 val source = if (::modemSource.isInitialized) modemSource.value else ModemSource.TBOX
                 if (source != ModemSource.WIFI_HTTP) {
                     return AutomationActionResult.failure(
-                        "Источник модема не Wi‑Fi HTTP — действие недоступно",
+                        ruEn("Источник модема не Wi‑Fi HTTP — действие недоступно", "Modem source is not Wi‑Fi HTTP — action unavailable"),
                     )
                 }
                 val poller = wifiModemPoller
-                    ?: return AutomationActionResult.failure("Wi‑Fi модем не запущен")
+                    ?: return AutomationActionResult.failure(ruEn("Wi‑Fi модем не запущен", "Wi‑Fi modem is not running"))
                 poller.rebootModem()
-                return AutomationActionResult.ok("Команда перезагрузки Wi‑Fi модема отправлена")
+                return AutomationActionResult.ok(ruEn("Команда перезагрузки Wi‑Fi модема отправлена", "Wi‑Fi modem reboot command sent"))
             }
         }
 
@@ -2513,6 +2559,7 @@ class BackgroundService : Service() {
                 startWheelPulseFeatureWatcher()
                 startMockLocationJob()
                 startSpeedCamTicker()
+                startAndroidNavAccessibility()
                 vad.dashing.tbox.location.GeoDebugLogRecorder.attach(
                     context = this@BackgroundService,
                     scope = scope,
@@ -4448,7 +4495,10 @@ class BackgroundService : Service() {
             TboxRepository.addLog(
                 "WARN",
                 "Fuel calibration",
-                "Отклонено фильтром: отклонение ${"%.0f".format(filter.calculateDeviation(entry) * 100)}%",
+                ruEn(
+                    "Отклонено фильтром: отклонение ${"%.0f".format(filter.calculateDeviation(entry) * 100)}%",
+                    "Rejected by filter: deviation ${"%.0f".format(filter.calculateDeviation(entry) * 100)}%",
+                ),
             )
             showRefuelToast(getString(R.string.toast_fuel_calibration_filter_reject))
             return
@@ -4498,7 +4548,7 @@ class BackgroundService : Service() {
                     try {
                         settingsManager.saveFuelCalibrationJson(FuelCalibrationJson.encode(data))
                     } catch (e: Exception) {
-                        Log.e("Fuel calibration", "Ошибка сохранения калибровки", e)
+                        Log.e("Fuel calibration", ruEn("Ошибка сохранения калибровки", "Couldn't save calibration"), e)
                     }
                 }
             },
@@ -4600,12 +4650,41 @@ class BackgroundService : Service() {
             manager.setCompanionAp(ssid, psk)
             manager.start()
             espCompanionManager = manager
+            startBleRelayTargetMigration()
+        }
+    }
+
+    private fun startBleRelayTargetMigration() {
+        if (bleRelayMigrateJob?.isActive == true) return
+        bleRelayMigrateJob = scope.launch {
+            EspCompanionRepository.bleRelays.collect { relays ->
+                if (relays.isEmpty()) return@collect
+                val ids = relays.map { it.id }
+                val floating = settingsManager.floatingDashboardsFlow.first()
+                val migratedFloating = EspBleRelayTargetMigration.floatingDashboards(floating, ids)
+                if (migratedFloating !== floating) {
+                    settingsManager.saveFloatingDashboards(migratedFloating)
+                }
+                val main = settingsManager.mainScreenDashboardsFlow.first()
+                val migratedMain = EspBleRelayTargetMigration.mainScreenDashboards(main, ids)
+                if (migratedMain !== main) {
+                    settingsManager.saveMainScreenDashboards(migratedMain)
+                }
+                val store = AutomationStore(this@BackgroundService)
+                val document = store.snapshots.first().document
+                val migrated = EspBleRelayTargetMigration.document(document, ids)
+                if (migrated !== document) {
+                    store.save(migrated)
+                }
+            }
         }
     }
 
     private fun stopEspCompanion() {
         espCompanionStartJob?.cancel()
         espCompanionStartJob = null
+        bleRelayMigrateJob?.cancel()
+        bleRelayMigrateJob = null
         espCompanionManager?.stop()
         espCompanionManager = null
     }
@@ -5143,6 +5222,37 @@ class BackgroundService : Service() {
             gnssBearingDeg = display.bearingDeg,
             gnssVisible = display.locateStatus,
         )
+    }
+
+    /**
+     * Turns [OverlayAccessibilityService] on while a Back/Home tile exists in any dashboard
+     * config, or while panels-above-bars is on. Never disables the service: the settings
+     * switch is the only off path, so removing nav tiles cannot clear a service left on
+     * for panels. A later switch-off while tiles remain is turned back on here.
+     */
+    private fun startAndroidNavAccessibility() {
+        if (androidNavAccessibilityJob != null) return
+        if (!::dashboardWidgets.isInitialized ||
+            !::floatingDashboards.isInitialized ||
+            !::mainScreenDashboards.isInitialized
+        ) {
+            return
+        }
+        androidNavAccessibilityJob = scope.launch {
+            combine(
+                combine(dashboardWidgets, floatingDashboards, mainScreenDashboards) { dash, floating, main ->
+                    AndroidNavWidgetPresence.isPresent(dash, floating, main)
+                },
+                settingsManager.floatingPanelsAboveSystemBarsFlow,
+            ) { present, aboveBars -> present to aboveBars }
+                .distinctUntilChanged()
+                .collect { (present, aboveBars) ->
+                    if (!overlayAccessibilityEnsureEnabled(present, aboveBars)) return@collect
+                    withContext(Dispatchers.IO) {
+                        OverlayAccessibilityEnabler.apply(this@BackgroundService, true)
+                    }
+                }
+        }
     }
 
     /**
@@ -5886,21 +5996,19 @@ class BackgroundService : Service() {
             }
 
             launch {
-                elm327Enabled.collect { enabled ->
-                    if (enabled) {
-                        startElm327()
-                    } else {
-                        stopElm327()
-                    }
+                combine(elm327Enabled, elm327DeviceAddress) { enabled, address ->
+                    enabled to address.trim()
                 }
-            }
-
-            launch {
-                elm327DeviceAddress.collect {
-                    if (::elm327Enabled.isInitialized && elm327Enabled.value) {
-                        restartElm327IfNeeded()
+                    .distinctUntilChanged()
+                    .collect { (enabled, _) ->
+                        if (!enabled) {
+                            stopElm327()
+                        } else if (elm327Manager != null) {
+                            restartElm327IfNeeded()
+                        } else {
+                            startElm327()
+                        }
                     }
-                }
             }
 
             launch {
@@ -8006,15 +8114,15 @@ class BackgroundService : Service() {
         var netStatus = "-"
         if (data.size >= 8) {
             regStatus = if (data[4].toInt() == 0) {
-                "нет"
+                ModemStatusCodes.REG_NONE
             } else if (data[4].toInt() == 1) {
-                "домашняя сеть"
+                ModemStatusCodes.REG_HOME
             } else if (data[4].toInt() == 2) {
-                "поиск сети"
+                ModemStatusCodes.REG_SEARCHING
             } else if (data[4].toInt() == 3) {
-                "регистрация отклонена"
+                ModemStatusCodes.REG_DENIED
             } else if (data[4].toInt() == 5) {
-                "роуминг"
+                ModemStatusCodes.REG_ROAMING
             } else {
                 "${data[4]}"
             }
@@ -8027,13 +8135,13 @@ class BackgroundService : Service() {
             signalLevel = getSignalLevel(csq)
 
             simStatus = if (data[6].toInt() == 0) {
-                "нет SIM"
+                ModemStatusCodes.SIM_NONE
             } else if (data[6].toInt() == 1) {
-                "SIM готова"
+                ModemStatusCodes.SIM_READY
             } else if (data[6].toInt() == 2) {
-                "требуется PIN"
+                ModemStatusCodes.SIM_PIN
             } else if (data[6].toInt() == 3) {
-                "ошибка SIM"
+                ModemStatusCodes.SIM_ERROR
             } else {
                 "${data[6]}"
             }
@@ -8047,7 +8155,7 @@ class BackgroundService : Service() {
             } else if (data[7].toInt() == 4) {
                 "4G"
             } else if (data[7].toInt() == 7) {
-                "нет сети"
+                ModemStatusCodes.NET_NONE
             } else {
                 "${data[7]}"
             }
@@ -8075,7 +8183,7 @@ class BackgroundService : Service() {
         }
 
         netUpdateCount = 0
-        if (TboxRepository.netState.value.regStatus !in listOf("домашняя сеть", "роуминг")) {
+        if (!ModemStatusCodes.isRegistered(TboxRepository.netState.value.regStatus)) {
             TboxRepository.updateAPNState(APNState())
             TboxRepository.updateAPN2State(APNState())
             TboxRepository.updateAPNStatus(false)

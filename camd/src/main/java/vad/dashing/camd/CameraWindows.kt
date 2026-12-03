@@ -11,7 +11,7 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.TextureView
+import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -51,18 +51,28 @@ class CameraWindows(private val context: Context) {
     @Volatile
     private var recorderActive = false
 
+    /** All recording cameras wait for the media: their inputs leave `grab.desired`, AVM stays held off. */
+    @Volatile
+    private var recorderPaused = false
+
     /** While recording, stock AVM is force-held off and AVM commands are denied. */
     fun setRecorderActive(active: Boolean) {
         recorderActive = active
+        recorderPaused = false
+    }
+
+    fun setRecorderPaused(paused: Boolean) = synchronized(lock) {
+        if (!recorderActive || recorderPaused == paused) return@synchronized
+        recorderPaused = paused
+        writeDesired()
     }
 
     /**
-     * Self-grant of the accessibility service through the mb_daemon root channel,
-     * same as the overlay grant. Blocking; call from a worker thread.
+     * Self-grant of the accessibility service through rootsvc (`settings.a11y.add`)
+     * with mb_daemon fallback. Blocking; call from a worker thread.
      */
     fun grantAccessibility() {
-        val nonce = "a${System.currentTimeMillis()}"
-        arm(GrabberScripts.grantAccessibility(nonce), nonce)
+        CamdRootChannel.grantAccessibility(context)
     }
 
     fun setRecorderInputsPref(inputs: Set<Int>) {
@@ -85,6 +95,7 @@ class CameraWindows(private val context: Context) {
             prefs.edit()
                 .putStringSet(RECORDER_INPUTS_KEY, inputs.map { it.toString() }.toSet())
                 .apply()
+            recorderPaused = false
             writeDesired(recorderInputs = inputs)
             shouldStopAvmNow()
         }
@@ -100,12 +111,12 @@ class CameraWindows(private val context: Context) {
 
     /** Stops the stock AVM and holds it off, ignoring the user's keep flag while the recorder runs. */
     fun forceAvmOffForRecorder() {
-        val nonce = synchronized(lock) {
+        val needStop = synchronized(lock) {
             markAvmStopped()
-            if (getprop("init.svc.AVMapp") != "running") return
-            "r${System.currentTimeMillis()}"
+            getprop("init.svc.AVMapp") == "running"
         }
-        arm(GrabberScripts.stopAvm(nonce), nonce)
+        if (!needStop) return
+        CamdRootChannel.stopAvm(context)
         waitProp("init.svc.AVMapp", "running", present = false)
     }
 
@@ -142,14 +153,15 @@ class CameraWindows(private val context: Context) {
             return "state=error error=recorder_active"
         }
         if (keep) {
-            val nonce = synchronized(lock) {
+            val needStop = synchronized(lock) {
                 prefs.edit().putBoolean(KEEP_AVM_STOPPED_KEY, true).apply()
                 markAvmStopped()
-                if (getprop("init.svc.AVMapp") != "running") return "state=avm_held"
-                "k${System.currentTimeMillis()}"
+                getprop("init.svc.AVMapp") == "running"
             }
-            arm(GrabberScripts.stopAvm(nonce), nonce)
-            waitProp("init.svc.AVMapp", "running", present = false)
+            if (needStop) {
+                CamdRootChannel.stopAvm(context)
+                waitProp("init.svc.AVMapp", "running", present = false)
+            }
             return "state=avm_held"
         }
         val ids = synchronized(lock) {
@@ -167,8 +179,11 @@ class CameraWindows(private val context: Context) {
 
     fun canDraw(): Boolean = Settings.canDrawOverlays(context)
 
+    /** Slider values not yet written to prefs; readers see them before the debounced save. */
+    private val pendingLens = ConcurrentHashMap<Int, CamdLensCorrection>()
+
     fun lensCorrection(inputId: Int): CamdLensCorrection =
-        CamdLensCorrectionStore.load(prefs, inputId)
+        pendingLens[inputId] ?: CamdLensCorrectionStore.load(prefs, inputId)
 
     fun presets(cameraId: Int? = null): List<CamdPreset> {
         val all = CamdPresetStore.all(prefs)
@@ -197,7 +212,18 @@ class CameraWindows(private val context: Context) {
     fun setLensCorrection(inputId: Int, value: CamdLensCorrection): CamdLensCorrection = synchronized(lock) {
         if (CamdSources.isStock(inputId)) return CamdLensCorrection.IDENTITY
         val clamped = CamdLensCorrection.clamp(value)
-        CamdLensCorrectionStore.save(prefs, inputId, clamped)
+        // Sliders fire on every move: the window follows at once, prefs are written once
+        // the value settles.
+        pendingLens[inputId] = clamped
+        val token = lensSaveToken(inputId)
+        main.removeCallbacksAndMessages(token)
+        main.postAtTime(
+            {
+                pendingLens.remove(inputId)?.let { CamdLensCorrectionStore.save(prefs, inputId, it) }
+            },
+            token,
+            android.os.SystemClock.uptimeMillis() + LENS_SAVE_DELAY_MS,
+        )
         val live = views[inputId]
         if (live != null) {
             main.post { live.setLensCorrection(clamped) }
@@ -287,9 +313,31 @@ class CameraWindows(private val context: Context) {
         }
     }
 
-    fun exportSettings(): String = CamdBackup.exportJson(prefs)
+    private val lensSaveTokens = ConcurrentHashMap<Int, Any>()
 
-    fun importSettings(text: String): CamdImportSummary? = CamdBackup.importJson(prefs, text)
+    private fun lensSaveToken(inputId: Int): Any = lensSaveTokens.getOrPut(inputId) { Any() }
+
+    /** Writes debounced slider values now (export, backup, preset prefill). */
+    private fun flushPendingLens() {
+        pendingLens.keys.toList().forEach { inputId ->
+            main.removeCallbacksAndMessages(lensSaveToken(inputId))
+            pendingLens.remove(inputId)?.let { CamdLensCorrectionStore.save(prefs, inputId, it) }
+        }
+    }
+
+    fun exportSettings(): String {
+        flushPendingLens()
+        return CamdBackup.exportJson(prefs)
+    }
+
+    fun importSettings(text: String): CamdImportSummary? {
+        flushPendingLens()
+        return CamdBackup.importJson(prefs, text)
+    }
+
+    fun exportPresets(): String = CamdBackup.exportPresetsJson(prefs)
+
+    fun importPresets(text: String): CamdPresetsImportSummary? = CamdBackup.importPresetsJson(prefs, text)
 
     /**
      * Live preview: moves / reshapes the open window of [inputId] from UI state.
@@ -323,7 +371,7 @@ class CameraWindows(private val context: Context) {
         if (targets.isEmpty()) return@synchronized
         val lens = when {
             CamdSources.isStock(preset.cameraId) -> CamdLensCorrection.IDENTITY
-            preset.defaultCorrection -> CamdLensCorrectionStore.load(prefs, preset.cameraId)
+            preset.defaultCorrection -> lensCorrection(preset.cameraId)
             else -> preset.correction
         }
         val crop = if (preset.crop.isIdentity()) CamdCrop.IDENTITY else preset.crop
@@ -405,30 +453,34 @@ class CameraWindows(private val context: Context) {
     private fun prepare(stopAvm: Boolean) {
         val needGrant = !Settings.canDrawOverlays(context)
         val beat = File(GrabberScripts.BEAT)
-        val versionOk = runCatching {
-            File(GrabberScripts.VERSION_FILE).readText().trim() == GrabberScripts.GRAB_VERSION
-        }.getOrDefault(false)
+        val versionOk = GrabberScripts.grabVersionOk()
         val fresh = beat.canRead() &&
             System.currentTimeMillis() - beat.lastModified() < 4_000 &&
             versionOk
         if (fresh && !stopAvm && !needGrant) return
         if (stopAvm) markAvmStopped()
         if (fresh && stopAvm && !needGrant) {
-            val nonce = "s${System.currentTimeMillis()}"
-            arm(GrabberScripts.stopAvm(nonce), nonce)
+            CamdRootChannel.stopAvm(context)
             waitProp("init.svc.AVMapp", "running", present = false)
             return
         }
         if (fresh && !stopAvm) {
-            val nonce = "o${System.currentTimeMillis()}"
-            arm(GrabberScripts.grantOverlay(nonce), nonce)
+            CamdRootChannel.grantOverlay(context)
             return
         }
+        // Full start: stop AVM first so the grabber can open held inputs, then
+        // helper.ensure (or legacy launcher). Overlay is always in the legacy
+        // launcher; on rootsvc grant it only when still missing.
+        if (stopAvm) {
+            CamdRootChannel.stopAvm(context)
+            waitProp("init.svc.AVMapp", "running", present = false)
+        }
         installGrabber()
-        val nonce = "g${System.currentTimeMillis()}"
-        val script = GrabberScripts.launcher(nonce, stopAvm)
-        arm(script, nonce)
-        if (stopAvm) waitProp("init.svc.AVMapp", "running", present = false)
+        val binary = File(context.filesDir, "camd_grab.new")
+        val usedRootsvc = CamdRootChannel.ensureGrabber(context, binary, stopAvm = false)
+        if (usedRootsvc && needGrant) {
+            CamdRootChannel.grantOverlay(context)
+        }
         if (!fresh) waitBeat()
     }
 
@@ -447,34 +499,39 @@ class CameraWindows(private val context: Context) {
         if (!should) return
         val deadline = System.currentTimeMillis() + 3_000
         while (System.currentTimeMillis() < deadline) {
-            val busy = listOf(4, 5, 8, 9).any { File(GrabberScripts.frame(it)).exists() }
+            val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
             if (!busy) break
             Thread.sleep(100)
         }
-        val nonce = "a${System.currentTimeMillis()}"
-        arm(GrabberScripts.startAvm(nonce), nonce)
+        CamdRootChannel.startAvm(context)
         synchronized(lock) { clearAvmStopped() }
         waitProp("init.svc.AVMapp", "running", present = true)
     }
 
     /** If the process died after stopping AVMapp, the next start puts it back. */
     fun recover() {
-        val stopNonce = synchronized(lock) {
+        // Root goes to other apps first at boot (DCL mounts USB sticks through mb_daemon);
+        // the keep flag is re-read after the pause, a window or the recorder may stop AVM sooner.
+        if (synchronized(lock) { keepAvmStopped() }) {
+            try {
+                Thread.sleep(KEEP_AVM_START_DELAY_MS)
+            } catch (_: InterruptedException) {
+                return
+            }
+        }
+        val needStop = synchronized(lock) {
             if (keepAvmStopped()) {
                 markAvmStopped()
-                if (getprop("init.svc.AVMapp") == "running") {
-                    "k${System.currentTimeMillis()}"
-                } else {
-                    return
-                }
+                getprop("init.svc.AVMapp") == "running"
             } else {
                 null
             }
         }
-        if (stopNonce != null) {
-            runCatching { arm(GrabberScripts.stopAvm(stopNonce), stopNonce) }
+        if (needStop == true) {
+            runCatching { CamdRootChannel.stopAvm(context) }
             return
         }
+        if (needStop == false) return
         val shouldRestore = synchronized(lock) {
             val marker = File(context.filesDir, "avm.stopped")
             if (!marker.exists()) return
@@ -522,7 +579,7 @@ class CameraWindows(private val context: Context) {
                 val lens = if (stockView != null) {
                     CamdLensCorrection.IDENTITY
                 } else {
-                    command.lensOverride ?: CamdLensCorrectionStore.load(prefs, inputId)
+                    command.lensOverride ?: lensCorrection(inputId)
                 }
                 if (existing != null) {
                     place(existing.params, command)
@@ -634,7 +691,8 @@ class CameraWindows(private val context: Context) {
             }
         }
         if (!latch.await(2, TimeUnit.SECONDS)) {
-            overlayOps.cancelIfCurrent(inputId, token)
+            // The token stays current: the late Runnable still removes the window unless a
+            // newer OPEN/CLOSE took over, so a slow main thread cannot leave it on screen.
             val count = OverlayLatchMetrics.onHideTimeout()
             Log.w(OVERLAY_LOG_TAG, "hide timeout input=$inputId token=$token count=$count")
             result.ok = false
@@ -661,30 +719,12 @@ class CameraWindows(private val context: Context) {
         file.parentFile?.mkdirs()
         val recorderIds = when {
             recorderInputs != null -> recorderInputs
-            recorderActive -> recorderInputsPref()
+            recorderActive && !recorderPaused -> recorderInputsPref()
             else -> emptySet()
         }
-        val ids = GrabDesiredIds.compute(openIds, recorderIds)
-        val text = ids.joinToString("\n")
+        val divisor = RecorderFps.normalize(prefs.getInt(RecorderFps.PREF_DIVISOR, 1))
+        val text = GrabDesiredIds.lines(openIds, recorderIds, divisor).joinToString("\n")
         file.writeText(if (text.isEmpty()) "" else text + "\n")
-    }
-
-    private fun arm(script: String, nonce: String) {
-        val autorun = File(DaemonScripts.AUTORUN)
-        autorun.writeText(script)
-        exec(arrayOf("chmod", "777", DaemonScripts.AUTORUN))
-        File(DaemonScripts.AUTORUN_FLAG).createNewFile()
-        exec(arrayOf("setprop", DaemonScripts.AUTORUN_PROP, ""))
-        Thread.sleep(300)
-        exec(arrayOf("setprop", DaemonScripts.AUTORUN_PROP, DaemonScripts.AUTORUN_FLAG))
-        val deadline = System.currentTimeMillis() + 8_000
-        val marker = File(GrabberScripts.ARM)
-        while (System.currentTimeMillis() < deadline) {
-            val text = runCatching { if (marker.canRead()) marker.readText() else "" }.getOrDefault("")
-            if (text.contains(nonce)) return
-            Thread.sleep(200)
-        }
-        throw IllegalStateException("mb_daemon не ответил")
     }
 
     private fun waitBeat() {
@@ -717,10 +757,6 @@ class CameraWindows(private val context: Context) {
         return runCatching { CamdShell.exec(arrayOf("getprop", name), timeoutMs = 3_000) }.getOrDefault("")
     }
 
-    private fun exec(cmd: Array<String>) {
-        CamdShell.exec(cmd)
-    }
-
     private class ShowResult {
         var ok: Boolean = false
         /** Non-null reason for callers when [ok] is false; never leave this null. */
@@ -744,7 +780,9 @@ class CameraWindows(private val context: Context) {
         shape: CamdShape,
     ) {
         val root: FrameLayout = FrameLayout(context)
-        val picture: TextureView = TextureView(context)
+        // SurfaceFlinger composes the camera surface directly; a TextureView made the app's
+        // RenderThread redraw the whole window on every camera frame.
+        val picture: SurfaceView = SurfaceView(context)
         val caption: TextView = TextView(context)
         val params: WindowManager.LayoutParams
         private val closeButton: TextView
@@ -752,7 +790,7 @@ class CameraWindows(private val context: Context) {
         private val renderer: UyvyRenderer
 
         init {
-            picture.isOpaque = false
+            picture.holder.setFormat(PixelFormat.TRANSLUCENT)
             applyShapeBackground(shape)
             root.addView(
                 picture,
@@ -763,6 +801,7 @@ class CameraWindows(private val context: Context) {
             )
             caption.text = "жду кадр ${input.id}"
             caption.setTextColor(Color.WHITE)
+            caption.setShadowLayer(8f, 0f, 0f, Color.BLACK)
             caption.textSize = 18f
             caption.setPadding(16, 16, 16, 16)
             root.addView(caption, FrameLayout.LayoutParams(
@@ -786,7 +825,12 @@ class CameraWindows(private val context: Context) {
                 context.resources.displayMetrics
             ).toInt()
             val closeParams = FrameLayout.LayoutParams(px, px, Gravity.END or Gravity.TOP)
-            closeParams.setMargins(0, 8, 8, 0)
+            val margin = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                8f,
+                context.resources.displayMetrics,
+            ).toInt()
+            closeParams.setMargins(0, margin, margin, 0)
             root.addView(closeButton, closeParams)
             // Tap anywhere in the window (the ✕ consumes its own touches first).
             root.setOnClickListener {
@@ -820,6 +864,14 @@ class CameraWindows(private val context: Context) {
                 shape,
                 stockView,
                 inputId = id,
+                onStall = { stalled ->
+                    if (stalled) {
+                        caption.text = "нет сигнала ${input.id}"
+                        caption.visibility = View.VISIBLE
+                    } else {
+                        caption.visibility = View.GONE
+                    }
+                },
             ) {
                 caption.visibility = View.GONE
             }
@@ -876,9 +928,11 @@ class CameraWindows(private val context: Context) {
 
     companion object {
         const val KEEP_AVM_STOPPED_KEY = "keep_avm_stopped"
+        private const val KEEP_AVM_START_DELAY_MS = 5_000L
         const val SHOW_CLOSE_BUTTON_KEY = "show_close_button"
         const val TAP_TO_CLOSE_KEY = "tap_to_close"
         const val RECORDER_INPUTS_KEY = "recorder_inputs"
         private const val OVERLAY_LOG_TAG = "CamdOverlay"
+        private const val LENS_SAVE_DELAY_MS = 300L
     }
 }

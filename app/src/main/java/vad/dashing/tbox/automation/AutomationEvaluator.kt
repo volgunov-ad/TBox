@@ -478,7 +478,14 @@ class AutomationEvaluator(
 
                 is AutomationCondition.State -> {
                     val actual = (
-                        snapshot[AutomationSignalKey(condition.signal, condition.source)]
+                        snapshot[
+                            bleRelaySignalKey(
+                                condition.signal,
+                                condition.source,
+                                condition.relayId,
+                                condition.relayChannel,
+                            ),
+                        ]
                             as? AutomationSignalValue.State
                         )?.value ?: return false
                     AutomationSignalStateEncoding.stateMatches(condition.signal, actual, condition.expectedState)
@@ -739,7 +746,7 @@ private fun AutomationTrigger.signalKeyOrNull(): AutomationSignalKey? = when (th
         source,
         mac = automationSignalMacOrNull(signal, mac),
     )
-    is AutomationTrigger.StateEquals -> AutomationSignalKey(signal, source)
+    is AutomationTrigger.StateEquals -> bleRelaySignalKey(signal, source, relayId, relayChannel)
     is AutomationTrigger.Geofence,
     is AutomationTrigger.Solar,
     -> AUTOMATION_GEO_DISPLAY_KEY

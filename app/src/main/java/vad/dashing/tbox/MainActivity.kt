@@ -314,12 +314,22 @@ class MainActivity : ComponentActivity() {
             MainActivityIntentHelper.EXTRA_SKIP_EXTERNAL_STOCK_WINDOW_REDIRECT,
             false,
         ) == true
+        val launchedByDclReferrer = LaunchMainInStockAppWindowDecision.isDclLauncherReferrerPackage(
+            LaunchMainInStockAppWindowDecision.packageFromAndroidAppReferrer(
+                referrer?.toString(),
+            ),
+        )
+        // DCL freeform/split already placed this task — do not launchApp again.
         val dclAlreadyHosting = LaunchMainInStockAppWindowDecision.shouldSkipDclRedirectAntiLoop(
             alreadyRedirectedViaDclThisProcess = false,
-            intentSkipsRedirect = false,
+            intentSkipsRedirect = intentSkips,
             dclForegroundPackage = dclUi?.foregroundPackage,
             dclScreenMode = dclUi?.screenMode,
             selfPackageName = packageName,
+            dclLeftPackage = dclUi?.leftPackage,
+            dclRightPackage = dclUi?.rightPackage,
+            alreadyInMultiWindow = isInMultiWindowMode,
+            launchedByDclReferrer = launchedByDclReferrer,
         )
         val adayoAvailable = AdayoStockAppWindow.isAvailable(this)
         // Application-level caches may still hold defaults on a cold start, so read DataStore, but
@@ -391,55 +401,69 @@ class MainActivity : ComponentActivity() {
                 val dclMode = LaunchMainInStockAppWindowDecision.dclModeForBackend(backend)
                     ?: return ExternalRedirectOutcome.NotNeeded
                 // Never block onCreate / main thread on ContentResolver.call (P0-1).
+                // Always completeNormalOnCreate on failure / thrown Binder death so a crashed
+                // DCL cannot leave Main blank after PendingAsync.
                 lifecycleScope.launch {
-                    val dclOk = withContext(Dispatchers.IO) {
-                        vad.dashing.tbox.dcl.DclAppLaunchHelper.launchModeBlocking(
-                            context = this@MainActivity,
-                            packageName = packageName,
-                            mode = dclMode,
-                            activityClass = MainActivity::class.java.name,
-                        )
-                    }
-                    val allowAdayoFallback = backend != MainAppWindowBackend.DCL_FULLSCREEN
-                    val adayoOk = !dclOk &&
-                        allowAdayoFallback &&
-                        adayoAvailable &&
-                        AdayoStockAppWindow.launchInAppWindow(
-                            context = this@MainActivity,
-                            packageName = packageName,
-                            activityClass = MainActivity::class.java.name,
-                        )
-                    when {
-                        dclOk -> {
-                            val nowMs = SystemClock.elapsedRealtime()
-                            dclAppAreaExternalRedirectConsumedThisProcess = true
-                            lastExternalRedirectAtMs = nowMs
-                            lastDclModeReapplyAtMs = nowMs
-                            // DCL reuses this singleTask (resize/move). finish() would kill the
-                            // only Main — see shouldFinishSelfAfterSuccessfulDclRedirect.
-                            if (
-                                LaunchMainInStockAppWindowDecision
-                                    .shouldFinishSelfAfterSuccessfulDclRedirect()
-                            ) {
-                                finishAfterExternalRedirect(nowMs, backend)
-                            } else {
-                                Log.i(
+                    try {
+                        val dclOk = withContext(Dispatchers.IO) {
+                            vad.dashing.tbox.dcl.DclAppLaunchHelper.launchModeBlocking(
+                                context = this@MainActivity,
+                                packageName = packageName,
+                                mode = dclMode,
+                                activityClass = MainActivity::class.java.name,
+                            )
+                        }
+                        val allowAdayoFallback = backend != MainAppWindowBackend.DCL_FULLSCREEN
+                        val adayoOk = !dclOk &&
+                            allowAdayoFallback &&
+                            adayoAvailable &&
+                            AdayoStockAppWindow.launchInAppWindow(
+                                context = this@MainActivity,
+                                packageName = packageName,
+                                activityClass = MainActivity::class.java.name,
+                            )
+                        when {
+                            dclOk -> {
+                                val nowMs = SystemClock.elapsedRealtime()
+                                dclAppAreaExternalRedirectConsumedThisProcess = true
+                                lastExternalRedirectAtMs = nowMs
+                                lastDclModeReapplyAtMs = nowMs
+                                // DCL reuses this singleTask (resize/move). finish() would kill the
+                                // only Main — see shouldFinishSelfAfterSuccessfulDclRedirect.
+                                if (
+                                    LaunchMainInStockAppWindowDecision
+                                        .shouldFinishSelfAfterSuccessfulDclRedirect()
+                                ) {
+                                    finishAfterExternalRedirect(nowMs, backend)
+                                } else {
+                                    Log.i(
+                                        TAG,
+                                        "External launch hosted in DCL mode=$dclMode (same task); continuing normal onCreate",
+                                    )
+                                    completeNormalOnCreate()
+                                }
+                            }
+                            adayoOk -> {
+                                finishAfterExternalRedirect(
+                                    SystemClock.elapsedRealtime(),
+                                    MainAppWindowBackend.ADAYO_STOCK,
+                                )
+                            }
+                            else -> {
+                                Log.w(
                                     TAG,
-                                    "External launch hosted in DCL mode=$dclMode (same task); continuing normal onCreate",
+                                    "Stock-window redirect failed; falling back to normal onCreate",
                                 )
                                 completeNormalOnCreate()
                             }
                         }
-                        adayoOk -> {
-                            finishAfterExternalRedirect(
-                                SystemClock.elapsedRealtime(),
-                                MainAppWindowBackend.ADAYO_STOCK,
-                            )
-                        }
-                        else -> {
-                            Log.w(TAG, "Stock-window redirect failed; falling back to normal onCreate")
-                            completeNormalOnCreate()
-                        }
+                    } catch (t: Throwable) {
+                        Log.w(
+                            TAG,
+                            "Stock-window redirect error; falling back to normal onCreate",
+                            t,
+                        )
+                        completeNormalOnCreate()
                     }
                 }
                 ExternalRedirectOutcome.PendingAsync
@@ -458,6 +482,11 @@ class MainActivity : ComponentActivity() {
             MainActivityIntentHelper.EXTRA_SKIP_EXTERNAL_STOCK_WINDOW_REDIRECT,
             false,
         ) == true
+        val launchedByDclReferrer = LaunchMainInStockAppWindowDecision.isDclLauncherReferrerPackage(
+            LaunchMainInStockAppWindowDecision.packageFromAndroidAppReferrer(
+                referrer?.toString(),
+            ),
+        )
         val dclRepo = vad.dashing.tbox.dcl.DclLauncherApiRepository
         val adayoAvailable = AdayoStockAppWindow.isAvailable(this)
         val backend = LaunchMainInStockAppWindowDecision.resolveBackend(
@@ -481,6 +510,10 @@ class MainActivity : ComponentActivity() {
             selfPackageName = packageName,
             nowMs = now,
             lastReapplyAtMs = lastDclModeReapplyAtMs,
+            dclLeftPackage = dclUi?.leftPackage,
+            dclRightPackage = dclUi?.rightPackage,
+            alreadyInMultiWindow = isInMultiWindowMode,
+            launchedByDclReferrer = launchedByDclReferrer,
         )
         if (!should) return
         lastDclModeReapplyAtMs = now

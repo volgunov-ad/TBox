@@ -14,6 +14,10 @@ $sources = @(Get-ChildItem (Join-Path $lvgl "src") -Recurse -Filter *.c | ForEac
 $sources += ($sim + "/main.c") -replace "\\", "/"
 $sources += ($proj + "/main/climate_model.c") -replace "\\", "/"
 $sources += ($proj + "/main/climate_view.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/ui.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/screens.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/images.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/styles.c") -replace "\\", "/"
 
 $incLvgl = "-I" + ($lvgl -replace "\\", "/")
 $incSim  = "-I" + ($sim -replace "\\", "/")

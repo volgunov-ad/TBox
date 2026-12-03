@@ -163,6 +163,7 @@ object DeepDiagnosticsCatalog {
         "eMBCAN_PM25INFO",
         "eMBCAN_VEHICLE_STEERING_ANGLE",
         "eMBCAN_VEHICLE_TURNLIGHT",
+        "eMBCAN_ICM_ALARM_INFO",
     )
 
     /** A9 `MBCanDataType` names unused by production signals (A10 parity / discovery candidates). */
@@ -193,7 +194,6 @@ object DeepDiagnosticsCatalog {
         "eMBCAN_VEHICLE_EPB_STATUS",
         "eMBCAN_VEHICLE_FUELTANK",
         "eMBCAN_VEHICLE_ICM_FAULT_INFO",
-        "eMBCAN_ICM_ALARM_INFO",
         "eMBCAN_VEHICLE_CEM_FRAG",
         "eMBCAN_AVM_STATUS",
         "eMBCAN_CHIME_STATUS",

@@ -1,5 +1,7 @@
 #include "climate_model.h"
 
+#include <stddef.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -7,6 +9,7 @@ static climate_state_t s_state = {
     .temp_left_c10 = 220,
     .temp_right_c10 = 220,
     .fan_speed = 3,
+    .fan_known = true,
     .ac_on = true,
     .mode = CLIMATE_MODE_FACE_FEET,
 };
@@ -84,6 +87,17 @@ void climate_model_set(const climate_state_t *state)
     emit_change();
 }
 
+void climate_model_edit(climate_edit_fn fn, void *user)
+{
+    if (fn == NULL || s_lock == NULL) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    fn(&s_state, user);
+    xSemaphoreGive(s_lock);
+    emit_change();
+}
+
 void climate_model_set_change_cb(climate_change_cb_t cb)
 {
     s_cb = cb;
@@ -114,6 +128,8 @@ void climate_model_set_fan(uint8_t speed)
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_state.fan_speed = clamp_fan(speed);
+    s_state.fan_known = true;
+    s_state.fan_auto = false;
     xSemaphoreGive(s_lock);
     emit_change();
 }
@@ -129,6 +145,20 @@ void climate_model_cycle_fan(int delta)
         next += CLIMATE_FAN_MAX + 1;
     }
     s_state.fan_speed = clamp_fan(next);
+    s_state.fan_known = true;
+    s_state.fan_auto = false;
+    xSemaphoreGive(s_lock);
+    emit_change();
+}
+
+void climate_model_toggle_fan_auto(void)
+{
+    if (s_lock == NULL) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_state.fan_auto = !s_state.fan_auto;
+    s_state.fan_known = !s_state.fan_auto;
     xSemaphoreGive(s_lock);
     emit_change();
 }
@@ -154,6 +184,17 @@ void climate_model_toggle_sync(void)
     if (s_state.sync_on) {
         s_state.temp_right_c10 = s_state.temp_left_c10;
     }
+    xSemaphoreGive(s_lock);
+    emit_change();
+}
+
+void climate_model_toggle_recirc(void)
+{
+    if (s_lock == NULL) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_state.recirc_on = !s_state.recirc_on;
     xSemaphoreGive(s_lock);
     emit_change();
 }
@@ -184,6 +225,7 @@ void climate_model_cycle_mode(void)
     } else {
         s_state.mode = (climate_mode_t)(s_state.mode + 1);
     }
+    s_state.blow_known = false;
     xSemaphoreGive(s_lock);
     emit_change();
 }

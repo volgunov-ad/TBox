@@ -23,11 +23,17 @@ const val CAMD_KEEP_AVM_WIDGET_DATA_KEY = "camdKeepAvmWidget"
 /** Tile: toggle camd dashcam master switch (`REC ON` / `REC OFF`). */
 const val CAMD_RECORDER_WIDGET_DATA_KEY = "camdRecorderWidget"
 
+/** Tile: one-shot camd dashcam emergency save (`REC SOS`). */
+const val CAMD_RECORDER_SOS_WIDGET_DATA_KEY = "camdRecorderSosWidget"
+
 /** Fixed center label on [CAMD_KEEP_AVM_WIDGET_DATA_KEY]. */
 const val CAMD_KEEP_AVM_WIDGET_CENTER_LABEL = "AVM"
 
 /** Fixed center label on [CAMD_RECORDER_WIDGET_DATA_KEY]. */
 const val CAMD_RECORDER_WIDGET_CENTER_LABEL = "REC"
+
+/** Fixed center label on [CAMD_RECORDER_SOS_WIDGET_DATA_KEY]. */
+const val CAMD_RECORDER_SOS_WIDGET_CENTER_LABEL = "SOS"
 
 /**
  * Visual «on» for the keep-AVM tile: active when keep-off is **off** (stock AVM works).
@@ -41,9 +47,9 @@ enum class CamdRecorderWidgetPaint {
     Unknown,
     /** Master off. */
     Disabled,
-    /** Master on, pipeline not armed. */
+    /** Master on, no media / not writing. */
     EnabledIdle,
-    /** Pipeline recording — always red. */
+    /** Segments actually being written — always red. */
     Recording,
 }
 
@@ -88,8 +94,13 @@ val CAMD_PRESET_NAME_REGEX = Regex("^[a-z0-9_]{1,32}$")
 fun isValidCamdPresetName(name: String): Boolean = CAMD_PRESET_NAME_REGEX.matches(name)
 
 fun camdPresetNameIssue(name: String): String? {
-    if (name.isBlank()) return "Укажите имя пресета"
-    if (!isValidCamdPresetName(name)) return "Имя пресета: строчная латиница, цифры и _, 1–32 символа"
+    if (name.isBlank()) return ruEn("Укажите имя пресета", "Enter a preset name")
+    if (!isValidCamdPresetName(name)) {
+        return ruEn(
+            "Имя пресета: строчная латиница, цифры и _, 1–32 символа",
+            "Preset name: lowercase latin, digits and _, 1–32 characters",
+        )
+    }
     return null
 }
 
@@ -381,6 +392,21 @@ object CamdWindowClient {
             }
         }
     }
+
+    /**
+     * Fire-and-forget `REC SOS`: the reply is one of the stable `state=rec_sos …` /
+     * `state=error error=…` classes, so the toast is built from the whole result
+     * (success included) instead of the error-only [send].
+     */
+    fun recorderSos(context: Context) {
+        val app = context.applicationContext
+        io.execute {
+            val result = command(camdRecorderSosCommandLine(), context = app)
+            main.post {
+                Toast.makeText(app, camdRecorderSosToast(app, result), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 }
 
 /** camd answered on TCP, but the command failed (bad line or state=error). */
@@ -432,7 +458,7 @@ data class CamdServiceStatus(
     val keepAvm: Boolean,
     /** Master switch (`REC ON`); null when the camd build omits `rec_enabled=`. */
     val recorderEnabled: Boolean? = null,
-    /** Recording pipeline armed (`rec_active=`); null when omitted. Not the same as enabled. */
+    /** Segments are actually being written (`rec_active=`); null when omitted. Not the same as enabled. */
     val recordingActive: Boolean? = null,
 )
 
@@ -493,6 +519,49 @@ fun camdKeepAvmCommandLine(keepStopped: Boolean): String =
 /** `REC ON` / `REC OFF` — dashcam master switch (not recording-active). */
 fun camdRecorderCommandLine(enabled: Boolean): String =
     if (enabled) "REC ON" else "REC OFF"
+
+/** `REC SOS` — dashcam emergency save (camd 0.8.6+; alias `REC SAVE`). */
+fun camdRecorderSosCommandLine(): String = "REC SOS"
+
+/** How a `REC SOS` tap resolved (reply classes documented by camd 0.8.6+). */
+enum class CamdRecorderSosResult {
+    /** `OK state=rec_sos started` — save kicked off. */
+    Started,
+    /** `OK state=rec_sos busy` — a save is already running. */
+    Busy,
+    /** `OK state=error error=rec_off` — dashcam master switch is off. */
+    RecorderOff,
+    /** `OK state=error error=no_sos_folder` — SOS folder missing. */
+    NoSosFolder,
+    /** `ERR …` (camd < 0.8.6 answers `ERR bad_command`) or an unknown reply. */
+    Failed,
+}
+
+fun parseCamdRecorderSosResult(result: Result<String>): CamdRecorderSosResult {
+    val reply = result.getOrNull()
+        ?: (result.exceptionOrNull() as? CamdCommandException)?.reply
+        ?: return CamdRecorderSosResult.Failed
+    return when {
+        "state=rec_sos started" in reply -> CamdRecorderSosResult.Started
+        "state=rec_sos busy" in reply -> CamdRecorderSosResult.Busy
+        "error=rec_off" in reply -> CamdRecorderSosResult.RecorderOff
+        "error=no_sos_folder" in reply -> CamdRecorderSosResult.NoSosFolder
+        else -> CamdRecorderSosResult.Failed
+    }
+}
+
+/** Result toast for the SOS tile; unknown failures fall back to [camdFailureToast]. */
+fun camdRecorderSosToast(context: Context, result: Result<String>): String =
+    when (parseCamdRecorderSosResult(result)) {
+        CamdRecorderSosResult.Started -> context.getString(R.string.camd_recorder_sos_started)
+        CamdRecorderSosResult.Busy -> context.getString(R.string.camd_recorder_sos_busy)
+        CamdRecorderSosResult.RecorderOff -> context.getString(R.string.camd_recorder_error_rec_off)
+        CamdRecorderSosResult.NoSosFolder -> context.getString(R.string.camd_recorder_error_no_sos_folder)
+        CamdRecorderSosResult.Failed -> {
+            val error = result.exceptionOrNull() ?: CamdCommandException(result.getOrNull().orEmpty())
+            camdFailureToast(context, error)
+        }
+    }
 
 fun formatCamdAutomationWindowArgs(
     mode: String,
@@ -666,14 +735,22 @@ fun parseCamdPresetsReply(reply: String): List<CamdPresetInfo>? {
 }
 
 fun camdWindowGeometryIssue(x: Int, y: Int, w: Int, h: Int): String? {
-    if (w !in 5..100 || h !in 5..100) return "Ширина и высота окна: 5–100 %"
-    if (x !in 0..(100 - w) || y !in 0..(100 - h)) return "Окно выходит за экран"
+    if (w !in 5..100 || h !in 5..100) {
+        return ruEn("Ширина и высота окна: 5–100 %", "Window width and height: 5–100%")
+    }
+    if (x !in 0..(100 - w) || y !in 0..(100 - h)) {
+        return ruEn("Окно выходит за экран", "Window goes off-screen")
+    }
     return null
 }
 
 fun camdWindowCropIssue(x: Int, y: Int, w: Int, h: Int): String? {
-    if (w !in 5..100 || h !in 5..100) return "Ширина и высота вырезки: 5–100 %"
-    if (x !in 0..(100 - w) || y !in 0..(100 - h)) return "Вырезка выходит за кадр"
+    if (w !in 5..100 || h !in 5..100) {
+        return ruEn("Ширина и высота вырезки: 5–100 %", "Crop width and height: 5–100%")
+    }
+    if (x !in 0..(100 - w) || y !in 0..(100 - h)) {
+        return ruEn("Вырезка выходит за кадр", "Crop goes outside the frame")
+    }
     return null
 }
 

@@ -87,6 +87,7 @@ fun LeftMenuTabField.menuIcon(): ImageVector = when (this) {
         ImageVector.vectorResource(R.drawable.ic_tab_main_screen_settings)
     LeftMenuTabField.CAR_SETTINGS ->
         ImageVector.vectorResource(R.drawable.ic_tab_car_settings)
+    LeftMenuTabField.EXPERIMENTS -> Icons.Filled.Warning
 }
 
 private fun swapMutableMenuRowsAt(

@@ -12,6 +12,7 @@
 #include "tusb_cdc_acm.h"
 
 #include "ble_btn.h"
+#include "ble_phone.h"
 #include "gnss_detect.h"
 #include "gpio_io.h"
 #include "mag.h"
@@ -46,9 +47,17 @@ static QueueHandle_t s_um980_job_q;
 static StreamBufferHandle_t s_usb_rx_stream;
 static bool s_can_present;
 
-static void on_relay_set(uint8_t mask)
+static void on_relay_set(uint8_t mask, uint16_t pulse_ms)
 {
-    gpio_io_set_relays(mask);
+    if (pulse_ms > 0) gpio_io_pulse(mask, pulse_ms);
+    else gpio_io_set_relays(mask);
+}
+
+static void cdc_line_state_cb(int itf, cdcacm_event_t *event)
+{
+    (void)itf;
+    if (!event) return;
+    protocol_on_cdc_line(event->line_state_changed_data.dtr);
 }
 
 static void on_um980_cmd(const char *cmd)
@@ -258,7 +267,7 @@ void app_main(void)
         .cdc_port = TINYUSB_CDC_ACM_0,
         .callback_rx = &tinyusb_cdc_rx_callback,
         .callback_rx_wanted_char = NULL,
-        .callback_line_state_changed = NULL,
+        .callback_line_state_changed = &cdc_line_state_cb,
         .callback_line_coding_changed = NULL,
     };
     ESP_ERROR_CHECK(tusb_cdc_acm_init(&acm_cfg));
@@ -302,6 +311,18 @@ void app_main(void)
     uint32_t last_gpio_ms = 0;
     bool sent_hello = false;
 
+    /*
+     * The relay boards are BLE centrals that need the "TBox" advert to reconnect.
+     * Advertising can die silently while heartbeats keep flowing, so the HU never
+     * notices (observed after HU reboots: no relayDev for hours until a crash
+     * restarted the board). Re-try the advert first, restart the ESP when the
+     * host itself looks wedged.
+     */
+    uint32_t last_ble_ok_ms = 0;
+    uint32_t last_adv_retry_ms = 0;
+    /* 90 s window starts at boot; every healthy tick extends it. */
+    bool ble_seen_ok = true;
+
     while (1) {
         uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
 
@@ -316,7 +337,9 @@ void app_main(void)
             esp_restart();
         }
 
+        protocol_poll(now_ms);
         const bool ota_busy = protocol_ota_active();
+        const bool ota_erasing = protocol_ota_erasing();
         if (protocol_um980_bridge_active()) {
             protocol_um980_bridge_poll();
         }
@@ -335,7 +358,7 @@ void app_main(void)
             if (!sent_hello && !ota_busy) {
                 protocol_send_hello();
                 protocol_send_gpio(gpio_io_read_inputs(), now_ms);
-                protocol_send_relay(gpio_io_get_relays());
+                protocol_send_relay(gpio_io_get_relays(), gpio_io_latched(), gpio_io_pulse_mask());
                 sent_hello = true;
             }
             // No heartbeat during OTA. A blocked USB callback cannot drain TX,
@@ -357,13 +380,43 @@ void app_main(void)
                               fix.hrms, fix.vrms, fix.diff_age);
         }
 
-        if (!ota_busy) {
-            gpio_io_poll(now_ms, gpio_event);
-            if (now_ms - last_gpio_ms >= 1000) {
+        if (!ota_erasing) {
+            gpio_io_poll(now_ms, ota_busy ? NULL : gpio_event);
+            if (gpio_io_take_relay_dirty() && !ota_busy) {
+                protocol_send_relay(gpio_io_get_relays(), gpio_io_latched(), gpio_io_pulse_mask());
+            }
+            if (!ota_busy && now_ms - last_gpio_ms >= 1000) {
                 protocol_send_gpio(gpio_io_read_inputs(), now_ms);
                 last_gpio_ms = now_ms;
             }
             ble_btn_poll(now_ms);
+        }
+        if (!ota_busy) {
+
+            if (ble_btn_is_on()) {
+                if (!ble_phone_adv_dead()) {
+                    if (!ble_seen_ok) {
+                        ESP_LOGI(TAG, "BLE advertising ok");
+                        ble_seen_ok = true;
+                    }
+                    last_ble_ok_ms = now_ms;
+                } else {
+                    /* The sync callback or GAP events normally re-arm the advert. */
+                    if (now_ms - last_adv_retry_ms >= 2000) {
+                        last_adv_retry_ms = now_ms;
+                        ESP_LOGW(TAG, "BLE advert dead — retry start_adv");
+                        ble_phone_start_adv();
+                        ble_btn_kick_scan();
+                    }
+                }
+            } else {
+                last_ble_ok_ms = now_ms;
+                ble_seen_ok = true;
+            }
+            if (ble_seen_ok && now_ms - last_ble_ok_ms > 90000) {
+                ESP_LOGE(TAG, "BLE dead >90s — restart");
+                esp_restart();
+            }
         }
 
         vTaskDelay(pdMS_TO_TICKS(protocol_can_light_active() ? 5 : 20));

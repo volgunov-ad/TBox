@@ -134,4 +134,92 @@ class ShadeRoofStepperDomainTest {
         val afterPlus = ShadeRoofStepperDomain.stepFromPercent(50, increase = true)
         assertEquals(70, ShadeRoofStepperDomain.stepFromPercent(afterPlus, increase = true))
     }
+
+    @Test
+    fun centerTogglePercent_opensFromClosedAndClosesFromOpen() {
+        assertEquals(100, ShadeRoofStepperDomain.centerTogglePercent(null, 0, allowTilt = false))
+        assertEquals(100, ShadeRoofStepperDomain.centerTogglePercent(null, 0, allowTilt = true))
+        assertEquals(0, ShadeRoofStepperDomain.centerTogglePercent(null, 10, allowTilt = false))
+        assertEquals(0, ShadeRoofStepperDomain.centerTogglePercent(null, 10, allowTilt = true))
+        assertEquals(0, ShadeRoofStepperDomain.centerTogglePercent(null, 50, allowTilt = true))
+        assertEquals(0, ShadeRoofStepperDomain.centerTogglePercent(null, 100, allowTilt = false))
+        assertEquals(0, ShadeRoofStepperDomain.centerTogglePercent(null, 100, allowTilt = true))
+        // Same snap as the label: 4 % displays as 0 % and opens; 6 % displays as 10 % and closes.
+        assertEquals(100, ShadeRoofStepperDomain.centerTogglePercent(null, 4, allowTilt = false))
+        assertEquals(0, ShadeRoofStepperDomain.centerTogglePercent(null, 6, allowTilt = true))
+    }
+
+    @Test
+    fun centerTogglePercent_tiltClosesAndNeverWritesTilt() {
+        assertEquals(
+            0,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = null,
+                busRaw = BodyComfortDomain.SUNROOF_STATUS_TILT,
+                allowTilt = true,
+            ),
+        )
+        assertEquals(
+            0,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = null,
+                busRaw = MbCanKnownVehiclePropertyId.SUNROOF_TILT,
+                allowTilt = true,
+            ),
+        )
+        // Sunshade has no tilt: a tilt raw is not a percent, so the tap opens.
+        assertEquals(
+            100,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = null,
+                busRaw = BodyComfortDomain.SUNROOF_STATUS_TILT,
+                allowTilt = false,
+            ),
+        )
+        val close = ShadeRoofStepperDomain.centerTogglePercent(null, 40, allowTilt = true)
+        val open = ShadeRoofStepperDomain.centerTogglePercent(null, 0, allowTilt = true)
+        assertEquals(1, ShadeRoofStepperDomain.writeValue(close))
+        assertEquals(11, ShadeRoofStepperDomain.writeValue(open))
+        assertTrue(ShadeRoofStepperDomain.writeValue(close) != MbCanKnownVehiclePropertyId.SUNROOF_TILT)
+        assertTrue(ShadeRoofStepperDomain.writeValue(open) != MbCanKnownVehiclePropertyId.SUNROOF_TILT)
+    }
+
+    @Test
+    fun centerTogglePercent_unknownOpensAndPendingPreviewWins() {
+        assertEquals(100, ShadeRoofStepperDomain.centerTogglePercent(null, null, allowTilt = false))
+        assertEquals(100, ShadeRoofStepperDomain.centerTogglePercent(null, null, allowTilt = true))
+        assertEquals(100, ShadeRoofStepperDomain.centerTogglePercent(null, -1, allowTilt = true))
+        assertEquals(
+            100,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = 0,
+                busRaw = 80,
+                allowTilt = true,
+            ),
+        )
+        assertEquals(
+            100,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = 0,
+                busRaw = BodyComfortDomain.SUNROOF_STATUS_TILT,
+                allowTilt = true,
+            ),
+        )
+        assertEquals(
+            0,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = 20,
+                busRaw = 0,
+                allowTilt = false,
+            ),
+        )
+        assertEquals(
+            0,
+            ShadeRoofStepperDomain.centerTogglePercent(
+                pendingPercent = 100,
+                busRaw = 0,
+                allowTilt = true,
+            ),
+        )
+    }
 }

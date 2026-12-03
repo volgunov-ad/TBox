@@ -53,12 +53,15 @@ import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.MainActivityIntentHelper
 import vad.dashing.tbox.PANEL_COLLAPSE_ANIMATION_MS
+import vad.dashing.tbox.PanelLiveEditGate
 import vad.dashing.tbox.PanelCollapseEdge
 import vad.dashing.tbox.PanelCollapseStates
 import vad.dashing.tbox.PanelPxBounds
 import vad.dashing.tbox.normalizePanelCollapseOnTileTapDelaySec
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
+import vad.dashing.tbox.AndroidNavActions
+import vad.dashing.tbox.isAndroidNavWidgetDataKey
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.HVAC_SYNC_WIDGET_DATA_KEY
@@ -218,6 +221,8 @@ fun FloatingDashboard(
         settingsViewModel.floatingPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val floatingPanelsAllowBeyondScreen by
         settingsViewModel.floatingPanelsAllowBeyondScreen.collectAsStateWithLifecycle()
+    val floatingPanelsLiveEditEnabled by
+        settingsViewModel.floatingPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val layoutSnapDp = normalizePanelLayoutSnapDp(floatingPanelsLayoutSnapDp)
     val layoutSnapStepPx = with(density) { layoutSnapDp.dp.toPx() }
     val widgetConfigs = panelConfig.widgetsConfig
@@ -238,7 +243,7 @@ fun FloatingDashboard(
     var isResizingMode by remember { mutableStateOf(false) }
     var pendingMusicSelection by remember(panelId) { mutableStateOf<Pair<Int, String>?>(null) }
     var pendingSeatHeatVentVariant by remember(panelId) { mutableStateOf<Pair<Int, Int>?>(null) }
-    val canManipulatePanel = isEditMode
+    val canManipulatePanel = isEditMode && floatingPanelsLiveEditEnabled
     val collapseAfterTapScope = rememberCoroutineScope()
     var collapseAfterTapJob by remember(panelId) { mutableStateOf<Job?>(null) }
     val collapseEdge = panelConfig.collapseEdgeOrNone()
@@ -248,6 +253,7 @@ fun FloatingDashboard(
     val collapseEdgeLatest by rememberUpdatedState(collapseEdge)
     val collapseDelaySecLatest by rememberUpdatedState(panelConfig.collapseOnTileTapDelaySec)
     val isEditModeLatest by rememberUpdatedState(isEditMode)
+    val floatingPanelsLiveEditEnabledLatest by rememberUpdatedState(floatingPanelsLiveEditEnabled)
     val notifyPanelTileTap = remember(panelId, settingsViewModel, collapseAfterTapScope) {
         {
             if (!isEditModeLatest &&
@@ -398,6 +404,14 @@ fun FloatingDashboard(
                 isDraggingMode = false
                 isResizingMode = false
             }
+        }
+    }
+
+    LaunchedEffect(floatingPanelsLiveEditEnabled) {
+        if (isEditMode != PanelLiveEditGate.whileEnabled(floatingPanelsLiveEditEnabled, isEditMode)) {
+            isEditMode = false
+            isDraggingMode = false
+            isResizingMode = false
         }
     }
 
@@ -675,7 +689,7 @@ fun FloatingDashboard(
                     buttonBindingsActive = !effectiveCollapsed && !isEditMode,
                     onWidgetClick = { index ->
                         val cfg = widgetConfigs.getOrNull(index)
-                        if (isEditMode && !isDraggingMode && !isResizingMode) {
+                        if (isEditMode && floatingPanelsLiveEditEnabledLatest && !isDraggingMode && !isResizingMode) {
                             if (!WindowModeUiGuard.blockEditingIfActive(context)) {
                                 try {
                                     MainActivityIntentHelper.openForFloatingDashboardTileEdit(
@@ -766,6 +780,8 @@ fun FloatingDashboard(
                             launchAppFromWidget(context, cfg, settingsViewModel)
                         } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
                             openAppListDialog(context)
+                        } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
+                            AndroidNavActions.perform(context, cfg.dataKey)
                         } else if (isFloatingDashboardClickAction) {
                             if (cfg != null && isActiveTripWidgetDataKey(cfg.dataKey)) {
                                 settingsViewModel.saveSelectedTab(SettingsManager.TRIPS_TAB_KEY)
@@ -774,9 +790,15 @@ fun FloatingDashboard(
                         }
                     },
                     onWidgetLongClick = {
-                        isEditMode = !isEditMode
-                        isDraggingMode = false
-                        isResizingMode = false
+                        val next = PanelLiveEditGate.afterLongPress(
+                            floatingPanelsLiveEditEnabledLatest,
+                            isEditModeLatest,
+                        )
+                        if (next != isEditMode) {
+                            isEditMode = next
+                            isDraggingMode = false
+                            isResizingMode = false
+                        }
                     },
                     onMusicSelectedPlayerChange = { index, selectedPackage ->
                         pendingMusicSelection = index to selectedPackage

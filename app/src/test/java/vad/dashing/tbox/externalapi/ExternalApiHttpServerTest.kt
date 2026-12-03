@@ -57,17 +57,26 @@ class ExternalApiHttpServerTest {
     @Test
     fun requestResponse_roundTripAfterRestart() {
         val server = newServer()
-        server.start(0)
-        val firstPort = server.boundPort!!
-        assertTrue(speakOnce(firstPort).startsWith("HTTP/1.1 200"))
+        try {
+            // Repeat the unclean same-port restart. A single pass often wins the
+            // race where accept() still holds the listen fd. Port 0 keeps each
+            // attempt off a fixed port shared by parallel test workers.
+            repeat(8) {
+                server.start(0)
+                val port = server.boundPort!!
+                assertTrue(speakOnce(port).startsWith("HTTP/1.1 200"))
 
-        liveServerSocket(server).close()
-        server.start(firstPort)
+                liveServerSocket(server).close()
+                server.start(port)
 
-        assertTrue(server.isRunning)
-        assertEquals(firstPort, server.boundPort)
-        assertTrue(speakOnce(firstPort).startsWith("HTTP/1.1 200"))
-        server.stop()
+                assertTrue(server.isRunning)
+                assertEquals(port, server.boundPort)
+                assertTrue(speakOnce(port).startsWith("HTTP/1.1 200"))
+                server.stop()
+            }
+        } finally {
+            server.stop()
+        }
     }
 
     private fun speakOnce(port: Int): String {

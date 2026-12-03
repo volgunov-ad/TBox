@@ -16,6 +16,8 @@ static volatile uint32_t s_frames = 0;
 static volatile uint32_t s_dropped = 0;
 static volatile uint32_t s_errors = 0;
 static volatile int64_t s_last_rx_us = 0;
+static int64_t s_last_log_us = 0;
+static uint32_t s_last_log_frames = 0;
 
 static const twai_timing_config_t s_timing_250k = TWAI_TIMING_CONFIG_250KBITS();
 static const twai_timing_config_t s_timing_500k = TWAI_TIMING_CONFIG_500KBITS();
@@ -49,6 +51,12 @@ static void can_rx_task(void *arg)
             if (s_rx_queue != NULL && xQueueSend(s_rx_queue, &msg, 0) != pdTRUE) {
                 s_dropped++;
             }
+            if (s_last_rx_us - s_last_log_us >= 5 * 1000 * 1000 && s_frames != s_last_log_frames) {
+                s_last_log_us = s_last_rx_us;
+                s_last_log_frames = s_frames;
+                ESP_LOGI(TAG, "CAN data RX %lu drop %lu err %lu",
+                         (unsigned long)s_frames, (unsigned long)s_dropped, (unsigned long)s_errors);
+            }
         } else if (err != ESP_ERR_TIMEOUT) {
             s_errors++;
         }
@@ -60,12 +68,14 @@ esp_err_t can_link_start(void)
     if (s_rx_queue != NULL) {
         return ESP_OK;
     }
-    twai_general_config_t general_cfg = TWAI_GENERAL_CONFIG_DEFAULT(BOARD_CAN_TX, BOARD_CAN_RX, TWAI_MODE_LISTEN_ONLY);
+    twai_general_config_t general_cfg = TWAI_GENERAL_CONFIG_DEFAULT(BOARD_CAN_TX, BOARD_CAN_RX, TWAI_MODE_NORMAL);
     general_cfg.rx_queue_len = 32;
     const twai_timing_config_t *timing_cfg = timing_by_baud(CONFIG_CLIMATE_CAN_BAUD);
     const twai_filter_config_t filter_cfg = TWAI_FILTER_CONFIG_ACCEPT_ALL();
     ESP_RETURN_ON_ERROR(twai_driver_install(&general_cfg, timing_cfg, &filter_cfg), TAG, "TWAI install failed");
     ESP_RETURN_ON_ERROR(twai_start(), TAG, "TWAI start failed");
+    ESP_LOGI(TAG, "TWAI TX GPIO%d RX GPIO%d %lu bit/s",
+             (int)BOARD_CAN_TX, (int)BOARD_CAN_RX, (unsigned long)CONFIG_CLIMATE_CAN_BAUD);
     s_rx_queue = xQueueCreate(32, sizeof(twai_message_t));
     if (s_rx_queue == NULL) {
         return ESP_ERR_NO_MEM;
@@ -73,6 +83,30 @@ esp_err_t can_link_start(void)
     if (xTaskCreate(can_rx_task, "canrx", 4096, NULL, 4, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
+    return ESP_OK;
+}
+
+esp_err_t can_link_send(uint32_t id, const uint8_t *data, uint8_t dlc)
+{
+    if (s_rx_queue == NULL || data == NULL || dlc == 0 || dlc > 8) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    twai_message_t msg = {0};
+    msg.identifier = id;
+    msg.data_length_code = dlc;
+    for (uint8_t i = 0; i < dlc; i++) {
+        msg.data[i] = data[i];
+    }
+    esp_err_t err = twai_transmit(&msg, pdMS_TO_TICKS(20));
+    if (err != ESP_OK) {
+        twai_status_info_t status;
+        if (twai_get_status_info(&status) == ESP_OK && status.state == TWAI_STATE_BUS_OFF) {
+            twai_initiate_recovery();
+        }
+        ESP_LOGW(TAG, "TX 0x%03lX failed", (unsigned long)id);
+        return err;
+    }
+    ESP_LOGI(TAG, "TX 0x%03lX", (unsigned long)id);
     return ESP_OK;
 }
 

@@ -16,19 +16,22 @@ This is an Android application (**TBox Monitor** for Jetour Dashing, v1.1.9). Th
 | **CAN backends** | `mbcan/UniversalCanRepository.kt`, `HeadUnitCanMode.kt` | [docs/CAN_BACKENDS_RU.md](docs/CAN_BACKENDS_RU.md), [docs/MBCAN_VHAL_PARAMETERS_RU.md](docs/MBCAN_VHAL_PARAMETERS_RU.md) |
 | **Stock A9 apps** | (firmware reference) | [docs/STOCK_APPS_ANDROID9_MBCAN_RU.md](docs/STOCK_APPS_ANDROID9_MBCAN_RU.md) |
 | **A9 launcher app window** | (firmware: `com.wt.launcher3` 2.1.0.ov) | [docs/LAUNCHER_A9_APP_WINDOW_RU.md](docs/LAUNCHER_A9_APP_WINDOW_RU.md) — `start_activity` chooses display 0 vs `normal_app_display_name`; card grid `card_Ш_В` / `resizeTask` is not fullscreen; wrapper must forward `onLaunchVirtualActivity` |
-| **A9 SystemUI off (floating Home button, shade)** | `tools/blank_wallpaper/` (standalone `BlankWallpaper.apk`), `tools/usb_mount/` (`UsbMount.apk`), `tools/hu_perf/hu_boot_markers.ps1` | [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md) — `pm hide com.android.systemui` (not `disable-user`) removes both; the 30 s boot delay is WMS `BOOT TIMEOUT` waiting for a wallpaper window (stock `ImageWallpaper` lives in SystemUI), fixed by a `directBootAware` blank live wallpaper set via the stock livepicker; floating button alone: `appops … SYSTEM_ALERT_WINDOW ignore`; hidden SystemUI also leaves vold in "secure keyguard", so NTFS/exFAT sticks are not scanned until `tools/usb_mount/` calls `setLockScreenShown(false)` at boot; user steps in `tools/blank_wallpaper/ИНСТРУКЦИЯ.md` and `tools/usb_mount/ИНСТРУКЦИЯ.md` |
+| **A9 SystemUI off (floating Home button, shade)** | `tools/blank_wallpaper/` (standalone `BlankWallpaper.apk`), `:rootsvc` / `tools/dcl_install`, `tools/hu_perf/hu_boot_markers.ps1` | [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md) — `pm hide com.android.systemui` (not `disable-user`) removes both; the 30 s boot delay is WMS `BOOT TIMEOUT` waiting for a wallpaper window (stock `ImageWallpaper` lives in SystemUI), fixed by a `directBootAware` blank live wallpaper set via the stock livepicker; floating button alone: `appops … SYSTEM_ALERT_WINDOW ignore`; hidden SystemUI also leaves vold in "secure keyguard", so NTFS/exFAT sticks are not scanned until DCL 0.8.2+ or rootsvc/`dcl_install` boot fix calls `setLockScreenShown(false)`; user steps in `tools/blank_wallpaper/ИНСТРУКЦИЯ.md` and `tools/dcl_install/ИНСТРУКЦИЯ.md` |
 | **Stock A10 apps** | (firmware reference) | [docs/STOCK_APPS_ANDROID10_VHAL_RU.md](docs/STOCK_APPS_ANDROID10_VHAL_RU.md) |
 | **A10 launcher window (ActivityView), AA/CarPlay in window** | `AdayoStockAppWindow.kt` (TBox side) | [docs/LAUNCHER_WINDOW_AA_CARPLAY_RU.md](docs/LAUNCHER_WINDOW_AA_CARPLAY_RU.md) — hardcoded 1327×865/1920×1080, `LAUNCH_APP` / `SourceType` / `com.adayo.launcher.FULLSCREEN` intents, AA/CarPlay touch & bars diagnosis, no-patch fullscreen fix, APK patch plan |
 | **HU devices (A9/A10)** | `adb/HuRebootAdb`, `cacerts/`, `adb/LocalhostAdbSession` | [docs/HEAD_UNITS_DEVICE_NOTES_RU.md](docs/HEAD_UNITS_DEVICE_NOTES_RU.md) — profiles, root, boot, CPU load, eMMC/GPT layout, HU reboot |
 | **HU USB audio (A10)** | `huaudio/` (`HuUsbAudioPolicyCodec`, `HuUsbAudioPolicyClient`), `ui/HuUsbAudioSettingsCard.kt`; permanent one-shot app `:usbaudio` | [docs/USB_AUDIO_A10_RU.md](docs/USB_AUDIO_A10_RU.md) — hub workaround for kernel FS-enum bug; TBox Monitor keeps the temporary bind-overlay variant with boot auto-apply; the permanent `/system` write with the eMMC write-protect dance (vendor file name removed, fallback config) lives in `:usbaudio`, mirroring `:dataresize` |
-| **Phone app link (companion BLE / direct RFCOMM)** | `shared/.../phoneble/` (`PhoneBleCodec`, `PhoneDirectWire`), `phoneble/PhoneDirectHost`, `PhoneDirectServer`, `ui/PhoneDirectSettingsSection.kt`; phone side `:phone` (`PhoneLinkRouter`, `PhoneRadio`, `PhoneDirectLink`) | [docs/PHONE_COMPANION_BLE_PLAN_RU.md](docs/PHONE_COMPANION_BLE_PLAN_RU.md) §8 — A9 BLE advertising crashes the BT stack, so the direct path is RFCOMM with own UUID (SPP 0x1101 is nForeTek's); HU stores direct-path keys; phone path Auto / Direct / Companion |
+| **Phone app link (companion BLE / direct RFCOMM)** | `shared/.../phoneble/` (`PhoneBleCodec`, `PhoneDirectWire`), `phoneble/PhoneDirectHost`, `PhoneDirectServer`, `ui/PhoneDirectSettingsSection.kt`; phone side `:phone` (`PhoneLink.kt` (`PhoneLinkRouter`), `PhoneRadio`, `PhoneDirectLink`) | [docs/PHONE_COMPANION_BLE_PLAN_RU.md](docs/PHONE_COMPANION_BLE_PLAN_RU.md) §8 — A9 BLE advertising crashes the BT stack, so the direct path is RFCOMM with own UUID (SPP 0x1101 is nForeTek's); HU stores direct-path keys; phone path Auto / Direct / Companion |
 | **Heading sources (DR) / phone location** | `location/MockHeadingSource`, `YawIntegrator`, `SteerHeadingIntegrator`, `drsensor/`, `vehicle/WheelPulseOdometer` | [docs/HEADING_SOURCES_PLAN_RU.md](docs/HEADING_SOURCES_PLAN_RU.md) — plan: A10 has no working gyro (no Navi DR service, ASM330 HAL activate EPERM, VHAL INS silent); new heading options from CAN wheel pulses, phone gyro, phone compass; phone as location source over direct RFCOMM |
 | **Raw decode formulas** | `CanFramesProcess`, `BackgroundService.ans*`, `Android10VhalRepository`, `HvacClimateDomain` | [docs/RAW_VALUE_FORMULAS_RU.md](docs/RAW_VALUE_FORMULAS_RU.md) |
 | **TBox / network** | `TboxRepository`, `BackgroundService`, `TboxProtocol` | [docs/TBOX_PROXY_RU.md](docs/TBOX_PROXY_RU.md), [docs/USER_GUIDE_RU.md](docs/USER_GUIDE_RU.md) |
+| **Remote control (LOCK/ENGINE via VP)** | `uda/UdaProtocol.kt` (`CrtVctrlProtocol`), `BackgroundService.crtCmd` | [docs/TBOX_REMOTE_CONTROL_RU.md](docs/TBOX_REMOTE_CONTROL_RU.md) — VP (`TBOX_VP.bin`) switches on **its own** type table (`0x00` ENGINE, `0x02` LOCK), param at `frame[1]`; APP types `0x14`/`0x20` never reach MCU; gate = NM → voltage → keystate (`FUN_0001a142(0x6b)`): reading `1` skips Remote Mode and goes to EXEC (parked car / TSP); any other reading requires DID `0x220` ∈ {1,2} (`0x232` only in the other `6F7E…` VP image — see §4.2); Ghidra V850 scripts in `%TEMP%\rufp\ghidra_scripts`, project `%TEMP%\rufp\ghidra_proj\TBoxVp` |
 | **Dashboard / widgets** | `ui/Dashboard*.kt`, `WidgetConfigCodec.kt` | [docs/PANELS_AND_WIDGETS_RU.md](docs/PANELS_AND_WIDGETS_RU.md) |
+| **ELM327 / OBD** | `obd/`, `ui/Elm327TabContent.kt`, `ui/DashboardObdMetricWidget.kt` | [docs/OBD_ELM327_RU.md](docs/OBD_ELM327_RU.md) |
 | **Boot / autostart** | `BootCompleteReceiver`, `MainScreenBootOpen.kt`, `BackgroundService` | [docs/BOOT_AUTOSTART_DEVICE_RU.md](docs/BOOT_AUTOSTART_DEVICE_RU.md) |
 | **Wi-Fi SoftAP → ESP32 router** | (firmware research, `app_process` helper) | [docs/WIFI_SOFTAP_ESP32_ROUTER_RU.md](docs/WIFI_SOFTAP_ESP32_ROUTER_RU.md) (A9), [docs/WIFI_SOFTAP_A10_RU.md](docs/WIFI_SOFTAP_A10_RU.md) (A10) |
 | **A9 camera preview (AIS)** | `:camview` (processed `*_sharecamera`); `:camd` (clean qcarcam window) | [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md) — `ais_server` sockets, qcarcam XML windows, root-only connect, inputs 0/1/3/4/5/8/9 |
+| **A9 shared root service** | `:rootsvc` (watchdog APK + `app_process` daemon); client `:rootclient` / `shared/rootsvc/` | [docs/ROOT_SERVICE_A9_RU.md](docs/ROOT_SERVICE_A9_RU.md) — abstract socket `vad.dashing.rootsvc`, JSON v1, mb_daemon channel lock, A9 only in v1 |
 
 Trips and refuels are tightly coupled: filtered fuel % and calibrated liters are computed **only during an active trip** (`CanFramesProcess` gate); refuel records are created inside `BackgroundService.applyActiveTripFuelStep`.
 
@@ -44,13 +47,15 @@ Trips and refuels are tightly coupled: filtered fuel % and calibrated liters are
 Build commands use the Gradle wrapper. Two product flavors exist: `ru` (Russian) and `en` (English). See `README.md` for the full list.
 
 ```
-./gradlew assembleRuDebug    # Russian debug APK
-./gradlew assembleEnDebug    # English debug APK
-./gradlew assembleRuRelease  # Russian release APK
-./gradlew assembleEnRelease  # English release APK
+./gradlew :app:assembleRuDebug    # Russian debug APK
+./gradlew :app:assembleEnDebug    # English debug APK
+./gradlew :app:assembleRuRelease  # Russian release APK
+./gradlew :app:assembleEnRelease  # English release APK
 ```
 
 Debug and release APKs are signed with the repo keystore `keystore/debug.keystore` (the machine `~/.android/debug.keystore` from 2025-03-22). Cloud and local builds share this signature, so a cloud APK installs over an existing HU install. Do not replace this file.
+
+The shared script `gradle/apk-release.gradle` sets that keystore and the APK file name for every application module. Only Monitor keeps the `tbox-` prefix (`tbox-monitor-<version>-<ru|en>-<type>.apk`). Other modules are `<module>-<version>-<type>.apk` (`store-…`, `camd-…`, `mqtt-…`). Each app has its own `Changelog.dm`; `python tools/check_app_versions.py` checks that the top header matches `versionName` and that every application module in `settings.gradle.kts` is listed in `tools/app_releases.py` with its `apkSlug`; `--base origin/preRelease` also fails when `versionCode` goes down or `versionName` changes without a higher `versionCode`. The **App versions** workflow (`.github/workflows/app-versions.yml`) runs it with the tool tests on pull requests to `preRelease`/`master` and on push to `preRelease`. One release build, copied outside the repo: `python tools/build_app_release.py --module <name> --output-dir <dir>`. Unqualified `assembleRuRelease` also matches `:store`.
 
 ### Testing
 
@@ -69,14 +74,15 @@ Debug and release APKs are signed with the repo keystore `keystore/debug.keystor
 - `tools/geo_debug_analyze.py` — summarizes geo-debug logs (`tbox_geo_debug_*.txt`): truth-loss windows, shadow/hardResync, reverse PRND, online yaw calib, session `integ.*` (CAN path / gyro / steer), rough `k_speed`, left/right turn scale. Stdlib only.
 - `tools/osm_to_tboxroads.py` — GeoJSON / Overpass JSON / exact `--fetch-overpass-area` / synthetic → `.tboxroads` v1. Stdlib only; see `docs/TBOXROADS_FORMAT_RU.md`.
 - `tools/build_road_map_packs.py` — build whole RU/BY regions into the synced `release/maps` Yandex Disk folder and refresh remote/bundled catalogs. See `docs/ROAD_MAPS_HOSTING_RU.md`.
-- `tools/hu_perf/` — HU startup / CPU / window-switch benchmark over ADB (reboot, logs, `/proc/stat` sampling, `am start -W` + BACK cycles, `gfxinfo`) and side-by-side summary (`hu_perf_analyze.py`, stdlib). Used for before/after `cmd package compile -m speed`. Method and A9 results: [docs/HU_PERF_TESTS_RU.md](docs/HU_PERF_TESTS_RU.md). `hu_boot_markers.ps1` — one reboot with boot markers (`enable_screen`, `sf_stop_bootanim`, launcher/TBox process start, `BOOT TIMEOUT`) in seconds from kernel start; used for the SystemUI-off A/B in [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md). `hu_proc_cpu.ps1` (+ on-device `hu_proc_cpu.sh`) — per-process snapshot from `/proc/<pid>/stat` (start time, cumulative CPU, RSS); `hu_boot_ab.ps1` — one A/B boot run: reboot, snapshots at 45/120 s, `MemAvailable`, boot markers, `am_proc_start` reasons and the `BOOT_COMPLETED` receiver queue. Stock-package A/B on A9: [docs/BOOT_AUTOSTART_DEVICE_RU.md](docs/BOOT_AUTOSTART_DEVICE_RU.md) §5.
+- `tools/hu_perf/` — HU startup / CPU / window-switch benchmark over ADB (reboot, logs, `/proc/stat` sampling, `am start -W` + BACK cycles, `gfxinfo`) and side-by-side summary (`hu_perf_analyze.py`, stdlib). Used for before/after `cmd package compile -m speed`. Method and A9 results: [docs/HU_PERF_TESTS_RU.md](docs/HU_PERF_TESTS_RU.md). `hu_boot_markers.ps1` — one reboot with boot markers (`enable_screen`, `sf_stop_bootanim`, launcher/TBox process start, `BOOT TIMEOUT`) in seconds from kernel start; used for the SystemUI-off A/B in [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md). `hu_proc_cpu.ps1` (+ on-device `hu_proc_cpu.sh`) — per-process snapshot from `/proc/<pid>/stat` (start time, cumulative CPU, RSS); `hu_boot_ab.ps1` — one A/B boot run: reboot, snapshots at 45/120 s, `MemAvailable`, boot markers, `am_proc_start` reasons and the `BOOT_COMPLETED` receiver queue. Stock-package A/B on A9: [docs/BOOT_AUTOSTART_DEVICE_RU.md](docs/BOOT_AUTOSTART_DEVICE_RU.md) §5. `hu_mb_daemon_bench.ps1` (+ on-device `hu_mb_daemon_bench.sh`) — A9 `mb_daemon` semantics over LAN ADB (arm latency, autorun delete/poll/rearm, `/sdcard` rename, two-writer race; `-Boot` for first arm + Accessibility bind); runbook [`tools/hu_perf/ИНСТРУКЦИЯ_MB_DAEMON.md`](tools/hu_perf/ИНСТРУКЦИЯ_MB_DAEMON.md), [docs/HU_PERF_TESTS_RU.md](docs/HU_PERF_TESTS_RU.md) §4.
 - `tools/blank_wallpaper/` (`build.ps1`, `BlankWallpaper.apk`, `ИНСТРУКЦИЯ.md`) — Gradle-free build (aapt2 + javac + d8 + apksigner, repo keystore) of the `directBootAware` blank live wallpaper `vad.dashing.blankwallpaper` that keeps A9 boot fast with SystemUI hidden. The committed APK is the bench-tested binary. See [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md).
-- `tools/usb_mount/` (`build.ps1`, `UsbMount.apk`, `ИНСТРУКЦИЯ.md`) — Gradle-free build (aapt + javac + d8 + apksigner, repo keystore) of `vad.dashing.usbmount`. With SystemUI hidden, vold never leaves its default secure-keyguard state and will not scan USB disks (NTFS via `ntfs-3g`, exFAT via `mount.exfat`). On `BOOT_COMPLETED` the receiver arms `mb_daemon` (`/sdcard/autorun.sh`) to call `setLockScreenShown(false)` and `vold.onSecureKeyguardStateChanged(false)` as root. The committed APK is the bench-tested binary. See [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md).
-- `tools/dcl_install/` (`build.ps1`, `DclInstall.apk`, `ИНСТРУКЦИЯ.md`) — Gradle-free on-HU installer `vad.dashing.dclinstall` for A9: installs a chosen DCL APK, grants its special permissions, hides `com.wt.launcher3` (`pm enable` then `pm hide`), optionally hides SystemUI (on by default), installs UsbMount, sets its own directBootAware wallpaper (bundled picture, black, or a user image in device-protected storage) via `mb_daemon` (no livepicker tap), and optionally hides iottube, iFlytek, `com.mengbo.speechclient`, and the electronic manual. Always hides `android.car.usb.handler` too: with a stick attached at boot its `UsbHostManagementActivity` opens on top of DCL HOME and never closes — the black screen at DCL launch (logcat 2026-11-15). A setup button re-applies everything except the APK install on an already installed launcher. A dealer-visit toggle (Включено/Выключено) switches the HU between DCL and the full stock look: hides DCL + UsbMount, restores stock launcher/SystemUI/wallpaper/`android.car.usb.handler`, resets freeform and immersive, and removes DCL's listener/accessibility secure entries; while `/sdcard/dcl_dealer.flag` exists the installer's `BootReceiver` skips its boot fixups. Reboots at the end. See [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md).
+- `tools/dcl_install/` (`build.ps1` / `build.sh`, `DclInstall.apk`, `ИНСТРУКЦИЯ.md`) — Gradle-free on-HU installer `vad.dashing.dclinstall` for A9: installs a chosen DCL APK, grants its special permissions, hides `com.wt.launcher3` (`pm enable` then `pm hide`), optionally hides SystemUI (on by default), installs/ensures shared root watchdog `vad.dashing.rootsvc` from assets (storage + accessibility), uninstalls leftover `vad.dashing.usbmount`, sets its own directBootAware wallpaper (bundled picture, black, or a user image in device-protected storage), and optionally hides iottube, iFlytek, `com.mengbo.speechclient`, and the electronic manual. Always hides `android.car.usb.handler` too: with a stick attached at boot its `UsbHostManagementActivity` opens on top of DCL HOME and never closes — the black screen at DCL launch (logcat 2026-11-15). Root: prefer rootsvc (`script.run` / typed boot commands); long scripts and fallback use `MbDaemonChannel` (§3.4). Dealer mode does **not** hide or disable rootsvc. While `/sdcard/dcl_dealer.flag` exists, `BootReceiver` skips boot fixups. Boot unlock (old launcher + hidden SystemUI) goes through rootsvc `usb.unlock` or fallback `UnlockUsb`. Reboots at the end. JDK-only script tests: `bash tools/dcl_install/test.sh`. See [docs/SYSTEMUI_A9_DISABLE_RU.md](docs/SYSTEMUI_A9_DISABLE_RU.md), [docs/ROOT_SERVICE_A9_RU.md](docs/ROOT_SERVICE_A9_RU.md).
 - `tools/dclwm/` (`build.ps1`, `dclwm.dex`, `src/`) — root window helper for the DCL launcher on A9. `mb_daemon` starts `app_process`; DCL sends `LIST` / `RESIZE` / `MINIMIZE` / `DISMISS` on the abstract socket `dclwm`. See [docs/DCL_WINDOW_HELPER_RU.md](docs/DCL_WINDOW_HELPER_RU.md).
 - `tools/hu_rescue/` (`Запуск.cmd`, `Проверка без записи.cmd`, `start.ps1`, `hu_rescue.ps1`, `ИНСТРУКЦИЯ.md`, `gpt_2026-10-20/`, `gpt_2026-10-14/`, `platform-tools/`) — A10 HU recovery over the debug UART (Windows PowerShell 5.1, auto-detects CP210x/CH340/CH9102/FT232/PL2303 at 921600): boot-stage watcher, diagnostics, ADB/Wi-Fi/USB recovery, LK fastboot, GPT repair (move `userdata`, rebuild one copy from the other, reference tables from 20.10 and 14.10 dumps), partition write from a USB stick, `-DryRun`. GPT is rebuilt from the tables on disk, as in `:dataresize`. See [tools/hu_rescue/ИНСТРУКЦИЯ.md](tools/hu_rescue/ИНСТРУКЦИЯ.md) and [docs/HEAD_UNITS_DEVICE_NOTES_RU.md](docs/HEAD_UNITS_DEVICE_NOTES_RU.md) §2.1, §6.4–6.5.
 - `tools/winpatch/` (`build_p6.py`, `src/`, `patches/`, `certs/`, `scripts/`) — reproducible builder, Java helper sources (`AAWindowPatch.java`, `WindowSurface.java`), smali overlays, and AOSP platform test-key certificates for the patched `AndroidAuto_p6.apk` and `CarPlayView_p6.apk` bundled in `:winpatch`. See [docs/LAUNCHER_WINDOW_AA_CARPLAY_RU.md](docs/LAUNCHER_WINDOW_AA_CARPLAY_RU.md) §7.8, §8.
 - `tools/tbox_external_api_pair.py` — pair with External HTTP API and smoke-check (`/v1/health`, catalog+`voiceAliasesRu`, signals, automations, safe `actions/invoke`, automations/run probe). Stdlib only. Default host `192.168.1.128:8765`. Optional `--run-automation <id|name>` for real RunNow. Manual token: Settings → API → «Создать токен», then put `accessToken` into `~/.tbox_external_api_token.json` and use `--check-only`. See [docs/EXTERNAL_API_USER_GUIDE_RU.md](docs/EXTERNAL_API_USER_GUIDE_RU.md).
+- `tools/tbox_crt_did_probe.py` — read 16-bit DIDs from the TBox CRT module over UDP (read-only GetDid cmd `0x47`, frames built like `TboxProtocol.fillHeader`/`xorSum`). Stdlib only. Default `192.168.225.1:50047`; default DIDs `0x220` (Remote Mode gate in the car's VP image), `0x232` (same flag in the other `6F7E…` image, kept for cross-check), `0x33`, `0xE6`, `0x233`, `0x234`, or `--did <hex>`. Needs a network path to the TBox (HU usb0 / RNDIS on the PC); with the bench TBox in `PID_7252` (CDC ECM) there is none from a Windows PC. See [docs/TBOX_REMOTE_CONTROL_RU.md](docs/TBOX_REMOTE_CONTROL_RU.md) §4.1.
+- `tools/vp_did_map.py` — map VP DIDs to the CAN frames of the TBox private bus straight from `TBOX_VP.bin` (`--image`): DID → frame index → CAN-ID, byte/bit position, length; `--did 220`, `--frame 4d`, `--dump-frames`, `--dump-dids`. Finds the three ROM tables by structure (DID records `0x48` B, frame records `0x68` B, 0-terminated DID lists); in the car's `21DA…` image (`JX65_CL` 2022) DID `0x220` = byte 0 bits 4–5 of frame `0x4d` = CAN-ID `0xBF`; in the 2025 `JX65_EX` image (`uds_core_file-*.mot` S-record, assembled to `.bin`, ROM address = file offset + `0x10000` → pass `--base 0x10000`) `0x220` = byte 7 bits 6–10 of frame `0x50` = CAN-ID `0xB3` — the binding is firmware-specific, re-run the tool on the image of the actual block. FF8 at frame `+0x24` is a search hint only (frames `0x1a`/`0x33` of `JX65_EX` carry other data there). Stdlib only, read-only; tests `python tools/test_vp_did_map.py` (synthetic image, incl. frames without FF8 and `--base`). See [docs/TBOX_REMOTE_CONTROL_RU.md](docs/TBOX_REMOTE_CONTROL_RU.md) §4.1.
 
 ### Voice APK (`:voice`)
 
@@ -87,6 +93,7 @@ Piper TTS + Vosk STT models are **not** in git. `assemble*` downloads them via G
 ```
 ./gradlew :voice:fetchTtsModel :voice:fetchSttModel   # optional manual
 ./gradlew :voice:assembleDebug
+./gradlew :voice:assembleRelease
 ./gradlew :voice:testDebugUnitTest
 ```
 
@@ -99,17 +106,44 @@ Separate app **TBox MQTT** (`vad.dashing.mqtt`): External API → user MQTT brok
 ```
 ./gradlew :mqtt:testDebugUnitTest
 ./gradlew :mqtt:assembleDebug
+./gradlew :mqtt:assembleRelease
 ```
+
+### App Store APK (`:store`)
+
+Separate app **Dashing Store** (`vad.dashing.store`): catalog and sideload installer for ecosystem + third-party APKs. Primary: Yandex Disk AppStore (`https://disk.yandex.ru/d/KDaHLxbFtPAjYA`, `/release/apps/…` / `/dev/apps/…`). Mirror: Mail.ru Cloud (`https://cloud.mail.ru/public/o49B/3BR5ZvGXA`, same layout; Store falls back Yandex→Mail.ru). Plan: [docs/APP_STORE_PLAN_RU.md](docs/APP_STORE_PLAN_RU.md). Versions: `store/build.gradle.kts` + [store/Changelog.dm](store/Changelog.dm) (bump `versionCode` on every Disk publish). APK file name is `store-<version>-<ru|en>-<debug|release>.apk`; the catalog id stays `tbox-store`. Catalog sections (chips) and client-side paging (10 per page); card files from `apps/<id>/files/` save to `Download/<folder>/` on download. Catalog CLI: `tools/build_apps_catalog.py`. Windows GUI writes both Yandex Disk and Mail.ru sync folders (Yandex is the source; Mail.ru is brought to the same tree, obsolete files removed): `tools/appstore_manager/` (`Запуск.cmd`, [ИНСТРУКЦИЯ.md](tools/appstore_manager/ИНСТРУКЦИЯ.md)).
+
+```
+./gradlew :store:testRuDebugUnitTest
+./gradlew :store:assembleRuDebug
+./gradlew :store:assembleEnDebug
+./gradlew :store:assembleRuRelease
+./gradlew :store:assembleEnRelease
+python tools/test_appstore_catalog.py
+```
+
+Product flavors `ru` / `en` (UI language). Catalog apps may publish both
+`flavor: "ru"` and `flavor: "en"` in `version.json`; the Store UI lets the user
+pick which APK language to download (global default + per-app). The Store itself
+is catalog entry `tbox-store` and self-updates from that card (banner + Get/Update;
+no Open/Uninstall for self). Catalog `installMode: phone` (e.g. `:phone` /
+`vad.dashing.tbox.phone`) shows a QR + «Save to Downloads» and never installs on
+the HU. Per-app `changelog.ru.txt` / `changelog.en.txt` load on the detail card
+(Windows manager tab «Changelog»). Seed merges `tbox-store` / `phone` into
+existing `catalog.meta.json` — publish new Store APKs like any other app
+(`tools/appstore_manager/ИНСТРУКЦИЯ.md`).
+
 ### Data Resize APK (`:dataresize`) and `:adbcore`
 
 Separate app **Расширение /data** (`vad.dashing.dataresize`) for A10 HUs: moves `userdata` to the unpartitioned eMMC tail and grows it, with live progress. Root via localhost ADB + `su`. Design and bench results: [docs/HEAD_UNITS_DEVICE_NOTES_RU.md](docs/HEAD_UNITS_DEVICE_NOTES_RU.md) §6.6–6.8.
 
-`:adbcore` is an Android library with the ADB client (`AdbProtocol`, `AdbConnection`, `AdbAuthKeys`, `AdbTransport`, `AdbEndpoints`, `AdbShellResults`; package `vad.dashing.tbox.adb`), shared by `:app`, `:dataresize`, `:usbaudio`, `:fwunlock`, and `:winpatch`.
+`:adbcore` is an Android library with the ADB client (`AdbProtocol`, `AdbConnection`, `AdbAuthKeys`, `AdbTransport`, `AdbEndpoints`, `AdbShellResults`; package `vad.dashing.tbox.adb`), shared by `:app`, `:dataresize`, `:usbaudio`, `:fwunlock`, `:winpatch`, and `:store` (per-app `speed` compile button).
 
 ```
 ./gradlew :adbcore:testDebugUnitTest
 ./gradlew :dataresize:testDebugUnitTest
 ./gradlew :dataresize:assembleDebug
+./gradlew :dataresize:assembleRelease
 ```
 
 ### USB Audio APK (`:usbaudio`)
@@ -119,6 +153,7 @@ Separate app **USB-аудио ГУ** (`vad.dashing.usbaudio`) for A10 HUs: the p
 ```
 ./gradlew :usbaudio:testDebugUnitTest
 ./gradlew :usbaudio:assembleDebug
+./gradlew :usbaudio:assembleRelease
 ```
 
 ### Firewall Unlock APK (`:fwunlock`)
@@ -128,6 +163,7 @@ Separate app **Файрвол ГУ** (`vad.dashing.fwunlock`) for A10 HUs: perma
 ```
 ./gradlew :fwunlock:testDebugUnitTest
 ./gradlew :fwunlock:assembleDebug
+./gradlew :fwunlock:assembleRelease
 ```
 
 ### Window Patch APK (`:winpatch`)
@@ -137,6 +173,7 @@ Separate app **AA/CarPlay окна ГУ** (`vad.dashing.winpatch`) for A10 HUs: 
 ```
 ./gradlew :winpatch:testDebugUnitTest
 ./gradlew :winpatch:assembleDebug
+./gradlew :winpatch:assembleRelease
 ```
 
 ### Mengbo Camera Preview Test APK (`:camview`)
@@ -145,16 +182,37 @@ Separate diagnostic/test app **Тест камер ГУ (Mengbo)** (`vad.dashing
 
 ```
 ./gradlew :camview:assembleDebug
+./gradlew :camview:assembleRelease
+```
+
+### Shared root service (`:rootsvc`) and `:rootclient`
+
+Separate app **TBox Root** (`vad.dashing.rootsvc`) for A9 HUs: Accessibility + `BOOT_COMPLETED` watchdog arms `mb_daemon` once per boot to start a root `app_process` daemon on abstract socket `vad.dashing.rootsvc` (JSON line protocol v1, package-name allowlist, `script.run`, `helper.ensure`, `wm.*`). Client library: pure Java under `shared/rootsvc/` (DCL copies as-is) and Gradle module `:rootclient`. `:camd` / `:camdbench` call rootsvc first and fall back to `MbDaemonChannel`. Docs and DCL guide: [docs/ROOT_SERVICE_A9_RU.md](docs/ROOT_SERVICE_A9_RU.md). `tools/dcl_install` installs the watchdog from assets and prefers it for boot fixups / short root scripts; legacy `tools/usb_mount` removed. Monitor Settings → System shows the Root-служба card. A10, Dashing Store catalog card — follow-up PRs.
+
+```
+./gradlew :rootclient:assembleDebug
+./gradlew :rootsvc:testDebugUnitTest
+./gradlew :rootsvc:assembleDebug
+./gradlew :rootsvc:assembleRelease
 ```
 
 ### Camera window app (`:camd`)
 
-Separate app **Камеры ГУ** (`vad.dashing.camd`). Plan and done/not-done: [docs/CAMD_RU.md](docs/CAMD_RU.md). A9 camera facts: [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md). The window service draws one overlay per camera from the app process. A root executable `camd_grab` reads `libais_client.so` and writes ARGB under `/data/local/tmp`. Local API `127.0.0.1:8770` (`8766` is TBox MQTT): `OPEN`, `CLOSE <id>`, `CLOSE`. Inputs 4/5/8/9 stop `AVMapp` until the last of those windows closes. `qcarcam_test` remains the 20 s probe only. Car result on 10 Nov 2026: clean frames from inputs 4 and 5 arrive only after `AVMapp` is stopped, and `qcarcam_test` does not put them on screen. The new window is not checked on the car yet. Recording, reverse-gear auto-open, and the TBox/DCL buttons are still later.
+Separate app **Камеры ГУ** (`vad.dashing.camd`). Plan and done/not-done: [docs/CAMD_RU.md](docs/CAMD_RU.md). A9 camera facts: [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md). The window service draws one overlay per camera from the app process. A root executable `camd_grab` (via rootsvc `helper.ensure`, fallback `mb_daemon`) reads `libais_client.so` and writes UYVY under `/mnt/camd-ram`. Local API `127.0.0.1:8770` (`8766` is TBox MQTT): `OPEN`, `CLOSE <id>`, `CLOSE`. Inputs 4/5/8/9 stop `AVMapp` until the last of those windows closes. `qcarcam_test` remains the 20 s probe only. Car result on 10 Nov 2026: clean frames from inputs 4 and 5 arrive only after `AVMapp` is stopped, and `qcarcam_test` does not put them on screen. The new window is not checked on the car yet. Recording, reverse-gear auto-open, and the TBox/DCL buttons are still later.
 
 ```
 ./gradlew :camd:testDebugUnitTest
 ./gradlew :camd:assembleDebug
 ./gradlew :camd:assembleRelease
+```
+
+### HU CPU benchmark (`:camdbench`)
+
+Separate test app **Нагрузка ГУ** (`vad.dashing.camdbench`, `arm64-v8a`; named «Тест нагрузки камер» before 1.3.0) for A/B CPU measurements of the HU: per-core load, all processes, threads of our apps (`vad.dashing.*`), the DCL launcher and `dclwm` with their cpuset / allowed cores / per-core time, and — when `:camd` takes part — dashcam fps and grabber copy time. A root sampler `camdbench_sampler` (started through rootsvc `script.run`, fallback `mb_daemon`) reads `/proc`, core frequencies, temperatures; the app writes `report.txt` / `summary.tsv` / raw data to `Download/camdbench/` and compares two runs on screen. Actual recording fps is measured from segments finished during the run. Procedure and report format: [docs/CAMDBENCH_RU.md](docs/CAMDBENCH_RU.md).
+
+```
+./gradlew :camdbench:testDebugUnitTest
+./gradlew :camdbench:assembleRelease
 ```
 
 ### Git branches

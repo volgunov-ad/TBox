@@ -3,7 +3,6 @@ package vad.dashing.dclinstall;
 import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -15,6 +14,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /** What is already in place for DCL, read from the head unit without root. */
 final class DclStatus {
@@ -36,18 +36,18 @@ final class DclStatus {
         this.detail = detail;
     }
 
+    private static String logged;
+
     static List<DclStatus> collect(Context context) {
         PackageManager packages = context.getPackageManager();
         List<DclStatus> rows = new ArrayList<DclStatus>();
-        boolean dealer = new File(InstallPlan.DEALER_FLAG).isFile();
-        rows.add(row("Визит к дилеру включён", dealer, false,
-                dealer ? "работает штатный лаунчер; выключите режим здесь же" : ""));
-        String version = versionName(packages, InstallPlan.DCL_PACKAGE);
+        String version = DclPackages.dclVersion(packages);
         boolean installed = version != null;
         boolean nativeUnlock = InstallPlan.hasNativeUnlock(version);
         rows.add(row("Лаунчер DCL установлен", installed, false, installed ? version : "файл ещё не выбран или не поставлен"));
-        rows.add(row("Лаунчер сам подключает флешки", nativeUnlock && installed, false,
-                nativeUnlock ? "" : "нужен лаунчер 0.8.2+, отдельная программа берётся с галочки ниже"));
+        if (nativeUnlock) {
+            rows.add(row("Лаунчер сам подключает флешки", true, false, ""));
+        }
         rows.add(row("Кнопка HOME открывает DCL", isHome(packages), false, ""));
         rows.add(row("Геолокация", permission(packages, "android.permission.ACCESS_FINE_LOCATION")
                 && permission(packages, "android.permission.ACCESS_COARSE_LOCATION"), false, ""));
@@ -67,72 +67,71 @@ final class DclStatus {
                 secureContains(context, "enabled_notification_listeners", InstallPlan.DCL_NOTIFICATION), bootPending));
         rows.add(afterBoot("Служба специальных возможностей", accessibility(context), bootPending));
         rows.add(wallpaperRow(context));
-        rows.add(usbRow(packages, nativeUnlock));
+        rows.add(rootsvcRow(packages));
+        rows.add(usbLeftoverRow(packages, nativeUnlock));
         rows.add(row("Штатный лаунчер скрыт", hidden(packages, InstallPlan.LAUNCHER), false, ""));
+        rows.add(row("Обработчик USB скрыт", hidden(packages, InstallPlan.USB_HANDLER), false, ""));
         rows.add(row("System UI скрыт", hidden(packages, InstallPlan.SYSTEMUI), true, ""));
         rows.add(row("IoT Tube скрыт", hidden(packages, InstallPlan.IOTTUBE), true, ""));
         rows.add(row("Голосовой помощник скрыт", hidden(packages, InstallPlan.VOICE), true, ""));
         rows.add(row("Клиент голоса скрыт", hidden(packages, InstallPlan.SPEECH_CLIENT), true, ""));
         rows.add(row("Электронное руководство скрыто", hidden(packages, InstallPlan.MANUAL), true, ""));
-        rows.add(row("Обработчик USB скрыт", hidden(packages, InstallPlan.USB_HANDLER), true, ""));
+        logIfChanged(rows);
         return rows;
     }
 
-    /** With launcher 0.8.2+ the sticks program is a spare for old launchers only, so it is optional. */
-    private static DclStatus usbRow(PackageManager packages, boolean nativeUnlock) {
-        if (nativeUnlock) {
-            boolean present = usbPackage(packages) != null;
-            return row("Программа флешек (запасная)", !present, true,
-                    present ? "установлена, можно снести: `adb uninstall vad.dashing.usbmount`"
-                            : "не нужна: подключает лаунчер 0.8.2+");
+    private static void logIfChanged(List<DclStatus> rows) {
+        StringBuilder key = new StringBuilder();
+        for (int i = 0; i < rows.size(); i++) {
+            DclStatus item = rows.get(i);
+            key.append(item.title).append(item.done).append(item.unknown).append(item.detail).append('\n');
         }
-        return row("Программа флешек", usbReady(packages), false, usbDetail(packages));
-    }
-
-    private static boolean usbReady(PackageManager packages) {
-        PackageInfo info = usbPackage(packages);
-        if (info == null || info.applicationInfo == null) return false;
-        return (info.applicationInfo.flags & ApplicationInfo.FLAG_STOPPED) == 0;
-    }
-
-    private static String usbDetail(PackageManager packages) {
-        PackageInfo info = usbPackage(packages);
-        if (info == null) return "не установлена";
-        if (info.applicationInfo != null
-                && (info.applicationInfo.flags & ApplicationInfo.FLAG_STOPPED) != 0) {
-            return "установлена, но не запускается после загрузки";
+        String text = key.toString();
+        if (text.equals(logged)) return;
+        logged = text;
+        for (int i = 0; i < rows.size(); i++) {
+            DclStatus item = rows.get(i);
+            Log.i(TAG, (item.unknown ? "unknown " : item.done ? "ok " : "no ") + item.title);
         }
-        return info.versionName == null ? "" : info.versionName;
     }
 
-    private static PackageInfo usbPackage(PackageManager packages) {
+    private static DclStatus rootsvcRow(PackageManager packages) {
+        PackageInfo info = packageInfo(packages, InstallPlan.ROOTSVC);
+        if (info == null) {
+            return row("Root-служба", false, false, "не установлена; ставится вместе с DCL");
+        }
+        String detail = info.versionName == null ? InstallPlan.ROOTSVC : info.versionName;
+        return row("Root-служба", true, false, detail);
+    }
+
+    /** Leftover UsbMount is optional noise; install/setup uninstalls it. */
+    private static DclStatus usbLeftoverRow(PackageManager packages, boolean nativeUnlock) {
+        boolean present = packageInfo(packages, InstallPlan.USB_MOUNT) != null;
+        if (!present) {
+            return row("Старая программа флешек", true, true,
+                    nativeUnlock ? "не нужна" : "удалена");
+        }
+        return row("Старая программа флешек", false, true,
+                "ещё установлена; кнопка «Удалить программу флешек» внизу");
+    }
+
+    private static PackageInfo packageInfo(PackageManager packages, String name) {
         try {
-            return packages.getPackageInfo("vad.dashing.usbmount", 0);
+            return packages.getPackageInfo(name, 0);
         } catch (PackageManager.NameNotFoundException e) {
             return null;
         }
     }
 
     private static DclStatus row(String title, boolean done, boolean optional, String detail) {
-        Log.i(TAG, (done ? "ok " : "no ") + title);
         return new DclStatus(title, done, false, optional, detail);
     }
 
     private static DclStatus state(String title, Boolean done) {
         if (done == null) {
-            Log.i(TAG, "unknown " + title);
             return new DclStatus(title, false, true, false, "не удалось проверить");
         }
         return row(title, done.booleanValue(), false, "");
-    }
-
-    private static String versionName(PackageManager packages, String packageName) {
-        try {
-            PackageInfo info = packages.getPackageInfo(packageName, 0);
-            return info.versionName == null ? "" : info.versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            return null;
-        }
     }
 
     private static boolean isHome(PackageManager packages) {
@@ -156,22 +155,42 @@ final class DclStatus {
                 == PackageManager.PERMISSION_GRANTED) {
             return false;
         }
-        String script = "#!/system/bin/sh\n"
-                + "pm grant " + context.getPackageName() + " " + OP_READ
-                + " > /sdcard/dcl_appops_grant.txt 2>&1\n"
-                + "echo EXIT:$? >> /sdcard/dcl_appops_grant.txt\n"
-                + "rm -f \"$0\" " + InstallPlan.AUTORUN + " " + InstallPlan.FLAG + "\n"
-                + "setprop " + InstallPlan.PROP + " ''\n";
+        long waitLock = System.currentTimeMillis() + 20_000L;
+        boolean acquired = false;
+        while (System.currentTimeMillis() < waitLock) {
+            if (RootRun.tryAcquire(RootRun.OWNER_APPOPS, SystemClock.elapsedRealtime(),
+                    BootReceiver.currentBootId(context))) {
+                acquired = true;
+                break;
+            }
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException interrupted) {
+                return false;
+            }
+        }
+        if (!acquired) {
+            Log.i(TAG, "appops grant skipped, root busy");
+            return false;
+        }
+        String script = InstallPlan.appOpsGrantScript(context.getPackageName());
         try {
             new File("/sdcard/dcl_appops_grant.txt").delete();
-            MbDaemon.run(script, MbDaemon.INSTALL_BODY);
+            RootExec.armShort(context, script, MbDaemon.APPOPS_BODY, 15_000L);
             long deadline = System.currentTimeMillis() + 15000L;
             File result = new File("/sdcard/dcl_appops_grant.txt");
             while (System.currentTimeMillis() < deadline && !result.isFile()) {
                 Thread.sleep(300);
             }
-            Log.i(TAG, "appops grant " + (result.isFile() ? "done" : "timeout"));
+            boolean done = result.isFile();
+            Log.i(TAG, "appops grant " + (done ? "done" : "timeout"));
+            if (!done && new File(MbDaemon.APPOPS_BODY).isFile()) {
+                new File(MbDaemon.APPOPS_BODY).delete();
+                RootRun.release();
+                Log.i(TAG, "appops grant released, script never finished");
+            }
         } catch (Exception e) {
+            RootRun.release();
             Log.i(TAG, "appops grant " + e);
         }
         return true;
@@ -179,9 +198,6 @@ final class DclStatus {
 
     private static Boolean appOp(String name) {
         String text = command("appops", "get", "--user", "0", InstallPlan.DCL_PACKAGE, name);
-        String flat = text.replace('\n', ' ');
-        if (flat.length() > 180) flat = flat.substring(0, 180);
-        Log.i(TAG, name + " [" + flat + "]");
         if (text.contains("Security") || text.length() == 0) return null;
         if (text.contains("allow")) return Boolean.TRUE;
         return Boolean.FALSE;
@@ -189,13 +205,27 @@ final class DclStatus {
 
     private static String command(String... args) {
         try {
-            Process process = new ProcessBuilder(args).redirectErrorStream(true).start();
-            InputStream in = process.getInputStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[256];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            process.waitFor();
+            final Process process = new ProcessBuilder(args).redirectErrorStream(true).start();
+            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Thread reader = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        InputStream in = process.getInputStream();
+                        byte[] buf = new byte[256];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }, "dcl-cmd");
+            reader.setDaemon(true);
+            reader.start();
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroy();
+                return "";
+            }
+            reader.join(1000);
             return new String(out.toByteArray(), "UTF-8");
         } catch (Exception e) {
             return "";
@@ -261,6 +291,6 @@ final class DclStatus {
      * These packages are part of the A9 firmware and are not uninstalled.
      */
     private static boolean hidden(PackageManager packages, String packageName) {
-        return versionName(packages, packageName) == null;
+        return DclPackages.hidden(packages, packageName);
     }
 }

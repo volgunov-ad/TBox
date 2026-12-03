@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vad.dashing.tbox.ACC_CRUISE_WIDGET_DATA_KEY
+import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
+import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVH_WIDGET_DATA_KEY
 import vad.dashing.tbox.CRUISE_STATUS_WIDGET_DATA_KEY
 import vad.dashing.tbox.DAY_NIGHT_THEME_WIDGET_DATA_KEY
@@ -37,6 +39,7 @@ import vad.dashing.tbox.FRONT_LEFT_SEAT_HEAT_VENT_SINGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.FRONT_RIGHT_SEAT_HEAT_VENT_SINGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.AUTOMATION_TRIGGER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_KEEP_AVM_WIDGET_DATA_KEY
+import vad.dashing.tbox.CAMD_RECORDER_SOS_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_WIDGET_DATA_KEY
 import vad.dashing.tbox.GNSS_DEBUG_WIDGET_DATA_KEY
 import vad.dashing.tbox.HDC_WIDGET_DATA_KEY
@@ -173,6 +176,8 @@ fun controlAppearanceKindForDataKey(dataKey: String): ControlAppearanceKind {
         MIRROR_ADJUST_MODE_WIDGET_DATA_KEY,
         // Fold has no on-state; only inactive colors are painted (transparent bg by default).
         MIRROR_FOLD_WIDGET_DATA_KEY,
+        ANDROID_NAV_BACK_WIDGET_DATA_KEY,
+        ANDROID_NAV_HOME_WIDGET_DATA_KEY,
         ACC_CRUISE_WIDGET_DATA_KEY,
         CRUISE_STATUS_WIDGET_DATA_KEY,
         ROAD_MATCH_MAP_WIDGET_DATA_KEY,
@@ -180,6 +185,7 @@ fun controlAppearanceKindForDataKey(dataKey: String): ControlAppearanceKind {
         AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
         CAMD_KEEP_AVM_WIDGET_DATA_KEY,
         CAMD_RECORDER_WIDGET_DATA_KEY,
+        CAMD_RECORDER_SOS_WIDGET_DATA_KEY,
         -> ControlAppearanceKind.Climate
 
         EPB_PARK_LAMP_WIDGET_DATA_KEY,

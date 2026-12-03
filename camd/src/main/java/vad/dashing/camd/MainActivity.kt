@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -39,17 +41,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import vad.dashing.camd.ui.theme.CamdTheme
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -57,6 +56,13 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import vad.dashing.camd.ui.theme.CamdTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -73,18 +79,53 @@ class MainActivity : ComponentActivity() {
         if (granted) startService(Intent(this, CamdService::class.java))
     }
 
+    private fun exportDir(): File {
+        val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
+        } else {
+            Environment.getExternalStorageDirectory().absolutePath + "/Download"
+        }
+        return File(base, "camd").also { it.mkdirs() }
+    }
+
+    private fun writeFileToDownloads(relativeName: String, json: String): Boolean {
+        val file = File(exportDir(), relativeName)
+        return try {
+            file.writeText(json, Charsets.UTF_8)
+            file.isFile
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private val exportFile = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
             Thread {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val name = "${CamdBackup.FILE_PREFIX}_$stamp.json"
                 val json = controller.exportSettings()
-                val ok = runCatching {
-                    contentResolver.openOutputStream(uri)?.use { stream ->
-                        stream.write(json.toByteArray(Charsets.UTF_8))
-                    } != null
-                }.getOrDefault(false)
-                controller.setMessage(if (ok) "Экспорт сохранён: $uri" else "Не удалось записать файл")
+                controller.setMessage(
+                    if (writeFileToDownloads(name, json)) "Экспорт сохранён: /sdcard/Download/camd/$name"
+                    else "Не удалось записать файл"
+                )
+            }.start()
+        }
+    }
+
+    private val exportPresetsFile = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            Thread {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val name = "${CamdBackup.PRESETS_FILE_PREFIX}_$stamp.json"
+                val json = controller.exportPresets()
+                controller.setMessage(
+                    if (writeFileToDownloads(name, json)) "Экспорт пресетов сохранён: /sdcard/Download/camd/$name"
+                    else "Не удалось записать файл"
+                )
             }.start()
         }
     }
@@ -115,6 +156,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val importPresetsFile = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            Thread {
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        stream.bufferedReader().readText()
+                    }
+                }.getOrNull()
+                if (text == null) {
+                    controller.setMessage("Не удалось прочитать файл")
+                    return@Thread
+                }
+                val summary = controller.importPresets(text)
+                controller.setMessage(
+                    if (summary == null) {
+                        "Файл не распознан: нужен JSON пресетов «Камеры ГУ» версии 1"
+                    } else {
+                        "Импорт пресетов: ${summary.userPresets}+${summary.builtinPresets}"
+                    }
+                )
+            }.start()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -136,7 +203,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        recorder = CamdRuntime.recorder ?: RecorderController(applicationContext, CamdRuntime.windows(this))
+        recorder = CamdRuntime.recorder(this)
         accessibilityHelper = AccessibilityAutoGrant(
             windows = CamdRuntime.windows(this),
             onGranted = { runOnUiThread { refreshAccessibilityStatus() } },
@@ -169,6 +236,12 @@ class MainActivity : ComponentActivity() {
                         onRecorderFolder = recorder::setFolder,
                         onRecorderQuota = recorder::setQuota,
                         onRecorderInput = recorder::toggleInput,
+                        onRecorderSosFolder = recorder::setSosFolder,
+                        onRecorderSosPrevious = recorder::setSosPrevious,
+                        onRecorderSegmentSec = recorder::setSegmentSec,
+                        onRecorderFpsDivisor = recorder::setFpsDivisor,
+                        onRecorderEmergencySave = { recorder.requestEmergencySave() },
+                        onRecorderRepair = { recorder.requestSegmentRepair() },
                         onInput = controller::setInput,
                         onX = controller::setX,
                         onY = controller::setY,
@@ -185,6 +258,7 @@ class MainActivity : ComponentActivity() {
                         onLensReset = controller::resetLens,
                         onOpenAsIs = controller::openAsIs,
                         onClose = controller::close,
+                        onCloseAll = controller::closeAll,
                         onOpenPreset = controller::openPreset,
                         onClosePreset = controller::closeCamera,
                         onEditPreset = controller::startEditPreset,
@@ -212,11 +286,10 @@ class MainActivity : ComponentActivity() {
                         onCancelEditPreset = controller::cancelEditPreset,
                         onShowCloseButton = controller::setShowCloseButton,
                         onTapToClose = controller::setTapToClose,
-                        onExport = {
-                            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                            exportFile.launch("${CamdBackup.FILE_PREFIX}_$stamp.json")
-                        },
+                        onExport = { exportFile.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
                         onImport = { importFile.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
+                        onExportPresets = { exportPresetsFile.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
+                        onImportPresets = { importPresetsFile.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
                         onKeepAvm = controller::setKeepAvmStopped,
                     )
                     if (showPrompt) {
@@ -230,6 +303,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::controller.isInitialized) controller.setVisible(true)
+    }
+
+    override fun onStop() {
+        if (::controller.isInitialized) controller.setVisible(false)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -329,7 +412,7 @@ data class CamdUiState(
     val keepAvmStopped: Boolean = false,
     val showCloseButton: Boolean = true,
     val tapToClose: Boolean = false,
-    val message: String = "Окно откроется после «Открыть». Записи пока нет.",
+    val message: String = "",
     val status: String = "",
     val log: String = ""
 )
@@ -344,8 +427,21 @@ class CamdController(
     private val io = Executors.newSingleThreadExecutor()
     private val previewHandler = Handler(Looper.getMainLooper())
     private var previewRunnable: Runnable? = null
+
+    /** Polling only while the screen is visible: each pass spawns getprop and re-reads prefs. */
+    @Volatile
+    private var visible = true
+    private val pollWake = Object()
     private val poll = Thread {
         while (!Thread.currentThread().isInterrupted) {
+            if (!visible) {
+                try {
+                    synchronized(pollWake) { pollWake.wait(5_000) }
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                continue
+            }
             if (!_state.value.busy) {
                 // All displayed settings are re-read every second so changes made
                 // elsewhere (TBox Monitor AVM toggle, import, another UI instance)
@@ -383,6 +479,11 @@ class CamdController(
 
     init {
         refreshSettings()
+    }
+
+    fun setVisible(value: Boolean) {
+        visible = value
+        if (value) synchronized(pollWake) { pollWake.notifyAll() }
     }
 
     fun shutdown() {
@@ -499,7 +600,7 @@ class CamdController(
                 it.copy(
                     busy = false,
                     keepAvmStopped = actual,
-                    message = result,
+                    message = CamdUiText.describeResult(result),
                     status = status,
                 )
             }
@@ -592,7 +693,7 @@ class CamdController(
         val message = if (result.contains("overlay_permission")) {
             "Не удалось выдать показ поверх других окон."
         } else {
-            result
+            CamdUiText.describeResult(result)
         }
         _state.update {
             it.copy(busy = false, message = message, status = status, log = log)
@@ -610,7 +711,18 @@ class CamdController(
             val status = windows.status()
             val log = engine.logTail()
             _state.update {
-                it.copy(busy = false, message = result, status = status, log = log)
+                it.copy(busy = false, message = CamdUiText.describeResult(result), status = status, log = log)
+            }
+        }
+    }
+
+    fun closeAll() {
+        io.execute {
+            _state.update { it.copy(busy = true, message = "Закрываю все окна…") }
+            val result = windows.closeAll()
+            val status = windows.status()
+            _state.update {
+                it.copy(busy = false, message = CamdUiText.describeResult(result), status = status)
             }
         }
     }
@@ -811,6 +923,14 @@ class CamdController(
         return summary
     }
 
+    fun exportPresets(): String = windows.exportPresets()
+
+    fun importPresets(text: String): CamdPresetsImportSummary? {
+        val summary = windows.importPresets(text)
+        if (summary != null) refreshSettings()
+        return summary
+    }
+
     fun setMessage(text: String) {
         _state.update { it.copy(message = text) }
     }
@@ -828,6 +948,12 @@ private fun CamdScreen(
     onRecorderFolder: (String) -> Unit,
     onRecorderQuota: (Int) -> Unit,
     onRecorderInput: (Int) -> Unit,
+    onRecorderSosFolder: (String) -> Unit,
+    onRecorderSosPrevious: (Int) -> Unit,
+    onRecorderSegmentSec: (Int) -> Unit,
+    onRecorderFpsDivisor: (Int) -> Unit,
+    onRecorderEmergencySave: () -> Unit,
+    onRecorderRepair: () -> Unit,
     onInput: (Int) -> Unit,
     onX: (Float) -> Unit,
     onY: (Float) -> Unit,
@@ -844,6 +970,7 @@ private fun CamdScreen(
     onLensReset: () -> Unit,
     onOpenAsIs: () -> Unit,
     onClose: () -> Unit,
+    onCloseAll: () -> Unit,
     onOpenPreset: (String) -> Unit,
     onClosePreset: (Int) -> Unit,
     onEditPreset: (CamdPreset) -> Unit,
@@ -873,6 +1000,8 @@ private fun CamdScreen(
     onTapToClose: (Boolean) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onExportPresets: () -> Unit,
+    onImportPresets: () -> Unit,
     onKeepAvm: (Boolean) -> Unit,
 ) {
     // Fixed header: title and tab row stay visible while the content scrolls.
@@ -919,6 +1048,7 @@ private fun CamdScreen(
                 onLensReset = onLensReset,
                 onOpenAsIs = onOpenAsIs,
                 onClose = onClose,
+                onCloseAll = onCloseAll,
             )
             CamdTab.SETTINGS -> SettingsTab(
                 state = state,
@@ -935,6 +1065,12 @@ private fun CamdScreen(
                 onFolder = onRecorderFolder,
                 onQuota = onRecorderQuota,
                 onInput = onRecorderInput,
+                onSosFolder = onRecorderSosFolder,
+                onSosPrevious = onRecorderSosPrevious,
+                onSegmentSec = onRecorderSegmentSec,
+                onFpsDivisor = onRecorderFpsDivisor,
+                onEmergencySave = onRecorderEmergencySave,
+                onRepair = onRecorderRepair,
             )
             CamdTab.PRESETS -> PresetsTab(
                 state = state,
@@ -969,19 +1105,22 @@ private fun CamdScreen(
                 onSavePreset = onSavePreset,
                 onCancelEditPreset = onCancelEditPreset,
             )
-            CamdTab.BACKUP -> BackupTab(onExport = onExport, onImport = onImport)
+            CamdTab.BACKUP -> BackupTab(
+                onExport = onExport,
+                onImport = onImport,
+                onExportPresets = onExportPresets,
+                onImportPresets = onImportPresets,
+            )
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        // Diagnostics (raw command results, service status, grabber log tail) live
-        // on the Cameras tab only; other tabs keep plain feedback messages.
-        val showMessage = state.tab == CamdTab.CAMERAS || !state.message.startsWith("state=")
-        if (showMessage) {
+        // Diagnostics (service status, grabber log tail) live on the Cameras tab only.
+        if (state.message.isNotBlank()) {
             Text(state.message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         }
         if (state.tab == CamdTab.CAMERAS) {
             if (state.status.isNotBlank()) {
                 Text(
-                    state.status,
+                    CamdUiText.describeStatus(state.status),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1060,8 +1199,10 @@ private fun CamerasTab(
     onLensReset: () -> Unit,
     onOpenAsIs: () -> Unit,
     onClose: () -> Unit,
+    onCloseAll: () -> Unit,
 ) {
     val input = remember(state.inputId) { CamdSources.camera(state.inputId) }
+    val openIds = remember(state.status) { CamdUiText.openWindowIds(state.status) }
     Text(
         "Одно окно на камеру. Одиночное нажатие плитки в TBox Monitor открывает его, двойное закрывает. " +
             "Повторное открытие только двигает окно.",
@@ -1076,9 +1217,21 @@ private fun CamerasTab(
             FilterChip(
                 selected = camera.id == state.inputId,
                 onClick = { onInput(camera.id) },
-                label = { Text(camera.title, style = MaterialTheme.typography.labelLarge) }
+                label = {
+                    Text(
+                        if (camera.id in openIds) "● ${camera.title}" else camera.title,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                },
             )
         }
+    }
+    if (openIds.isNotEmpty()) {
+        Text(
+            "● — окно этой камеры сейчас на экране",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     if (input?.heldByAvm == true && !state.keepAvmStopped) {
         Text(
@@ -1121,6 +1274,9 @@ private fun CamerasTab(
         }
         Button(onClick = onClose, enabled = !state.busy) {
             Text("Закрыть выбранную", style = MaterialTheme.typography.labelLarge)
+        }
+        Button(onClick = onCloseAll, enabled = !state.busy && openIds.isNotEmpty()) {
+            Text("Закрыть все", style = MaterialTheme.typography.labelLarge)
         }
     }
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -1185,8 +1341,15 @@ private fun RecorderTab(
     onFolder: (String) -> Unit,
     onQuota: (Int) -> Unit,
     onInput: (Int) -> Unit,
+    onSosFolder: (String) -> Unit,
+    onSosPrevious: (Int) -> Unit,
+    onSegmentSec: (Int) -> Unit,
+    onFpsDivisor: (Int) -> Unit,
+    onEmergencySave: () -> Unit,
+    onRepair: () -> Unit,
 ) {
     var showFolderDialog by remember { mutableStateOf(false) }
+    var showSosFolderDialog by remember { mutableStateOf(false) }
     val internalPath = remember(recorderState.folder) {
         recorderState.folder.startsWith("/sdcard") ||
             recorderState.folder.startsWith("/data") ||
@@ -1195,7 +1358,7 @@ private fun RecorderTab(
     SettingSwitch(
         checked = recorderState.enabled,
         enabled = true,
-        title = if (recorderState.recording) {
+        title = if (recorderState.runState == RecorderController.RunState.RECORDING) {
             "● Идёт запись"
         } else {
             "Видеорегистратор"
@@ -1210,6 +1373,15 @@ private fun RecorderTab(
         },
         onCheckedChange = onToggle,
     )
+    // Results of the switch, SOS and repair show right under it: the tab is long and the
+    // bottom of it is usually off screen when the button is pressed.
+    if (recorderState.message.isNotBlank()) {
+        Text(
+            recorderState.message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
     Text(
         "Пока включён регистратор, штатный AVM принудительно отключён: его нельзя включить " +
             "ни здесь, ни из TBox Monitor, ни командой — до выключения записи.",
@@ -1293,29 +1465,167 @@ private fun RecorderTab(
         }
     }
     val quotaText = "Максимальный размер видео, ГБ (сейчас ${recorderState.quotaGb} ГБ)"
+    // Local text so the field can be emptied while typing; only a valid number is saved
+    // (clamped to 1–512 by the controller, which then resets the text to the saved value).
+    var quotaInput by remember(recorderState.quotaGb) { mutableStateOf(recorderState.quotaGb.toString()) }
     OutlinedTextField(
-        value = recorderState.quotaGb.toString(),
-        onValueChange = { raw -> raw.toIntOrNull()?.let(onQuota) },
+        value = quotaInput,
+        onValueChange = { raw ->
+            val digits = raw.filter { it.isDigit() }.take(4)
+            quotaInput = digits
+            digits.toIntOrNull()?.takeIf { it > 0 }?.let(onQuota)
+        },
         label = { Text(quotaText) },
+        supportingText = if (quotaInput.toIntOrNull()?.takeIf { it > 0 } == null) {
+            { Text("Введите число от 1 до 512") }
+        } else {
+            null
+        },
+        isError = quotaInput.toIntOrNull()?.takeIf { it > 0 } == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
         enabled = !recorderState.enabled,
         modifier = Modifier.fillMaxWidth(),
     )
+    Text(
+        "Длина сегмента",
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RecorderFiles.SEGMENT_OPTIONS_MS.forEach { optionMs ->
+            val sec = (optionMs / 1000L).toInt()
+            FilterChip(
+                selected = recorderState.segmentSec == sec,
+                onClick = { onSegmentSec(sec) },
+                enabled = !recorderState.enabled,
+                label = {
+                    Text(
+                        if (sec % 60 == 0) "${sec / 60} мин" else "$sec сек",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                },
+            )
+        }
+    }
+    Text(
+        "Частота записи",
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RecorderFps.DIVISORS.forEach { divisor ->
+            FilterChip(
+                selected = recorderState.fpsDivisor == divisor,
+                onClick = { onFpsDivisor(divisor) },
+                enabled = !recorderState.enabled,
+                label = {
+                    Text(
+                        "${RecorderFps.label(divisor)} кадр/с",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                },
+            )
+        }
+    }
+    Text(
+        "Короткие сегменты надёжнее при обрыве питания: незакрытый ролик теряется целиком. " +
+            "Изменение применяется с нового сегмента и только при выключенной записи.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
     Text(
-        "Занято ${recorderState.usedBytes / (1024 * 1024)} МБ из ${recorderState.quotaGb} ГБ. " +
-            "Сегменты по 30 секунд (crash-safe moov), при превышении квоты старейшие удаляются. " +
+        "Аварийное сохранение",
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        "Кнопка или команда REC SOS мгновенно закрывает текущие ролики и копирует их вместе с " +
+            "предыдущими в отдельную папку. Копии не удаляются ротацией квоты.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        "Папка сохранения",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        recorderState.sosFolder.ifBlank { "не выбрана" },
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (recorderState.sosFolder.isBlank()) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+    )
+    Button(onClick = { showSosFolderDialog = true }) {
+        Text("Выбрать папку сохранения", style = MaterialTheme.typography.labelLarge)
+    }
+    Text(
+        "Предыдущих файлов (0–5, для всех камер)",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        (0..5).forEach { count ->
+            FilterChip(
+                selected = recorderState.sosPrevious == count,
+                onClick = { onSosPrevious(count) },
+                label = { Text(count.toString(), style = MaterialTheme.typography.labelLarge) },
+            )
+        }
+    }
+    Button(
+        onClick = onEmergencySave,
+        enabled = recorderState.runState == RecorderController.RunState.RECORDING && !recorderState.sosRunning,
+    ) {
+        Text(
+            if (recorderState.sosRunning) "Сохраняю…" else "Аварийно сохранить",
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    Text(
+        "Восстановление битых роликов",
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        "Если питание пропало посреди сегмента, ролик остался без индекса и не открывается. " +
+            "Кнопка находит такие файлы в папке записи и пересобирает их в играбельные: " +
+            "настройки кодирования берутся из целого ролика той же камеры, поэтому заранее " +
+            "запишите хотя бы один целый. Пишущийся сейчас сегмент не трогается.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Button(onClick = onRepair, enabled = !recorderState.repairRunning) {
+        Text(
+            if (recorderState.repairRunning) "Восстанавливаю…" else "Восстановить битые",
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    Text(
+        "Занято ${String.format(Locale.US, "%.1f", recorderState.usedBytes / 1_000_000_000.0)} ГБ " +
+            "из ${recorderState.quotaGb} ГБ. " +
+            "Сегменты по ${recorderState.segmentSec} сек (moov пишется при закрытии), при превышении квоты старейшие удаляются. " +
+            "${RecorderFps.label(recorderState.fpsDivisor)} кадр/с, ${RecorderFps.bitRateLabel(recorderState.fpsDivisor)} Мбит/с на камеру; " +
+            "без открытого окна камеры граббер копирует только записываемые кадры. " +
             "Запись идёт с коррекциями камеры (вкладка «Камеры»), без поворотов и вырезок пресетов.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (recorderState.message.isNotBlank()) {
-        Text(
-            recorderState.message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
     if (showFolderDialog) {
         RecorderFolderDialog(
             initial = recorderState.folder,
@@ -1323,6 +1633,16 @@ private fun RecorderTab(
             onPicked = { path ->
                 onFolder(path)
                 showFolderDialog = false
+            },
+        )
+    }
+    if (showSosFolderDialog) {
+        RecorderFolderDialog(
+            initial = recorderState.sosFolder,
+            onDismiss = { showSosFolderDialog = false },
+            onPicked = { path ->
+                onSosFolder(path)
+                showSosFolderDialog = false
             },
         )
     }
@@ -1388,10 +1708,19 @@ private fun RecorderFolderDialog(
     var current by remember {
         mutableStateOf(initial.takeIf { it.isNotBlank() }?.let { File(it) } ?: File("/sdcard"))
     }
-    val directories = remember(current) {
-        current.listFiles()?.filter { it.isDirectory && it.canRead() }?.sortedBy { it.name.lowercase() } ?: emptyList()
+    // Listing a slow USB stick must not freeze the dialog: read off the main thread.
+    val directories by produceState(initialValue = emptyList<File>(), current) {
+        value = withContext(Dispatchers.IO) {
+            current.listFiles()?.filter { it.isDirectory && it.canRead() }?.sortedBy { it.name.lowercase() }
+                ?: emptyList()
+        }
+    }
+    val storageRoots by produceState(initialValue = emptyList<File>()) {
+        value = withContext(Dispatchers.IO) { roots() }
     }
     var newFolderName by remember { mutableStateOf("") }
+    // Cleared on every navigation — the message belongs to the directory it failed in.
+    var createError by remember(current) { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Папка для записи") },
@@ -1402,12 +1731,19 @@ private fun RecorderFolderDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (createError.isNotBlank()) {
+                    Text(
+                        createError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (current.absolutePath != "/") {
                     TextButton(onClick = { current = current.parentFile ?: current }) {
                         Text(".. наверх", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                roots().forEach { root ->
+                storageRoots.forEach { root ->
                     if (root.absolutePath != current.absolutePath) {
                         TextButton(onClick = { current = root }) {
                             Text("→ ${root.absolutePath}", style = MaterialTheme.typography.labelLarge)
@@ -1438,6 +1774,8 @@ private fun RecorderFolderDialog(
                             if (created.mkdirs() || created.isDirectory) {
                                 current = created
                                 newFolderName = ""
+                            } else {
+                                createError = "Не удалось создать «$name» в ${current.absolutePath}: нет прав на запись или имя недопустимо"
                             }
                         }
                     }) {
@@ -1509,7 +1847,7 @@ private fun SettingsTab(
         checked = state.keepAvmStopped,
         enabled = !state.busy,
         title = "Держать штатный AVM отключенным",
-        description = "Штатный AVM выключается сразу и остаётся выключенным после перезагрузки. " +
+        description = "Штатный AVM выключается сразу, а после перезагрузки — через 5 с после старта. " +
             "Выключение опции закрывает сырые окна и сразу включает его.",
         onCheckedChange = onKeepAvm,
     )
@@ -1765,19 +2103,34 @@ private fun PresetsTab(
 private fun BackupTab(
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onExportPresets: () -> Unit,
+    onImportPresets: () -> Unit,
 ) {
     Text(
-        "Экспорт/импорт: коррекции всех камер (включая тилт), все пресеты (свои и изменённые встроенные) " +
-            "и режим AVM одним JSON-файлом.",
+        "Экспорт/импорт пресетов: свои и изменённые встроенные пресеты одним JSON-файлом. " +
+            "Коррекции, окна и режим AVM не переносятся.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onExportPresets) {
+            Text("Экспорт пресетов", style = MaterialTheme.typography.labelLarge)
+        }
+        Button(onClick = onImportPresets) {
+            Text("Импорт пресетов", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    Text(
+        "Полный бэкап: коррекции всех камер (включая тилт), все пресеты и режим AVM одним JSON-файлом.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onExport) {
-            Text("Экспорт", style = MaterialTheme.typography.labelLarge)
+            Text("Экспорт всего", style = MaterialTheme.typography.labelLarge)
         }
         Button(onClick = onImport) {
-            Text("Импорт", style = MaterialTheme.typography.labelLarge)
+            Text("Импорт всего", style = MaterialTheme.typography.labelLarge)
         }
     }
 }

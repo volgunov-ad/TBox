@@ -45,6 +45,7 @@ import vad.dashing.tbox.resolvePanelBackgroundColor
 import vad.dashing.tbox.resolvePanelBackgroundImageRelPath
 import vad.dashing.tbox.FloatingDashboardViewModelFactory
 import vad.dashing.tbox.MainScreenPanelConfig
+import vad.dashing.tbox.PanelLiveEditGate
 import vad.dashing.tbox.MainScreenPanelInterestIds
 import vad.dashing.tbox.MainScreenPagePanelMountPlan
 import vad.dashing.tbox.PanelCollapseEdge
@@ -56,6 +57,8 @@ import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.SharedMediaControlService
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
+import vad.dashing.tbox.AndroidNavActions
+import vad.dashing.tbox.isAndroidNavWidgetDataKey
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.HVAC_SYNC_WIDGET_DATA_KEY
@@ -170,6 +173,8 @@ fun MainScreenDashboardPanel(
         settingsViewModel.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val mainScreenPanelsLayoutSnapEnabled by
         settingsViewModel.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
+    val mainScreenPanelsLiveEditEnabled by
+        settingsViewModel.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val layoutSnapDp = normalizePanelLayoutSnapDp(mainScreenPanelsLayoutSnapDp)
     val layoutSnapStepPx = with(density) { layoutSnapDp.dp.toPx() }
     val effectiveLayoutSnapStepPx =
@@ -219,7 +224,7 @@ fun MainScreenDashboardPanel(
     var isResizingMode by remember { mutableStateOf(false) }
     var pendingMusicSelection by remember(panel.id) { mutableStateOf<Pair<Int, String>?>(null) }
     var pendingSeatHeatVentVariant by remember(panel.id) { mutableStateOf<Pair<Int, Int>?>(null) }
-    val canManipulatePanel = isEditMode && showDialogForIndex == null
+    val canManipulatePanel = isEditMode && mainScreenPanelsLiveEditEnabled && showDialogForIndex == null
     val latestWidgetConfigs by rememberUpdatedState(widgetConfigs)
     val collapseAfterTapScope = rememberCoroutineScope()
     var collapseAfterTapJob by remember(panel.id) { mutableStateOf<Job?>(null) }
@@ -263,6 +268,14 @@ fun MainScreenDashboardPanel(
                 isResizingMode = false
                 showDialogForIndex = null
             }
+        }
+    }
+    LaunchedEffect(mainScreenPanelsLiveEditEnabled) {
+        if (isEditMode != PanelLiveEditGate.whileEnabled(mainScreenPanelsLiveEditEnabled, isEditMode)) {
+            isEditMode = false
+            isDraggingMode = false
+            isResizingMode = false
+            showDialogForIndex = null
         }
     }
     LaunchedEffect(pendingMusicSelection, panel.id) {
@@ -355,6 +368,7 @@ fun MainScreenDashboardPanel(
     val collapseEdgeLatest by rememberUpdatedState(collapseEdge)
     val collapseDelaySecLatest by rememberUpdatedState(panel.collapseOnTileTapDelaySec)
     val isEditModeLatest by rememberUpdatedState(isEditMode)
+    val mainScreenPanelsLiveEditEnabledLatest by rememberUpdatedState(mainScreenPanelsLiveEditEnabled)
     val notifyPanelTileTap = remember(panel.id, settingsViewModel, collapseAfterTapScope) {
         {
             if (!isEditModeLatest &&
@@ -572,7 +586,7 @@ fun MainScreenDashboardPanel(
             buttonBindingsActive = !effectiveCollapsed && !isEditMode,
             onWidgetClick = { index ->
                 val cfg = widgetConfigs.getOrNull(index)
-                if (isEditMode && !isDraggingMode && !isResizingMode) {
+                if (isEditMode && mainScreenPanelsLiveEditEnabledLatest && !isDraggingMode && !isResizingMode) {
                     if (windowMode) {
                         WindowModeUiGuard.toastEditingBlocked(context)
                     } else {
@@ -658,6 +672,8 @@ fun MainScreenDashboardPanel(
                     launchAppFromWidget(context, cfg, settingsViewModel)
                 } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
                     openAppListDialog(context)
+                } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
+                    AndroidNavActions.perform(context, cfg.dataKey)
                 } else if (
                     panel.clickAction &&
                     cfg != null &&
@@ -670,9 +686,15 @@ fun MainScreenDashboardPanel(
                 if (windowMode) {
                     WindowModeUiGuard.toastEditingBlocked(context)
                 } else {
-                    isEditMode = !isEditMode
-                    isDraggingMode = false
-                    isResizingMode = false
+                    val next = PanelLiveEditGate.afterLongPress(
+                        mainScreenPanelsLiveEditEnabledLatest,
+                        isEditModeLatest,
+                    )
+                    if (next != isEditMode) {
+                        isEditMode = next
+                        isDraggingMode = false
+                        isResizingMode = false
+                    }
                 }
             },
             onMusicSelectedPlayerChange = { index, selectedPackage ->

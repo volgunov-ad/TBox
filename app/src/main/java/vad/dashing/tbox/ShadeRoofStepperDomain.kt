@@ -7,7 +7,8 @@ import vad.dashing.tbox.mbcan.BodyComfortDomain
  *
  * Live read is percent 0…100 (step 10). Write scale is 1…11 via
  * [BodyComfortDomain.percentToWrite]. Tilt is never written; a tilted roof is
- * treated as 10 % for ± only so the next step leaves tilt.
+ * treated as 10 % for ± so the next step leaves tilt, and as open enough for
+ * a center tap (closes to 0 %).
  */
 object ShadeRoofStepperDomain {
     const val MIN_PERCENT = 0
@@ -72,4 +73,19 @@ object ShadeRoofStepperDomain {
         pendingPercent == null && isUnknownDisplay(busRaw)
 
     fun writeValue(percent: Int): Int = BodyComfortDomain.percentToWrite(snapPercent(percent))
+
+    /**
+     * Center-tap target: fully closed (0 %) opens to 100 %; anything at least
+     * slightly open closes to 0 %.
+     *
+     * "Slightly open" is the same snapped display percent as the label and ±
+     * ([displayPercent] > 0). Sunroof tilt (raw 12/102 with [allowTilt]) uses
+     * the 10 % step base, so the tap closes and never writes tilt. An unknown
+     * read with no pending preview normalizes to 0 % and opens. A pending
+     * preview wins over the bus, same as ±.
+     */
+    fun centerTogglePercent(pendingPercent: Int?, busRaw: Int?, allowTilt: Boolean): Int {
+        val current = snapPercent(displayPercent(pendingPercent, busRaw, allowTilt))
+        return if (current > MIN_PERCENT) MIN_PERCENT else MAX_PERCENT
+    }
 }

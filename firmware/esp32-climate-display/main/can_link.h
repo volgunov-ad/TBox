@@ -15,6 +15,8 @@ typedef struct {
 
 esp_err_t can_link_start(void);
 
+esp_err_t can_link_send(uint32_t id, const uint8_t *data, uint8_t dlc);
+
 bool can_link_pop(twai_message_t *msg, uint32_t timeout_ms);
 
 void can_link_get_stats(can_link_stats_t *out_stats);

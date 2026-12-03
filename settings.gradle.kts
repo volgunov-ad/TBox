@@ -32,4 +32,7 @@ include(":fwunlock")
 include(":winpatch")
 include(":camview")
 include(":camd")
- 
+include(":camdbench")
+include(":store")
+include(":rootclient")
+include(":rootsvc")

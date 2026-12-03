@@ -3,12 +3,14 @@
 esp32-climate-display (Waveshare ESP32-S3-Touch-LCD-7, второй CAN платы через
 USB-C и трансивер SN65HVD230, режим listen-only).
 
-Модель кадра повторяет декод приложения (CanFramesProcess.kt, CAN-выгрузка TBox):
-  0x52F  заданная температура климата, байт 5 = °C x 4, 0 = невалидно;
-         сетка 0.5 °C => сырые значения кратны 2 (16.0 °C = 64, 30.0 °C = 120).
+Модель кадра повторяет декод приложения (CanFramesProcess.kt):
+  0x52F  b5 = левая уставка °C x 4 (0 = невалидно);
+         b6 = правая °C x 8, либо 1/2 = echo SYNC (выкл/вкл), правую не трогает;
+         b0 = вентилятор (старший ниббл 0..7 или F = авто) и направление (младший, здесь 7);
+         b1 = флаги: 0x01 рециркуляция, 0x20 A/C, 0x80 задний обогрев.
 
-Прошивка разбирает только 0x52F; прочие известные ID машина (и этот скрипт в
-режиме --discovery) посылает для проверки лога "new CAN id" в can_map.
+--discovery один раз шлёт пример каждого разобранного ID (страница CAR на экране)
+и неизвестный 0x5EE, чтобы в логе появился "new CAN id".
 
 Транспорты (только stdlib):
   --mock              печатать кадры в консоль, без железа
@@ -27,21 +29,51 @@ import sys
 import time
 
 CAN_ID_CLIMATE_SET = 0x52F
-CAN_ID_CLIMATE_SET_BYTE = 5
 CAN_DLC = 8
 TEMP_MIN_C10 = 160
 TEMP_MAX_C10 = 300
 DEFAULT_STEP_C10 = 5
 
-DISCOVERY_IDS = [0x100, 0x200, 0x2E9, 0x300, 0x310, 0x430, 0x4E0, 0x501, 0x51B, 0x535, 0x5FF]
+# Примеры с ровными числами для страницы CAR. Байт в байте — как CanFramesProcess.
+DEMO_FRAMES = [
+    (0x430, bytes([0x05, 0x00, 125, 0x00, 50, 0x01, 0xE2, 0x40])),  # 80 км/ч, 12.5 В, 50%, 123456 км
+    (0x502, bytes([0x00, 0x05, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00])),  # 80.0 км/ч точная
+    (0x0FA, bytes([0x0C, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),  # 800 об/мин
+    (0x501, bytes([0x00, 0x00, 184, 0x00, 0x00, 0x00, 0x00, 0x00])),  # ОЖ 90 °C
+    (0x4E0, bytes([0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00])),  # 8.0 л/100
+    (0x530, bytes([0x00, 0x00, 0x01, 0xA4, 0x00, 0x00, 0x00, 0x00])),  # 420 км
+    (0x535, bytes([0x00, 0x00, 0x00, 0x00, 0x00, 124, 70, 0x00])),  # салон 22.0, улица -5.0
+    (0x53A, bytes([0x00, 0x0C, 0x00, 0x28, 0x00, 0x00, 0x00, 0x00])),  # AQI 12/40
+    (0x300, bytes([0x3B, 0x00, 120, 0x00, 0x00, 0x00, 0x00, 0x00])),  # D3 ECO, масло 80
+    (0x305, bytes([90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),  # круиз 90
+    (0x287, bytes([0x00, 0x00, 0x00, 0x00, 0x13, 0x88, 0x00, 0x00])),  # ТО 5000 км
+    (0x2E9, bytes([0x00, 0x00, 10, 0x00, 0x00, 0x00, 0x00, 0x00])),
+    (0x310, bytes([0x00, 0xA0, 0x00, 0xA0, 0x00, 0xA0, 0x00, 0xA0])),  # 10 км/ч ×4
+    (0x51B, bytes([0x00, 0x00, 0x00, 90, 90, 90, 90, 90])),  # шина 30 °C, 2.50 бар
+    (0x0C4, bytes([0x80, 0x0F, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00])),  # руль 1.0°, скорость 15
+    (0x394, bytes([0x00, 0x00, 0x80, 0x9F, 0x00, 0x00, 0x00, 0x00])),  # эхо 10.0°
+    (0x392, bytes([0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00])),  # левый поворот
+    (0x391, bytes([0x48, 0x00, 0xC8, 0x00, 0x00, 0x00, 0x00, 0x00])),  # дверь открыта
+    (0x393, bytes([0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),  # ручник
+    (0x4F0, bytes([0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),  # EPB apply
+    (0x313, bytes([0x04, 0x9B, 0x04, 0x9B, 0x01, 0x00, 0x00, 0x00])),  # ESP 10 км/ч, тормоз
+    (0x316, bytes([0x04, 0x9B, 0x04, 0x9B, 0x00, 0x01, 0x00, 0x00])),
+    (0x490, bytes([0x00, 0x01, 0x21, 0x00, 0x40, 0x00, 0x02, 0xF5])),  # подсветка, яркость 2, цвет 3
+    (0x5C4, bytes([0x00, 0x00, 0x00, 0x00, 0x2B, 0x00, 0x00, 0x00])),  # сиденья H2 / V1
+    (0x5FF, bytes([0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00])),  # стёкла заблокированы
+    (0x5EE, bytes(8)),  # неизвестный ID, только для лога
+]
 
 
-def build_climate_set(temp_c10):
-    raw4 = (int(round(temp_c10 * 10)) * 4) // 10
-    if raw4 <= 0:
+def build_climate_set(celsius, fan_nibble, flags, right):
+    raw4 = int(round(celsius * 4))
+    if raw4 <= 0 or raw4 > 255:
         return None
     data = bytearray(CAN_DLC)
-    data[CAN_ID_CLIMATE_SET_BYTE] = raw4 & 0xFF
+    data[0] = ((fan_nibble & 0x0F) << 4) | 0x07
+    data[1] = flags & 0xFF
+    data[5] = raw4 & 0xFF
+    data[6] = right & 0xFF
     return CAN_ID_CLIMATE_SET, bytes(data), raw4
 
 
@@ -220,20 +252,35 @@ def main():
 
     try:
         if args.discovery:
-            for did in DISCOVERY_IDS:
-                can.send(did, bytes(CAN_DLC))
+            for did, payload in DEMO_FRAMES:
+                can.send(did, payload)
                 sys.stdout.write("discovery 0x%03X\n" % did)
                 time.sleep(0.05)
 
         sent = 0
         while args.frames <= 0 or sent < args.frames:
-            frame = build_climate_set(temp_c10 / 10.0)
+            celsius = temp_c10 / 10.0
+            raw4 = int(round(celsius * 4))
+            fan = 0x0F if sent % 16 == 15 else (sent // 2) % 8
+            flags = 0x20
+            if (sent // 4) % 2 == 0:
+                flags |= 0x01
+            if (sent // 8) % 2 == 0:
+                flags |= 0x80
+            if sent % 10 == 9:
+                right = 0x02 if (sent // 10) % 2 == 0 else 0x01
+            else:
+                right = (raw4 * 2) & 0xFF
+            frame = build_climate_set(celsius, fan, flags, right)
             if frame is None:
-                print("setpoint %.1f C вне диапазона, кадр не послан" % (temp_c10 / 10.0), file=sys.stderr)
+                print("setpoint %.1f C вне диапазона, кадр не послан" % celsius, file=sys.stderr)
                 return 2
             can_id, data, raw4 = frame
             can.send(can_id, data)
-            print("0x%03X b5=%3d setpoint=%.1f C" % (can_id, data[CAN_ID_CLIMATE_SET_BYTE], raw4 / 4.0))
+            print(
+                "0x%03X b0=%02X b1=%02X b5=%3d b6=%02X left=%.1f"
+                % (can_id, data[0], data[1], data[5], data[6], raw4 / 4.0)
+            )
             sent += 1
             if args.value is None:
                 nxt = temp_c10 + direction * step

@@ -13,19 +13,24 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -45,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,6 +85,90 @@ private enum class Elm327Section {
     Connection,
     Diagnostics,
     Pid,
+    Terminal,
+}
+
+private val ELM327_NRC_CONDITIONS = Regex("""(?i)7F\s*[0-9A-F]{2}\s*22""")
+
+@Composable
+fun elm327ErrorText(code: String): String {
+    val trimmed = code.trim()
+    if (ELM327_NRC_CONDITIONS.containsMatchIn(trimmed)) {
+        return stringResource(R.string.elm327_err_conditions)
+    }
+    if (trimmed.startsWith("Bluetooth connect timeout", ignoreCase = true)) {
+        return stringResource(R.string.elm327_err_bt_connect_timeout)
+    }
+    val res = when (trimmed) {
+        "no_device" -> R.string.elm327_err_no_device
+        "not_connected" -> R.string.elm327_err_not_connected
+        "not_elm327" -> R.string.elm327_err_not_elm327
+        "Bluetooth disabled" -> R.string.elm327_err_bt_disabled
+        "bt_off" -> R.string.elm327_status_bt_off
+        "no_permission" -> R.string.elm327_bt_permission_needed
+        "fc_setup_failed" -> R.string.elm327_err_fc_setup_failed
+        "session_open_failed" -> R.string.elm327_err_session_open_failed
+        "read_failed" -> R.string.elm327_err_read_failed
+        "unexpected_response" -> R.string.elm327_err_unexpected_response
+        "truncated_response" -> R.string.elm327_err_truncated_response
+        "no_bitfield" -> R.string.elm327_err_no_bitfield
+        "short_bitfield" -> R.string.elm327_err_short_bitfield
+        "no_monitor_data" -> R.string.elm327_err_no_monitor_data
+        "short_monitor" -> R.string.elm327_err_short_monitor
+        "empty" -> R.string.elm327_err_empty
+        "no hex" -> R.string.elm327_err_no_hex
+        "no_vin_payload" -> R.string.elm327_err_no_vin_payload
+        "dtc_failed" -> R.string.elm327_err_dtc_failed
+        "clear_failed" -> R.string.elm327_err_clear_failed
+        else -> null
+    }
+    return if (res != null) stringResource(res) else trimmed
+}
+
+@Composable
+private fun Elm327SectionBanner(enabled: Boolean, connected: Boolean) {
+    val text = when {
+        !enabled -> stringResource(R.string.elm327_section_disabled)
+        !connected -> stringResource(R.string.elm327_section_not_connected)
+        else -> return
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
+/** Subsection header inside an ELM327 horizontal section (same as ESP Companion). */
+@Composable
+private fun Elm327SectionHeader(
+    text: String,
+    showTopDivider: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    if (showTopDivider) {
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.tboxTitle,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    )
+}
+
+private fun cancelElmDiscovery(context: Context) {
+    val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        return
+    }
+    try {
+        adapter.cancelDiscovery()
+    } catch (_: SecurityException) {
+    }
 }
 
 @Composable
@@ -125,6 +216,7 @@ fun Elm327TabContent(
     val vinLastReadAtMs by ObdRepository.vinLastReadAtMs.collectAsStateWithLifecycle()
     val vinReadEverSucceeded by ObdRepository.vinReadEverSucceeded.collectAsStateWithLifecycle()
     val vinError by ObdRepository.vinError.collectAsStateWithLifecycle()
+    val vinReading by ObdRepository.vinReading.collectAsStateWithLifecycle()
     val diagPackRunning by ObdRepository.diagPackRunning.collectAsStateWithLifecycle()
     val diagPackError by ObdRepository.diagPackError.collectAsStateWithLifecycle()
     val diagPackLastCompletedAtMs by ObdRepository.diagPackLastCompletedAtMs.collectAsStateWithLifecycle()
@@ -172,7 +264,7 @@ fun Elm327TabContent(
         if (diagPackLastCompletedAtMs <= 0L) return@LaunchedEffect
         exportAfterDiagPack = false
         val result = withContext(Dispatchers.IO) {
-            runCatching { ObdDtcExport.writeToDownloads() }
+            runCatching { ObdDtcExport.writeToDownloads(context) }
         }
         if (result.isSuccess) {
             Toast.makeText(
@@ -225,7 +317,10 @@ fun Elm327TabContent(
             filter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        onDispose { context.unregisterReceiver(discoveryReceiver) }
+        onDispose {
+            context.unregisterReceiver(discoveryReceiver)
+            cancelElmDiscovery(context)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -289,13 +384,14 @@ fun Elm327TabContent(
     val statusLabel = when {
         !enabled -> stringResource(R.string.elm327_status_stopped)
         selectedAddress.isBlank() -> stringResource(R.string.elm327_status_no_device)
-        !bluetoothEnabled && status != "enabling_bt" ->
+        status == "no_permission" -> stringResource(R.string.elm327_bt_permission_needed)
+        status == "bt_off" || (!bluetoothEnabled && status != "enabling_bt") ->
             stringResource(R.string.elm327_status_bt_off)
         status == "enabling_bt" -> stringResource(R.string.elm327_status_enabling_bt)
         connected -> stringResource(R.string.elm327_status_connected)
         status == "pairing" -> stringResource(R.string.elm327_status_pairing)
-        status == "connecting" || status == "starting" ->
-            stringResource(R.string.elm327_status_connecting)
+        status == "starting" -> stringResource(R.string.elm327_status_starting)
+        status == "connecting" -> stringResource(R.string.elm327_status_connecting)
         status == "reconnecting" -> stringResource(R.string.elm327_status_reconnecting)
         else -> stringResource(R.string.elm327_status_disconnected)
     }
@@ -330,6 +426,7 @@ fun Elm327TabContent(
                         Elm327Section.Connection -> R.string.elm327_tab_connection
                         Elm327Section.Diagnostics -> R.string.elm327_tab_diagnostics
                         Elm327Section.Pid -> R.string.elm327_tab_pid
+                        Elm327Section.Terminal -> R.string.elm327_tab_terminal
                     },
                 )
             },
@@ -363,13 +460,8 @@ fun Elm327TabContent(
                         enabled = canToggleBluetooth,
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text(
-                        text = stringResource(R.string.elm327_status_title),
-                        style = MaterialTheme.typography.tboxTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    StatusRow(stringResource(R.string.elm327_status_title), statusLabel)
+                    Elm327SectionHeader(stringResource(R.string.elm327_status_title))
+                    StatusRow(stringResource(R.string.elm327_link_status), statusLabel)
                     StatusRow(
                         stringResource(R.string.elm327_bluetooth_title),
                         if (bluetoothEnabled) {
@@ -403,21 +495,21 @@ fun Elm327TabContent(
                     )
                     StatusRow(
                         stringResource(R.string.elm327_last_error),
-                        lastError?.ifBlank { "—" } ?: "—",
+                        lastError?.takeIf { it.isNotBlank() }?.let { elm327ErrorText(it) } ?: "—",
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text(
-                        text = stringResource(R.string.elm327_device_title),
-                        style = MaterialTheme.typography.tboxTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Elm327SectionHeader(stringResource(R.string.elm327_device_title))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { ensureBtPermissionAndRefresh() }) {
-                            Text(stringResource(R.string.elm327_device_refresh))
+                        OutlinedButton(
+                            onClick = rememberWrappedOnClick { ensureBtPermissionAndRefresh() },
+                        ) {
+                            Text(
+                                stringResource(R.string.elm327_device_refresh),
+                                style = MaterialTheme.typography.tboxButton,
+                            )
                         }
-                        Button(
-                            onClick = { ensureScanPermissionsAndScan() },
+                        OutlinedButton(
+                            onClick = rememberWrappedOnClick { ensureScanPermissionsAndScan() },
                             enabled = !scanning,
                         ) {
                             Text(
@@ -428,6 +520,7 @@ fun Elm327TabContent(
                                         R.string.elm327_device_scan
                                     },
                                 ),
+                                style = MaterialTheme.typography.tboxButton,
                             )
                         }
                     }
@@ -436,22 +529,36 @@ fun Elm327TabContent(
                         .sortedBy { it.name.ifBlank { it.address }.lowercase(Locale.US) }
                     if (knownDevices.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.elm327_device_none),
+                            text = stringResource(R.string.elm327_device_list_empty),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            text = stringResource(R.string.elm327_bt_permission_needed),
-                            style = MaterialTheme.typography.tboxCaption,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (!bluetoothEnabled) {
+                            Text(
+                                text = stringResource(R.string.elm327_status_bt_off),
+                                style = MaterialTheme.typography.tboxCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val btConnectMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.BLUETOOTH_CONNECT,
+                            ) != PackageManager.PERMISSION_GRANTED
+                        if (btConnectMissing) {
+                            Text(
+                                text = stringResource(R.string.elm327_bt_permission_needed),
+                                style = MaterialTheme.typography.tboxCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     } else {
                         knownDevices.forEach { device ->
                             val selected = device.address.equals(selectedAddress, ignoreCase = true)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .clickableWithSound(role = Role.RadioButton) {
                                         settingsViewModel.saveElm327DeviceAddressSetting(device.address)
                                     }
                                     .padding(vertical = 4.dp),
@@ -459,9 +566,7 @@ fun Elm327TabContent(
                             ) {
                                 RadioButton(
                                     selected = selected,
-                                    onClick = {
-                                        settingsViewModel.saveElm327DeviceAddressSetting(device.address)
-                                    },
+                                    onClick = null,
                                 )
                                 Column(modifier = Modifier.padding(start = 8.dp)) {
                                     Text(
@@ -472,6 +577,7 @@ fun Elm327TabContent(
                                     Text(
                                         text = device.address,
                                         style = MaterialTheme.typography.tboxCaption,
+                                        fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -487,6 +593,7 @@ fun Elm327TabContent(
                         },
                         singleLine = true,
                         label = { Text(stringResource(R.string.elm327_device_manual_mac)) },
+                        textStyle = MaterialTheme.typography.tboxBody.copy(fontFamily = FontFamily.Monospace),
                         isError = manualMac.isNotEmpty() && !manualMacValid,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -498,12 +605,15 @@ fun Elm327TabContent(
                         )
                     }
                     Button(
-                        onClick = {
+                        onClick = rememberWrappedOnClick {
                             settingsViewModel.saveElm327DeviceAddressSetting(manualMac.uppercase(Locale.US))
                         },
                         enabled = manualMacValid,
                     ) {
-                        Text(stringResource(R.string.elm327_device_use))
+                        Text(
+                            stringResource(R.string.elm327_device_use),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
                     }
 
                     OutlinedTextField(
@@ -519,18 +629,23 @@ fun Elm327TabContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
-                        onClick = { settingsViewModel.saveElm327PairingPinSetting(pinInput) },
+                        onClick = rememberWrappedOnClick {
+                            settingsViewModel.saveElm327PairingPinSetting(pinInput)
+                        },
                         enabled = pinInput.trim() != savedPin,
                     ) {
-                        Text(stringResource(R.string.elm327_pairing_pin_save))
+                        Text(
+                            stringResource(R.string.elm327_pairing_pin_save),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
                     }
 
                 }
                 Elm327Section.Diagnostics -> {
-                    Text(
-                        text = stringResource(R.string.elm327_monitor_section_title),
-                        style = MaterialTheme.typography.tboxTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionBanner(enabled = enabled, connected = connected)
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_monitor_section_title),
+                        showTopDivider = false,
                     )
                     Text(
                         text = stringResource(R.string.elm327_monitor_section_desc),
@@ -539,9 +654,9 @@ fun Elm327TabContent(
                     )
                     val dtcBusy =
                         dtcReading || dtcClearing || discoveryRunning || freezeFrameReading ||
-                            monitorReading || diagPackRunning
+                            monitorReading || diagPackRunning || vinReading
                     Button(
-                        onClick = {
+                        onClick = rememberWrappedOnClick {
                             exportAfterDiagPack = true
                             ObdInterestAggregator.requestDiagPack()
                         },
@@ -554,6 +669,7 @@ fun Elm327TabContent(
                             } else {
                                 stringResource(R.string.elm327_diag_pack_button)
                             },
+                            style = MaterialTheme.typography.tboxButton,
                         )
                     }
                     Text(
@@ -563,13 +679,13 @@ fun Elm327TabContent(
                     )
                     if (diagPackError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_diag_pack_error, diagPackError!!),
-                            style = MaterialTheme.typography.tboxBody,
+                            text = stringResource(R.string.elm327_diag_pack_error, elm327ErrorText(diagPackError!!)),
+                            style = MaterialTheme.typography.tboxCaption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Button(
-                        onClick = { ObdInterestAggregator.requestMonitorStatus() },
+                    OutlinedButton(
+                        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestMonitorStatus() },
                         enabled = enabled && connected && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -579,12 +695,13 @@ fun Elm327TabContent(
                             } else {
                                 stringResource(R.string.elm327_monitor_read_button)
                             },
+                            style = MaterialTheme.typography.tboxButton,
                         )
                     }
                     if (monitorError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_monitor_error, monitorError!!),
-                            style = MaterialTheme.typography.tboxBody,
+                            text = stringResource(R.string.elm327_monitor_error, elm327ErrorText(monitorError!!)),
+                            style = MaterialTheme.typography.tboxCaption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -624,19 +741,14 @@ fun Elm327TabContent(
                         }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text(
-                        text = stringResource(R.string.elm327_dtc_section_title),
-                        style = MaterialTheme.typography.tboxTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Elm327SectionHeader(stringResource(R.string.elm327_dtc_section_title))
                     Text(
                         text = stringResource(R.string.elm327_dtc_desc_note),
                         style = MaterialTheme.typography.tboxCaption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
-                        onClick = { ObdInterestAggregator.requestStoredDtcs() },
+                        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestStoredDtcs() },
                         enabled = enabled && connected && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -646,31 +758,45 @@ fun Elm327TabContent(
                             } else {
                                 stringResource(R.string.elm327_dtc_read_button)
                             },
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestPendingDtcs() },
+                        enabled = enabled && connected && !dtcBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(R.string.elm327_dtc_read_pending_button),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestPermanentDtcs() },
+                        enabled = enabled && connected && !dtcBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(R.string.elm327_dtc_read_permanent_button),
+                            style = MaterialTheme.typography.tboxButton,
                         )
                     }
                     Button(
-                        onClick = { ObdInterestAggregator.requestPendingDtcs() },
+                        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestVin() },
                         enabled = enabled && connected && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(stringResource(R.string.elm327_dtc_read_pending_button))
+                        Text(
+                            if (vinReading) {
+                                stringResource(R.string.elm327_vin_reading)
+                            } else {
+                                stringResource(R.string.elm327_vin_read_button)
+                            },
+                            style = MaterialTheme.typography.tboxButton,
+                        )
                     }
                     Button(
-                        onClick = { ObdInterestAggregator.requestPermanentDtcs() },
-                        enabled = enabled && connected && !dtcBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.elm327_dtc_read_permanent_button))
-                    }
-                    Button(
-                        onClick = { ObdInterestAggregator.requestVin() },
-                        enabled = enabled && connected && !dtcBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.elm327_vin_read_button))
-                    }
-                    Button(
-                        onClick = { ObdInterestAggregator.requestFreezeFrame() },
+                        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestFreezeFrame() },
                         enabled = enabled && connected && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -680,10 +806,11 @@ fun Elm327TabContent(
                             } else {
                                 stringResource(R.string.elm327_ff_read_button)
                             },
+                            style = MaterialTheme.typography.tboxButton,
                         )
                     }
-                    Button(
-                        onClick = { showClearDtcConfirm = true },
+                    OutlinedButton(
+                        onClick = rememberWrappedOnClick { showClearDtcConfirm = true },
                         enabled = enabled && connected && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -693,6 +820,7 @@ fun Elm327TabContent(
                             } else {
                                 stringResource(R.string.elm327_dtc_clear_button)
                             },
+                            style = MaterialTheme.typography.tboxButton,
                         )
                     }
                     val canExportDtc =
@@ -702,11 +830,11 @@ fun Elm327TabContent(
                             freezeFrameReadEverSucceeded ||
                             monitorReadEverSucceeded ||
                             vinReadEverSucceeded
-                    Button(
-                        onClick = {
+                    OutlinedButton(
+                        onClick = rememberWrappedOnClick {
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    runCatching { ObdDtcExport.writeToDownloads() }
+                                    runCatching { ObdDtcExport.writeToDownloads(context) }
                                 }
                                 if (result.isSuccess) {
                                     Toast.makeText(
@@ -726,19 +854,21 @@ fun Elm327TabContent(
                         enabled = canExportDtc && !dtcBusy,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(stringResource(R.string.elm327_dtc_export_button))
+                        Text(
+                            stringResource(R.string.elm327_dtc_export_button),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
                     }
                     if (dtcError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_dtc_error, dtcError!!),
-                            style = MaterialTheme.typography.tboxBody,
+                            text = stringResource(R.string.elm327_dtc_error, elm327ErrorText(dtcError!!)),
+                            style = MaterialTheme.typography.tboxCaption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.elm327_dtc_stored_title),
-                        style = MaterialTheme.typography.tboxBody,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_dtc_stored_title),
+                        showTopDivider = false,
                     )
                     if (dtcLastReadAtMs > 0L) {
                         Text(
@@ -776,10 +906,9 @@ fun Elm327TabContent(
                             }
                         }
                     }
-                    Text(
-                        text = stringResource(R.string.elm327_dtc_pending_title),
-                        style = MaterialTheme.typography.tboxBody,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_dtc_pending_title),
+                        showTopDivider = false,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     if (pendingDtcLastReadAtMs > 0L) {
@@ -793,6 +922,12 @@ fun Elm327TabContent(
                         )
                     }
                     when {
+                        dtcReading -> {
+                            Text(
+                                text = stringResource(R.string.elm327_dtc_reading),
+                                style = MaterialTheme.typography.tboxBody,
+                            )
+                        }
                         !pendingDtcReadEverSucceeded && pendingDtcCodes.isEmpty() -> {
                             Text(
                                 text = stringResource(R.string.elm327_dtc_pending_not_read_yet),
@@ -813,10 +948,9 @@ fun Elm327TabContent(
                         }
                     }
 
-                    Text(
-                        text = stringResource(R.string.elm327_dtc_permanent_title),
-                        style = MaterialTheme.typography.tboxBody,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_dtc_permanent_title),
+                        showTopDivider = false,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     if (permanentDtcLastReadAtMs > 0L) {
@@ -830,6 +964,12 @@ fun Elm327TabContent(
                         )
                     }
                     when {
+                        dtcReading -> {
+                            Text(
+                                text = stringResource(R.string.elm327_dtc_reading),
+                                style = MaterialTheme.typography.tboxBody,
+                            )
+                        }
                         !permanentDtcReadEverSucceeded && permanentDtcCodes.isEmpty() -> {
                             Text(
                                 text = stringResource(R.string.elm327_dtc_permanent_not_read_yet),
@@ -850,16 +990,15 @@ fun Elm327TabContent(
                         }
                     }
 
-                    Text(
-                        text = stringResource(R.string.elm327_vin_section_title),
-                        style = MaterialTheme.typography.tboxBody,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_vin_section_title),
+                        showTopDivider = false,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     if (vinError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_vin_error, vinError!!),
-                            style = MaterialTheme.typography.tboxBody,
+                            text = stringResource(R.string.elm327_vin_error, elm327ErrorText(vinError!!)),
+                            style = MaterialTheme.typography.tboxCaption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -874,6 +1013,12 @@ fun Elm327TabContent(
                         )
                     }
                     when {
+                        vinReading -> {
+                            Text(
+                                text = stringResource(R.string.elm327_vin_reading),
+                                style = MaterialTheme.typography.tboxBody,
+                            )
+                        }
                         !vinReadEverSucceeded -> {
                             Text(
                                 text = stringResource(R.string.elm327_vin_not_read_yet),
@@ -896,10 +1041,9 @@ fun Elm327TabContent(
                         }
                     }
 
-                    Text(
-                        text = stringResource(R.string.elm327_ff_section_title),
-                        style = MaterialTheme.typography.tboxBody,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_ff_section_title),
+                        showTopDivider = false,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Text(
@@ -909,8 +1053,8 @@ fun Elm327TabContent(
                     )
                     if (freezeFrameError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_ff_error, freezeFrameError!!),
-                            style = MaterialTheme.typography.tboxBody,
+                            text = stringResource(R.string.elm327_ff_error, elm327ErrorText(freezeFrameError!!)),
+                            style = MaterialTheme.typography.tboxCaption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -971,10 +1115,10 @@ fun Elm327TabContent(
 
                 }
                 Elm327Section.Pid -> {
-                    Text(
-                        text = stringResource(R.string.elm327_discovery_section_title),
-                        style = MaterialTheme.typography.tboxTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Elm327SectionBanner(enabled = enabled, connected = connected)
+                    Elm327SectionHeader(
+                        stringResource(R.string.elm327_discovery_section_title),
+                        showTopDivider = false,
                     )
                     Text(
                         text = stringResource(R.string.elm327_discovery_section_desc),
@@ -983,8 +1127,8 @@ fun Elm327TabContent(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { ObdInterestAggregator.requestPidDiscovery() },
-                            enabled = enabled && connected && !discoveryRunning && !dtcReading && !dtcClearing && !freezeFrameReading && !monitorReading && !diagPackRunning,
+                            onClick = rememberWrappedOnClick { ObdInterestAggregator.requestPidDiscovery() },
+                            enabled = enabled && connected && !discoveryRunning && !dtcReading && !dtcClearing && !freezeFrameReading && !monitorReading && !diagPackRunning && !vinReading,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(
@@ -993,23 +1137,27 @@ fun Elm327TabContent(
                                 } else {
                                     stringResource(R.string.elm327_discovery_button)
                                 },
+                                style = MaterialTheme.typography.tboxButton,
                             )
                         }
-                        Button(
-                            onClick = {
+                        OutlinedButton(
+                            onClick = rememberWrappedOnClick {
                                 ObdRepository.setDiscoveryError(null)
                                 settingsViewModel.clearElm327PidDiscoveryResult()
                             },
                             enabled = discoveryDone || supportedMode01Pids.isNotEmpty() || discoveryError != null,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(stringResource(R.string.elm327_discovery_reset))
+                            Text(
+                                stringResource(R.string.elm327_discovery_reset),
+                                style = MaterialTheme.typography.tboxButton,
+                            )
                         }
                     }
                     if (discoveryError != null) {
                         Text(
-                            text = stringResource(R.string.elm327_discovery_error, discoveryError!!),
-                            style = MaterialTheme.typography.tboxBody,
+                            text = stringResource(R.string.elm327_discovery_error, elm327ErrorText(discoveryError!!)),
+                            style = MaterialTheme.typography.tboxCaption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -1045,6 +1193,13 @@ fun Elm327TabContent(
                     }
 
                 }
+                Elm327Section.Terminal -> {
+                    RawTerminalSection(
+                        enabled = enabled,
+                        connected = connected,
+                        timeFormat = timeFormat,
+                    )
+                }
             }
         }
     }
@@ -1056,7 +1211,7 @@ fun Elm327TabContent(
             text = { AppAlertDialogText(stringResource(R.string.elm327_dtc_clear_confirm_body)) },
             confirmButton = {
                 TextButton(
-                    onClick = {
+                    onClick = rememberWrappedOnClick {
                         showClearDtcConfirm = false
                         ObdInterestAggregator.requestClearDtcs()
                     },
@@ -1065,7 +1220,7 @@ fun Elm327TabContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDtcConfirm = false }) {
+                TextButton(onClick = rememberWrappedOnClick { showClearDtcConfirm = false }) {
                     AppAlertDialogButtonLabel(stringResource(R.string.action_cancel))
                 }
             },
@@ -1074,12 +1229,341 @@ fun Elm327TabContent(
 }
 
 @Composable
+private fun RawTerminalSection(
+    enabled: Boolean,
+    connected: Boolean,
+    timeFormat: SimpleDateFormat,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val rawLog by ObdRepository.rawLog.collectAsStateWithLifecycle()
+    val rawBusy by ObdRepository.rawBusy.collectAsStateWithLifecycle()
+    var commandInput by rememberSaveable { mutableStateOf("") }
+    var setupSent by rememberSaveable { mutableStateOf(false) }
+    var pendingDangerous by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(connected) {
+        if (!connected) setupSent = false
+    }
+
+    fun sendCommand(cmd: String) {
+        val trimmed = cmd.trim()
+        if (trimmed.isEmpty() || rawBusy) return
+        if (Elm327Protocol.isDangerousTerminalCommand(trimmed)) {
+            pendingDangerous = trimmed
+            return
+        }
+        ObdInterestAggregator.enqueueRawCommand(trimmed)
+        commandInput = ""
+    }
+
+    suspend fun sendSetupSequence() {
+        for (cmd in SETUP_COMMANDS) {
+            ObdInterestAggregator.enqueueRawCommand(cmd)
+            kotlinx.coroutines.delay(250)
+        }
+    }
+
+    Elm327SectionBanner(enabled = enabled, connected = connected)
+    Elm327SectionHeader(
+        stringResource(R.string.elm327_terminal_section_title),
+        showTopDivider = false,
+    )
+    Text(
+        text = stringResource(R.string.elm327_terminal_section_desc),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = rememberWrappedOnClick {
+                setupSent = true
+                scope.launch { sendSetupSequence() }
+            },
+            enabled = enabled && connected && !rawBusy,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                stringResource(R.string.elm327_terminal_setup_button),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+        OutlinedButton(
+            onClick = rememberWrappedOnClick { ObdRepository.clearRawLog() },
+            enabled = rawLog.isNotEmpty(),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                stringResource(R.string.elm327_terminal_clear),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+    }
+    Text(
+        text = stringResource(
+            R.string.elm327_terminal_setup_desc,
+            if (setupSent) {
+                stringResource(R.string.elm327_terminal_setup_done)
+            } else {
+                stringResource(R.string.elm327_terminal_setup_not_done)
+            },
+        ),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (setupSent) {
+        Text(
+            text = stringResource(R.string.elm327_terminal_setup_reset_hint),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    OutlinedButton(
+        onClick = rememberWrappedOnClick {
+            setupSent = false
+            ObdInterestAggregator.requestAdapterReset()
+        },
+        enabled = enabled && connected && !rawBusy,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            stringResource(R.string.elm327_terminal_reset_button),
+            style = MaterialTheme.typography.tboxButton,
+        )
+    }
+
+    McuConfigBlock(enabled = enabled, connected = connected, rawBusy = rawBusy, timeFormat = timeFormat)
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 220.dp)
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items(rawLog.size) { index ->
+            val line = rawLog[index]
+            val isCommand = line.startsWith("> ")
+            Text(
+                text = line,
+                style = MaterialTheme.typography.tboxCaption,
+                fontFamily = FontFamily.Monospace,
+                color = when {
+                    isCommand -> MaterialTheme.colorScheme.primary
+                    line.startsWith("!!") -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(rawLog.size) {
+        if (rawLog.isNotEmpty()) {
+            listState.animateScrollToItem(rawLog.size - 1)
+        }
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = commandInput,
+            onValueChange = { commandInput = it.uppercase(Locale.US) },
+            label = { Text(stringResource(R.string.elm327_terminal_input_label)) },
+            singleLine = true,
+            enabled = enabled && connected && !rawBusy,
+            modifier = Modifier.weight(1f),
+        )
+        Button(
+            onClick = rememberWrappedOnClick { sendCommand(commandInput) },
+            enabled = enabled && connected && !rawBusy && commandInput.isNotBlank(),
+        ) {
+            Text(
+                stringResource(R.string.elm327_terminal_send),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+    }
+    if (rawBusy) {
+        Text(
+            text = stringResource(R.string.elm327_terminal_busy),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Elm327SectionHeader(stringResource(R.string.elm327_terminal_quick_title))
+    quickCommands().forEach { cmd ->
+        OutlinedButton(
+            onClick = rememberWrappedOnClick { sendCommand(cmd.command) },
+            enabled = enabled && connected && !rawBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = cmd.command,
+                    style = MaterialTheme.typography.tboxButton,
+                )
+                Text(
+                    text = cmd.hint,
+                    style = MaterialTheme.typography.tboxCaption,
+                    color = LocalContentColor.current.copy(alpha = 0.75f),
+                )
+            }
+        }
+    }
+    pendingDangerous?.let { command ->
+        AlertDialog(
+            onDismissRequest = { pendingDangerous = null },
+            title = { AppAlertDialogTitle(stringResource(R.string.elm327_terminal_danger_title)) },
+            text = { AppAlertDialogText(stringResource(R.string.elm327_terminal_danger_body, command)) },
+            confirmButton = {
+                TextButton(
+                    onClick = rememberWrappedOnClick {
+                        pendingDangerous = null
+                        ObdInterestAggregator.enqueueRawCommand(command)
+                        commandInput = ""
+                    },
+                ) {
+                    AppAlertDialogButtonLabel(stringResource(R.string.elm327_terminal_danger_send))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = rememberWrappedOnClick { pendingDangerous = null }) {
+                    AppAlertDialogButtonLabel(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+private data class QuickCommand(val command: String, val hint: String)
+
+@Composable
+private fun McuConfigBlock(
+    enabled: Boolean,
+    connected: Boolean,
+    rawBusy: Boolean,
+    timeFormat: SimpleDateFormat,
+) {
+    val mcuConfigBytes by ObdRepository.mcuConfigBytes.collectAsStateWithLifecycle()
+    val mcuConfigReading by ObdRepository.mcuConfigReading.collectAsStateWithLifecycle()
+    val mcuConfigError by ObdRepository.mcuConfigError.collectAsStateWithLifecycle()
+    val mcuConfigLastReadAtMs by ObdRepository.mcuConfigLastReadAtMs.collectAsStateWithLifecycle()
+
+    Elm327SectionHeader(stringResource(R.string.elm327_mcu_config_title))
+    Text(
+        text = stringResource(R.string.elm327_mcu_config_desc),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Button(
+        onClick = rememberWrappedOnClick { ObdInterestAggregator.requestMcuConfig() },
+        enabled = enabled && connected && !rawBusy && !mcuConfigReading,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            stringResource(R.string.elm327_mcu_config_read_button),
+            style = MaterialTheme.typography.tboxButton,
+        )
+    }
+    if (mcuConfigReading) {
+        Text(
+            text = stringResource(R.string.elm327_mcu_config_reading),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    mcuConfigError?.let { err ->
+        Text(
+            text = stringResource(R.string.elm327_mcu_config_error, elm327ErrorText(err)),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    val bytes = mcuConfigBytes
+    if (bytes != null && bytes.isNotEmpty()) {
+        val lastRead = mcuConfigLastReadAtMs
+        if (lastRead > 0L) {
+            Text(
+                text = stringResource(R.string.elm327_mcu_config_read_at, timeFormat.format(java.util.Date(lastRead))),
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val hexGroups = bytes.toHexStringGroups()
+        val asciiLine = bytes.toAsciiLine()
+        Text(
+            text = stringResource(
+                R.string.elm327_mcu_config_size,
+                bytes.size,
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        hexGroups.forEach { row ->
+            Text(
+                text = row,
+                style = MaterialTheme.typography.tboxCaption,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            text = asciiLine,
+            style = MaterialTheme.typography.tboxCaption,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 16 bytes per row, hex pairs space-separated, offset prefix `0000:`. */
+private fun ByteArray.toHexStringGroups(): List<String> =
+    this.toList().chunked(16).mapIndexed { index, chunk ->
+        val offset = "%04X".format(index * 16)
+        val hex = chunk.joinToString(" ") { "%02X".format(it) }
+        "$offset: $hex"
+    }
+
+/** Printable-ASCII view of the bytes (`.` for non-printable). */
+private fun ByteArray.toAsciiLine(): String =
+    this.joinToString("") { b ->
+        val v = b.toInt() and 0xFF
+        if (v in 0x20..0x7E) v.toChar().toString() else "·"
+    }
+
+private val SETUP_COMMANDS = listOf(
+    "ATE0",
+    "ATL0",
+    "ATS0",
+    "ATSP6",
+    "ATSH 74A",
+    "ATCRA 75A",
+    "10 03",
+)
+
+@Composable
+private fun quickCommands(): List<QuickCommand> = listOf(
+    QuickCommand("ATDP", stringResource(R.string.elm327_quick_atdp)),
+    QuickCommand("ATSH 74A", stringResource(R.string.elm327_quick_atsh_74a)),
+    QuickCommand("ATSH 7DF", stringResource(R.string.elm327_quick_atsh_7df)),
+    QuickCommand("10 03", stringResource(R.string.elm327_quick_1003)),
+    QuickCommand("10 01", stringResource(R.string.elm327_quick_1001)),
+    QuickCommand("22 DE AD", stringResource(R.string.elm327_quick_22dead)),
+    QuickCommand("27 03", stringResource(R.string.elm327_quick_2703)),
+    QuickCommand("27 01", stringResource(R.string.elm327_quick_2701)),
+)
+
+@Composable
 private fun DtcCodeRow(dtc: ObdDtc, catalogReady: Boolean) {
     val desc = if (catalogReady) ObdDtcCatalog.description(dtc.code) else null
     Column(modifier = Modifier.padding(vertical = 2.dp)) {
         Text(
             text = dtc.code,
-            style = MaterialTheme.typography.tboxTitle,
+            style = MaterialTheme.typography.tboxBody,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
@@ -1092,10 +1576,9 @@ private fun DtcCodeRow(dtc: ObdDtc, catalogReady: Boolean) {
 
 @Composable
 private fun MonitorStatusBlock(title: String, status: ObdMonitorStatus?) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.tboxBody,
-        color = MaterialTheme.colorScheme.onSurface,
+    Elm327SectionHeader(
+        title,
+        showTopDivider = false,
         modifier = Modifier.padding(top = 8.dp),
     )
     if (status == null) {

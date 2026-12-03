@@ -1,19 +1,25 @@
 package vad.dashing.tbox.automation
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Environment
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import vad.dashing.tbox.CamdServiceStatus
 import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.CarDataRepository
 import vad.dashing.tbox.ForegroundAppMonitor
@@ -28,6 +34,8 @@ import vad.dashing.tbox.SharedMediaControlService
 import vad.dashing.tbox.TboxRepository
 import vad.dashing.tbox.TripTelemetryRepository
 import vad.dashing.tbox.Wheels
+import vad.dashing.tbox.esp.EspBleRelayChannel
+import vad.dashing.tbox.esp.EspBleRelayIds
 import vad.dashing.tbox.esp.EspCompanionRepository
 import vad.dashing.tbox.location.GeoDisplayRepository
 import vad.dashing.tbox.location.LocIndicatorState
@@ -40,6 +48,8 @@ import vad.dashing.tbox.mbcan.MbCanSeatModeState
 import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.trip.TripRepository
+import vad.dashing.tbox.utils.HuTemperatureInfo
+import vad.dashing.tbox.utils.SystemMetricsReader
 
 class AutomationSignalProvider(
     private val scope: CoroutineScope,
@@ -131,10 +141,11 @@ internal fun espMaskBitFlow(mask: Flow<Int>, bit: Int): Flow<AutomationSignalVal
         AutomationSignalValue.State(if ((value and (1 shl bit)) != 0) "on" else "off")
     }.withAvailability(EspCompanionRepository.connected)
 
-/** Bit 0 of a per-id mask map; index picks the paired board from `bleStatus.relays`. */
+/** One mask bit of one paired board. A blank id is not an index lookup. */
 internal fun espRelayMaskMapBitFlow(
     masks: Flow<Map<String, Int>>,
-    index: Int,
+    relayId: String?,
+    channel: Int,
 ): Flow<AutomationSignalValue> =
     combine(
         masks,
@@ -142,10 +153,16 @@ internal fun espRelayMaskMapBitFlow(
         EspCompanionRepository.connected,
     ) { maskMap, relays, connected ->
         if (!connected) return@combine AutomationSignalValue.Unavailable
-        val id = relays.getOrNull(index)?.id
-            ?: return@combine AutomationSignalValue.Unavailable
-        val value = maskMap[id] ?: 0
-        AutomationSignalValue.State(if ((value and 1) != 0) "on" else "off")
+        val id = EspBleRelayIds.normalize(relayId)
+        if (id.isEmpty() || !EspBleRelayChannel.inRange(channel)) {
+            return@combine AutomationSignalValue.Unavailable
+        }
+        if (relays.none { it.id.equals(id, ignoreCase = true) }) {
+            return@combine AutomationSignalValue.Unavailable
+        }
+        val value = maskMap[id] ?: return@combine AutomationSignalValue.Unavailable
+        val closed = EspBleRelayChannel.isClosed(value, channel)
+        AutomationSignalValue.State(if (closed) "on" else "off")
     }
 
 /**
@@ -362,6 +379,150 @@ internal fun platformHeadrestFlow(): Flow<AutomationSignalValue> {
             PlatformAudioRepository.stopObserving()
         }
     }.distinctUntilChanged()
+}
+
+/**
+ * °C from the same thermal zones as the Info «Устройство» block and the temperature widgets.
+ * [HuTemperatureInfo] drops CPU/GPU on Android 10 (no `cpuss-*` / `gpu-usr` zones).
+ * A missing or unreadable zone is [AutomationSignalValue.Unavailable].
+ * Polled at [HuTemperatureInfo.SAMPLE_PERIOD_MS], and the first sample is immediate.
+ */
+internal fun huTemperatureCelsius(
+    reading: HuTemperatureInfo.Reading,
+    signal: AutomationSignalId,
+): Float? = when (signal) {
+    AutomationSignalId.HU_SOC_TEMPERATURE -> reading.socCelsius
+    AutomationSignalId.HU_CPU_TEMPERATURE -> reading.cpuCelsius
+    AutomationSignalId.HU_GPU_TEMPERATURE -> reading.gpuCelsius
+    else -> null
+}
+
+internal fun huTemperatureSignalValue(celsius: Float?): AutomationSignalValue =
+    celsius?.toDouble()?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+internal fun huTemperatureFlow(
+    signal: AutomationSignalId,
+    read: () -> HuTemperatureInfo.Reading = {
+        HuTemperatureInfo.read(AutomationSignalCatalog.headUnitMode)
+    },
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        emit(huTemperatureSignalValue(huTemperatureCelsius(read(), signal)))
+        delay(HuTemperatureInfo.SAMPLE_PERIOD_MS)
+    }
+}.distinctUntilChanged()
+
+/**
+ * CPU / free RAM / `/data` fill for automations. Same readers as the tiles and the Info
+ * «Загрузка» block. Polled at [HuSystemLoadSignals.SAMPLE_PERIOD_MS].
+ * CPU takes two `/proc/stat` snapshots inside one sample ([HuSystemLoadSignals.CPU_PAIR_GAP_MS]),
+ * so `flow.first()` (External API / MQTT, 500 ms timeout) already gets a percent.
+ * Per-core loads stay on the Info tab.
+ */
+internal object HuSystemLoadSignals {
+    const val SAMPLE_PERIOD_MS = 4_000L
+
+    /**
+     * Gap between the two `/proc/stat` snapshots that make one CPU %.
+     * Must stay under the External API `flow.first()` timeout (500 ms).
+     */
+    const val CPU_PAIR_GAP_MS = 200L
+}
+
+internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
+    percent?.toDouble()?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+/**
+ * One CPU % from two snapshots. Returns null when either read fails or the counters do not move.
+ * The gap is inside this call, so the first emission of [huSystemLoadFlow] is already a number.
+ */
+internal suspend fun readCpuUsagePercent(
+    readCpu: () -> SystemMetricsReader.CpuSnapshot?,
+    pairGapMs: Long = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
+): Float? {
+    val first = readCpu() ?: return null
+    if (pairGapMs > 0L) delay(pairGapMs)
+    val second = readCpu() ?: return null
+    return SystemMetricsReader.cpuUsagePercent(first, second)
+}
+
+internal fun huSystemLoadFlow(
+    signal: AutomationSignalId,
+    readCpu: () -> SystemMetricsReader.CpuSnapshot? = { SystemMetricsReader.readCpuSnapshot() },
+    readFreeRamPercent: () -> Float? = ::defaultFreeRamPercent,
+    readDataFillPercent: () -> Float? = ::defaultDataFillPercent,
+    periodMs: Long = HuSystemLoadSignals.SAMPLE_PERIOD_MS,
+    cpuPairGapMs: Long = HuSystemLoadSignals.CPU_PAIR_GAP_MS,
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        val value = when (signal) {
+            AutomationSignalId.CPU_USAGE_PERCENT ->
+                huSystemLoadPercentValue(readCpuUsagePercent(readCpu, cpuPairGapMs))
+            AutomationSignalId.FREE_RAM_PERCENT ->
+                huSystemLoadPercentValue(readFreeRamPercent())
+            AutomationSignalId.DATA_FILL_PERCENT ->
+                huSystemLoadPercentValue(readDataFillPercent())
+            else -> AutomationSignalValue.Unavailable
+        }
+        emit(value)
+        delay(periodMs)
+    }
+}.distinctUntilChanged()
+
+private fun defaultFreeRamPercent(): Float? {
+    val context = AppContextHolder.appContextOrNull ?: return null
+    val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        ?: return null
+    return runCatching { SystemMetricsReader.freeRamPercent(activityManager) }.getOrNull()
+}
+
+private fun defaultDataFillPercent(): Float? {
+    val path = runCatching { Environment.getDataDirectory().absolutePath }.getOrNull()
+        ?: return null
+    return SystemMetricsReader.readDiskUsage(path)?.usedPercent
+}
+
+/** `on` when the shared STATUS poll has a reply; `off` when it does not. Does not wake camd. */
+internal fun camdServiceListeningValue(status: CamdServiceStatus?): AutomationSignalValue =
+    AutomationSignalValue.State(if (status != null) "on" else "off")
+
+/** STATUS `keep_avm=`. Unavailable until a reply arrives. */
+internal fun camdKeepAvmEnabledValue(status: CamdServiceStatus?): AutomationSignalValue =
+    if (status == null) {
+        AutomationSignalValue.Unavailable
+    } else {
+        AutomationSignalValue.State(if (status.keepAvm) "on" else "off")
+    }
+
+/** STATUS `avm=` token (`running` / `stopped`, or whatever camd sent). */
+internal fun camdAvmStateValue(status: CamdServiceStatus?): AutomationSignalValue {
+    val avm = status?.avm?.trim().orEmpty()
+    return if (avm.isEmpty()) {
+        AutomationSignalValue.Unavailable
+    } else {
+        AutomationSignalValue.State(avm)
+    }
+}
+
+/**
+ * STATUS `windows=`: `none`, or ids joined the same way (`4,8`).
+ * Trigger/condition match is membership: expected `4` is true while 4 is in the set.
+ */
+internal fun camdOpenWindowsValue(status: CamdServiceStatus?): AutomationSignalValue {
+    if (status == null) return AutomationSignalValue.Unavailable
+    if (status.windows.isEmpty()) return AutomationSignalValue.State("none")
+    return AutomationSignalValue.State(status.windows.joinToString(","))
+}
+
+/**
+ * One known window: `on` when [cameraId] is in STATUS `windows=`, `off` when STATUS
+ * arrived without it, Unavailable before the first reply.
+ */
+internal fun camdWindowOpenValue(cameraId: Int, status: CamdServiceStatus?): AutomationSignalValue {
+    if (status == null) return AutomationSignalValue.Unavailable
+    return AutomationSignalValue.State(if (cameraId in status.windows) "on" else "off")
 }
 
 internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {

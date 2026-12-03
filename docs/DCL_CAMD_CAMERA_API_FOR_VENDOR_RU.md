@@ -181,6 +181,12 @@ OK presets=none
 | `rear_left` / `rear_right` | 9 | левая / правая половина кадра |
 | `left_top` / `left_bottom` | 4 | верхняя / нижняя половина, поворот 90° |
 | `right_top` / `right_bottom` | 5 | верхняя / нижняя половина, поворот 270° |
+| `dcl_left_blind_zone` | 9 | левая мёртвая зона (DCL), поворот 339°, flipH, своя вырезка и коррекция |
+| `dcl_left_side` | 4 | левый борт (DCL), поворот 90°, почти полный кадр, своя коррекция |
+| `dcl_right_blind_zone` | 9 | правая мёртвая зона (DCL), поворот 11°, flipH, своя вырезка и коррекция |
+| `dcl_right_side` | 5 | правый борт (DCL), поворот 280°, почти полный кадр, своя коррекция |
+| `dcl_front` | 8 | перед (DCL), вырезка и коррекция как у откалиброванного `full_front` |
+| `dcl_rear` | 9 | зад (DCL), flipH, вырезка и коррекция как у откалиброванного `full_rear` |
 
 Пользовательские пресеты создаются в приложении «Камеры ГУ» и меняют настройки только там. Коррекция для пресет-открытия: по умолчанию применяется текущая коррекция камеры-источника (таблица входов выше, `k1/k2/центр/тилт` — на момент `OPEN`); в редакторе пресета переключатель «Коррекции изображения по умолчанию» позволяет закрепить за пресетом собственные значения коррекции — тогда правки коррекции камеры на это окно не влияют. В протоколе это никак не отражается: клиент по-прежнему шлёт только `preset=` и окно.
 
@@ -202,24 +208,38 @@ AVM OFF   # или AVM 0 — закрыть ВСЕ открытые окна cam
 
 В `STATUS` флаг: `keep_avm=0|1`.
 
-### 3.3.1. `REC` — мастер-переключатель регистратора
+### 3.3.1. `REC` — регистратор
 
 Тот же стиль, что `AVM ON|OFF` (SET). GET enabled — поле `rec_enabled=` в `STATUS`, отдельно от «запись идёт».
 
 ```
 REC ON    # или REC 1 — включить мастер-переключатель (папка/камеры уже в prefs camd)
 REC OFF   # или REC 0 — выключить и остановить запись
+REC SOS   # или REC SAVE — аварийное сохранение (camd ≥ 0.8.6, см. ниже)
 ```
 
 Ответы: `OK state=rec_on enabled=1` / `OK state=rec_off enabled=0`, либо
 `OK state=error error=no_cameras|no_folder`.
+
+**`REC SOS` — аварийное сохранение (camd ≥ 0.8.6).** Мгновенно закрывает текущие сегменты
+всех пишущих камер (moov пишется за ~50 мс, запись продолжается новым сегментом) и копирует
+их вместе с предыдущими файлами (количество — настройка в UI `camd`, 0–5, общая для камер)
+в подпапку `sos_<метка времени>` папки аварийного сохранения. Копии ротацией квоты не удаляются.
+Папка сохранения и «предыдущих файлов» настраиваются только в UI `camd` — в протоколе их нет.
+
+Ответы: `OK state=rec_sos started` (копирование запущено; результат — в сообщении UI `camd`),
+`OK state=rec_sos busy` (предыдущее сохранение ещё идёт), ошибки:
+`OK state=error error=rec_off` (запись не идёт — сохранять нечего),
+`OK state=error error=no_sos_folder` (папка сохранения не выбрана в UI).
 
 **Не путать:**
 
 | Поле / смысл | Что это |
 |--------------|---------|
 | `rec_enabled` | мастер-переключатель (`REC ON`, переживает reboot) |
-| `rec_active` | конвейер записи сейчас вооружён (engines/watcher) |
+| `rec_active` | сегменты сейчас пишутся на носитель (`enabled`, но нет носителя → `0`) |
+| `rec_sos` (camd ≥ 0.8.6) | аварийное сохранение выполняется прямо сейчас |
+| `rec_seg` (camd ≥ 0.8.6) | длина сегмента в секундах (30/60/180/300, по умолчанию 180) |
 
 Их **нельзя** склеивать в один status-blob.
 
@@ -232,9 +252,11 @@ STATUS
 Пример ответа:
 
 ```
-OK windows=8,4 avm=stopped keep_avm=0 rec_enabled=0 rec_active=0
-OK windows=none avm=running keep_avm=1 rec_enabled=1 rec_active=1
+OK windows=8,4 avm=stopped keep_avm=0 rec_enabled=0 rec_active=0 rec_sos=0 rec_seg=180
+OK windows=none avm=running keep_avm=1 rec_enabled=1 rec_active=1 rec_sos=0 rec_seg=180
 ```
+
+`rec_sos=` и `rec_seg=` появились в 0.8.6; на старых сборках их нет — парсите по префиксам, а не по фиксированному числу полей.
 
 ---
 
@@ -249,7 +271,8 @@ OK windows=none avm=running keep_avm=1 rec_enabled=1 rec_active=1
 | `OK state=closed …` | Закрыто |
 | `OK state=avm_held` / `OK state=avm_restore` | Переключатель AVM |
 | `OK state=rec_on enabled=1` / `OK state=rec_off enabled=0` | Переключатель регистратора |
-| `OK windows=… avm=… keep_avm=… rec_enabled=… rec_active=…` | Статус (enabled и active — отдельные поля) |
+| `OK state=rec_sos started` / `OK state=rec_sos busy` | Аварийное сохранение (0.8.6+) |
+| `OK windows=… avm=… keep_avm=… rec_enabled=… rec_active=… rec_sos=… rec_seg=…` | Статус (все поля раздельные; `rec_sos`/`rec_seg` только на 0.8.6+) |
 | `ERR bad_command` | Строка не разобралась / неверные числа / неизвестный id / геометрия вне правил |
 | `ERR no_windows` | Служба без слоя окон (не должна встречаться в нормальном FGS) |
 | `OK state=error error=overlay_permission` | Нет права оверлея у `vad.dashing.camd` |
@@ -353,7 +376,7 @@ printf 'CLOSE 8\n' | nc 127.0.0.1 8770
 | `stringValue` (`camd_window`) | `open <x%> <y%> <w%> <h%> [rotation [flipH [flipV]]] [crop=x%,y%,w%,h%]`, `open preset=<имя> <x%> <y%> <w%> <h%>`, суффикс ` shape=circle` — **в процентах 0…100**, либо `close` / `close_all` |
 | `boolValue` (`camd_keep_avm`) | `true` = `AVM ON`, `false` = `AVM OFF` |
 | `boolValue` (`camd_recorder`) | `true` = `REC ON`, `false` = `REC OFF` |
-| Сигналы | `camd_recorder_enabled`, `camd_recording_active` (`on`/`off`) |
+| Сигналы | `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled` (`on`/`off`); `camd_avm_state` (`running`/`stopped`); `camd_open_windows` (`none` или `4,8`); `camd_window_8` / `9` / `4` / `5` / `0` / `1` / `3` (`on`, если этот id открыт) |
 
 Monitor сам переводит проценты в доли и шлёт строку на `8770`, при необходимости будит службу.  
 Это **обёртка**, не отдельный протокол камер. Прямой сокет проще и не требует consent/токена.
@@ -367,7 +390,7 @@ Monitor сам переводит проценты в доли и шлёт ст�
 | Тип окна | `WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY` |
 | Флаги | `FLAG_NOT_FOCUSABLE`, `FLAG_NOT_TOUCH_MODAL`, `FLAG_LAYOUT_IN_SCREEN` |
 | Координаты | от `(0,0)` реального дисплея; `x/y/w/h` — доли × `getRealMetrics` |
-| UI | `TextureView` + шейдер UYVY (поворот, flip, визуальная коррекция + keystone-тилт, crop, опциональный вписанный круг с прозрачными углами при `shape=circle`), подпись «жду кадр»; крестик ✕ и закрытие тапом по окну — опции пользователя во вкладке «Настройки» `camd` (крестик по умолчанию включён, тап — выключен; применяются к открытым окнам сразу), фон окна чёрный в прямоугольном режиме и прозрачный в круглом |
+| UI | `SurfaceView` + шейдер UYVY (поворот, flip, визуальная коррекция + keystone-тилт, crop, опциональный вписанный круг с прозрачными углами при `shape=circle`), подпись «жду кадр»; крестик ✕ и закрытие тапом по окну — опции пользователя во вкладке «Настройки» `camd` (крестик по умолчанию включён, тап — выключен; применяются к открытым окнам сразу), фон окна чёрный в прямоугольном режиме и прозрачный в круглом |
 | Кадр | root `camd_grab` → `/mnt/camd-ram/camd-uyvy-<id>`; процесс приложения к `ais_server` не коннектится |
 | OEM 360 | штатный UI (`com.mengbo.avm` / `AVMapp`) при открытии surround-входов останавливается; это не окно DCL и не «красивый» undistort OEM |
 
@@ -385,8 +408,9 @@ Monitor сам переводит проценты в доли и шлёт ст�
 - Круглая форма окна `shape=circle` (нужен `camd` ≥ **0.5.0**) — вписанная окружность, углы прозрачные.
 - Список пресетов `PRESETS` (нужен `camd` ≥ **0.5.0**): встроенные имена фиксированы (таблица в §3.1.1), пользовательские — как создали в приложении.
 - Визуальная коррекция превью (k1/k2, центр, keystone-тилт В/Г) — **в UI `camd`**, без токенов OPEN; действует для всех клиентов сразу.
-- Узнать статус (`windows`, `avm`, `keep_avm`).
+- Узнать статус (`windows`, `avm`, `keep_avm`, `rec_*`).
 - Удерживать штатный AVM выключенным (`AVM ON`/`OFF`).
+- Регистратор: включить/выключить запись (`REC ON`/`OFF`, camd ≥ 0.8.2) и выполнить аварийное сохранение (`REC SOS`, camd ≥ 0.8.6).
 - Разбудить службу broadcast’ом `vad.dashing.camd.START`.
 - То же через Monitor `camd_window` / `camd_keep_avm` / `camd_recorder`, если уже есть локальный API-доступ.
 
@@ -402,6 +426,7 @@ Monitor сам переводит проценты в доли и шлёт ст�
 | OPEN с `rotation` вне 0/90/180/270 (например `45`) → `camd` < 0.6.0 | `ERR bad_command` — произвольные углы только на свежие сборки |
 | `preset=` с неизвестным именем → `camd` ≥ 0.5.0 | `ERR unknown_preset` |
 | `PRESETS` → `camd` < 0.5.0 | `ERR bad_command` |
+| `REC SOS` → `camd` < 0.8.6 | `ERR bad_command` — не слать SOS на старые сборки |
 | Monitor / рекомендация DCL | не слать `rotation`/`flip`/`crop=`, если кадр «как есть»; если есть flip — всегда писать `rotation` (хотя бы `0`); пресет вызывать только именем, окно — отдельно |
 
 ### Нет в контракте (потребует доработки `camd` или другого стека)
@@ -418,7 +443,8 @@ Monitor сам переводит проценты в доли и шлёт ст�
 | Полный OEM UI «Камера 360» / обработанный AVM-превью | **нет** — `camd` даёт сырой кадр; штатная оболочка `com.mengbo.avm` / процесс `AVMapp` — отдельный стек (см. [CAMERAS_A9_RU.md](CAMERAS_A9_RU.md)) |
 | Гарантия кадра на всех машинах | окно на стенде/машине ещё доводится; API команд уже в коде |
 | Задняя картинка на R, пока `AVMapp` остановлен и окно `5`/`9` ещё не открыто | **не входит** в текущую сборку |
-| Видеорегистратор | отложен |
+| Управление папкой/камерами/квотой/длиной сегмента регистратора и настройками SOS по API | **нет** — переключатель `REC ON/OFF`, `REC SOS` и `STATUS` есть, настройки только в UI `camd` |
+| Запуск восстановления битых роликов по API | **нет** — кнопка «Восстановить битые» только в UI `camd` (0.8.7) |
 
 ### Опциональные niceties (не обязательны для первой интеграции DCL)
 
@@ -430,7 +456,7 @@ Monitor сам переводит проценты в доли и шлёт ст�
 
 ## 9. Чеклист интеграции DCL
 
-1. На ГУ установлен `vad.dashing.camd`; для `preset=` / `shape=circle` / `PRESETS` нужна сборка **≥ 0.5.0** (старые ответят `ERR bad_command` — см. таблицу совместимости).
+1. На ГУ установлен `vad.dashing.camd`; для `preset=` / `shape=circle` / `PRESETS` нужна сборка **≥ 0.5.0**, для `REC SOS` — **≥ 0.8.6** (старые ответят `ERR bad_command` — см. таблицу совместимости).
 2. Клиент пишет одну строку на `127.0.0.1:8770` с фонового потока.
 3. При `Connection refused` — `vad.dashing.camd.START` + retry; `STATUS` не использует для пробуждения.
 4. Геометрию лучше нормализовать на стороне клиента (как Monitor: проценты → доли, окно внутри экрана, сторона ≥ 5 %).
@@ -449,5 +475,5 @@ Monitor сам переводит проценты в доли и шлёт ст�
 | Входы | `camd/.../KnownInputs.kt` |
 | Manifest / START / permission | `camd/src/main/AndroidManifest.xml` |
 | Клиент Monitor | `app/.../CamdWindowWidget.kt` (`CamdWindowClient`) |
-| Автоматизации / External API | `camd_window`, `camd_keep_avm`, `camd_recorder` → `AutomationActionExecutor`; сигналы `camd_recorder_enabled` / `camd_recording_active` |
+| Автоматизации / External API | `camd_window`, `camd_keep_avm`, `camd_recorder` → `AutomationActionExecutor`; сигналы `camd_recorder_enabled` / `camd_recording_active` / `camd_service_listening` / `camd_keep_avm_enabled` / `camd_avm_state` / `camd_open_windows` / `camd_window_8` / `9` / `4` / `5` / `0` / `1` / `3` |
 | Инженерия | [CAMD_RU.md](CAMD_RU.md) |
