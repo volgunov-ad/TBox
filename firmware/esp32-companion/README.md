@@ -21,6 +21,8 @@ Use the **USB-UART** port for flashing; connect the head unit to the **ESP32-S3 
 
 **PC flash guide (RU):** [docs/ESP32_COMPANION_FLASH_PC_RU.md](../../docs/ESP32_COMPANION_FLASH_PC_RU.md) — first UART install (`idf.py` / `esptool`), CDC OTA via `tools_cdc_ota_flash.py`, artifacts from Actions.
 
+Готовый комплект: [прошивка/ИНСТРУКЦИЯ.md](прошивка/ИНСТРУКЦИЯ.md). `Прошить.cmd` пишет bootloader, таблицу разделов, `ota_data` и приложение через `esptool.exe` 5.6.0 в порт USB-UART.
+
 ## Protocol
 
 Newline-delimited JSON v1 — see [docs/ESP32_COMPANION_RU.md](../../docs/ESP32_COMPANION_RU.md).
