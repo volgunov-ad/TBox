@@ -309,7 +309,7 @@ fun toggleSmartAcc(context: Context): Boolean {
 
 Действия builtin: `dcl_set_smart_acc` (`boolValue` = enabled; `intValue` > 0 → targetSpeed; `stringValue` `true`/`false`/пусто → configEnabled), `dcl_toggle_smart_acc`.
 
-Настройки → тип автомобиля / среда DCL: карточка «DCL: Умный ACC» (переключатели active / config + readouts).
+Управление Smart ACC — через автоматизации / External API (отдельной карточки в Настройки → Автомобиль нет).
 
 ---
 
