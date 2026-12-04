@@ -2,7 +2,6 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
-#include "esp_random.h"
 
 #include "driver/twai.h"
 #include "esp_lvgl_port.h"
@@ -72,7 +71,6 @@ static void refresh_ui(void)
     climate_state_t state;
     climate_link_info_t info = {
         .can_mode = CONFIG_CLIMATE_CAN_MODE,
-        .sim_enabled = CONFIG_CLIMATE_UI_SIM,
     };
     if (CONFIG_CLIMATE_CAN_MODE) {
         can_link_stats_t stats;
@@ -113,35 +111,6 @@ static void can_proc_task(void *arg)
     for (;;) {
         if (can_link_pop(&msg, 500)) {
             can_map_apply(msg.identifier, msg.extd, msg.data, msg.data_length_code);
-        }
-    }
-}
-
-static void sim_task(void *arg)
-{
-    (void)arg;
-    uint32_t tick = 0;
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        can_link_stats_t stats;
-        can_link_get_stats(&stats);
-        if (stats.online) {
-            ESP_LOGI(TAG, "CAN online, stopping sim");
-            vTaskDelete(NULL);
-        }
-        tick++;
-        if (tick % 5 == 0) {
-            int delta = (esp_random() & 1) ? CLIMATE_TEMP_STEP_C10 : -CLIMATE_TEMP_STEP_C10;
-            climate_model_adjust_temp((esp_random() & 1) != 0, delta);
-        }
-        if (tick % 7 == 0) {
-            climate_model_cycle_fan(1);
-        }
-        if (tick % 11 == 0) {
-            climate_model_toggle_ac();
-        }
-        if (tick % 17 == 0) {
-            climate_model_cycle_mode();
         }
     }
 }
@@ -235,9 +204,6 @@ void app_main(void)
 
     if (can_mode && xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
         ESP_LOGE(TAG, "canproc task create failed");
-    }
-    if (CONFIG_CLIMATE_UI_SIM && xTaskCreate(sim_task, "sim", 4096, NULL, 2, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "sim task create failed");
     }
 
     companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);

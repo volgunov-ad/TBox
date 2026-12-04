@@ -141,6 +141,7 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     st->rear_defrost = (d[1] & 0xC0) == 0x80;
     if (dlc >= 6 && d[5] != 0) {
         st->temp_left_c10 = (int16_t)((int)d[5] * 10 / 4);
+        st->temp_left_known = true;
     }
     if (dlc < 7) {
         return;
@@ -149,6 +150,7 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
         st->sync_on = d[6] == 2;
     } else if (d[6] != 0) {
         st->temp_right_c10 = (int16_t)((int)d[6] * 10 / 8);
+        st->temp_right_known = true;
     }
 }
 
@@ -174,9 +176,11 @@ static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t 
     uint8_t left = field_bits(d[1], 2, 6);
     if (left >= 32 && left <= 60) {
         st->temp_left_c10 = (int16_t)(left * 5);
+        st->temp_left_known = true;
     }
     if (right >= 32 && right <= 60) {
         st->temp_right_c10 = (int16_t)(right * 5);
+        st->temp_right_known = true;
     }
     uint8_t fan = field_bits(d[2], 0, 4);
     if (fan <= 7) {

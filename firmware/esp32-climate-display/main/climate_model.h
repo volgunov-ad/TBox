@@ -23,7 +23,9 @@ typedef enum {
  * front_defrost has no bit in the decoded frames; the screen does not show it. */
 typedef struct {
     int16_t temp_left_c10;
+    bool temp_left_known;
     int16_t temp_right_c10;
+    bool temp_right_known;
     uint8_t fan_speed;
     bool fan_known;
     bool fan_auto;

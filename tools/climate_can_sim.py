@@ -39,6 +39,8 @@ CAN_ID_CLIMATE_SET = 0x52F
 CAN_ID_CLIMATE_STATUS = 0x470
 CAN_DLC = 8
 CAN_ERR_FLAG = 0x20000000
+CAN_ERR_ACK = 0x00000020
+CAN_ERR_BUSOFF = 0x00000040
 CAN_EFF_FLAG = 0x80000000
 _PRINT = threading.Lock()
 TEMP_MIN_C10 = 160
@@ -591,7 +593,9 @@ class GsUsbCan:
             if echo_id != 0xFFFFFFFF:
                 self._pending.discard(echo_id)
                 self._bus_off = False
-            elif can_id & (0x20 | 0x40):
+            elif (can_id & CAN_ERR_FLAG) and (can_id & (CAN_ERR_ACK | CAN_ERR_BUSOFF)):
+                # ACK/bus-off live in the low bits of an error id. A normal
+                # 0x52F has the same bit set and must still be delivered.
                 self._bus_off = True
                 self._pending.clear()
             elif (can_id & CAN_ERR_FLAG) == 0:

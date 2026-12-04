@@ -652,8 +652,8 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     char inside[16];
     char outside[16];
     char info[192];
-    c10_text(left, sizeof(left), state->temp_left_c10, true);
-    c10_text(right, sizeof(right), state->temp_right_c10, true);
+    c10_text(left, sizeof(left), state->temp_left_c10, state->temp_left_known);
+    c10_text(right, sizeof(right), state->temp_right_c10, state->temp_right_known);
     set_label(s_temp_left_label, left);
     set_label(s_temp_right_label, right);
 
@@ -704,13 +704,13 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
         set_label(s_mode_label, blow_btn);
     } else if (state->mode >= CLIMATE_MODE_FACE && state->mode <= CLIMATE_MODE_DEFROST) {
         set_label(s_mode_label, s_mode_names[state->mode]);
+    } else {
+        set_label(s_mode_label, "обдув");
     }
 
     bool online = link != NULL && link->online;
     char badge[48];
-    if (link == NULL || (link->sim_enabled && !link->can_mode)) {
-        snprintf(badge, sizeof(badge), "демо");
-    } else if (!link->can_mode) {
+    if (link == NULL || !link->can_mode) {
         snprintf(badge, sizeof(badge), "CAN выкл");
     } else if (online) {
         snprintf(badge, sizeof(badge), "CAN приём %lu", (unsigned long)link->frames);

@@ -5,14 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-static climate_state_t s_state = {
-    .temp_left_c10 = 220,
-    .temp_right_c10 = 220,
-    .fan_speed = 3,
-    .fan_known = true,
-    .ac_on = true,
-    .mode = CLIMATE_MODE_FACE_FEET,
-};
+static climate_state_t s_state;
 
 static SemaphoreHandle_t s_lock = NULL;
 static climate_change_cb_t s_cb = NULL;
@@ -109,13 +102,23 @@ void climate_model_adjust_temp(bool left, int delta_c10)
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_state.temp_left_known) {
+        s_state.temp_left_c10 = 220;
+    }
+    if (!s_state.temp_right_known) {
+        s_state.temp_right_c10 = s_state.temp_left_c10;
+    }
     if (s_state.sync_on) {
         s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
         s_state.temp_right_c10 = s_state.temp_left_c10;
+        s_state.temp_left_known = true;
+        s_state.temp_right_known = true;
     } else if (left) {
         s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
+        s_state.temp_left_known = true;
     } else {
         s_state.temp_right_c10 = clamp_temp_c10((int)s_state.temp_right_c10 + delta_c10);
+        s_state.temp_right_known = true;
     }
     xSemaphoreGive(s_lock);
     emit_change();
@@ -183,6 +186,7 @@ void climate_model_toggle_sync(void)
     s_state.sync_on = !s_state.sync_on;
     if (s_state.sync_on) {
         s_state.temp_right_c10 = s_state.temp_left_c10;
+        s_state.temp_right_known = s_state.temp_left_known;
     }
     xSemaphoreGive(s_lock);
     emit_change();

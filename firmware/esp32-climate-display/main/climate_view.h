@@ -10,7 +10,6 @@
 
 typedef struct {
     bool can_mode;
-    bool sim_enabled;
     bool online;
     uint32_t frames;
     uint32_t dropped;
