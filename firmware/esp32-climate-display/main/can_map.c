@@ -18,8 +18,10 @@ static const char *TAG = "can_map";
 static uint32_t s_seen_ids[CAN_MAP_SEEN_MAX];
 static size_t s_seen_count = 0;
 static portMUX_TYPE s_raw_mux = portMUX_INITIALIZER_UNLOCKED;
-static uint8_t s_climate_raw[8];
-static bool s_climate_raw_valid = false;
+/* 22.0 °C, fan 4, blow nibble 7, A/C on, recirc and rear heat off.
+ * Replaced by the first real 0x52F. Lets a button transmit before that frame. */
+static uint8_t s_climate_raw[8] = {0x47, 0x62, 0x00, 0x00, 0x00, 0x58, 0xB0, 0x00};
+static bool s_climate_raw_valid = true;
 static int s_sync_sent = -1;
 
 typedef struct {

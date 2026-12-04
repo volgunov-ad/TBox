@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Генератор фиктивных CAN-кадров климата Jetour Dashing для стендовой проверки
-esp32-climate-display (Waveshare ESP32-S3-Touch-LCD-7, второй CAN платы через
-USB-C и трансивер SN65HVD230, режим listen-only).
+esp32-climate-display (Waveshare ESP32-S3-Touch-LCD-7, CAN платы через
+трансивер SN65HVD230).
 
-Модель кадра повторяет декод приложения (CanFramesProcess.kt):
-  0x52F  b5 = левая уставка °C x 4 (0 = невалидно);
-         b6 = правая °C x 8, либо 1/2 = echo SYNC (выкл/вкл), правую не трогает;
-         b0 = вентилятор (старший ниббл 0..7 или F = авто) и направление (младший, здесь 7);
-         b1 = флаги: 0x01 рециркуляция, 0x20 A/C, 0x80 задний обогрев.
+Статус блока климата уходит кадром 0x470 (CGW_CEM_IPM), как его читает MCU ГУ:
+  b0[2:7] правая °C×2, b1[2:7] левая °C×2 (32..60 = 16.0..30.0);
+  b2[0:3] скорость вентилятора 0..7, в авто скорость остаётся;
+  b3[6:7] рециркуляция 1 внутри / 2 снаружи, b3[2:4] обдув VHAL 0..4;
+  b4[6] задний обогрев, b6[5] A/C, b6[4] SYNC, b6[3] авто. 1 = вкл.
+
+Команды панели приходят в 0x52F и печатаются строкой «команда». После первой
+такой команды качание останавливается и 0x470 повторяет принятую уставку.
 
 --discovery один раз шлёт пример каждого разобранного ID (страница CAR на экране)
 и неизвестный 0x5EE, чтобы в логе появился "new CAN id".
@@ -22,7 +25,7 @@ USB-C и трансивер SN65HVD230, режим listen-only).
   python tools/climate_can_sim.py --mock --frames 5
   python tools/climate_can_sim.py --gsusb --interval 0.5 --discovery
 
-Кадры, которые панель передаёт сама, печатаются строкой RX (gs_usb).
+Команды панели (0x52F) печатаются строкой «команда» (gs_usb).
   python tools/climate_can_sim.py --slcan COM5 --interval 0.5
   python tools/climate_can_sim.py --slcan COM5 --value 22.5
 """
@@ -33,6 +36,7 @@ import threading
 import time
 
 CAN_ID_CLIMATE_SET = 0x52F
+CAN_ID_CLIMATE_STATUS = 0x470
 CAN_DLC = 8
 CAN_ERR_FLAG = 0x20000000
 CAN_EFF_FLAG = 0x80000000
@@ -40,6 +44,7 @@ _PRINT = threading.Lock()
 TEMP_MIN_C10 = 160
 TEMP_MAX_C10 = 300
 DEFAULT_STEP_C10 = 5
+BUS = None
 
 # Примеры с ровными числами для страницы CAR. Байт в байте — как CanFramesProcess.
 DEMO_FRAMES = [
@@ -102,7 +107,7 @@ def format_bus_frame(can_id, data):
         else:
             right = ""
         return (
-            "RX %s вентилятор %s направление %X рецирк %s A/C %s зад %s%s%s  [%s]"
+            "команда %s вентилятор %s направление %X рецирк %s A/C %s зад %s%s%s  [%s]"
             % (
                 ident,
                 fan_s,
@@ -595,6 +600,8 @@ class GsUsbCan:
                 self._yield_until = time.monotonic() + 0.3
             self._cv.notify_all()
         if bus is not None:
+            if BUS is not None:
+                BUS.note_command(bus[0], bus[1])
             emit(format_bus_frame(bus[0], bus[1]))
 
     @staticmethod
@@ -751,9 +758,133 @@ class SocketcanCan:
         self._sock.close()
 
 
+def _c10_to_raw2(c10):
+    raw = int(round(c10 / 5.0))
+    if raw < 32:
+        raw = 32
+    if raw > 60:
+        raw = 60
+    return raw
+
+
+def build_climate_status(left_c10, right_c10, fan, auto, ac, recirc, rear, sync, blow):
+    data = bytearray(CAN_DLC)
+    data[0] = (_c10_to_raw2(right_c10) & 0x3F) << 2
+    data[1] = (_c10_to_raw2(left_c10) & 0x3F) << 2
+    data[2] = fan & 0x0F
+    data[3] = ((1 if recirc else 2) << 6) | ((blow & 0x07) << 2)
+    if rear:
+        data[4] |= 0x40
+    if ac:
+        data[6] |= 0x20
+    if sync:
+        data[6] |= 0x10
+    if auto:
+        data[6] |= 0x08
+    return bytes(data)
+
+
+class ClimateStatus:
+    """Status the climate unit would publish on 0x470. A panel 0x52F freezes the sweep."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.left_c10 = 220
+        self.right_c10 = 220
+        self.fan = 4
+        self.auto = False
+        self.ac = True
+        self.recirc = False
+        self.rear = False
+        self.sync = False
+        self.blow = 0
+        self.hold = False
+        self.sent = 0
+        self._dir = 1
+        self._lo = TEMP_MIN_C10
+        self._hi = TEMP_MAX_C10
+        self._step = DEFAULT_STEP_C10
+        self._fixed = False
+
+    def configure(self, temp_c10, lo, hi, step, fixed):
+        with self._lock:
+            self.left_c10 = temp_c10
+            self.right_c10 = temp_c10
+            self._lo = lo
+            self._hi = hi
+            self._step = step
+            self._fixed = fixed
+
+    def note_command(self, can_id, data):
+        shown = can_id & 0x1FFFFFFF
+        if shown != CAN_ID_CLIMATE_SET or (can_id & (CAN_EFF_FLAG | CAN_ERR_FLAG)) or len(data) < 7:
+            return
+        with self._lock:
+            fan = data[0] >> 4
+            if fan <= 7:
+                self.fan = fan
+                self.auto = False
+            elif fan == 0x0F:
+                self.auto = True
+            flags = data[1]
+            self.recirc = (flags & 0x03) == 0x01
+            self.ac = (flags & 0x30) == 0x20
+            self.rear = (flags & 0xC0) == 0x80
+            if data[5]:
+                self.left_c10 = data[5] * 10 // 4
+            if data[6] == 1:
+                self.sync = False
+            elif data[6] == 2:
+                self.sync = True
+            elif data[6]:
+                self.right_c10 = data[6] * 10 // 8
+            if self.sync:
+                self.right_c10 = self.left_c10
+            self.hold = True
+
+    def _decorate(self):
+        n = self.sent
+        self.auto = n % 16 == 15
+        self.fan = (n // 2) % 8
+        self.ac = True
+        self.recirc = (n // 4) % 2 == 0
+        self.rear = (n // 8) % 2 == 0
+        self.blow = (n // 8) % 5
+        self.sync = n % 10 == 9 and (n // 10) % 2 == 0
+        self.right_c10 = self.left_c10
+
+    def _advance(self):
+        nxt = self.left_c10 + self._dir * self._step
+        if nxt > self._hi:
+            self._dir = -1
+            nxt = self.left_c10 + self._dir * self._step
+        elif nxt < self._lo:
+            self._dir = 1
+            nxt = self.left_c10 + self._dir * self._step
+        self.left_c10 = nxt
+        self.right_c10 = self.left_c10
+
+    def frame(self):
+        with self._lock:
+            if not self.hold:
+                self._decorate()
+            data = build_climate_status(
+                self.left_c10, self.right_c10, self.fan, self.auto, self.ac,
+                self.recirc, self.rear, self.sync, self.blow,
+            )
+            snap = (
+                self.left_c10, self.right_c10, self.fan, self.auto, self.ac,
+                self.recirc, self.rear, self.sync, self.blow, self.hold,
+            )
+            if not self.hold and not self._fixed:
+                self._advance()
+            self.sent += 1
+            return data, snap
+
+
 def parse_args():
     p = argparse.ArgumentParser(
-        description="Фиктивный CAN-климат для стенда esp32-climate-display (0x52F, °C x 4)",
+        description="Фиктивный CAN-климат для стенда esp32-climate-display (статус 0x470)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     g = p.add_mutually_exclusive_group()
@@ -763,18 +894,24 @@ def parse_args():
     g.add_argument("--socketcan", metavar="IFACE", help="Linux SocketCAN: can0")
     p.add_argument("--can-bitrate", type=int, default=500000, help="скорость CAN для gs_usb (500000)")
     p.add_argument("--baud", type=int, default=115200, help="скорость COM slcan (115200)")
-    p.add_argument("--interval", type=float, default=1.0, help="период кадров 0x52F, с")
+    p.add_argument("--interval", type=float, default=1.0, help="период кадров 0x470, с")
     p.add_argument("--start", type=float, default=16.0, help="низ качания, °C")
     p.add_argument("--stop", type=float, default=30.0, help="верх качания, °C")
     p.add_argument("--step", type=float, default=0.5, help="шаг качания, °C")
     p.add_argument("--value", type=float, help="фиксированное значение °C, без качания")
-    p.add_argument("--frames", type=int, default=0, help="число кадров 0x52F (0 = бесконечно)")
+    p.add_argument("--frames", type=int, default=0, help="число кадров 0x470 (0 = бесконечно)")
     p.add_argument("--discovery", action="store_true", help="разово послать прочие известные ID")
     return p.parse_args()
 
 
+def _on_off(flag):
+    return "вкл" if flag else "выкл"
+
+
 def main():
+    global BUS
     args = parse_args()
+    BUS = ClimateStatus()
     can = None
     try:
         if args.gsusb:
@@ -799,7 +936,7 @@ def main():
         temp_c10 = TEMP_MIN_C10 + max(0, (int(round(args.value * 10)) - TEMP_MIN_C10) // step) * step
     else:
         temp_c10 = lo
-    direction = 1
+    BUS.configure(temp_c10, lo, hi, step, args.value is not None)
 
     try:
         if args.discovery:
@@ -810,38 +947,18 @@ def main():
 
         sent = 0
         while args.frames <= 0 or sent < args.frames:
-            celsius = temp_c10 / 10.0
-            raw4 = int(round(celsius * 4))
-            fan = 0x0F if sent % 16 == 15 else (sent // 2) % 8
-            flags = 0x20
-            if (sent // 4) % 2 == 0:
-                flags |= 0x01
-            if (sent // 8) % 2 == 0:
-                flags |= 0x80
-            if sent % 10 == 9:
-                right = 0x02 if (sent // 10) % 2 == 0 else 0x01
-            else:
-                right = (raw4 * 2) & 0xFF
-            frame = build_climate_set(celsius, fan, flags, right)
-            if frame is None:
-                print("setpoint %.1f C вне диапазона, кадр не послан" % celsius, file=sys.stderr)
-                return 2
-            can_id, data, raw4 = frame
-            if can.send(can_id, data):
+            data, snap = BUS.frame()
+            left, right, fan, auto, ac, recirc, rear, sync, blow, hold = snap
+            if can.send(CAN_ID_CLIMATE_STATUS, data):
                 emit(
-                    "TX 0x%03X b0=%02X b1=%02X b5=%3d b6=%02X left=%.1f"
-                    % (can_id, data[0], data[1], data[5], data[6], raw4 / 4.0)
+                    "TX 0x470 лев %.1f прав %.1f вент %d авто %s A/C %s рецирк %s зад %s sync %s обдув %d%s"
+                    % (
+                        left / 10.0, right / 10.0, fan, _on_off(auto), _on_off(ac),
+                        _on_off(recirc), _on_off(rear), _on_off(sync), blow,
+                        "  держим команду" if hold else "",
+                    )
                 )
             sent += 1
-            if args.value is None:
-                nxt = temp_c10 + direction * step
-                if nxt > hi:
-                    direction = -1
-                    nxt = temp_c10 + direction * step
-                elif nxt < lo:
-                    direction = 1
-                    nxt = temp_c10 + direction * step
-                temp_c10 = nxt
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass

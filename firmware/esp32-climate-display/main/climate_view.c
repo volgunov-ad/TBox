@@ -4,8 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "can_decode.h"
 #include "can_map.h"
 #include "ui/actions.h"
+#include "ui/fonts.h"
 #include "ui/ui.h"
 
 #define CAR_COUNT 33
@@ -66,6 +68,8 @@ static lv_obj_t *s_ac_button = NULL;
 static lv_obj_t *s_sync_button = NULL;
 static lv_obj_t *s_recirc_button = NULL;
 static lv_obj_t *s_rear_button = NULL;
+static lv_obj_t *s_source_button = NULL;
+static lv_obj_t *s_source_label = NULL;
 static lv_obj_t *s_car[CAR_COUNT];
 
 static void c10_text(char *buf, size_t n, int16_t c10, bool known)
@@ -312,11 +316,37 @@ static void bind_objects(void)
     s_car[CAR_IDS] = objects.car_ids;
 }
 
+static void on_source(lv_event_t *e)
+{
+    (void)e;
+    can_decode_read_setpoint(!can_decode_reading_setpoint());
+}
+
+static void add_source_button(void)
+{
+    if (objects.climate == NULL) {
+        return;
+    }
+    lv_obj_t *btn = lv_button_create(objects.climate);
+    s_source_button = btn;
+    lv_obj_set_pos(btn, 470, 6);
+    lv_obj_set_size(btn, 160, 40);
+    lv_obj_add_event_cb(btn, on_source, LV_EVENT_CLICKED, NULL);
+    style_toggle(btn);
+    lv_obj_t *label = lv_label_create(btn);
+    s_source_label = label;
+    lv_obj_set_style_align(label, LV_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_16, LV_PART_MAIN);
+    lv_label_set_text(label, "статус");
+    set_checked(btn, true);
+}
+
 void climate_view_create(lv_obj_t *parent)
 {
     (void)parent;
     ui_init();
     bind_objects();
+    add_source_button();
 }
 
 void climate_view_warm_screens(lv_display_t *disp)
@@ -689,6 +719,9 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     } else {
         snprintf(badge, sizeof(badge), "CAN ждёт");
     }
+    set_label(s_source_label, can_decode_reading_setpoint() ? "кадр 52F" : "статус");
+    set_checked(s_source_button, !can_decode_reading_setpoint());
+
     set_label(s_badge, badge);
     static bool badge_online_valid = false;
     static bool badge_online = false;

@@ -24,6 +24,7 @@
 #define CAN_ID_SPEED_ACCURATE        0x502u
 #define CAN_ID_WHEELS_TPMS           0x51Bu
 #define CAN_ID_CLIMATE_SET           0x52Fu
+#define CAN_ID_CLIMATE_STATUS        0x470u
 #define CAN_ID_DISTANCE_TO_EMPTY     0x530u
 #define CAN_ID_IN_OUT_TEMP           0x535u
 #define CAN_ID_AIR_QUALITY           0x53Au
@@ -33,6 +34,19 @@
 /* raw / 117.9 → 0.1 km/h, rounded. 1179 raw = 10.0 km/h. */
 #define ESP_SPEED_NUM 100
 #define ESP_SPEED_DEN 1179
+
+/* Boot matches the head unit: draw climate from 0x470, not from our own 0x52F. */
+static bool s_read_setpoint = false;
+
+void can_decode_read_setpoint(bool enabled)
+{
+    s_read_setpoint = enabled;
+}
+
+bool can_decode_reading_setpoint(void)
+{
+    return s_read_setpoint;
+}
 
 bool can_decode_known(uint32_t id)
 {
@@ -58,6 +72,7 @@ bool can_decode_known(uint32_t id)
     case CAN_ID_SPEED_ACCURATE:
     case CAN_ID_WHEELS_TPMS:
     case CAN_ID_CLIMATE_SET:
+    case CAN_ID_CLIMATE_STATUS:
     case CAN_ID_DISTANCE_TO_EMPTY:
     case CAN_ID_IN_OUT_TEMP:
     case CAN_ID_AIR_QUALITY:
@@ -135,6 +150,73 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     } else if (d[6] != 0) {
         st->temp_right_c10 = (int16_t)((int)d[6] * 10 / 8);
     }
+}
+
+static uint8_t field_bits(uint8_t byte, uint8_t start, uint8_t len)
+{
+    return (uint8_t)((byte >> start) & (uint8_t)((1u << len) - 1u));
+}
+
+/* CGW_CEM_IPM. The HU indication copies these 8 bytes into the UART status at
+ * offset 3, and VHAL receive.json (FuncID 2) names the fields there:
+ *   b0[2:7] right °C×2 (32..60), b1[2:7] left °C×2
+ *   b2[0:3] fan 0..7 (kept while auto is on)
+ *   b3[6:7] recirc 1 inside / 2 outside, b3[2:4] blow mode (VHAL 0..4)
+ *   b4[6] rear defrost 1 = on
+ *   b6[5] A/C display 1 = on, b6[4] sync 1 = on, b6[3] auto 1 = on
+ */
+static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 7) {
+        return;
+    }
+    uint8_t right = field_bits(d[0], 2, 6);
+    uint8_t left = field_bits(d[1], 2, 6);
+    if (left >= 32 && left <= 60) {
+        st->temp_left_c10 = (int16_t)(left * 5);
+    }
+    if (right >= 32 && right <= 60) {
+        st->temp_right_c10 = (int16_t)(right * 5);
+    }
+    uint8_t fan = field_bits(d[2], 0, 4);
+    if (fan <= 7) {
+        st->fan_speed = fan;
+        st->fan_known = true;
+    } else {
+        st->fan_known = false;
+    }
+    st->recirc_on = field_bits(d[3], 6, 2) == 1;
+    uint8_t blow = field_bits(d[3], 2, 3);
+    switch (blow) {
+    case 0:
+        st->mode = CLIMATE_MODE_FACE;
+        st->blow_known = false;
+        break;
+    case 1:
+        st->mode = CLIMATE_MODE_FACE_FEET;
+        st->blow_known = false;
+        break;
+    case 2:
+        st->mode = CLIMATE_MODE_FEET;
+        st->blow_known = false;
+        break;
+    case 3:
+        st->mode = CLIMATE_MODE_FEET_DEFROST;
+        st->blow_known = false;
+        break;
+    case 4:
+        st->mode = CLIMATE_MODE_DEFROST;
+        st->blow_known = false;
+        break;
+    default:
+        st->blow_direction = blow;
+        st->blow_known = true;
+        break;
+    }
+    st->rear_defrost = field_bits(d[4], 6, 1) == 1;
+    st->ac_on = field_bits(d[6], 5, 1) == 1;
+    st->sync_on = field_bits(d[6], 4, 1) == 1;
+    st->fan_auto = field_bits(d[6], 3, 1) == 1;
 }
 
 static void apply_gear(climate_state_t *st, const uint8_t *d, uint8_t dlc)
@@ -257,7 +339,14 @@ void can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uin
     }
     switch (id) {
     case CAN_ID_CLIMATE_SET:
-        apply_climate(st, data, dlc);
+        if (s_read_setpoint) {
+            apply_climate(st, data, dlc);
+        }
+        break;
+    case CAN_ID_CLIMATE_STATUS:
+        if (!s_read_setpoint) {
+            apply_climate_status(st, data, dlc);
+        }
         break;
     case CAN_ID_IN_OUT_TEMP:
         if (dlc >= 7) {
