@@ -350,7 +350,10 @@ fun serializeWidgetConfigsToJsonArray(
                 obj.put("selectedDriveModes", JSONArray(selectedDriveModes))
             }
         }
-        obj.put("useMbCanVhal", config.useMbCanVhal)
+        obj.put(
+            "useMbCanVhal",
+            WidgetsRepository.resolveUseMbCanVhal(config.dataKey, config.useMbCanVhal),
+        )
         if (config.stepperAdjustIconStyle != STEPPER_ADJUST_ICON_PLUS_MINUS) {
             obj.put(
                 "stepperAdjustIconStyle",
@@ -924,7 +927,11 @@ private fun parseWidgetConfigsFromJsonArray(
                             emptyList()
                         },
                         useMbCanVhal = when {
-                            item.has("useMbCanVhal") -> item.getBoolean("useMbCanVhal")
+                            item.has("useMbCanVhal") ->
+                                WidgetsRepository.resolveUseMbCanVhal(
+                                    dataKey,
+                                    item.getBoolean("useMbCanVhal"),
+                                )
                             WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(dataKey) -> true
                             else -> false
                         },

@@ -74,20 +74,27 @@ class TboxDualSourceSignalsTest {
     }
 
     @Test
-    fun legacyHuClimateWidgets_supportUseMbCanVhalAndDefaultHuWhenKeyAbsent() {
+    fun epb_stillSupportsUseMbCanVhalAndDefaultsHuWhenKeyAbsent() {
+        assertTrue(WidgetsRepository.supportsUseMbCanVhal(EPB_PARK_LAMP_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(EPB_PARK_LAMP_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.preferHuSourceByDefault(EPB_PARK_LAMP_WIDGET_DATA_KEY))
+        assertFalse(WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent("engineRPM"))
+        assertTrue(WidgetsRepository.supportsUseMbCanVhal("engineRPM"))
+    }
+
+    @Test
+    fun climateWidgets_forceHuAndHideUseMbCanVhalToggle() {
         listOf(
-            EPB_PARK_LAMP_WIDGET_DATA_KEY,
             "hvacAcWidget",
             "hvacAirRecirculationWidget",
             "rearWindowMirrorsDefrostWidget",
             HVAC_SYNC_WIDGET_DATA_KEY,
             HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
         ).forEach { key ->
-            assertTrue(key, WidgetsRepository.supportsUseMbCanVhal(key))
+            assertTrue(key, WidgetsRepository.forcesHuCanSource(key))
+            assertFalse(key, WidgetsRepository.supportsUseMbCanVhal(key))
+            assertTrue(key, WidgetsRepository.resolveUseMbCanVhal(key, storedOrUi = false))
             assertTrue(key, WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(key))
-            assertTrue(key, WidgetsRepository.preferHuSourceByDefault(key))
         }
-        assertFalse(WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent("engineRPM"))
-        assertTrue(WidgetsRepository.supportsUseMbCanVhal("engineRPM"))
     }
 }

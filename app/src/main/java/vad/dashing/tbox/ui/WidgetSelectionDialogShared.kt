@@ -1144,7 +1144,9 @@ internal class WidgetSelectionDialogState(
         if (!WidgetsRepository.supportsSingleLineDualMetrics(key)) {
             singleLineDualMetrics = false
         }
-        if (!WidgetsRepository.supportsUseMbCanVhal(key)) {
+        if (WidgetsRepository.forcesHuCanSource(key)) {
+            useMbCanVhal = true
+        } else if (!WidgetsRepository.supportsUseMbCanVhal(key)) {
             useMbCanVhal = false
         } else if (preferUseMbCanVhalDefault) {
             useMbCanVhal = true
@@ -1564,7 +1566,7 @@ internal class WidgetSelectionDialogState(
             } else {
                 emptyList()
             },
-            useMbCanVhal = WidgetsRepository.supportsUseMbCanVhal(selectedDataKey) && useMbCanVhal,
+            useMbCanVhal = WidgetsRepository.resolveUseMbCanVhal(selectedDataKey, useMbCanVhal),
             stepperAdjustIconStyle = if (WidgetsRepository.supportsStepperAdjustIconStyle(selectedDataKey)) {
                 normalizeStepperAdjustIconStyle(stepperAdjustIconStyle)
             } else {
@@ -1853,8 +1855,10 @@ internal class WidgetSelectionDialogState(
                 null
             },
         )
-        useMbCanVhal = WidgetsRepository.supportsUseMbCanVhal(selectedDataKey) &&
-            (cfg.useMbCanVhal || preferUseMbCanVhalDefault)
+        useMbCanVhal = WidgetsRepository.resolveUseMbCanVhal(
+            selectedDataKey,
+            cfg.useMbCanVhal || preferUseMbCanVhalDefault,
+        )
         stepperAdjustIconStyle = if (WidgetsRepository.supportsStepperAdjustIconStyle(selectedDataKey)) {
             normalizeStepperAdjustIconStyle(cfg.stepperAdjustIconStyle)
         } else {

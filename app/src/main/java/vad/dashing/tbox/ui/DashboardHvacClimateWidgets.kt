@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,13 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.R
 import vad.dashing.tbox.HVAC_TEMP_WIDGET_STEP_TENTHS_DEFAULT
 import vad.dashing.tbox.STEPPER_ADJUST_ICON_PLUS_MINUS
@@ -70,19 +67,8 @@ fun DashboardHvacSyncWidgetItem(
     showTitle: Boolean = false,
     titleOverride: String = "",
     iconScale: Float = 1f,
-    useMbCan: Boolean = true,
 ) {
-    val huState by HvacClimateCanRepository.hvacSyncState.collectAsStateWithLifecycle()
-    val body by CanDataRepository.tboxBodyStatus.collectAsStateWithLifecycle()
-    val state: MbCanBinaryState = if (useMbCan) {
-        huState
-    } else {
-        when (body.hvacSyncOn) {
-            true -> MbCanBinaryState.On
-            false -> MbCanBinaryState.Off
-            null -> MbCanBinaryState.Unknown
-        }
-    }
+    val state by HvacClimateCanRepository.hvacSyncState.collectAsStateWithLifecycle()
     val controls = LocalWidgetControlAppearance.current
     val iconColor = when (state) {
         is MbCanBinaryState.On -> controls.activeContent
@@ -139,16 +125,12 @@ fun DashboardHvacFanWidgetItem(
     showTitle: Boolean = true,
     titleOverride: String = "",
     stepperAdjustIconStyle: Int = STEPPER_ADJUST_ICON_PLUS_MINUS,
-    useMbCan: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
-    val fanSpeedHu by HvacClimateCanRepository.hvacFanSpeed.collectAsStateWithLifecycle()
+    val fanSpeed by HvacClimateCanRepository.hvacFanSpeed.collectAsStateWithLifecycle()
     val frontOff by HvacClimateCanRepository.hvacFrontOffState.collectAsStateWithLifecycle()
-    val body by CanDataRepository.tboxBodyStatus.collectAsStateWithLifecycle()
-    val fanSpeed = if (useMbCan) fanSpeedHu else body.hvacFanSpeed
     val centerLabel = (fanSpeed ?: 0).toString()
-    // Front-off is HU-only; TBox display path does not dim the stepper.
-    val frontOffActive = useMbCan && frontOff is MbCanBinaryState.On
+    val frontOffActive = frontOff is MbCanBinaryState.On
     val defaultTitle = stringResource(R.string.data_title_hvac_fan_widget)
     val titleText = titleOverride.trim().ifBlank { defaultTitle }
 
@@ -202,7 +184,6 @@ fun DashboardHvacTempLeftWidgetItem(
     titleOverride: String = "",
     stepperAdjustIconStyle: Int = STEPPER_ADJUST_ICON_PLUS_MINUS,
     hvacTempStepTenths: Int = HVAC_TEMP_WIDGET_STEP_TENTHS_DEFAULT,
-    useMbCan: Boolean = true,
 ) {
     HvacTempStepperWidget(
         isVertical = isVertical,
@@ -219,7 +200,6 @@ fun DashboardHvacTempLeftWidgetItem(
         defaultTitleRes = R.string.data_title_hvac_temp_left_widget,
         stepperAdjustIconStyle = stepperAdjustIconStyle,
         hvacTempStepTenths = hvacTempStepTenths,
-        useMbCan = useMbCan,
     )
 }
 
@@ -237,7 +217,6 @@ fun DashboardHvacTempRightWidgetItem(
     titleOverride: String = "",
     stepperAdjustIconStyle: Int = STEPPER_ADJUST_ICON_PLUS_MINUS,
     hvacTempStepTenths: Int = HVAC_TEMP_WIDGET_STEP_TENTHS_DEFAULT,
-    useMbCan: Boolean = true,
 ) {
     HvacTempStepperWidget(
         isVertical = isVertical,
@@ -254,7 +233,6 @@ fun DashboardHvacTempRightWidgetItem(
         defaultTitleRes = R.string.data_title_hvac_temp_right_widget,
         stepperAdjustIconStyle = stepperAdjustIconStyle,
         hvacTempStepTenths = hvacTempStepTenths,
-        useMbCan = useMbCan,
     )
 }
 
@@ -274,19 +252,14 @@ private fun HvacTempStepperWidget(
     defaultTitleRes: Int,
     stepperAdjustIconStyle: Int,
     hvacTempStepTenths: Int,
-    useMbCan: Boolean,
 ) {
     val scope = rememberCoroutineScope()
-    val tempLeftHu by HvacClimateCanRepository.hvacTempLeftCelsius.collectAsStateWithLifecycle()
-    val tempRightHu by HvacClimateCanRepository.hvacTempRightCelsius.collectAsStateWithLifecycle()
-    val tempLeftTbox by CanDataRepository.climateSetTemperature1.collectAsStateWithLifecycle()
-    val tempRightTbox by CanDataRepository.climateSetTemperature2.collectAsStateWithLifecycle()
-    val tempLeft = if (useMbCan) tempLeftHu else tempLeftTbox
-    val tempRight = if (useMbCan) tempRightHu else tempRightTbox
+    val tempLeft by HvacClimateCanRepository.hvacTempLeftCelsius.collectAsStateWithLifecycle()
+    val tempRight by HvacClimateCanRepository.hvacTempRightCelsius.collectAsStateWithLifecycle()
     val tempCelsius = if (isLeftZone) tempLeft else tempRight
     val frontOff by HvacClimateCanRepository.hvacFrontOffState.collectAsStateWithLifecycle()
     val centerLabel = tempCelsius?.let(HvacClimateDomain::formatCelsius) ?: "--"
-    val frontOffActive = useMbCan && frontOff is MbCanBinaryState.On
+    val frontOffActive = frontOff is MbCanBinaryState.On
     val defaultTitle = stringResource(defaultTitleRes)
     val titleText = titleOverride.trim().ifBlank { defaultTitle }
 
@@ -344,16 +317,9 @@ fun DashboardHvacBlowModeCycleWidgetItem(
     showTitle: Boolean = false,
     titleOverride: String = "",
     iconScale: Float = 1f,
-    useMbCan: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
-    val blowModeHu by HvacClimateCanRepository.hvacBlowMode.collectAsStateWithLifecycle()
-    val body by CanDataRepository.tboxBodyStatus.collectAsStateWithLifecycle()
-    val blowMode = if (useMbCan) {
-        blowModeHu
-    } else {
-        body.hvacBlowDirection?.let(HvacBlowMode::fromVhalRaw)
-    }
+    val blowMode by HvacClimateCanRepository.hvacBlowMode.collectAsStateWithLifecycle()
     var pendingMode by remember { mutableStateOf<HvacBlowMode?>(null) }
     val displayMode = pendingMode ?: blowMode
     val debounceHost = rememberDebouncedCanCommandHost(HVAC_BLOW_MODE_DEBOUNCE_MS) {
@@ -446,16 +412,9 @@ fun DashboardHvacBlowModePanelWidgetItem(
     showTitle: Boolean = true,
     titleOverride: String = "",
     iconScale: Float = 1f,
-    useMbCan: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
-    val blowModeHu by HvacClimateCanRepository.hvacBlowMode.collectAsStateWithLifecycle()
-    val body by CanDataRepository.tboxBodyStatus.collectAsStateWithLifecycle()
-    val blowMode = if (useMbCan) {
-        blowModeHu
-    } else {
-        body.hvacBlowDirection?.let(HvacBlowMode::fromVhalRaw)
-    }
+    val blowMode by HvacClimateCanRepository.hvacBlowMode.collectAsStateWithLifecycle()
     var pendingMode by remember { mutableStateOf<HvacBlowMode?>(null) }
     val displayMode = pendingMode ?: blowMode
     val debounceHost = rememberDebouncedCanCommandHost(HVAC_BLOW_MODE_DEBOUNCE_MS) {
