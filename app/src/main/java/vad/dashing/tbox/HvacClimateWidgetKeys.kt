@@ -48,3 +48,26 @@ val HVAC_CLIMATE_WIDGET_DATA_KEYS: Set<String> = setOf(
     HVAC_BLOW_MODE_PANEL_WIDGET_VERTICAL_DATA_KEY,
     HVAC_CUSTOM_MODE_CYCLE_WIDGET_DATA_KEY,
 )
+
+/**
+ * Climate tiles that briefly offered a TBox display path in 1.2.7 dual-source.
+ * Display and writes always go through HU mbCAN/VHAL; Behavior toggle is hidden.
+ */
+val HU_FORCED_CLIMATE_WIDGET_DATA_KEYS: Set<String> = setOf(
+    "hvacAcWidget",
+    "hvacAirRecirculationWidget",
+    "rearWindowMirrorsDefrostWidget",
+    HVAC_SYNC_WIDGET_DATA_KEY,
+    HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
+    HVAC_FAN_WIDGET_VERTICAL_DATA_KEY,
+    HVAC_TEMP_LEFT_WIDGET_HORIZONTAL_DATA_KEY,
+    HVAC_TEMP_LEFT_WIDGET_VERTICAL_DATA_KEY,
+    HVAC_TEMP_RIGHT_WIDGET_HORIZONTAL_DATA_KEY,
+    HVAC_TEMP_RIGHT_WIDGET_VERTICAL_DATA_KEY,
+    HVAC_BLOW_MODE_CYCLE_WIDGET_DATA_KEY,
+    HVAC_BLOW_MODE_PANEL_WIDGET_HORIZONTAL_DATA_KEY,
+    HVAC_BLOW_MODE_PANEL_WIDGET_VERTICAL_DATA_KEY,
+)
+
+fun isHuForcedClimateWidgetDataKey(dataKey: String): Boolean =
+    dataKey in HU_FORCED_CLIMATE_WIDGET_DATA_KEYS

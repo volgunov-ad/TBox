@@ -1355,44 +1355,48 @@ object WidgetsRepository {
     fun supportsDateTimeFormat(dataKey: String): Boolean = isDateTimeWidgetDataKey(dataKey)
 
     /**
-     * Former HU-only climate/EPB tiles that gained a TBox decode path.
-     * JSON without `useMbCanVhal` and first select in the editor keep HU (`true`)
-     * so existing dashboards do not silently switch display to TBox.
+     * Former HU-only tiles that still offer a TBox vs HU display choice
+     * (EPB park lamp). Climate keys from 1.2.7 dual-source are HU-forced —
+     * see [HU_FORCED_CLIMATE_WIDGET_DATA_KEYS].
      */
     private val legacyHuDualSourceWidgetDataKeys: Set<String> = setOf(
         EPB_PARK_LAMP_WIDGET_DATA_KEY,
-        "hvacAcWidget",
-        "hvacAirRecirculationWidget",
-        "rearWindowMirrorsDefrostWidget",
-        HVAC_SYNC_WIDGET_DATA_KEY,
-        HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_FAN_WIDGET_VERTICAL_DATA_KEY,
-        HVAC_TEMP_LEFT_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_TEMP_LEFT_WIDGET_VERTICAL_DATA_KEY,
-        HVAC_TEMP_RIGHT_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_TEMP_RIGHT_WIDGET_VERTICAL_DATA_KEY,
-        HVAC_BLOW_MODE_CYCLE_WIDGET_DATA_KEY,
-        HVAC_BLOW_MODE_PANEL_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_BLOW_MODE_PANEL_WIDGET_VERTICAL_DATA_KEY,
     )
 
-    /** True when absent `useMbCanVhal` in saved JSON should load as HU (`true`). */
+    /** Climate tiles always use HU; Behavior toggle is not offered. */
+    fun forcesHuCanSource(dataKey: String): Boolean =
+        isHuForcedClimateWidgetDataKey(dataKey)
+
+    /**
+     * True when absent `useMbCanVhal` in saved JSON should load as HU (`true`).
+     * Includes climate keys so pre-1.2.7 dashboards stay on the head unit.
+     */
     fun defaultsUseMbCanVhalWhenKeyAbsent(dataKey: String): Boolean =
-        dataKey in legacyHuDualSourceWidgetDataKeys
+        dataKey in legacyHuDualSourceWidgetDataKeys || forcesHuCanSource(dataKey)
 
     /**
      * When the editor switches onto this key from one that did not support the flag,
-     * prefer HU so interactive climate/EPB tiles keep writing/reading the head unit
-     * until the user opts into TBox.
+     * prefer HU (EPB dual-source default).
      */
     fun preferHuSourceByDefault(dataKey: String): Boolean =
-        dataKey in legacyHuDualSourceWidgetDataKeys
+        dataKey in legacyHuDualSourceWidgetDataKeys || forcesHuCanSource(dataKey)
+
+    /**
+     * Effective `useMbCanVhal` for load/save/editor: climate keys always HU even when
+     * saved JSON still has `useMbCanVhal=false` from 1.2.7 dual-source.
+     */
+    fun resolveUseMbCanVhal(dataKey: String, storedOrUi: Boolean): Boolean {
+        if (forcesHuCanSource(dataKey)) return true
+        return supportsUseMbCanVhal(dataKey) && storedOrUi
+    }
 
     /**
      * Widget types where [FloatingDashboardWidgetConfig.useMbCanVhal] is available in widget settings.
+     * Climate tiles are excluded (always HU).
      */
     fun supportsUseMbCanVhal(dataKey: String): Boolean {
         if (dataKey.isBlank()) return false
+        if (forcesHuCanSource(dataKey)) return false
         return dataKey in setOf(
             ENGINE_RPM_WIDGET_DATA_KEY,
             ENGINE_TEMPERATURE_WIDGET_DATA_KEY,
