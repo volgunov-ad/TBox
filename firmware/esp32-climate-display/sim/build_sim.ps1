@@ -18,6 +18,11 @@ $sources += ($proj + "/main/ui/ui.c") -replace "\\", "/"
 $sources += ($proj + "/main/ui/screens.c") -replace "\\", "/"
 $sources += ($proj + "/main/ui/images.c") -replace "\\", "/"
 $sources += ($proj + "/main/ui/styles.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/fonts/lv_font_montserrat_16_cyr.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/fonts/lv_font_montserrat_20_cyr.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/fonts/lv_font_montserrat_24_cyr.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/fonts/lv_font_montserrat_32_cyr.c") -replace "\\", "/"
+$sources += ($proj + "/main/ui/fonts/lv_font_montserrat_48_cyr.c") -replace "\\", "/"
 
 $incLvgl = "-I" + ($lvgl -replace "\\", "/")
 $incSim  = "-I" + ($sim -replace "\\", "/")

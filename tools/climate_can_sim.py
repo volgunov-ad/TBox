@@ -21,16 +21,22 @@ USB-C и трансивер SN65HVD230, режим listen-only).
 Примеры:
   python tools/climate_can_sim.py --mock --frames 5
   python tools/climate_can_sim.py --gsusb --interval 0.5 --discovery
+
+Кадры, которые панель передаёт сама, печатаются строкой RX (gs_usb).
   python tools/climate_can_sim.py --slcan COM5 --interval 0.5
   python tools/climate_can_sim.py --slcan COM5 --value 22.5
 """
 import argparse
 import struct
 import sys
+import threading
 import time
 
 CAN_ID_CLIMATE_SET = 0x52F
 CAN_DLC = 8
+CAN_ERR_FLAG = 0x20000000
+CAN_EFF_FLAG = 0x80000000
+_PRINT = threading.Lock()
 TEMP_MIN_C10 = 160
 TEMP_MAX_C10 = 300
 DEFAULT_STEP_C10 = 5
@@ -66,6 +72,52 @@ DEMO_FRAMES = [
 ]
 
 
+def emit(line):
+    with _PRINT:
+        print(line, flush=True)
+
+
+def format_bus_frame(can_id, data):
+    hexb = " ".join("%02X" % b for b in data)
+    shown = can_id & 0x1FFFFFFF
+    ident = "0x%08X" % shown if can_id & CAN_EFF_FLAG else "0x%03X" % shown
+    if shown == CAN_ID_CLIMATE_SET and len(data) >= 7 and not (can_id & CAN_EFF_FLAG):
+        fan = data[0] >> 4
+        if fan <= 7:
+            fan_s = "%d" % fan
+        elif fan == 0x0F:
+            fan_s = "авто"
+        else:
+            fan_s = "?"
+        if data[5]:
+            left = " лев %.1f" % (data[5] / 4.0)
+        else:
+            left = ""
+        if data[6] == 1:
+            right = " sync выкл"
+        elif data[6] == 2:
+            right = " sync вкл"
+        elif data[6]:
+            right = " прав %.1f" % (data[6] / 8.0)
+        else:
+            right = ""
+        return (
+            "RX %s вентилятор %s направление %X рецирк %s A/C %s зад %s%s%s  [%s]"
+            % (
+                ident,
+                fan_s,
+                data[0] & 0x0F,
+                "вкл" if (data[1] & 0x03) == 0x01 else "выкл",
+                "вкл" if (data[1] & 0x30) == 0x20 else "выкл",
+                "вкл" if (data[1] & 0xC0) == 0x80 else "выкл",
+                left,
+                right,
+                hexb,
+            )
+        )
+    return "RX %s [%s]" % (ident, hexb)
+
+
 def build_climate_set(celsius, fan_nibble, flags, right):
     raw4 = int(round(celsius * 4))
     if raw4 <= 0 or raw4 > 255:
@@ -85,6 +137,7 @@ class MockCan:
             + "  0x%03X  [%s]\n" % (can_id, " ".join("%02X" % b for b in data))
         )
         sys.stdout.flush()
+        return True
 
     def close(self):
         pass
@@ -183,6 +236,7 @@ class SlcanCan:
         else:
             import os
             os.write(self._fd, payload)
+        return True
 
     def close(self):
         if self._handle is not None:
@@ -214,7 +268,21 @@ class GsUsbCan:
         self._file = None
         self._iface = ctypes.c_void_p()
         self._pipe_out = None
+        self._pipe_in = None
+        self._packet_size = 32
+        # One-shot: do not hardware-retry 0x52F against the panel's own 0x52F.
+        self._mode_flags = 1 << 3
+        self._yield_until = 0.0
+        self._rxbuf = bytearray()
         self._running = False
+        self._timing = None
+        self._stop = threading.Event()
+        self._reader = None
+        self._cv = threading.Condition()
+        self._pending = set()
+        self._echo_seq = 1
+        self._bus_off = False
+        self._rx_count = 0
         try:
             self._open(bitrate)
         except Exception:
@@ -435,21 +503,180 @@ class GsUsbCan:
             )
             if pipe.PipeType == 2 and (pipe.PipeId & 0x80) == 0:
                 self._pipe_out = pipe.PipeId
-        if self._pipe_out is None:
-            raise OSError("у gs_usb нет выходного канала")
+                self._packet_size = pipe.MaximumPacketSize or self._packet_size
+            elif pipe.PipeType == 2 and (pipe.PipeId & 0x80) != 0:
+                self._pipe_in = pipe.PipeId
+        if self._pipe_out is None or self._pipe_in is None:
+            raise OSError("у gs_usb нет пары каналов")
 
+        self._winusb.WinUsb_AbortPipe.argtypes = [ctypes.c_void_p, ctypes.c_ubyte]
+        self._winusb.WinUsb_ResetPipe.argtypes = [ctypes.c_void_p, ctypes.c_ubyte]
+        self._winusb.WinUsb_ReadPipe.argtypes = [
+            ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_void_p,
+            wintypes.ULONG, ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p,
+        ]
         self._control(0x41, 0, 1, 0, struct.pack("<I", 0x0000BEEF))
         raw = self._control(0xC1, 4, 0, 0, b"\x00" * 40)
-        clock = struct.unpack("<10I", raw)[1]
-        timing = self._timing(clock, bitrate)
+        _feature, clock = struct.unpack_from("<II", raw)
+        timing = self._timing_for(clock, bitrate)
         if timing is None:
             raise OSError("тактовая gs_usb %s Гц, скорость %s не задана" % (clock, bitrate))
+        self._timing = timing
+        # A previous run can leave the controller bus-off with a full echo queue.
+        # START alone does not clear that; RESET does.
+        self._mode(0, required=False)
         self._control(0x41, 1, 0, 0, timing)
-        self._control(0x41, 2, 0, 0, struct.pack("<II", 1, 0))
+        self._mode(1, required=True)
+        self._bus_off_recover()
         self._running = True
+        self._reader = threading.Thread(target=self._reader_loop, name="gsusb-rx", daemon=True)
+        self._reader.start()
+        print("gs_usb %d кбит/с, эхо кадров читается" % (bitrate // 1000), file=sys.stderr)
+        self._winusb.WinUsb_ResetPipe(self._iface, self._pipe_in)
+        self._winusb.WinUsb_ResetPipe(self._iface, self._pipe_out)
+
+    def _bus_off_recover(self):
+        # candleLight request 32. Older firmware rejects it; bus-off still
+        # clears on RESET+START when the request is unsupported.
+        try:
+            self._control(0x41, 32, 0, 0, struct.pack("<I", 0))
+        except OSError:
+            pass
+
+    def _can_state(self):
+        try:
+            raw = self._control(0xC1, 14, 0, 0, b"\x00" * 12)
+        except OSError:
+            return None
+        if len(raw) < 12:
+            return None
+        return struct.unpack("<III", raw[:12])
+
+    def _mode(self, mode, required):
+        try:
+            flags = self._mode_flags if mode == 1 else 0
+            self._control(0x41, 2, 0, 0, struct.pack("<II", mode, flags))
+        except OSError:
+            if required:
+                raise
+
+    def _restart_channel(self):
+        if not self._timing:
+            return
+        print("gs_usb: перезапуск контроллера", file=sys.stderr)
+        if self._pipe_in is not None:
+            self._winusb.WinUsb_AbortPipe(self._iface, self._pipe_in)
+        self._mode(0, required=False)
+        self._control(0x41, 1, 0, 0, self._timing)
+        self._mode(1, required=True)
+        self._bus_off_recover()
+        time.sleep(0.05)
+        with self._cv:
+            self._pending.clear()
+            self._bus_off = False
+            self._cv.notify_all()
+
+    def _note_frame(self, raw):
+        if len(raw) < 20:
+            return
+        echo_id, can_id = struct.unpack_from("<II", raw)
+        bus = None
+        with self._cv:
+            self._rx_count += 1
+            if echo_id != 0xFFFFFFFF:
+                self._pending.discard(echo_id)
+                self._bus_off = False
+            elif can_id & (0x20 | 0x40):
+                self._bus_off = True
+                self._pending.clear()
+            elif (can_id & CAN_ERR_FLAG) == 0:
+                dlc = raw[8] & 0x0F
+                bus = (can_id, bytes(raw[12:12 + min(dlc, 8)]))
+                self._yield_until = time.monotonic() + 0.3
+            self._cv.notify_all()
+        if bus is not None:
+            emit(format_bus_frame(bus[0], bus[1]))
 
     @staticmethod
-    def _timing(clock, bitrate):
+    def _frame_ok(buf):
+        if len(buf) < 20 or buf[8] > 8 or buf[9] != 0:
+            return False
+        echo_id, can_id = struct.unpack_from("<II", buf)
+        if echo_id != 0xFFFFFFFF and echo_id > 15:
+            return False
+        if can_id & CAN_ERR_FLAG:
+            return echo_id == 0xFFFFFFFF
+        if can_id & CAN_EFF_FLAG:
+            return False
+        return can_id <= 0x7FF
+
+    def _ingest(self, chunk):
+        self._rxbuf.extend(chunk)
+        while len(self._rxbuf) >= 20:
+            if not self._frame_ok(self._rxbuf):
+                del self._rxbuf[0]
+                continue
+            self._note_frame(bytes(self._rxbuf[:20]))
+            del self._rxbuf[:20]
+        if len(self._rxbuf) > 256:
+            del self._rxbuf[:-20]
+
+    def _reader_loop(self):
+        ctypes = self._ctypes
+        wintypes = self._wintypes
+        self._kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        self._kernel.WaitForSingleObject.restype = wintypes.DWORD
+        self._winusb.WinUsb_GetOverlappedResult.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL
+        ]
+        buf = ctypes.create_string_buffer(max(64, self._packet_size))
+        while not self._stop.is_set():
+            overlapped = self._overlapped()
+            transferred = wintypes.ULONG(0)
+            ok = self._winusb.WinUsb_ReadPipe(
+                self._iface, self._pipe_in, buf, len(buf), ctypes.byref(transferred),
+                ctypes.byref(overlapped),
+            )
+            err = ctypes.get_last_error()
+            # A synchronous completion does not signal the overlapped event.
+            if ok:
+                got_n = transferred.value
+                self._kernel.CloseHandle(overlapped.hEvent)
+            elif err == 997:
+                while not self._stop.is_set():
+                    if self._kernel.WaitForSingleObject(overlapped.hEvent, 200) == 0:
+                        break
+                if self._stop.is_set():
+                    self._winusb.WinUsb_AbortPipe(self._iface, self._pipe_in)
+                    self._kernel.CloseHandle(overlapped.hEvent)
+                    break
+                got = wintypes.DWORD(0)
+                done = self._winusb.WinUsb_GetOverlappedResult(
+                    self._iface, ctypes.byref(overlapped), ctypes.byref(got), False
+                )
+                err = ctypes.get_last_error()
+                self._kernel.CloseHandle(overlapped.hEvent)
+                if not done:
+                    # 170/995: the pipe is still busy after an abort. Reset before
+                    # posting another read, or every later echo is lost.
+                    if err in (31, 170, 995):
+                        self._winusb.WinUsb_ResetPipe(self._iface, self._pipe_in)
+                    time.sleep(0.02)
+                    continue
+                got_n = got.value
+            else:
+                self._kernel.CloseHandle(overlapped.hEvent)
+                if self._stop.is_set():
+                    break
+                if err in (31, 170, 995):
+                    self._winusb.WinUsb_ResetPipe(self._iface, self._pipe_in)
+                time.sleep(0.05)
+                continue
+            if got_n:
+                self._ingest(buf.raw[:got_n])
+
+    @staticmethod
+    def _timing_for(clock, bitrate):
         # prop=1, phase1=12, phase2=2, sjw=1 → 16 квантов, точка 87.5 %.
         if bitrate <= 0 or clock % bitrate:
             return None
@@ -458,8 +685,7 @@ class GsUsbCan:
             return None
         return struct.pack("<5I", 1, 12, 2, 1, brp)
 
-    def send(self, can_id, data):
-        payload = struct.pack("<IIBBBB8s", 0, can_id & 0x7FF, len(data), 0, 0, 0, bytes(data).ljust(8, b"\x00"))
+    def _write_out(self, payload):
         buf = self._ctypes.create_string_buffer(payload)
         overlapped = self._overlapped()
         transferred = self._wintypes.ULONG(0)
@@ -473,10 +699,32 @@ class GsUsbCan:
         )
         self._finish_io(ok, overlapped, "отправка кадра")
 
+    def send(self, can_id, data):
+        pause = self._yield_until - time.monotonic()
+        if pause > 0:
+            time.sleep(pause)
+        with self._cv:
+            echo = self._echo_seq % 16
+            self._echo_seq += 1
+        payload = struct.pack(
+            "<IIBBBB8s", echo, can_id & 0x7FF, len(data), 0, 0, 0, bytes(data).ljust(8, b"\x00")
+        )
+        # A missing echo is one lost frame, not a reason to stop the stream.
+        self._write_out(payload)
+        return True
+
     def close(self):
+        self._stop.set()
+        with self._cv:
+            self._cv.notify_all()
+        if self._iface and self._pipe_in is not None:
+            self._winusb.WinUsb_AbortPipe(self._iface, self._pipe_in)
+        if self._reader is not None:
+            self._reader.join(1.5)
+            self._reader = None
         if self._iface and self._running:
             try:
-                self._control(0x41, 2, 0, 0, struct.pack("<II", 0, 0))
+                self._mode(0, required=False)
             except OSError:
                 pass
         if self._iface:
@@ -497,6 +745,7 @@ class SocketcanCan:
         self._sock.send(
             struct.pack("=IB3x8s", can_id, len(data), bytes(data).ljust(CAN_DLC, b"\x00"))
         )
+        return True
 
     def close(self):
         self._sock.close()
@@ -555,8 +804,8 @@ def main():
     try:
         if args.discovery:
             for did, payload in DEMO_FRAMES:
-                can.send(did, payload)
-                sys.stdout.write("discovery 0x%03X\n" % did)
+                if can.send(did, payload):
+                    emit("discovery 0x%03X" % did)
                 time.sleep(0.05)
 
         sent = 0
@@ -578,11 +827,11 @@ def main():
                 print("setpoint %.1f C вне диапазона, кадр не послан" % celsius, file=sys.stderr)
                 return 2
             can_id, data, raw4 = frame
-            can.send(can_id, data)
-            print(
-                "0x%03X b0=%02X b1=%02X b5=%3d b6=%02X left=%.1f"
-                % (can_id, data[0], data[1], data[5], data[6], raw4 / 4.0)
-            )
+            if can.send(can_id, data):
+                emit(
+                    "TX 0x%03X b0=%02X b1=%02X b5=%3d b6=%02X left=%.1f"
+                    % (can_id, data[0], data[1], data[5], data[6], raw4 / 4.0)
+                )
             sent += 1
             if args.value is None:
                 nxt = temp_c10 + direction * step

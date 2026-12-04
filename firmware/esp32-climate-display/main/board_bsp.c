@@ -1,7 +1,10 @@
 #include "board_bsp.h"
 #include "board_pins.h"
 
+#include <string.h>
+
 #include "driver/gpio.h"
+#include "esp_cache.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_lcd_panel_io.h"
@@ -66,7 +69,15 @@ static esp_err_t touch_reset_dance(void)
     esp_rom_delay_us(100 * 1000);
     ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_set_dev, BOARD_CH422G_TP_RESET_RELEASE), TAG, "CH422G set write failed");
     esp_rom_delay_us(200 * 1000);
+    /* Wiki: GPIO4 is TP_IRQ, an input. Leaving it driven fights the GT911. */
+    ESP_RETURN_ON_ERROR(gpio_set_direction(BOARD_TP_DANCE_GPIO, GPIO_MODE_INPUT), TAG, "TP IRQ input");
+    ESP_RETURN_ON_ERROR(gpio_set_pull_mode(BOARD_TP_DANCE_GPIO, GPIO_PULLUP_ONLY), TAG, "TP IRQ pull-up");
     return ESP_OK;
+}
+
+static size_t frame_bytes(void)
+{
+    return BOARD_LCD_H_RES * BOARD_LCD_V_RES * (BOARD_LCD_RGB_BITS_PER_PIXEL / 8);
 }
 
 static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
@@ -112,14 +123,58 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
             .flags.pclk_active_neg = 1,
         },
         .num_fbs = 2,
-        /* PSRAM cannot feed the RGB DMA at 16 MHz. Two internal bounce buffers
-         * copy lines ahead of the scan; without them the picture drifts. */
-        .bounce_buffer_size_px = BOARD_LCD_H_RES * 10,
+        /* The field is pixels. Waveshare's LVGL 9 demo assigns a byte count
+         * (800 * 10 lines * 2), so the driver actually keeps 20 lines in SRAM.
+         * Ten lines underrun while the first screen is painted. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 20,
         .flags.fb_in_psram = 1,
         .flags.bb_invalidate_cache = 1,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_rgb_panel(&panel_cfg, out_panel), TAG, "RGB panel create failed");
-    ESP_RETURN_ON_ERROR(esp_lcd_panel_init(*out_panel), TAG, "RGB panel init failed");
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(*out_panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    const size_t fb_bytes = frame_bytes();
+    memset(fb0, 0, fb_bytes);
+    memset(fb1, 0, fb_bytes);
+    const int sync_flags = ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED;
+    ESP_RETURN_ON_ERROR(esp_cache_msync(fb0, fb_bytes, sync_flags), TAG, "fb0 sync");
+    ESP_RETURN_ON_ERROR(esp_cache_msync(fb1, fb_bytes, sync_flags), TAG, "fb1 sync");
+    /* Scanout starts later, after LVGL has drawn both screens. */
+    return ESP_OK;
+}
+
+esp_err_t board_bsp_panel_start(esp_lcd_panel_handle_t panel)
+{
+    /* The only call to esp_lcd_panel_init. In stream mode that is what runs
+     * lcd_rgb_panel_start_transmission. refresh_on_demand is off, so nothing
+     * else (draw_bitmap, esp_lcd_rgb_panel_refresh) will start the clock. */
+    ESP_RETURN_ON_FALSE(panel != NULL, ESP_ERR_INVALID_ARG, TAG, "panel");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel), TAG, "RGB panel init failed");
+    ESP_LOGI(TAG, "RGB stream started");
+    return ESP_OK;
+}
+
+esp_err_t board_bsp_sync_memory(void *addr, size_t bytes)
+{
+    if (addr == NULL || bytes == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return esp_cache_msync(addr, bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+}
+
+esp_err_t board_bsp_sync_framebuffer(void *fb)
+{
+    return board_bsp_sync_memory(fb, frame_bytes());
+}
+
+esp_err_t board_bsp_sync_framebuffers(esp_lcd_panel_handle_t panel)
+{
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    ESP_RETURN_ON_ERROR(board_bsp_sync_framebuffer(fb0), TAG, "fb0 sync");
+    ESP_RETURN_ON_ERROR(board_bsp_sync_framebuffer(fb1), TAG, "fb1 sync");
     return ESP_OK;
 }
 

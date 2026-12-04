@@ -1,11 +1,20 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "esp_err.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_touch.h"
 
 esp_err_t board_bsp_init(esp_lcd_panel_handle_t *out_panel, esp_lcd_touch_handle_t *out_touch);
+
+/* RGB scanout stays off until both framebuffers hold a finished frame. */
+esp_err_t board_bsp_panel_start(esp_lcd_panel_handle_t panel);
+
+/* Write one framebuffer, both panel framebuffers, or an arbitrary span from cache back to PSRAM. */
+esp_err_t board_bsp_sync_framebuffer(void *fb);
+esp_err_t board_bsp_sync_framebuffers(esp_lcd_panel_handle_t panel);
+esp_err_t board_bsp_sync_memory(void *addr, size_t bytes);
 
 esp_err_t board_bsp_mux_set_can(bool can_mode);

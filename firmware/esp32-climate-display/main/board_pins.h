@@ -36,6 +36,9 @@
 #define BOARD_I2C_PORT                  (I2C_NUM_0)
 #define BOARD_I2C_FREQ_HZ               (400000)
 
+/* CH422G output byte, EXIO0 = bit 0. Waveshare ESP32-S3-Touch-LCD-7:
+ * EXIO1 TP_RST, EXIO2 backlight (high = on, no PWM), EXIO3 LCD reset,
+ * EXIO4 SD_CS (active low, keep high), EXIO5 USB/CAN (low = USB, high = CAN). */
 #define BOARD_CH422G_MODE_ADDR          (0x24)
 #define BOARD_CH422G_SET_ADDR           (0x38)
 #define BOARD_CH422G_MODE_OUTPUT        (0x01)
@@ -44,6 +47,8 @@
 #define BOARD_CH422G_SET_USB_MODE       (0x1E)
 #define BOARD_CH422G_SET_CAN_MODE       (0x3E)
 
+/* GT911 INT. Held low only during reset so the controller picks address 0x5D.
+ * After that it must be an input: the touch IC drives the interrupt. */
 #define BOARD_TP_DANCE_GPIO             (GPIO_NUM_4)
 #define BOARD_TP_RST_GPIO               (GPIO_NUM_NC)
 #define BOARD_TP_INT_GPIO               (GPIO_NUM_NC)

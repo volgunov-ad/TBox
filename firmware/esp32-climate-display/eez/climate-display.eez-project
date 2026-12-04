@@ -62,7 +62,7 @@
         {
           "objID": "7c8dab44-93a9-4021-b95e-83ceb9fababd",
           "fileName": "fonts.h",
-          "template": "#ifndef EEZ_LVGL_UI_FONTS_H\r\n#define EEZ_LVGL_UI_FONTS_H\r\n\r\n//${eez-studio LVGL_INCLUDE}\r\n\r\n//${eez-studio LVGL_FONTS_DECL}\r\n\r\n#endif /*EEZ_LVGL_UI_FONTS_H*/"
+          "template": "#ifndef EEZ_LVGL_UI_FONTS_H\r\n#define EEZ_LVGL_UI_FONTS_H\r\n\r\n//${eez-studio LVGL_INCLUDE}\r\n\r\n//${eez-studio LVGL_FONTS_DECL}\r\n\r\n/* Montserrat Medium, bpp 4, with Russian letters. screens.c (EEZ) still\r\n * names the built-in Latin fonts; these macros point those names here so\r\n * Cyrillic labels render. */\r\nLV_FONT_DECLARE(lv_font_montserrat_16_cyr)\r\nLV_FONT_DECLARE(lv_font_montserrat_20_cyr)\r\nLV_FONT_DECLARE(lv_font_montserrat_24_cyr)\r\nLV_FONT_DECLARE(lv_font_montserrat_32_cyr)\r\nLV_FONT_DECLARE(lv_font_montserrat_48_cyr)\r\n\r\n#define lv_font_montserrat_16 lv_font_montserrat_16_cyr\r\n#define lv_font_montserrat_20 lv_font_montserrat_20_cyr\r\n#define lv_font_montserrat_24 lv_font_montserrat_24_cyr\r\n#define lv_font_montserrat_32 lv_font_montserrat_32_cyr\r\n#define lv_font_montserrat_48 lv_font_montserrat_48_cyr\r\n\r\n#endif /*EEZ_LVGL_UI_FONTS_H*/"
         },
         {
           "objID": "a076bce5-d2a3-4929-9453-cb1c1811b1a2",
@@ -258,7 +258,7 @@
               }
             }
           },
-          "text": "CLIMATE",
+          "text": "Климат",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false
@@ -303,7 +303,7 @@
               }
             }
           },
-          "text": "SIM",
+          "text": "CAN ждёт",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false,
@@ -379,7 +379,7 @@
                   }
                 }
               },
-              "text": "CAR",
+              "text": "Машина",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false
@@ -398,7 +398,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -447,7 +447,7 @@
               }
             }
           },
-          "text": "DRIVER",
+          "text": "Водитель",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false
@@ -587,7 +587,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -685,7 +685,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -734,7 +734,7 @@
               }
             }
           },
-          "text": "PASSENGER",
+          "text": "Пассажир",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false
@@ -874,7 +874,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -972,7 +972,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1021,7 +1021,7 @@
               }
             }
           },
-          "text": "IN --   OUT --   AQI --   BLOW --",
+          "text": "салон --   улица --   воздух --   обдув --",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false,
@@ -1067,7 +1067,7 @@
               }
             }
           },
-          "text": "FAN",
+          "text": "вентилятор",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false
@@ -1161,7 +1161,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1259,7 +1259,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1357,7 +1357,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1455,7 +1455,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1553,7 +1553,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1651,7 +1651,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1749,7 +1749,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1847,7 +1847,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -1926,7 +1926,7 @@
                   }
                 }
               },
-              "text": "AUTO",
+              "text": "авто",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false
@@ -1945,7 +1945,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -2024,7 +2024,7 @@
                   }
                 }
               },
-              "text": "A/C",
+              "text": "А/С",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false
@@ -2043,7 +2043,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -2141,7 +2141,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -2220,7 +2220,7 @@
                   }
                 }
               },
-              "text": "FACE/FEET",
+              "text": "лицо/ноги",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false,
@@ -2240,7 +2240,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -2319,7 +2319,7 @@
                   }
                 }
               },
-              "text": "RECIRC",
+              "text": "рециркуляция",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false
@@ -2338,7 +2338,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -2417,7 +2417,7 @@
                   }
                 }
               },
-              "text": "REAR",
+              "text": "обогрев",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false
@@ -2436,7 +2436,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }
@@ -2511,7 +2511,7 @@
               }
             }
           },
-          "text": "VEHICLE",
+          "text": "Машина",
           "textType": "literal",
           "longMode": "WRAP",
           "recolor": false
@@ -2586,7 +2586,7 @@
                   }
                 }
               },
-              "text": "CLIMATE",
+              "text": "Климат",
               "textType": "literal",
               "longMode": "WRAP",
               "recolor": false
@@ -2605,7 +2605,7 @@
             "definition": {
               "MAIN": {
                 "CHECKED": {
-                  "bg_color": "#2196F3",
+                  "bg_color": "#3DDC97",
                   "bg_opa": 255
                 }
               }

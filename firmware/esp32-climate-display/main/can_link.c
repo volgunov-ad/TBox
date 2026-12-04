@@ -39,6 +39,8 @@ static const twai_timing_config_t *timing_by_baud(uint32_t baud)
     }
 }
 
+static void can_link_service_alerts(void);
+
 static void can_rx_task(void *arg)
 {
     (void)arg;
@@ -57,9 +59,27 @@ static void can_rx_task(void *arg)
                 ESP_LOGI(TAG, "CAN data RX %lu drop %lu err %lu",
                          (unsigned long)s_frames, (unsigned long)s_dropped, (unsigned long)s_errors);
             }
-        } else if (err != ESP_ERR_TIMEOUT) {
+        } else if (err != ESP_ERR_TIMEOUT && err != ESP_ERR_INVALID_STATE) {
             s_errors++;
         }
+        can_link_service_alerts();
+    }
+}
+
+static void can_link_service_alerts(void)
+{
+    uint32_t alerts = 0;
+    if (twai_read_alerts(&alerts, 0) != ESP_OK || alerts == 0) {
+        return;
+    }
+    if ((alerts & TWAI_ALERT_BUS_OFF) != 0) {
+        s_errors++;
+        ESP_LOGW(TAG, "TWAI bus-off, recovery");
+        twai_initiate_recovery();
+    }
+    if ((alerts & TWAI_ALERT_BUS_RECOVERED) != 0) {
+        ESP_LOGI(TAG, "TWAI bus recovered");
+        twai_start();
     }
 }
 
@@ -74,6 +94,9 @@ esp_err_t can_link_start(void)
     const twai_filter_config_t filter_cfg = TWAI_FILTER_CONFIG_ACCEPT_ALL();
     ESP_RETURN_ON_ERROR(twai_driver_install(&general_cfg, timing_cfg, &filter_cfg), TAG, "TWAI install failed");
     ESP_RETURN_ON_ERROR(twai_start(), TAG, "TWAI start failed");
+    ESP_RETURN_ON_ERROR(
+        twai_reconfigure_alerts(TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED, NULL),
+        TAG, "TWAI alerts failed");
     ESP_LOGI(TAG, "TWAI TX GPIO%d RX GPIO%d %lu bit/s",
              (int)BOARD_CAN_TX, (int)BOARD_CAN_RX, (unsigned long)CONFIG_CLIMATE_CAN_BAUD);
     s_rx_queue = xQueueCreate(32, sizeof(twai_message_t));
@@ -94,6 +117,9 @@ esp_err_t can_link_send(uint32_t id, const uint8_t *data, uint8_t dlc)
     twai_message_t msg = {0};
     msg.identifier = id;
     msg.data_length_code = dlc;
+    /* One try only. A button frame shares 0x52F with the simulator; hardware
+     * retries of two different payloads turn one overlap into a bus-off. */
+    msg.ss = 1;
     for (uint8_t i = 0; i < dlc; i++) {
         msg.data[i] = data[i];
     }
