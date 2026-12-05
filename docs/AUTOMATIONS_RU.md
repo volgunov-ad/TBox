@@ -277,6 +277,11 @@ CPU и GPU — `Unavailable`. Нет зоны или нечитаемый фай
 `Unavailable`. Загрузка отдельных ядер в каталог не входит: на «Информации» их число
 зависит от ГУ.
 
+**Аптайм** (`background_service_uptime_s`, `android_uptime_s`) — только источник «Приложение»,
+целые секунды, опрос раз в 1 с. `background_service_uptime_s` — с момента успешного Running
+фоновой службы (после startup pipeline / ServiceReady); пока служба не запущена —
+`Unavailable`. `android_uptime_s` — `SystemClock.elapsedRealtime() / 1000` с загрузки Android.
+
 **«Камеры ГУ»: статус** (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`,
 `camd_open_windows`) — тот же общий опрос STATUS, что у плиток AVM/REC (`CamdStatusRepository`,
 раз в 5 с). Опрос службу не будит. `camd_service_listening`: `on`, когда STATUS ответил, иначе

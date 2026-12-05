@@ -7,11 +7,37 @@ object AutomationUiSnapshot {
     @Volatile
     private var serviceRunning: Boolean = false
 
+    /** [android.os.SystemClock.elapsedRealtime] when the service became Running; −1 if not ready. */
+    @Volatile
+    private var serviceReadyElapsedMs: Long = -1L
+
     fun setServiceRunning(running: Boolean) {
         serviceRunning = running
+        if (!running) {
+            serviceReadyElapsedMs = -1L
+        }
+    }
+
+    /**
+     * Marks the background service as Running after the startup pipeline succeeds.
+     * [readyElapsedMs] is [android.os.SystemClock.elapsedRealtime] at that moment.
+     */
+    fun setServiceReady(readyElapsedMs: Long) {
+        serviceRunning = true
+        serviceReadyElapsedMs = readyElapsedMs
     }
 
     fun isServiceRunning(): Boolean = serviceRunning
+
+    /**
+     * Whole seconds since [setServiceReady], or null when the service is not running / not ready.
+     */
+    fun serviceUptimeSeconds(nowElapsedMs: Long): Double? {
+        if (!serviceRunning) return null
+        val ready = serviceReadyElapsedMs
+        if (ready < 0L) return null
+        return ((nowElapsedMs - ready).coerceAtLeast(0L) / 1000L).toDouble()
+    }
 
     fun isMainScreenOpen(): Boolean =
         AutomationUiEventReporter.isForeground() &&
@@ -29,5 +55,6 @@ object AutomationUiSnapshot {
 
     internal fun resetForTests() {
         serviceRunning = false
+        serviceReadyElapsedMs = -1L
     }
 }

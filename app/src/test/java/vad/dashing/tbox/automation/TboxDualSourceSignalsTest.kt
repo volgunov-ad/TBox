@@ -14,8 +14,8 @@ import vad.dashing.tbox.ruEn
 
 class TboxDualSourceSignalsTest {
     @Test
-    fun catalogVersion_is17() {
-        assertEquals(17, ExternalApiConstants.CATALOG_VERSION)
+    fun catalogVersion_is18() {
+        assertEquals(18, ExternalApiConstants.CATALOG_VERSION)
     }
 
     @Test

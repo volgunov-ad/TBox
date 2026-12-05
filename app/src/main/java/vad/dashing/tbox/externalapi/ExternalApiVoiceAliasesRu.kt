@@ -350,6 +350,16 @@ object ExternalApiVoiceAliasesRu {
             "сколько занято data",
             "место на диске",
         ),
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S to listOf(
+            "время работы службы",
+            "аптайм службы",
+            "сколько работает служба",
+        ),
+        AutomationSignalId.ANDROID_UPTIME_S to listOf(
+            "время работы android",
+            "аптайм андроид",
+            "сколько работает система",
+        ),
         AutomationSignalId.CAMD_SERVICE_LISTENING to listOf(
             "камеры слушают",
             "служба камер",

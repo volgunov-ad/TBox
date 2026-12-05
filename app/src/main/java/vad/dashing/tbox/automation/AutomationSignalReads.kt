@@ -168,6 +168,9 @@ internal object AutomationSignalReads {
                 AutomationSignalId.FREE_RAM_PERCENT,
                 AutomationSignalId.DATA_FILL_PERCENT,
                 -> huSystemLoadFlow(key.signal)
+                AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
+                AutomationSignalId.ANDROID_UPTIME_S,
+                -> uptimeSignalFlow(key.signal)
                 AutomationSignalId.FOREGROUND_APP -> foregroundAppFlow()
                 AutomationSignalId.DCL_ADAS_PANEL_VISIBLE -> dclUiBooleanFlow { it.adasPanelVisible }
                 AutomationSignalId.DCL_TOP_BAR_VISIBLE -> dclUiBooleanFlow { it.topBarVisible }
