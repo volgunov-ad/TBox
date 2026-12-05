@@ -381,6 +381,17 @@ enum class AutomationSignalId(
      * used percent, same as Info «Заполнение» for `/data`). Unavailable when the volume cannot be read.
      */
     DATA_FILL_PERCENT("data_fill_percent"),
+    /**
+     * Seconds since the background service finished its startup pipeline and became Running
+     * ([AutomationEngine] ServiceReady / [AutomationUiSnapshot] ready anchor). Unavailable while
+     * the service is not running. Whole seconds; polled every 1 s.
+     */
+    BACKGROUND_SERVICE_UPTIME_S("background_service_uptime_s"),
+    /**
+     * Seconds since Android boot ([android.os.SystemClock.elapsedRealtime] / 1000).
+     * Always available while the process can read the clock. Whole seconds; polled every 1 s.
+     */
+    ANDROID_UPTIME_S("android_uptime_s"),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**

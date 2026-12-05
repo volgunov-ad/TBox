@@ -399,7 +399,7 @@ class AutomationEngine(
     private suspend fun handleServiceReady(elapsedMillis: Long) {
         serviceReady = true
         serviceReadyElapsedMillis = elapsedMillis
-        AutomationUiSnapshot.setServiceRunning(true)
+        AutomationUiSnapshot.setServiceReady(elapsedMillis)
         vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(elapsedMillis)
         TboxRepository.addLog(
             "INFO",

@@ -471,6 +471,39 @@ internal fun huSystemLoadFlow(
     }
 }.distinctUntilChanged()
 
+/**
+ * Background-service and Android uptime for automations / External API.
+ * Whole seconds; polled at [UptimeSignals.SAMPLE_PERIOD_MS]. First emission is immediate
+ * so a one-shot `GET /v1/signals` already gets a number (or Unavailable).
+ */
+internal object UptimeSignals {
+    const val SAMPLE_PERIOD_MS = 1_000L
+}
+
+internal fun uptimeSecondsValue(seconds: Double?): AutomationSignalValue =
+    seconds?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+internal fun uptimeSignalFlow(
+    signal: AutomationSignalId,
+    nowElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
+    serviceUptimeSeconds: (Long) -> Double? = AutomationUiSnapshot::serviceUptimeSeconds,
+    periodMs: Long = UptimeSignals.SAMPLE_PERIOD_MS,
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        val now = nowElapsedMs()
+        val value = when (signal) {
+            AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S ->
+                uptimeSecondsValue(serviceUptimeSeconds(now))
+            AutomationSignalId.ANDROID_UPTIME_S ->
+                uptimeSecondsValue((now.coerceAtLeast(0L) / 1000L).toDouble())
+            else -> AutomationSignalValue.Unavailable
+        }
+        emit(value)
+        delay(periodMs)
+    }
+}.distinctUntilChanged()
+
 private fun defaultFreeRamPercent(): Float? {
     val context = AppContextHolder.appContextOrNull ?: return null
     val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

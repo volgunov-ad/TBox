@@ -278,7 +278,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 17,
+  "catalogVersion": 18,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -336,7 +336,9 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **17** — запись атмосферной подсветки `atmo_light_*` и шкалы
+- `catalogVersion` (сейчас **18** — аптайм `background_service_uptime_s` /
+  `android_uptime_s` (целые секунды, `app`, опрос 1 с);
+  **17** — запись атмосферной подсветки `atmo_light_*` и шкалы
   сигналов как у ГУ CFG 26/27/28; **16** — dual-source климат/ручник/подсветка/`door_open`;
   **15** — отдельные окна камер `camd_window_8` / `9` / `4` / `5` /
   `0` / `1` / `3` (`on`, если этот id есть в STATUS `windows=`);
@@ -521,6 +523,7 @@ UI правил и HTTP API получали их одновременно. Су
 | Свет / кузов | `hazard`, `drl`, `high_beam`, `rain_detected`, `wiper_sts` | аварийка, ДХО, дальний свет, датчик дождя, режим дворников, `head_unit` | **в каталоге** |
 | ГУ | `hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature` | температуры SoC/CPU/GPU головного устройства, °C, `app`; на Android 10 CPU и GPU значения нет | **в каталоге** (`catalogVersion` **13**) |
 | ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU (два снимка `/proc/stat` внутри замера, разовый запрос получает число), свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; дальше опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
+| ГУ | `background_service_uptime_s`, `android_uptime_s` | аптайм фоновой службы (с успешного Running / pipeline ready) и Android (`SystemClock.elapsedRealtime`), целые секунды, `app`; пока служба не запущена — у первого значения нет; опрос 1 с | **в каталоге** (`catalogVersion` **18**) |
 | Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` | служба слушает, удержание AVM, `running`/`stopped`, список окон (`none` или `4,8`; условие — вхождение id) и `on`/`off` на каждый вход 8/9/4/5/0/1/3; опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **15**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4

@@ -1375,6 +1375,32 @@ object AutomationSignalCatalog {
                 "An unreadable volume — no value. Polled every 4 s.",
             ),
         ),
+        number(
+            AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S),
+            ruEn("с", "s"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Целые секунды с момента успешного Running фоновой службы ",
+                "App only. Whole seconds since the background service successfully became Running ",
+            ) + ruEn(
+                "(после pipeline / ServiceReady). Пока служба не запущена — значения нет. Опрос раз в 1 с.",
+                "(after the pipeline / ServiceReady). While the service is not running — no value. Polled every 1 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.ANDROID_UPTIME_S,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ANDROID_UPTIME_S),
+            ruEn("с", "s"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Целые секунды с загрузки Android (SystemClock.elapsedRealtime / 1000). ",
+                "App only. Whole seconds since Android boot (SystemClock.elapsedRealtime / 1000). ",
+            ) + ruEn(
+                "Опрос раз в 1 с.",
+                "Polled every 1 s.",
+            ),
+        ),
         state(
             AutomationSignalId.TBOX_CONNECTED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.TBOX_CONNECTED),
@@ -1947,6 +1973,8 @@ object AutomationSignalCatalog {
         AutomationSignalId.CPU_USAGE_PERCENT,
         AutomationSignalId.FREE_RAM_PERCENT,
         AutomationSignalId.DATA_FILL_PERCENT,
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
+        AutomationSignalId.ANDROID_UPTIME_S,
         AutomationSignalId.TBOX_CONNECTED,
         -> AutomationSignalGroup.APP
 
@@ -2196,6 +2224,10 @@ object AutomationSignalCatalog {
         AutomationSignalId.CPU_USAGE_PERCENT -> listOf("загрузка", "cpu", "процессор", "гу")
         AutomationSignalId.FREE_RAM_PERCENT -> listOf("память", "ram", "свободно", "гу")
         AutomationSignalId.DATA_FILL_PERCENT -> listOf("диск", "data", "заполнение", "память")
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S ->
+            listOf("служба", "uptime", "время работы", "фоновая")
+        AutomationSignalId.ANDROID_UPTIME_S ->
+            listOf("android", "uptime", "загрузка", "время работы", "система")
         AutomationSignalId.APP_THEME_MODE -> listOf("тема", "день", "ночь")
         AutomationSignalId.APP_THEME -> listOf("тема", "день", "ночь")
         AutomationSignalId.FOREGROUND_APP -> listOf("приложение", "запущено", "экран")

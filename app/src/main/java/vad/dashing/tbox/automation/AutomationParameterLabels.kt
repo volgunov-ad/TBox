@@ -326,6 +326,10 @@ object AutomationParameterLabels {
         AutomationSignalId.CPU_USAGE_PERCENT -> ruEn("Загрузка CPU ГУ", "HU CPU usage")
         AutomationSignalId.FREE_RAM_PERCENT -> ruEn("Свободная RAM ГУ", "HU free RAM")
         AutomationSignalId.DATA_FILL_PERCENT -> ruEn("Заполнение /data", "/data fill")
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S ->
+            ruEn("Время работы фоновой службы", "Background service uptime")
+        AutomationSignalId.ANDROID_UPTIME_S ->
+            ruEn("Время работы Android", "Android uptime")
         AutomationSignalId.TBOX_CONNECTED -> ruEn("TBox на связи", "TBox connected")
         AutomationSignalId.MODEM_SIGNAL_LEVEL -> ruEn("Модем: уровень сигнала", "Modem: signal level")
         AutomationSignalId.MODEM_RSSI_DBM -> ruEn("Модем: RSSI, дБм", "Modem: RSSI, dBm")
