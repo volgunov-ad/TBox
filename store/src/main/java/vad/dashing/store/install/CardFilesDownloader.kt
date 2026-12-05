@@ -3,7 +3,9 @@ package vad.dashing.store.install
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import vad.dashing.store.StoreErrorContext
 import vad.dashing.store.StoreErrors
+import vad.dashing.store.StoreUserError
 import vad.dashing.store.catalog.StoreCatalogEntry
 import vad.dashing.store.catalog.StoreDownloadFile
 import vad.dashing.store.catalog.StoreFileNames
@@ -164,8 +166,7 @@ internal class CardFilesDownloader(
                 failed = listOf(
                     CardFileFailure(
                         name = fileMeta.name,
-                        error = error.message?.takeIf { it.isNotBlank() }
-                            ?: StoreErrors.FILE_WRITE_FAILED,
+                        error = StoreUserError.keyOf(error, StoreErrorContext.DOWNLOAD),
                     ),
                 ),
             )

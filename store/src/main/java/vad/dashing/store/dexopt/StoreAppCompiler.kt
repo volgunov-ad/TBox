@@ -2,6 +2,7 @@ package vad.dashing.store.dexopt
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -32,6 +33,7 @@ object CompileErrors {
     const val ADB_CONNECT = "adb_connect"
     const val TIMEOUT = "compile_timeout"
     const val TOO_LARGE = "apk_too_large"
+    const val GENERIC = "compile_failed"
 }
 
 /**
@@ -97,7 +99,8 @@ class StoreAppCompiler(context: Context) {
         } catch (error: AdbConnectException) {
             set(packageName, CompileState.Failed(CompileErrors.ADB_CONNECT))
         } catch (error: Exception) {
-            set(packageName, CompileState.Failed(error.message ?: error.javaClass.simpleName))
+            Log.w(TAG, "compile failed for $packageName: ${error.message}", error)
+            set(packageName, CompileState.Failed(CompileErrors.GENERIC))
         } finally {
             compilingPackage = null
             if (enabledTcp) {
@@ -198,6 +201,7 @@ class StoreAppCompiler(context: Context) {
     private class AdbConnectException(cause: Throwable) : IOException(cause.message, cause)
 
     private companion object {
+        const val TAG = "StoreAppCompiler"
         const val PREFS = "store_dexopt"
         const val KEY_ADB_AUTHORIZED = "adb_authorized"
         const val CLIENT_NAME = "dashing-store"

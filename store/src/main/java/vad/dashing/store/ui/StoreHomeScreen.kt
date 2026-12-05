@@ -752,7 +752,7 @@ private fun FilesResultBanners(files: CardFilesResult?) {
             text = stringResource(
                 R.string.store_files_failed,
                 failure.name,
-                knownErrorText(failure.error) ?: failure.error,
+                knownErrorText(failure.error) ?: stringResource(R.string.store_error_generic),
             ),
         )
     }
@@ -875,9 +875,9 @@ private fun ListActionResult(
 
 @Composable
 private fun actionErrorText(message: String): String =
-    knownErrorText(message) ?: stringResource(R.string.store_error, message)
+    knownErrorText(message) ?: stringResource(R.string.store_error_generic)
 
-/** Localized text for a [StoreErrors] key; null for a raw exception message. */
+/** Localized text for a [StoreErrors] key; null only for an unexpected legacy raw message. */
 @Composable
 private fun knownErrorText(message: String): String? = when (message) {
     StoreErrors.NETWORK_UNAVAILABLE -> stringResource(R.string.store_error_network)
@@ -893,6 +893,14 @@ private fun knownErrorText(message: String): String? = when (message) {
     StoreErrors.CERT_MISMATCH -> stringResource(R.string.store_error_cert_mismatch)
     StoreErrors.CERT_UNREADABLE -> stringResource(R.string.store_error_cert_unreadable)
     StoreErrors.CERT_CONFLICTS_INSTALLED -> stringResource(R.string.store_error_cert_conflicts_installed)
+    StoreErrors.CATALOG_UNAVAILABLE -> stringResource(R.string.store_error_catalog_unavailable)
+    StoreErrors.CATALOG_PARSE -> stringResource(R.string.store_error_catalog_parse)
+    StoreErrors.DOWNLOAD_FAILED -> stringResource(R.string.store_error_download_failed)
+    StoreErrors.DOWNLOAD_TIMEOUT -> stringResource(R.string.store_error_download_timeout)
+    StoreErrors.APP_INFO_UNAVAILABLE -> stringResource(R.string.store_error_app_info_unavailable)
+    StoreErrors.APP_INFO_PARSE -> stringResource(R.string.store_error_app_info_parse)
+    StoreErrors.APP_INFO_EMPTY -> stringResource(R.string.store_error_app_info_empty)
+    StoreErrors.GENERIC -> stringResource(R.string.store_error_generic)
     OPEN_FAILED -> stringResource(R.string.store_error_open_failed)
     else -> null
 }
@@ -964,11 +972,7 @@ private fun CatalogScreen(
                             modifier = Modifier.size(56.dp),
                         )
                         Text(
-                            text = if (listState.message == StoreErrors.NETWORK_UNAVAILABLE) {
-                                stringResource(R.string.store_error_network)
-                            } else {
-                                stringResource(R.string.store_error, listState.message)
-                            },
+                            text = actionErrorText(listState.message),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center,
@@ -1260,7 +1264,7 @@ private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
     val content: Color
     when {
         row.manifestError != null -> {
-            text = stringResource(R.string.store_error, row.manifestError)
+            text = actionErrorText(row.manifestError!!)
             container = colors.errorContainer
             content = colors.onErrorContainer
         }
@@ -1491,7 +1495,7 @@ private fun AppDetail(
             ChangelogSection(state = changelogState)
 
             row.manifestError?.let { err ->
-                MessageBanner(kind = MessageKind.ERROR, text = stringResource(R.string.store_error, err))
+                MessageBanner(kind = MessageKind.ERROR, text = actionErrorText(err))
             }
         }
     }
@@ -1543,7 +1547,8 @@ private fun ColumnScope.CompileSection(
             CompileErrors.ADB_CONNECT -> stringResource(R.string.store_compile_error_adb)
             CompileErrors.TIMEOUT -> stringResource(R.string.store_compile_error_timeout)
             CompileErrors.TOO_LARGE -> stringResource(R.string.store_compile_too_large)
-            else -> stringResource(R.string.store_compile_error, state.message)
+            CompileErrors.GENERIC -> stringResource(R.string.store_compile_error_generic)
+            else -> stringResource(R.string.store_compile_error_generic)
         } to colors.error
     }
     Row(

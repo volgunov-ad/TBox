@@ -157,6 +157,31 @@ class CardFilesDownloaderTest {
     }
 
     @Test
+    fun cloudHttpFailureBecomesFriendlyDownloadKey() = runBlocking {
+        val payload = "x".toByteArray()
+        val downloader = CardFilesDownloader(
+            cacheDir = temp.newFolder("cache"),
+            download = { _, _, _ ->
+                throw IOException("Yandex Disk download failed: HTTP 404")
+            },
+            publish = { source, _, _ -> source },
+            existing = { _, _ -> null },
+        )
+        val entry = StoreCatalogEntry(
+            id = "demo",
+            packageName = "p",
+            title = "Demo",
+            downloads = StoreDownloads(
+                folder = "F",
+                files = listOf(StoreDownloadFile("a.txt", sha(payload), payload.size.toLong())),
+            ),
+        )
+        val result = downloader.saveAll(UpdateChannel.RELEASE, entry) { _, _, _ -> }
+        assertEquals(1, result.failed.size)
+        assertEquals(StoreErrors.DOWNLOAD_FAILED, result.failed[0].error)
+    }
+
+    @Test
     fun saveOneDownloadsOnlyRequestedFile() = runBlocking {
         val payload = "only-me".toByteArray()
         val published = mutableListOf<String>()

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -197,6 +198,22 @@ object StoreErrors {
     const val DOWNLOADS_WRITE_FAILED = "downloads_write_failed"
     const val FILE_CHECKSUM_MISMATCH = "file_checksum_mismatch"
     const val FILE_WRITE_FAILED = "file_write_failed"
+    /** Catalog JSON/list could not be downloaded from Yandex/Mail.ru. */
+    const val CATALOG_UNAVAILABLE = "catalog_unavailable"
+    /** Catalog JSON was downloaded but could not be read. */
+    const val CATALOG_PARSE = "catalog_parse"
+    /** APK or card file download from the cloud failed. */
+    const val DOWNLOAD_FAILED = "download_failed"
+    /** Cloud request timed out. */
+    const val DOWNLOAD_TIMEOUT = "download_timeout"
+    /** Per-app version.json / release info could not be downloaded. */
+    const val APP_INFO_UNAVAILABLE = "app_info_unavailable"
+    /** Per-app version.json was downloaded but could not be read. */
+    const val APP_INFO_PARSE = "app_info_parse"
+    /** Per-app version.json has no usable releases. */
+    const val APP_INFO_EMPTY = "app_info_empty"
+    /** Fallback when no more specific key fits — never show raw exception text. */
+    const val GENERIC = "generic_failure"
 }
 
 class StoreRepository(
@@ -332,7 +349,9 @@ class StoreRepository(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            _listState.value = StoreListState.Error(errorText(error))
+            _listState.value = StoreListState.Error(
+                errorText(error, StoreErrorContext.CATALOG),
+            )
         }
     }
 
@@ -360,7 +379,11 @@ class StoreRepository(
                 entry = entry,
                 installed = installed,
                 unsupportedOnHu = unsupported,
-                manifestError = if (unsupported) null else errorText(error),
+                manifestError = if (unsupported) {
+                    null
+                } else {
+                    errorText(error, StoreErrorContext.MANIFEST)
+                },
             )
         }
     }
@@ -457,7 +480,10 @@ class StoreRepository(
             withContext(NonCancellable + Dispatchers.IO) {
                 clearPartialDownloads(row.entry.id, release)
             }
-            _actionState.value = StoreActionState.Error(appId, errorText(error))
+            _actionState.value = StoreActionState.Error(
+                appId,
+                errorText(error, StoreErrorContext.DOWNLOAD),
+            )
         } finally {
             downloadInProgress = false
         }
@@ -513,7 +539,7 @@ class StoreRepository(
             _cardFileActionState.value = CardFileActionState.Error(
                 appId = appId,
                 fileName = fileName,
-                message = errorText(error),
+                message = errorText(error, StoreErrorContext.DOWNLOAD),
             )
         } finally {
             cardFileDownloadInProgress = false
@@ -574,7 +600,10 @@ class StoreRepository(
         } catch (error: ActivityNotFoundException) {
             _actionState.value = StoreActionState.Error(state.appId, StoreErrors.NO_ACTIVITY)
         } catch (error: Exception) {
-            _actionState.value = StoreActionState.Error(state.appId, errorText(error))
+            _actionState.value = StoreActionState.Error(
+                state.appId,
+                errorText(error, StoreErrorContext.INSTALL),
+            )
         }
     }
 
@@ -691,9 +720,13 @@ class StoreRepository(
     ): List<AppReleaseInfo> {
         val path = YandexDiskPath.physicalPath(channel, entry.resolveManifestLogicalPath())
         val json = cloud.fetchText(path)
-        val manifest = AppReleaseManifest.parse(json)
+        val manifest = try {
+            AppReleaseManifest.parse(json)
+        } catch (error: Exception) {
+            throw IOException(StoreErrors.APP_INFO_PARSE, error)
+        }
         if (manifest.releases.isEmpty()) {
-            throw IOException("No releases in $path")
+            throw IOException(StoreErrors.APP_INFO_EMPTY)
         }
         return manifest.releases.map { release ->
             if (release.apkSizeBytes != null && release.apkSizeBytes > 0L) return@map release
@@ -857,8 +890,18 @@ class StoreRepository(
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun errorText(error: Throwable): String =
-        error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+    private fun errorText(
+        error: Throwable,
+        context: StoreErrorContext = StoreErrorContext.GENERIC,
+    ): String {
+        val key = StoreUserError.keyOf(error, context)
+        Log.w(TAG, "store user error key=$key context=$context: ${error.message}", error)
+        return key
+    }
+
+    private companion object {
+        const val TAG = "StoreRepository"
+    }
 }
 
 /** Limits progress updates to whole-percent steps (or 256 KiB when size is unknown). */
