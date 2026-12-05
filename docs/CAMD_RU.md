@@ -4,6 +4,10 @@
 
 Инструкция вендору DCL по TCP API окон: [DCL_CAMD_CAMERA_API_FOR_VENDOR_RU.md](DCL_CAMD_CAMERA_API_FOR_VENDOR_RU.md). Факты про головное устройство: [CAMERAS_A9_RU.md](CAMERAS_A9_RU.md). Штатная калибровка AVM и новые виды camd по ней: [CAMD_CALIBRATION_RU.md](CAMD_CALIBRATION_RU.md). Замер нагрузки процессора при записи и сравнение версий: [CAMDBENCH_RU.md](CAMDBENCH_RU.md). Сокет `ais_server` пускает только root. Один вход камеры держит один клиент. Штатный процесс `AVMapp` уже держит входы 4, 5, 8 и 9. `avm_sharecamera` и callback SDK — уже обработанный кадр с наложенными элементами, для окон и записи его не используем. Нужен чистый кадр сенсора, буфер `qcarcam_get_frame`.
 
+### OEM камеры и комплектация
+
+На части trim **нет DMS / OMS / панорамы** (OEM EWD 2023-12-26 + Configuration Table). Тогда `OPEN` входа **1** (OMS), **3** (DMS/RVC по XML) или четвёрки **4/5/8/9** может никогда не дать кадр — это отсутствие железа, не баг camd. Сводка OEM↔AIS и trim: раздел «OEM видеожгут» в [CAMERAS_A9_RU.md](CAMERAS_A9_RU.md), [OEM_TRIM_FEATURES_DASHING_RU.md](OEM_TRIM_FEATURES_DASHING_RU.md). Видео T-BOX→HU (`I-067`) к AIS **не привязано**.
+
 ## Зачем
 
 Сейчас нужна служба с API: TBox Monitor и DCL просят показать или убрать окно любой камеры в любом месте экрана. Картинка — чистый кадр сенсора, не `avm_sharecamera`.

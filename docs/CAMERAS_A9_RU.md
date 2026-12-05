@@ -11,6 +11,23 @@
 
 Штатная «Камера 360» (`com.mengbo.avm`) — Java-оболочка. Сам поток держит ранний процесс `AVMapp`.
 
+## OEM видеожгут ↔ AIS (Dashing)
+
+Источник: EN EWD **2023-12-26** (*AVM / DMS / OMS* video) и [Яндекс.Диск OEM](https://disk.yandex.ru/d/mpA0-OSqzuCLIg). Парафраз; полные схемы не копируются. Топология/trim: [OEM_TRIM_FEATURES_DASHING_RU.md](OEM_TRIM_FEATURES_DASHING_RU.md), [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md).
+
+На жгуте к IHU (Audio) сходятся отдельные video-линии, в том числе **T-BOX to Head Unit** (`I-067` / video `I-068`), **DMS**, **OMS**, **RVC** и четыре камеры AVM. Это **не** CAN и не замена AIS-сокетов ниже — только мост имён.
+
+| OEM-канал | Условие в EWD (парафраз) | Известный стек на A9 | AIS `input_id` / share |
+|-----------|--------------------------|----------------------|------------------------|
+| T-BOX → HU video | всегда на схеме TBOX/AVM | Отдельный канал телематики; **не сведён** к AIS input | — / не сведено |
+| **DMS** | KING PLUS / SPORT / MAX / ULTRA | `dms_service`, `dms_sharecamera`; XML `*dms*` | **3** (по имени XML; тот же номер у `*rvc*` — на машине различать по картинке) |
+| **OMS** | KING MAX / ULTRA | `oms_service`, `oms_sharecamera`; XML `*oms*` | **1** |
+| **RVC** (задняя) | Reversing View Configuration | Часто тот же физический зад, что AVM rear / XML rvc | **3** в `*rvc*` XML и/или **5** в AVM-раскладке этой машины — **сверить на авто** |
+| AVM Front / Rear / LH / RH | Panoramic View Configuration | `AVMapp`, `avm_sharecamera` | **4 / 5 / 8 / 9** (на проверенной машине: 4 лево, 5 право, 8 перед, 9 зад — см. §3) |
+| Front AR (`1cam*`) | отдельно от AVM | `qcarcam_test` / camd | **0** |
+
+Нет trim с DMS/OMS → процессы и share-файлы могут отсутствовать; не ждать кадр. Подробности комплектаций — [OEM_TRIM_FEATURES_DASHING_RU.md](OEM_TRIM_FEATURES_DASHING_RU.md).
+
 ## 1. Кто за что отвечает
 
 Снято `ps -AZ` в той же сессии.

@@ -6,6 +6,8 @@
 
 Пользовательские сценарии (модем, перезагрузки, настройки) — в [USER_GUIDE_RU.md](USER_GUIDE_RU.md). CAN с шины ГУ (mbCAN / VHAL) — отдельный путь, см. [CAN_BACKENDS_RU.md](CAN_BACKENDS_RU.md).
 
+OEM-проводка штатного модуля TBOX ↔ IHU (питание RF16/RF24, Audio D, video `I-067`, ACC/KL15): [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md). Семейства шин автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md).
+
 ---
 
 ## Роли компонентов

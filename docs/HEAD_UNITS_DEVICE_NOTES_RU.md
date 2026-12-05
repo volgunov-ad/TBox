@@ -4,6 +4,8 @@
 
 Исследование взаимозаменяемости A9/A10, таблицы CAN MCU и ограничения переноса этих карт на поток TBox: [HEAD_UNITS_CAN_COMPATIBILITY_RU.md](HEAD_UNITS_CAN_COMPATIBILITY_RU.md). Полная взаимозаменяемость конкретных экземпляров пока не подтверждена.
 
+OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md).
+
 ## 1. Профили устройств
 
 | | **A9** (mbCAN) | **A10** (Adayo / VHAL) |
@@ -88,6 +90,25 @@ Recovery Adayo — автоматический агент обновления.
 - Записать `boot-fastboot` в `misc` можно из Android (ADB, root), из консоли UART Android после `su` или из консоли recovery. То есть вход в fastboot возможен, пока жив хоть один из них, а сам fastboot работает и при сломанных ядре, Android и recovery.
 
 Кроме того, LK сам восстанавливает одну копию GPT по другой («Update pgpt from sgpt» / «Update sgpt from pgpt») и умеет обновляться с USB-флешки по scatter-файлу (`atc.upd`).
+
+## 2.3. OEM предохранители и питание Audio / TBOX / ICM (Dashing)
+
+Ориентир для отладки boot / power-loss на автомобиле (не замена замеров на ГУ). Источник: EN EWD **2023-12-26**, Instrument Panel fuse table + Audio B pins; PDF — [Яндекс.Диск](https://disk.yandex.ru/d/mpA0-OSqzuCLIg). Парафраз. Подробнее жгут TBOX: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md).
+
+| Предохр. | Номинал | Нагрузка (EWD, кратко) | Зачем смотреть |
+|----------|---------|------------------------|----------------|
+| **RF11** | 15 A | Audio | Основное питание IHU |
+| **RF12** | 7.5 A | Audio / Instrument Cluster / SAS | Общий контур ГУ+ICM+угол |
+| **RF40** | 7.5 A | Audio | Доп. контур Audio |
+| **RF10** | 7.5 A | Instrument Cluster & ERA-GLONASS & DAB | ICM / eCall рядом с ГУ |
+| **RF20** | 7.5 A | ERA-GLONASS | Отдельный eCall |
+| **RF16** | 10 A | T-BOX / GVW / BT / BSD / radar / speaker / NFC | Телематика + смежное |
+| **RF24** | 10 A | CEM / GVW / TFT / T-BOX / ADAS / FCM / OBD / Fragrance | CEM+TBOX+ADAS |
+| **RF05** | 15 A | Wireless Charging | Не ГУ, но IP box |
+| **EF26** | 20 A | ADAS Controller | Моторный отсек |
+| **EF44** | 5 A | EPB Switch / Microwave Radar | EPB SW |
+
+Пины **Audio B** (IHU): **B15** Operation/Memory Power, **B13** Trigger Power Supply **ACC**, **B12** Power Supply Ground, плюс на соседних разъёмах **Battery +/−**, **KL15**, I/B/P/C-CAN. **ACC на схеме = питание аксессуаров**, не круиз ACC.
 
 ## 3. Загрузка TBox Monitor
 
