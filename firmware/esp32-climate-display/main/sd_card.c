@@ -10,7 +10,7 @@
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
-#include <sys/statvfs.h>
+/* statvfs is not available in ESP-IDF/newlib; esp_vfs_fat_info provides free space. */
 
 static const char *TAG = "sd_card";
 
@@ -105,12 +105,12 @@ esp_err_t sd_card_free_bytes(uint64_t *out_free, uint64_t *out_total)
     if (!sd_card_mounted()) {
         return ESP_ERR_INVALID_STATE;
     }
-    struct statvfs st;
-    if (statvfs(SD_CARD_MOUNT_POINT, &st) != 0) {
-        return ESP_FAIL;
+    uint64_t total = 0;
+    uint64_t free_b = 0;
+    esp_err_t info_err = esp_vfs_fat_info(SD_CARD_MOUNT_POINT, &total, &free_b);
+    if (info_err != ESP_OK) {
+        return info_err;
     }
-    uint64_t total = (uint64_t)st.f_blocks * (uint64_t)st.f_frsize;
-    uint64_t free_b = (uint64_t)st.f_bavail * (uint64_t)st.f_frsize;
     if (out_total != NULL) {
         *out_total = total;
     }
