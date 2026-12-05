@@ -169,6 +169,11 @@ Monitor со своей стороны добавит в `<queries>` authority D
 | `packageName` | String | Эхо пакета |
 | `message` | String | Человекочитаемая ошибка (если `error`) |
 | `errorCode` | String | Машинный код (см. ниже) |
+| `ignored` | boolean | опционально: `true`, если запрос принят как no-op (см. ниже) |
+| `reason` | String | опционально: например `already_in_split` |
+| `screenMode` | String | опционально: фактический режим после вызова (`split` при keep-split) |
+
+**Keep-split (gist v1.3):** если уже активен VD split и повторный `launchApp` с `mode=app_area` касается пакета левой или правой панели — **не** переводить в single/`launch_single`. Вернуть `status=ok`, `ignored=true`, `reason=already_in_split`, `screenMode=split`. Monitor считает это успехом (не error / не raw fallback).
 
 **Коды ошибок (`errorCode`):**
 
@@ -186,8 +191,11 @@ Monitor со своей стороны добавит в `<queries>` authority D
 
 - Повторный `launchApp` с тем же `packageName` + `mode` + (опционально) `requestId` в течение короткого окна (~2 с) не должен порождать второй instance «ради дубля»: достаточно поднять уже открытую задачу / переключить режим.
 - Смена только `mode` для того же пакета — валидный новый запрос (перевести app_area ↔ full_width ↔ fullscreen), если DCL это умеет; иначе вернуть `unsupported` с понятным `message`.
+- Исключение keep-split выше: повторный `app_area` для пакета уже в split — no-op с `ignored`/`already_in_split`, без разрушения раскладки.
 
 **Синхронность:** метод может вернуть `accepted`, если запуск асинхронный, но приложение **должно** реально открыться без дальнейшего пинка от TBox. Предпочтительно `ok` после того, как intent/start уже отдан системе.
+
+**Согласованность UI-снимка:** ответ `getUiState` / `getUiChrome` равен последнему Push (`UI_STATE_CHANGED` / `UI_CHROME_CHANGED`) — тот же `revision`. В split push обязан содержать `screenMode=split`, `leftPackage`, `rightPackage`, `splitRatio`.
 
 ---
 

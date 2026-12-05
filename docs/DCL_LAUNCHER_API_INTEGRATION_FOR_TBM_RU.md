@@ -1,11 +1,11 @@
 # Руководство по интеграции с DCL Launcher API v1.3 (для разработчика TBox Monitor)
 
-> **Источник:** [gist stariu85/1f7799089f03d28d3db0024cb8dc4cb7](https://gist.github.com/stariu85/1f7799089f03d28d3db0024cb8dc4cb7) (API v1.3).  
+> **Источник:** [gist stariu85/a3e04d2647cb80aa22ca36ab9eb00b83](https://gist.github.com/stariu85/a3e04d2647cb80aa22ca36ab9eb00b83) (API v1.3).  
 > Это **контракт со стороны DCL**, против которого TBox Monitor (`vad.dashing.tbox`) реализует клиент. Спецификация, которую мы передавали вендору: [DCL_LAUNCHER_API_FOR_VENDOR_RU.md](DCL_LAUNCHER_API_FOR_VENDOR_RU.md). Обратное направление (DCL → API Monitor): [DCL_LOCAL_API_ACCESS_RU.md](DCL_LOCAL_API_ACCESS_RU.md).
 
 Данная инструкция описывает процесс подключения TBox Monitor (`vad.dashing.tbox`) к DCL Launcher (`ras.dashing.tbox.launcher`) для получения параметров рабочего стола, высоты панелей, границ ADAS-зоны, управления запуском приложений и **Умного ACC** (`setSmartAcc` / `toggleSmartAcc` / `getSmartAccState`).
 
-> **Уже в Monitor (не дублировать):** `mode=full_width` / `screenMode=full_width`, Chrome-bools, `immersive`, `notificationShadeExpanded`, `localaccess` через `acquireUnstableContentProviderClient`. Monitor **сохраняет** `getCapabilities` (в gist v1.3 секция опущена, но клиент по-прежнему вызывает метод при старте).
+> **Уже в Monitor (не дублировать):** `mode=full_width` / `screenMode=full_width`, Chrome-bools, `immersive`, `notificationShadeExpanded`, `splitRatio`, ответ `launchApp` с `ignored`/`already_in_split`, `localaccess` через `acquireUnstableContentProviderClient`. Monitor **сохраняет** `getCapabilities` (в gist v1.3 секция опущена, но клиент по-прежнему вызывает метод при старте). UI push — **только dynamic receiver** из `DclLauncherApiRepository.start` (пример со static `<receiver>` в gist не копировать в Manifest).
 
 ---
 
@@ -16,8 +16,9 @@
 | **Authority** | `ras.dashing.tbox.launcher.api` |
 | **URI** | `content://ras.dashing.tbox.launcher.api` |
 | **Разрешение** | `ras.dashing.tbox.launcher.permission.CALL_LAUNCHER_API` *(не обязательно на user-builds, проверка по UID)* |
-| **Авторизация** | Автоматическая (по UID вызывающего пакета `vad.dashing.tbox` или `vad.dashing.store`). Токены и подтверждения в UI не требуются. |
+| **Авторизация** | Автоматическая (по UID вызывающего пакета `vad.dashing.tbox` или `vad.dashing.store`). Токены и подтверждения в UI не требуются. Push шлётся с явным пакетом `vad.dashing.tbox`. |
 | **Формат обмена** | Синхронный `ContentResolver.call()` (вызывать в фоновом потоке IO). |
+| **Согласованность** | Ответ `getUiState` строго равен последнему Push (`UI_STATE_CHANGED` / `UI_CHROME_CHANGED`) — тот же номер `revision`. |
 
 ---
 
@@ -63,7 +64,10 @@ object DclLauncherApi {
 ```kotlin
 data class DclUiState(
     val screenMode: String,          // "home" | "single" | "full_width" | "fullscreen" | "split"
-    val foregroundPackage: String,   // Пакет текущего видимого приложения
+    val foregroundPackage: String,   // Пакет текущего видимого приложения (в split — левая панель)
+    val leftPackage: String,         // Пакет левой панели VD split, иначе ""
+    val rightPackage: String,        // Пакет правой панели VD split, иначе ""
+    val splitRatio: Float?,          // Доля ширины левой панели; вне split обычно 0.5
     val topBarHeightPx: Int,         // Высота верхнего бара (px)
     val bottomBarHeightPx: Int,      // Высота нижнего бара (px)
     val adasPanelBounds: String,     // Границы зоны ADAS: "left,top,right,bottom"
@@ -198,6 +202,10 @@ fun launchApp(
     }
 }
 ```
+
+Если в VD-режиме уже открыт split, повторный `launchApp` с режимом `app_area` для любого из двух видимых пакетов **сохраняет split** и не переводит приложение в одиночный режим. В ответе: `status = "ok"`, `ignored = true`, `reason = "already_in_split"`, `screenMode = "split"`. Это не ошибка — Monitor / Store трактуют как успешный no-op (безопасно из `onResume` / `onNewIntent`). Явные `full_width` / `fullscreen` и запуск **другого** пакета выполняются как обычно.
+
+Клиент Monitor дополнительно **не** шлёт повторный `launchApp(app_area)` для Main, если `leftPackage`/`rightPackage` уже содержат свой пакет — даже когда push временно не прислал `screenMode=split`.
 
 ---
 

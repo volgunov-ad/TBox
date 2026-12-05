@@ -121,6 +121,7 @@ class DclLauncherApiCodecTest {
             putString(DclLauncherApiContract.KEY_LEFT_PACKAGE, "a.left")
             putString(DclLauncherApiContract.KEY_RIGHT_PACKAGE, "b.right")
             putString(DclLauncherApiContract.KEY_FOREGROUND_PACKAGE, "a.left")
+            putFloat(DclLauncherApiContract.KEY_SPLIT_RATIO, 0.36340934f)
             putLong(DclLauncherApiContract.KEY_REVISION, 7L)
         }
 
@@ -128,6 +129,27 @@ class DclLauncherApiCodecTest {
         assertEquals("a.left", state.leftPackage)
         assertEquals("b.right", state.rightPackage)
         assertEquals("a.left", state.foregroundPackage)
+        assertEquals(0.36340934f, state.splitRatio!!, 0.000001f)
+    }
+
+    @Test
+    fun parseUiState_splitRatio_absentOrString() {
+        val absent = Bundle().apply {
+            putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_OK)
+            putLong(DclLauncherApiContract.KEY_REVISION, 1L)
+        }
+        assertNull((DclLauncherApiCodec.parseUiState(absent) as DclCallResult.Ok).value.splitRatio)
+
+        val asString = Bundle().apply {
+            putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_OK)
+            putLong(DclLauncherApiContract.KEY_REVISION, 2L)
+            putString(DclLauncherApiContract.KEY_SPLIT_RATIO, "0.5")
+        }
+        assertEquals(
+            0.5f,
+            (DclLauncherApiCodec.parseUiState(asString) as DclCallResult.Ok).value.splitRatio!!,
+            0.0001f,
+        )
     }
 
     @Test
@@ -312,6 +334,8 @@ class DclLauncherApiCodecTest {
         )
         assertTrue(ok.success)
         assertNull(ok.error)
+        assertFalse(ok.ignored)
+        assertFalse(ok.alreadyInSplit)
 
         val accepted = DclLauncherApiCodec.parseLaunchResult(
             Bundle().apply {
@@ -330,6 +354,32 @@ class DclLauncherApiCodecTest {
         assertFalse(err.success)
         assertEquals(DclLauncherApiContract.ERROR_NOT_INSTALLED, err.error?.errorCode)
         assertEquals("missing", err.error?.message)
+    }
+
+    @Test
+    fun parseLaunchResult_alreadyInSplit_isSuccessNotError() {
+        val result = DclLauncherApiCodec.parseLaunchResult(
+            Bundle().apply {
+                putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_OK)
+                putString(DclLauncherApiContract.EXTRA_PACKAGE_NAME, "vad.dashing.tbox")
+                putString(DclLauncherApiContract.EXTRA_MODE, DclLauncherApiContract.MODE_APP_AREA)
+                putBoolean(DclLauncherApiContract.KEY_IGNORED, true)
+                putString(
+                    DclLauncherApiContract.KEY_REASON,
+                    DclLauncherApiContract.REASON_ALREADY_IN_SPLIT,
+                )
+                putString(
+                    DclLauncherApiContract.KEY_SCREEN_MODE,
+                    DclLauncherApiContract.SCREEN_MODE_SPLIT,
+                )
+            },
+        )
+        assertTrue(result.success)
+        assertTrue(result.ignored)
+        assertTrue(result.alreadyInSplit)
+        assertNull(result.error)
+        assertEquals(DclLauncherApiContract.REASON_ALREADY_IN_SPLIT, result.reason)
+        assertEquals(DclLauncherApiContract.SCREEN_MODE_SPLIT, result.screenMode)
     }
 
     @Test
