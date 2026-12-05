@@ -756,9 +756,9 @@ class LaunchMainInStockAppWindowDecisionTest {
     }
 
     @Test
-    fun shouldReapplyDclLaunchModeOnAliveMain_skipsWhenPanesListSelfWithoutSplitMode() {
-        // HU 2026-12-05: push stayed mode=single/home while left/right listed TBM in VD split.
-        assertFalse(
+    fun shouldReapplyDclLaunchModeOnAliveMain_ignoresStalePanesWhenModeNotSplit() {
+        // After DCL exits split, left/right may lag; mode≠split → do not trust panes.
+        assertTrue(
             LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
                 backend = MainAppWindowBackend.DCL_APP_AREA,
                 intentSkipsRedirect = false,
@@ -771,7 +771,7 @@ class LaunchMainInStockAppWindowDecisionTest {
                 dclRightPackage = "vad.dashing.tbox",
             ),
         )
-        assertFalse(
+        assertTrue(
             LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
                 backend = MainAppWindowBackend.DCL_APP_AREA,
                 intentSkipsRedirect = false,
@@ -784,7 +784,21 @@ class LaunchMainInStockAppWindowDecisionTest {
                 dclRightPackage = "ru.yandex.yandexnavi",
             ),
         )
+        // Empty / null screenMode with leftover panes — still force re-apply.
         assertTrue(
+            LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
+                backend = MainAppWindowBackend.DCL_APP_AREA,
+                intentSkipsRedirect = false,
+                dclForegroundPackage = null,
+                dclScreenMode = null,
+                selfPackageName = "vad.dashing.tbox",
+                nowMs = 100_000L,
+                lastReapplyAtMs = 0L,
+                dclLeftPackage = "vad.dashing.tbox",
+                dclRightPackage = "ru.yandex.yandexnavi",
+            ),
+        )
+        assertFalse(
             LaunchMainInStockAppWindowDecision.isAlreadyHostedByDclLayout(
                 dclForegroundPackage = "ru.yandex.yandexnavi",
                 dclScreenMode = DclLauncherApiContract.SCREEN_MODE_SINGLE,
@@ -793,7 +807,24 @@ class LaunchMainInStockAppWindowDecisionTest {
                 dclRightPackage = "vad.dashing.tbox",
             ),
         )
+        assertFalse(
+            LaunchMainInStockAppWindowDecision.isListedInDclSplitPanes(
+                selfPackageName = "vad.dashing.tbox",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_HOME,
+                dclLeftPackage = "vad.dashing.tbox",
+                dclRightPackage = "ru.yandex.yandexnavi",
+            ),
+        )
         assertTrue(
+            LaunchMainInStockAppWindowDecision.isListedInDclSplitPanes(
+                selfPackageName = "vad.dashing.tbox",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_SPLIT,
+                dclLeftPackage = "vad.dashing.tbox",
+                dclRightPackage = "ru.yandex.yandexnavi",
+            ),
+        )
+        // Cold redirect must also ignore stale panes when mode is not split.
+        assertFalse(
             LaunchMainInStockAppWindowDecision.shouldSkipDclRedirectAntiLoop(
                 alreadyRedirectedViaDclThisProcess = false,
                 intentSkipsRedirect = false,

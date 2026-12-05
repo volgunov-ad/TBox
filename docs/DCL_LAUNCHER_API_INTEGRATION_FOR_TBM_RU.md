@@ -205,7 +205,7 @@ fun launchApp(
 
 Если в VD-режиме уже открыт split, повторный `launchApp` с режимом `app_area` для любого из двух видимых пакетов **сохраняет split** и не переводит приложение в одиночный режим. В ответе: `status = "ok"`, `ignored = true`, `reason = "already_in_split"`, `screenMode = "split"`. Это не ошибка — Monitor / Store трактуют как успешный no-op (безопасно из `onResume` / `onNewIntent`). Явные `full_width` / `fullscreen` и запуск **другого** пакета выполняются как обычно.
 
-Клиент Monitor дополнительно **не** шлёт повторный `launchApp(app_area)` для Main, если `leftPackage`/`rightPackage` уже содержат свой пакет — даже когда push временно не прислал `screenMode=split`.
+Клиент Monitor дополнительно **не** шлёт повторный `launchApp(app_area)` для Main, если `screenMode=split` и `leftPackage`/`rightPackage` уже содержат свой пакет. При `home`/`single`/пустом mode устаревшие left/right **не** считаются авторитетными (иначе после выхода из split можно пропустить нужный re-apply); keep-split на живом VD по-прежнему через ответ `ignored`/`already_in_split`.
 
 ---
 
