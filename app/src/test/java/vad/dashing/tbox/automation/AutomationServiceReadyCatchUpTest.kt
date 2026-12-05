@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AutomationServiceReadyCatchUpTest {
     @Test
-    fun synthesizesOnlyForNewEvaluatorAfterServiceReady() {
+    fun synthesizesForNewRuleAfterServiceReady() {
         val withService = definition(
             AutomationTrigger.SystemEvent(
                 id = "1",
@@ -20,6 +20,7 @@ class AutomationServiceReadyCatchUpTest {
                 serviceReady = true,
                 reusedExistingEvaluator = false,
                 definition = withService,
+                previousDefinition = null,
             ),
         )
         assertFalse(
@@ -27,6 +28,7 @@ class AutomationServiceReadyCatchUpTest {
                 serviceReady = true,
                 reusedExistingEvaluator = true,
                 definition = withService,
+                previousDefinition = null,
             ),
         )
         assertFalse(
@@ -34,6 +36,108 @@ class AutomationServiceReadyCatchUpTest {
                 serviceReady = false,
                 reusedExistingEvaluator = false,
                 definition = withService,
+                previousDefinition = null,
+            ),
+        )
+    }
+
+    @Test
+    fun synthesizesWhenNewlyEnabledAfterServiceReady() {
+        val disabled = definition(
+            AutomationTrigger.SystemEvent(
+                id = "1",
+                event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+            ),
+            enabled = false,
+        )
+        val enabled = disabled.copy(enabled = true)
+        assertTrue(
+            AutomationServiceReadyCatchUp.shouldSynthesize(
+                serviceReady = true,
+                reusedExistingEvaluator = false,
+                definition = enabled,
+                previousDefinition = disabled,
+            ),
+        )
+    }
+
+    @Test
+    fun synthesizesWhenTriggerNewlyAddedToRunnableRule() {
+        val without = definition(
+            AutomationTrigger.SystemEvent(
+                id = "1",
+                event = AutomationSystemEvent.MAIN_SCREEN_OPENED,
+            ),
+        )
+        val withService = without.copy(
+            triggers = without.triggers + AutomationTrigger.SystemEvent(
+                id = "2",
+                event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+            ),
+        )
+        assertTrue(
+            AutomationServiceReadyCatchUp.shouldSynthesize(
+                serviceReady = true,
+                reusedExistingEvaluator = false,
+                definition = withService,
+                previousDefinition = without,
+            ),
+        )
+    }
+
+    @Test
+    fun doesNotSynthesizeOnRewriteOfAlreadyEnabledRule() {
+        val previous = definition(
+            AutomationTrigger.SystemEvent(
+                id = "1",
+                event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                holdMillis = 0L,
+            ),
+            name = "boot unlock",
+            actions = listOf(AutomationAction.Delay(durationMillis = 0L)),
+        )
+        val edited = previous.copy(
+            name = "boot unlock (edited)",
+            description = "renamed + actions changed",
+            actions = listOf(
+                AutomationAction.Delay(durationMillis = 3_000L),
+                AutomationAction.Delay(durationMillis = 0L),
+            ),
+        )
+        assertFalse(
+            AutomationServiceReadyCatchUp.shouldSynthesize(
+                serviceReady = true,
+                reusedExistingEvaluator = false,
+                definition = edited,
+                previousDefinition = previous,
+            ),
+        )
+    }
+
+    @Test
+    fun doesNotSynthesizeWhenOnlyHoldMillisChanged() {
+        val previous = definition(
+            AutomationTrigger.SystemEvent(
+                id = "1",
+                event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                holdMillis = 0L,
+            ),
+        )
+        val edited = previous.copy(
+            triggers = listOf(
+                AutomationTrigger.SystemEvent(
+                    id = "1",
+                    event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                    holdMillis = 5_000L,
+                ),
+            ),
+        )
+        assertFalse(
+            AutomationServiceReadyCatchUp.shouldSynthesize(
+                serviceReady = true,
+                reusedExistingEvaluator = false,
+                definition = edited,
+                previousDefinition = previous,
             ),
         )
     }
@@ -51,6 +155,7 @@ class AutomationServiceReadyCatchUpTest {
                 serviceReady = true,
                 reusedExistingEvaluator = false,
                 definition = onlyMain,
+                previousDefinition = null,
             ),
         )
     }
@@ -111,13 +216,18 @@ class AutomationServiceReadyCatchUpTest {
         }
     }
 
-    private fun definition(vararg triggers: AutomationTrigger): AutomationDefinition =
+    private fun definition(
+        vararg triggers: AutomationTrigger,
+        enabled: Boolean = true,
+        name: String = "test",
+        actions: List<AutomationAction> = listOf(AutomationAction.Delay(durationMillis = 0L)),
+    ): AutomationDefinition =
         AutomationDefinition(
             id = "a1",
-            name = "test",
-            enabled = true,
+            name = name,
+            enabled = enabled,
             triggers = triggers.toList(),
             conditions = emptyList(),
-            actions = listOf(AutomationAction.Delay(durationMillis = 0L)),
+            actions = actions,
         )
 }
