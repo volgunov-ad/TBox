@@ -217,14 +217,18 @@ A9: BCM `getVehicleWindow`. A10: `*_WIN_Position` — статус-enum **0…4*
 а не UsageStats. Новый тип триггера не нужен — в правиле по-прежнему выбирается пакет AVM.
 
 **DCL лаунчер** (`dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`,
-`dcl_notification_shade_expanded`, `dcl_screen_mode`, `dcl_smart_acc_active`,
+`dcl_notification_shade_expanded`, `dcl_overlay_open`, `dcl_screen_mode`,
+`dcl_left_package`, `dcl_right_package`, `dcl_foreground_package`, `dcl_smart_acc_active`,
 `dcl_smart_acc_config_enabled`, `dcl_smart_acc_cruise_state`, `dcl_effective_speed_limit`,
 `dcl_smart_acc_speed_offset`, `dcl_smart_acc_target_speed`) — только источник «Приложение».
 `dcl_smart_acc_cruise_state` — не путать с CAN `acc_cruise_state`.
-Видимость ADAS/баров и шторки уведомлений — `on`/`off`; `dcl_screen_mode` —
-`home` / `single` / `full_width` / `fullscreen` / `split`. Значения из push/poll
-`DclLauncherApiRepository.uiState`; пока снимка нет — сигнала нет. Типичный рецепт:
-скрыть плавающие панели при `screenMode=fullscreen`, скрытых барах или открытой шторке
+Видимость ADAS/баров, шторки уведомлений и оверлея настроек — `on`/`off`; `dcl_screen_mode` —
+`home` / `single` / `full_width` / `fullscreen` / `split`. Пакеты split и foreground DCL —
+точные `packageName` (`dcl_left_package` / `dcl_right_package` / `dcl_foreground_package`);
+пустой пакет — значения нет. `dcl_foreground_package` — снимок лаунчера, не путать с
+`foreground_app` (UsageStats). Значения из push/poll `DclLauncherApiRepository.uiState`;
+пока снимка нет — сигнала нет. Типичный рецепт: скрыть плавающие панели при
+`screenMode=fullscreen`, скрытых барах, открытой шторке или оверлее
 (`state_equals` + `toggle_hide_floating_panels`). Это не UsageStats sticky-hide.
 Подробнее: [DCL_LAUNCHER_ENVIRONMENT_MODE_RU.md](DCL_LAUNCHER_ENVIRONMENT_MODE_RU.md).
 

@@ -273,8 +273,28 @@ enum class AutomationSignalId(
     DCL_BOTTOM_BAR_VISIBLE("dcl_bottom_bar_visible", AutomationSignalValueType.STATE),
     /** DCL notification / control-center shade expanded (`on`/`off`). */
     DCL_NOTIFICATION_SHADE_EXPANDED("dcl_notification_shade_expanded", AutomationSignalValueType.STATE),
+    /**
+     * DCL settings / Vehicle Settings overlay open (`on`/`off`).
+     * Distinguishes chrome hidden by overlay from fullscreen layout.
+     */
+    DCL_OVERLAY_OPEN("dcl_overlay_open", AutomationSignalValueType.STATE),
     /** DCL screen mode: `home` / `single` / `full_width` / `fullscreen` / `split`. */
     DCL_SCREEN_MODE("dcl_screen_mode", AutomationSignalValueType.STATE),
+    /**
+     * Package in the left split pane from DCL UI state (not UsageStats).
+     * Empty / no snapshot → Unavailable.
+     */
+    DCL_LEFT_PACKAGE("dcl_left_package", AutomationSignalValueType.STATE),
+    /**
+     * Package in the right split pane from DCL UI state (not UsageStats).
+     * Empty / no snapshot → Unavailable.
+     */
+    DCL_RIGHT_PACKAGE("dcl_right_package", AutomationSignalValueType.STATE),
+    /**
+     * Foreground package from DCL UI state (`foregroundPackage`).
+     * Prefer this when the DCL source is required; otherwise [FOREGROUND_APP] (UsageStats).
+     */
+    DCL_FOREGROUND_PACKAGE("dcl_foreground_package", AutomationSignalValueType.STATE),
     /** DCL Smart ACC active (`on`/`off`); not CAN `acc_cruise_state`. */
     DCL_SMART_ACC_ACTIVE("dcl_smart_acc_active", AutomationSignalValueType.STATE),
     /** DCL launcher option «Скорость АСС по ограничению» (`on`/`off`). */

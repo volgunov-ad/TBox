@@ -1095,6 +1095,14 @@ object AutomationSignalCatalog {
                 ruEn("пока лаунчер не отдал снимок или поле отсутствует (старый DCL).", "until the launcher returns a snapshot or the field is missing (old DCL)."),
         ),
         state(
+            AutomationSignalId.DCL_OVERLAY_OPEN,
+            ruEn("DCL: оверлей открыт", "DCL: overlay open"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn("on/off из DCL UI state (overlayOpen) — настройки DCL / Vehicle Settings. ", "on/off from DCL UI state (overlayOpen) — DCL / Vehicle Settings. ") +
+                ruEn("Отличает «хром скрыт оверлеем» от fullscreen. Нет значения, пока нет снимка.", "Distinguishes chrome hidden by overlay from fullscreen. No value until a snapshot arrives."),
+        ),
+        state(
             AutomationSignalId.DCL_SCREEN_MODE,
             ruEn("DCL: режим экрана", "DCL: screen mode"),
             appOnly,
@@ -1102,6 +1110,27 @@ object AutomationSignalCatalog {
             typicalRange = ruEn("home / single / full_width / fullscreen / split из DCL screenMode. ", "home / single / full_width / fullscreen / split from DCL screenMode. ") +
                 ruEn("Типичный рецепт: скрыть плавающие панели при screenMode=fullscreen или когда ", "Typical recipe: hide floating panels when screenMode=fullscreen or when ") +
                 ruEn("бары скрыты (state_equals + toggle_hide_floating_panels).", "the bars are hidden (state_equals + toggle_hide_floating_panels)."),
+        ),
+        state(
+            AutomationSignalId.DCL_LEFT_PACKAGE,
+            ruEn("DCL: пакет слева", "DCL: left package"),
+            appOnly,
+            typicalRange = ruEn("Package name левой панели split из DCL leftPackage. Не UsageStats. ", "Left split pane package from DCL leftPackage. Not UsageStats. ") +
+                ruEn("Пустой пакет или нет снимка — значения нет.", "Empty package or no snapshot — no value."),
+        ),
+        state(
+            AutomationSignalId.DCL_RIGHT_PACKAGE,
+            ruEn("DCL: пакет справа", "DCL: right package"),
+            appOnly,
+            typicalRange = ruEn("Package name правой панели split из DCL rightPackage. Не UsageStats. ", "Right split pane package from DCL rightPackage. Not UsageStats. ") +
+                ruEn("Пустой пакет или нет снимка — значения нет.", "Empty package or no snapshot — no value."),
+        ),
+        state(
+            AutomationSignalId.DCL_FOREGROUND_PACKAGE,
+            ruEn("DCL: пакет на экране", "DCL: foreground package"),
+            appOnly,
+            typicalRange = ruEn("Package name из DCL foregroundPackage (источник лаунчера). ", "Package name from DCL foregroundPackage (launcher source). ") +
+                ruEn("Не путать с foreground_app (UsageStats). Пустой пакет или нет снимка — значения нет.", "Do not confuse with foreground_app (UsageStats). Empty package or no snapshot — no value."),
         ),
         state(
             AutomationSignalId.DCL_SMART_ACC_ACTIVE,
@@ -2017,7 +2046,11 @@ object AutomationSignalCatalog {
         AutomationSignalId.DCL_TOP_BAR_VISIBLE,
         AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE,
         AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED,
+        AutomationSignalId.DCL_OVERLAY_OPEN,
         AutomationSignalId.DCL_SCREEN_MODE,
+        AutomationSignalId.DCL_LEFT_PACKAGE,
+        AutomationSignalId.DCL_RIGHT_PACKAGE,
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE,
         AutomationSignalId.DCL_SMART_ACC_ACTIVE,
         AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED,
         AutomationSignalId.DCL_SMART_ACC_CRUISE_STATE,
@@ -2222,7 +2255,11 @@ object AutomationSignalCatalog {
         AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE -> listOf("dcl", "панель", "нижняя")
         AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED ->
             listOf("dcl", "шторка", "уведомления")
+        AutomationSignalId.DCL_OVERLAY_OPEN -> listOf("dcl", "оверлей", "настройки")
         AutomationSignalId.DCL_SCREEN_MODE -> listOf("dcl", "экран", "режим")
+        AutomationSignalId.DCL_LEFT_PACKAGE -> listOf("dcl", "split", "слева", "пакет")
+        AutomationSignalId.DCL_RIGHT_PACKAGE -> listOf("dcl", "split", "справа", "пакет")
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE -> listOf("dcl", "пакет", "экран", "foreground")
         AutomationSignalId.DCL_SMART_ACC_ACTIVE -> listOf("dcl", "умный", "acc", "круиз")
         AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED ->
             listOf("dcl", "умный", "acc", "ограничение")

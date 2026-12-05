@@ -14,8 +14,8 @@ import vad.dashing.tbox.ruEn
 /** Ambient-light can_command catalog ids, portable brightness keys, and CFG 26 mode mapping. */
 class AmbientLightAutomationActionsTest {
     @Test
-    fun catalogVersion_is19() {
-        assertEquals(19, ExternalApiConstants.CATALOG_VERSION)
+    fun catalogVersion_is20() {
+        assertEquals(20, ExternalApiConstants.CATALOG_VERSION)
     }
 
     @Test

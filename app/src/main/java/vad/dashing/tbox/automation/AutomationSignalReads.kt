@@ -180,6 +180,7 @@ internal object AutomationSignalReads {
                 AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE -> dclUiBooleanFlow { it.bottomBarVisible }
                 AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED ->
                     dclUiBooleanFlow { it.notificationShadeExpanded }
+                AutomationSignalId.DCL_OVERLAY_OPEN -> dclUiBooleanFlow { it.overlayOpen }
                 AutomationSignalId.DCL_SCREEN_MODE ->
                     vad.dashing.tbox.dcl.DclLauncherApiRepository.uiState
                         .map { state ->
@@ -191,6 +192,10 @@ internal object AutomationSignalReads {
                             }
                         }
                         .distinctUntilChanged()
+                AutomationSignalId.DCL_LEFT_PACKAGE -> dclUiPackageFlow { it.leftPackage }
+                AutomationSignalId.DCL_RIGHT_PACKAGE -> dclUiPackageFlow { it.rightPackage }
+                AutomationSignalId.DCL_FOREGROUND_PACKAGE ->
+                    dclUiPackageFlow { it.foregroundPackage }
                 AutomationSignalId.DCL_SMART_ACC_ACTIVE ->
                     dclSmartAccBooleanFlow { it.smartAccActive }
                 AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED ->
