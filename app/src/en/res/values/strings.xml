@@ -173,6 +173,10 @@
     <string name="automations_error_title">Error</string>
     <string name="automations_search_label">Search by name or description</string>
     <string name="automations_search_empty">Nothing found</string>
+    <string name="automations_last_run_log">Last run log</string>
+    <string name="automations_last_run_empty">There have been no run attempts after a trigger fired yet.</string>
+    <string name="automations_editor_form">Form</string>
+    <string name="automations_editor_graph">Graph</string>
     <string name="dialog_save_automation_json_downloads">Save this automation to Downloads as JSON</string>
     <string name="toast_automations_imported">Imported automations: %1$d</string>
     <string name="toast_automations_import_read_error">Could not read the automation file</string>
