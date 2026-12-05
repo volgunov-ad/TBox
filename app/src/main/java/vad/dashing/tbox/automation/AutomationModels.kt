@@ -392,6 +392,23 @@ enum class AutomationSignalId(
      * Always available while the process can read the clock. Whole seconds; polled every 1 s.
      */
     ANDROID_UPTIME_S("android_uptime_s"),
+    /**
+     * Whole minutes of wall-clock age of the **previous** successful background-service start
+     * (Running / pipeline ready), relative to now ([System.currentTimeMillis]).
+     * Unavailable until at least one prior successful start was persisted. Polled every 5 s.
+     * See [BackgroundServiceStartHistory].
+     */
+    MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START(
+        "minutes_since_previous_background_service_start",
+    ),
+    /**
+     * Wall-clock Unix epoch **seconds** of the previous successful background-service start.
+     * Unavailable until a prior start exists. Polled every 5 s.
+     * See [BackgroundServiceStartHistory].
+     */
+    PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S(
+        "previous_background_service_start_epoch_s",
+    ),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**

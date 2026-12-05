@@ -282,6 +282,18 @@ CPU и GPU — `Unavailable`. Нет зоны или нечитаемый фай
 фоновой службы (после startup pipeline / ServiceReady); пока служба не запущена —
 `Unavailable`. `android_uptime_s` — `SystemClock.elapsedRealtime() / 1000` с загрузки Android.
 
+**Предыдущий запуск службы** (`minutes_since_previous_background_service_start`,
+`previous_background_service_start_epoch_s`) — только источник «Приложение», опрос раз в 5 с.
+«Запуск» = успешный Running фоновой службы после startup pipeline / ServiceReady.
+В prefs сохраняется wall-clock epoch последнего такого старта; в текущей сессии «предыдущий»
+— это старт до текущего Ready (после Ready якорь не сдвигается на текущий).
+`minutes_since_previous_background_service_start` — целые минуты от того epoch до сейчас
+(`System.currentTimeMillis`); условие вроде «≤ 20» / «> 60» сравнивает этот возраст.
+`previous_background_service_start_epoch_s` — тот же момент как Unix epoch в секундах.
+До первого сохранённого старта оба — `Unavailable`. Сдвиг системных часов влияет на возраст.
+Отдельный триггер не нужен: используйте существующий `background_service_started` плюс условие
+по минутам.
+
 **«Камеры ГУ»: статус** (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`,
 `camd_open_windows`) — тот же общий опрос STATUS, что у плиток AVM/REC (`CamdStatusRepository`,
 раз в 5 с). Опрос службу не будит. `camd_service_listening`: `on`, когда STATUS ответил, иначе

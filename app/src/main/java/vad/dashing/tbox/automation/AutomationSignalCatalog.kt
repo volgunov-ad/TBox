@@ -1401,6 +1401,39 @@ object AutomationSignalCatalog {
                 "Polled every 1 s.",
             ),
         ),
+        number(
+            AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+            AutomationParameterLabels.signalLabel(
+                AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+            ),
+            ruEn("мин", "min"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Целые минуты wall-clock с предыдущего успешного Running ",
+                "App only. Whole wall-clock minutes since the previous successful Running ",
+            ) + ruEn(
+                "фоновой службы (pipeline / ServiceReady), сохранённого как epoch. ",
+                "of the background service (pipeline / ServiceReady), persisted as epoch. ",
+            ) + ruEn(
+                "Первый запуск — значения нет. Опрос раз в 5 с. Сдвиг системных часов влияет на возраст.",
+                "First-ever start — no value. Polled every 5 s. System clock jumps affect age.",
+            ),
+        ),
+        number(
+            AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
+            AutomationParameterLabels.signalLabel(
+                AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
+            ),
+            ruEn("с", "s"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Unix epoch (секунды) предыдущего успешного Running фоновой службы. ",
+                "App only. Unix epoch (seconds) of the previous successful background-service Running. ",
+            ) + ruEn(
+                "Первый запуск — значения нет. Опрос раз в 5 с.",
+                "First-ever start — no value. Polled every 5 s.",
+            ),
+        ),
         state(
             AutomationSignalId.TBOX_CONNECTED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.TBOX_CONNECTED),
@@ -1975,6 +2008,8 @@ object AutomationSignalCatalog {
         AutomationSignalId.DATA_FILL_PERCENT,
         AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
         AutomationSignalId.ANDROID_UPTIME_S,
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
         AutomationSignalId.TBOX_CONNECTED,
         -> AutomationSignalGroup.APP
 
@@ -2228,6 +2263,10 @@ object AutomationSignalCatalog {
             listOf("служба", "uptime", "время работы", "фоновая")
         AutomationSignalId.ANDROID_UPTIME_S ->
             listOf("android", "uptime", "загрузка", "время работы", "система")
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
+            listOf("предыдущий", "запуск", "служба", "минуты", "давность")
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
+            listOf("предыдущий", "запуск", "служба", "epoch", "время")
         AutomationSignalId.APP_THEME_MODE -> listOf("тема", "день", "ночь")
         AutomationSignalId.APP_THEME -> listOf("тема", "день", "ночь")
         AutomationSignalId.FOREGROUND_APP -> listOf("приложение", "запущено", "экран")

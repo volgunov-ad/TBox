@@ -360,6 +360,16 @@ object ExternalApiVoiceAliasesRu {
             "аптайм андроид",
             "сколько работает система",
         ),
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START to listOf(
+            "минут с предыдущего запуска",
+            "давность предыдущего запуска службы",
+            "сколько минут с прошлого запуска",
+        ),
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S to listOf(
+            "время предыдущего запуска службы",
+            "когда был предыдущий запуск",
+            "epoch предыдущего запуска",
+        ),
         AutomationSignalId.CAMD_SERVICE_LISTENING to listOf(
             "камеры слушают",
             "служба камер",
