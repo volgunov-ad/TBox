@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -37,6 +38,7 @@ import java.io.InputStream;
  * Root steps prefer {@code vad.dashing.rootsvc}; long scripts use {@code MbDaemonChannel}.
  */
 public class InstallActivity extends Activity {
+    private static final String TAG = "DclInstall";
     private static final int PICK_APK = 42;
     private static final int PICK_IMAGE = 43;
     private static final long TIMEOUT_MS = 15 * 60 * 1000L;
@@ -915,7 +917,7 @@ public class InstallActivity extends Activity {
                     if (rootsvc || dex) {
                         File dir = new File(InstallPlan.PAYLOAD_DIR);
                         if (!dir.exists() && !dir.mkdirs()) {
-                            throw new IllegalStateException("Нет записи в /sdcard/dcl_install");
+                            throw new IllegalStateException("Нет записи на карту памяти");
                         }
                         if (rootsvc) copyAsset("rootsvc.apk", new File(dir, "rootsvc.apk"));
                         if (dex) copyAsset("setwallpaper.dex", new File(dir, "setwallpaper.dex"));
@@ -1003,7 +1005,7 @@ public class InstallActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            failUi("Команда прервалась. Можно начать заново.");
+                            failUi("команда прервалась");
                         }
                     });
                     return;
@@ -1048,13 +1050,13 @@ public class InstallActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                failUi("Команда не ответила за 15 минут. Журнал: " + InstallPlan.LOG_FILE
-                        + ". Если команда ещё идёт, закройте программу и откройте снова.");
+                failUi("команда не ответила");
             }
         });
     }
 
     private void postFail(Exception e) {
+        Log.e(TAG, "install step failed", e);
         final String message = e.getMessage() == null ? e.toString() : e.getMessage();
         runOnUiThread(new Runnable() {
             @Override
@@ -1070,7 +1072,10 @@ public class InstallActivity extends Activity {
         clearModeOnOk = false;
         if (!alive()) return;
         refreshStatus();
-        showLog(message);
+        if (message != null && message.length() > 0) {
+            Log.e(TAG, "user-facing failure raw: " + message);
+        }
+        showLog(UserFacingErrors.forUi(message));
     }
 
     private void showLog(String text) {
@@ -1103,7 +1108,9 @@ public class InstallActivity extends Activity {
         String result = readTail(InstallPlan.RESULT_FILE).trim();
         if (!result.startsWith("FAIL")) return;
         String text = readTail(InstallPlan.LOG_FILE);
-        showLog(text.length() == 0 ? result : text);
+        String raw = text.length() == 0 ? result : text;
+        Log.e(TAG, "last failure raw: " + raw);
+        showLog(UserFacingErrors.forUi(raw));
     }
 
     private void resumeRunIfNeeded() {
@@ -1346,7 +1353,7 @@ public class InstallActivity extends Activity {
 
     private String describeApk(String path) {
         PackageInfo info = getPackageManager().getPackageArchiveInfo(path, 0);
-        if (info == null) return path + "\nФайл не читается как APK";
+        if (info == null) return path + "\nЭтот файл не читается как APK";
         return info.packageName + "  " + info.versionName + "\n" + path;
     }
 
@@ -1356,17 +1363,17 @@ public class InstallActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) flags |= PackageManager.GET_SIGNING_CERTIFICATES;
         PackageInfo archive = getPackageManager().getPackageArchiveInfo(path, flags);
         if (archive == null) {
-            check.error = "Файл не читается как APK";
+            check.error = "Этот файл не похож на программу. Выберите APK лаунчера DCL.";
             return check;
         }
         if (!InstallPlan.DCL_PACKAGE.equals(archive.packageName)) {
-            check.error = "Это не DCL. В файле пакет " + archive.packageName;
+            check.error = "Выбран не лаунчер DCL. Нужен файл Dashing Club Launcher.";
             return check;
         }
         check.fileVersion = archive.versionName == null ? "?" : archive.versionName;
         Signature[] archiveSigns = signatures(archive);
         if (archiveSigns == null || archiveSigns.length == 0) {
-            check.error = "Не удалось прочитать подпись APK";
+            check.error = "Не удалось проверить файл APK. Скачайте лаунчер заново.";
             return check;
         }
         try {
