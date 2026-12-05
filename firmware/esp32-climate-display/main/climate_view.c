@@ -82,16 +82,6 @@ static void c10_text(char *buf, size_t n, int16_t c10, bool known)
     snprintf(buf, n, "%s%d.%d", c10 < 0 ? "-" : "", v / 10, v % 10);
 }
 
-static void c100_text(char *buf, size_t n, int16_t c100, bool known)
-{
-    if (!known) {
-        snprintf(buf, n, "--");
-        return;
-    }
-    int v = c100 < 0 ? -c100 : c100;
-    snprintf(buf, n, "%s%d.%02d", c100 < 0 ? "-" : "", v / 100, v % 100);
-}
-
 static void style_toggle(lv_obj_t *btn)
 {
     if (btn == NULL) {
@@ -364,31 +354,6 @@ void climate_view_warm_screens(lv_display_t *disp)
     lv_refr_now(disp);
 }
 
-static const char *gear_label(const char *code)
-{
-    if (strcmp(code, "N/A") == 0) {
-        return "--";
-    }
-    return code;
-}
-
-static const char *drive_label(const char *code)
-{
-    if (strcmp(code, "ECO") == 0) {
-        return "ЭКО";
-    }
-    if (strcmp(code, "NOR") == 0) {
-        return "НОР";
-    }
-    if (strcmp(code, "SPT") == 0) {
-        return "СПТ";
-    }
-    if (strcmp(code, "N/A") == 0) {
-        return "--";
-    }
-    return code;
-}
-
 static void line(int id, const char *fmt, ...)
 {
     char buf[80];
@@ -437,55 +402,30 @@ static const char *turn_name(uint8_t turn)
     }
 }
 
-static const char *atmo_mode_name(uint8_t mode)
-{
-    switch (mode) {
-    case 0:
-        return "выкл";
-    case 1:
-        return "вкл";
-    case 2:
-        return "принуд";
-    default:
-        return "--";
-    }
-}
-
-static void quad_c10(char *buf, size_t n, const int16_t *values, const bool *known, bool known_all)
-{
-    size_t used = 0;
-    buf[0] = '\0';
-    for (int i = 0; i < 4; i++) {
-        char part[8];
-        bool ok = known != NULL ? known[i] : known_all;
-        c10_text(part, sizeof(part), values[i], ok);
-        int wrote = snprintf(buf + used, n - used, "%s%s", i == 0 ? "" : " ", part);
-        if (wrote < 0 || (size_t)wrote >= n - used) {
-            return;
-        }
-        used += (size_t)wrote;
-    }
-}
-
 static void refresh_car(const climate_state_t *state, const climate_link_info_t *link)
 {
     char a[16];
-    char b[16];
-    char quad[48];
 
+    /* Vehicle page: MCU raw / named units only (no TBox scales). */
     c10_text(a, sizeof(a), state->speed_c10, state->speed_known);
     line(CAR_SPD, "скор %s", a);
-    c10_text(a, sizeof(a), state->speed_acc_c10, state->speed_acc_known);
-    line(CAR_ACC, "скор+ %s", a);
-    if (state->rpm_known) {
-        line(CAR_RPM, "об/мин %ld", (long)state->rpm);
+    if (state->speed_acc_known) {
+        line(CAR_ACC, "VSO %d", (int)state->speed_acc_c10);
     } else {
-        line(CAR_RPM, "об/мин --");
+        line(CAR_ACC, "VSO --");
     }
-    c10_text(a, sizeof(a), state->cool_c10, state->cool_known);
-    line(CAR_COOL, "охл %s", a);
+    if (state->rpm_known) {
+        line(CAR_RPM, "об raw %ld", (long)state->rpm);
+    } else {
+        line(CAR_RPM, "об raw --");
+    }
+    if (state->cool_known) {
+        line(CAR_COOL, "охл raw %d", (int)state->cool_c10);
+    } else {
+        line(CAR_COOL, "охл raw --");
+    }
     if (state->fuel_known) {
-        line(CAR_FUEL, "топливо %u%%", state->fuel_pct);
+        line(CAR_FUEL, "топливо raw %u", state->fuel_pct);
     } else {
         line(CAR_FUEL, "топливо --");
     }
@@ -494,71 +434,69 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
     } else {
         line(CAR_RANGE, "запас --");
     }
-    c10_text(a, sizeof(a), state->volt_c10, state->volt_known);
-    line(CAR_VOLT, "акб %s", a);
+    line(CAR_VOLT, "акб --");
     if (state->odo_known) {
         line(CAR_ODO, "пробег %lu км", (unsigned long)state->odo_km);
     } else {
         line(CAR_ODO, "пробег --");
     }
-    c10_text(a, sizeof(a), state->cons_c10, state->cons_known);
-    line(CAR_CONS, "л/100 %s", a);
+    if (state->cons_known) {
+        line(CAR_CONS, "расход raw %d", (int)state->cons_c10);
+    } else {
+        line(CAR_CONS, "расход --");
+    }
 
     if (!state->gear_known) {
         line(CAR_GEAR, "кпп --");
         line(CAR_DRV, "режим --");
-        line(CAR_PREP, "подгот --");
+        line(CAR_PREP, "цель --");
         line(CAR_OIL, "масло --");
-    } else if (state->gear_current > 0) {
-        line(CAR_GEAR, "кпп %s%u", gear_label(state->gear_mode), state->gear_current);
-        line(CAR_DRV, "режим %s %s", drive_label(state->gear_drive), state->gear_work);
-        line(CAR_PREP, "подгот %u%s", state->gear_prep, state->gear_change ? " *" : "");
-        line(CAR_OIL, "масло %d°C", state->oil_c);
     } else {
-        line(CAR_GEAR, "кпп %s", gear_label(state->gear_mode));
-        line(CAR_DRV, "режим %s %s", drive_label(state->gear_drive), state->gear_work);
-        line(CAR_PREP, "подгот %u%s", state->gear_prep, state->gear_change ? " *" : "");
-        line(CAR_OIL, "масло %d°C", state->oil_c);
+        line(CAR_GEAR, "кпп raw %s", state->gear_mode);
+        line(CAR_DRV, "режим raw %s", state->gear_drive);
+        line(CAR_PREP, "цель raw %u", state->gear_prep);
+        line(CAR_OIL, "масло --");
     }
 
     if (state->cruise_known) {
-        line(CAR_CRUISE, "круиз %u", state->cruise_kmh);
+        line(CAR_CRUISE, "круиз sts %u", state->cruise_kmh);
     } else {
         line(CAR_CRUISE, "круиз --");
     }
-    if (state->service_known) {
-        line(CAR_SERV, "то %u км", state->service_km);
+    line(CAR_SERV, "то --");
+    line(CAR_FORCE, "торм --");
+    if (state->steer_known) {
+        if (state->steer_spd_known) {
+            line(CAR_STEER, "руль raw %d %d", (int)state->steer_c10, (int)state->steer_spd);
+        } else {
+            line(CAR_STEER, "руль raw %d", (int)state->steer_c10);
+        }
     } else {
-        line(CAR_SERV, "то --");
-    }
-    if (state->brake_force_known) {
-        line(CAR_FORCE, "торм %u", state->brake_force);
-    } else {
-        line(CAR_FORCE, "торм --");
-    }
-    c10_text(a, sizeof(a), state->steer_c10, state->steer_known);
-    if (state->steer_spd_known) {
-        line(CAR_STEER, "руль %s %d", a, (int)state->steer_spd);
-    } else {
-        line(CAR_STEER, "руль %s", a);
+        line(CAR_STEER, "руль --");
     }
 
     if (state->tire_t_known) {
-        line(CAR_TIRE, "шина %d°C", state->tire_c);
+        line(CAR_TIRE, "шина raw %d", state->tire_c);
     } else {
         line(CAR_TIRE, "шина --");
     }
-    c100_text(a, sizeof(a), state->tire_p_c100[0], state->tire_p_known[0]);
-    c100_text(b, sizeof(b), state->tire_p_c100[1], state->tire_p_known[1]);
-    line(CAR_BAR_F, "пл %s пп %s", a, b);
-    c100_text(a, sizeof(a), state->tire_p_c100[2], state->tire_p_known[2]);
-    c100_text(b, sizeof(b), state->tire_p_c100[3], state->tire_p_known[3]);
-    line(CAR_BAR_R, "зл %s зп %s", a, b);
+    if (state->tire_p_known[0] || state->tire_p_known[1]) {
+        line(CAR_BAR_F, "пл raw %d пп raw %d",
+             state->tire_p_known[0] ? (int)state->tire_p_c100[0] : -1,
+             state->tire_p_known[1] ? (int)state->tire_p_c100[1] : -1);
+    } else {
+        line(CAR_BAR_F, "пл -- пп --");
+    }
+    if (state->tire_p_known[2] || state->tire_p_known[3]) {
+        line(CAR_BAR_R, "зл raw %d зп raw %d",
+             state->tire_p_known[2] ? (int)state->tire_p_c100[2] : -1,
+             state->tire_p_known[3] ? (int)state->tire_p_c100[3] : -1);
+    } else {
+        line(CAR_BAR_R, "зл -- зп --");
+    }
 
-    quad_c10(quad, sizeof(quad), state->wheel_c10, NULL, state->wheel_known);
-    line(CAR_WHEEL, "колёса %s", quad);
-    quad_c10(quad, sizeof(quad), state->esp_c10, state->esp_known, false);
-    line(CAR_ESP, "ESP %s", quad);
+    line(CAR_WHEEL, "колёса --");
+    line(CAR_ESP, "ESP --");
 
     line(CAR_TURN, "поворот %s", state->turn_known ? turn_name(state->turn) : "--");
     if (!state->door_known) {
@@ -566,19 +504,11 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
     } else {
         line(CAR_DOOR, "дверь %s", state->door_open ? "откр" : "закр");
     }
-    if (!state->epb_known) {
-        line(CAR_EPB, "ручник --");
-    } else {
-        line(CAR_EPB, "ручник %s", state->epb_applied ? "вкл" : "выкл");
-    }
+    line(CAR_EPB, "ручник --");
     if (!state->epb_act_known) {
-        line(CAR_ACT, "команда --");
-    } else if (state->epb_act == 0x28) {
-        line(CAR_ACT, "команда затяг");
-    } else if (state->epb_act == 0x27) {
-        line(CAR_ACT, "команда снят");
+        line(CAR_ACT, "EPB lamp --");
     } else {
-        line(CAR_ACT, "команда ждёт");
+        line(CAR_ACT, "EPB lamp %u", state->epb_act);
     }
     if (!state->pedal_known) {
         line(CAR_PEDAL, "педаль --");
@@ -591,21 +521,21 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
         char bri[8];
         char color[8];
         if (state->atmo_mode_known) {
-            snprintf(mode, sizeof(mode), "%s", atmo_mode_name(state->atmo_mode));
+            snprintf(mode, sizeof(mode), "%u", (unsigned)state->atmo_mode);
         } else {
             snprintf(mode, sizeof(mode), "--");
         }
         if (state->atmo_bri_known) {
-            snprintf(bri, sizeof(bri), "%u", (unsigned)(state->atmo_bri + 1));
+            snprintf(bri, sizeof(bri), "%u", (unsigned)state->atmo_bri);
         } else {
             snprintf(bri, sizeof(bri), "--");
         }
         if (state->atmo_color_known) {
-            snprintf(color, sizeof(color), "%u", (unsigned)(state->atmo_color + 1));
+            snprintf(color, sizeof(color), "%u", (unsigned)state->atmo_color);
         } else {
             snprintf(color, sizeof(color), "--");
         }
-        line(CAR_ATMO, "свет %s %s/%s", mode, bri, color);
+        line(CAR_ATMO, "свет raw %s %s/%s", mode, bri, color);
     }
 
     if (!state->seat_known) {
@@ -625,13 +555,8 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
         }
         line(CAR_SEAT, "сиденья %s %s", left, right);
     }
-    if (!state->win_known) {
-        line(CAR_WIN, "окна --");
-    } else {
-        line(CAR_WIN, "окна %s", state->win_locked ? "блок" : "своб");
-    }
-    c10_text(a, sizeof(a), state->steer_echo_c10, state->steer_echo_known);
-    line(CAR_ECHO, "эхо %s", a);
+    line(CAR_WIN, "окна --");
+    line(CAR_ECHO, "эхо --");
 
     if (link == NULL) {
         line(CAR_BUS, "кадр --");
@@ -658,8 +583,13 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     set_label(s_temp_left_label, left);
     set_label(s_temp_right_label, right);
 
-    c10_text(inside, sizeof(inside), state->inside_c10, state->inside_known);
-    c10_text(outside, sizeof(outside), state->outside_c10, state->outside_known);
+    /* No cabin ambient in MCU RX; outside is CEM_IPM_3_ExternalTemperatureRaw. */
+    snprintf(inside, sizeof(inside), "--");
+    if (state->outside_known) {
+        snprintf(outside, sizeof(outside), "raw %d", (int)state->outside_c10);
+    } else {
+        snprintf(outside, sizeof(outside), "--");
+    }
     {
         char blow[32];
         char aqi[24];
@@ -687,7 +617,7 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
         } else {
             snprintf(aqi, sizeof(aqi), "--");
         }
-        snprintf(info, sizeof(info), "салон %s   улица %s   воздух %s   обдув %s", inside, outside, aqi, blow);
+        snprintf(info, sizeof(info), "салон %s   улица %s   PM %s   обдув %s", inside, outside, aqi, blow);
         set_label(s_info_label, info);
     }
 

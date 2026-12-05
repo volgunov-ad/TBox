@@ -15,9 +15,9 @@ void can_decode_read_setpoint(bool enabled);
 bool can_decode_reading_setpoint(void);
 
 /* Merge one CAN payload into st.
- * 0x52F = IHU_5 (MCU IlPutTx bitfields).
- * 0x470 = CGW_CEM_IPM (MCU DWARF / CEM_IPM_Indication UART copy).
- * dlc shorter than the field is ignored for that field. */
+ * Climate: 0x52F IHU_5 / 0x470 CGW_CEM_IPM (MCU bitfields).
+ * Vehicle: MCU CanRx IDs only (ICM_1 0x301, ABS_ESP_1 0x4B2, EMS_1_G 0x42B, …);
+ * bitfields from DWARF. No TBox CanFramesProcess map. dlc too short → skip field. */
 void can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc);
 
 /* Patch frame[8] in place as IHU_5 (0x52F) from state. Preserves unrelated

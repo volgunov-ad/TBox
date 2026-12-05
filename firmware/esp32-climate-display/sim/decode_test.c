@@ -83,151 +83,110 @@ int main(void)
     expect_i("fan gap", st.fan_known, 0);
     expect_i("auto gap", st.fan_auto, 0);
 
-    memset(f, 0, sizeof(f));
-    f[5] = 124;
-    f[6] = 70;
-    feed(&st, 0x535, f);
-    expect_i("in", st.inside_c10, 220);
-    expect_i("out", st.outside_c10, -50);
+    /* Vehicle page: MCU CanRx IDs + DWARF bitfields only. */
+    expect_i("known ICM_1", can_decode_known(0x301), 1);
+    expect_i("known ABS_ESP_1", can_decode_known(0x4B2), 1);
+    expect_i("drop TBox 0x430", can_decode_known(0x430), 0);
+    expect_i("drop TBox 0x535", can_decode_known(0x535), 0);
 
     memset(f, 0, sizeof(f));
-    f[1] = 12;
-    f[3] = 40;
-    feed(&st, 0x53A, f);
-    expect_i("aqi in", st.aqi_in, 12);
-    expect_i("aqi out", st.aqi_out, 40);
-    f[0] = 0xFF;
-    f[1] = 0xFF;
-    feed(&st, 0x53A, f);
-    expect_i("aqi in cleared", st.aqi_in_known, 0);
-    expect_i("aqi out held flag", st.aqi_out_known, 1);
-
-    memset(f, 0, sizeof(f));
-    f[0] = 0x05;
-    f[1] = 0x00;
-    f[2] = 125;
-    f[4] = 50;
-    f[5] = 0x01;
-    f[6] = 0xE2;
-    f[7] = 0x40;
-    feed(&st, 0x430, f);
+    f[0] = 2;    /* DisplayVehicleSpeed_0 */
+    f[1] = 16;   /* DisplayVehicleSpeed_1 → 80 */
+    f[4] = 0x01; /* TotalOdometer_Km_2 */
+    f[5] = 50;   /* FuelLevel */
+    f[6] = 0x40; /* TotalOdometer_Km_0 */
+    f[7] = 0xE2; /* TotalOdometer_Km_1 → 123456 km */
+    feed(&st, 0x301, f);
     expect_i("spd", st.speed_c10, 800);
-    expect_i("volt", st.volt_c10, 125);
     expect_i("fuel", st.fuel_pct, 50);
     expect_i("odo", st.odo_km, 123456);
 
     memset(f, 0, sizeof(f));
-    f[1] = 0x05;
-    f[2] = 0x01;
-    feed(&st, 0x502, f);
-    expect_i("spd+", st.speed_acc_c10, 800);
-    f[2] = 0x00;
-    feed(&st, 0x502, f);
-    expect_i("spd+ zero", st.speed_acc_c10, 0);
+    f[2] = 4;  /* VSO_1 */
+    f[5] = 3;  /* VSO_0 → raw 100 */
+    feed(&st, 0x4B2, f);
+    expect_i("vso", st.speed_acc_c10, 100);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0x0C;
-    f[1] = 0x80;
-    feed(&st, 0x0FA, f);
+    f[3] = 90;   /* coolant raw */
+    f[4] = 0x60; /* EngineSpeed_0 */
+    f[5] = 32;   /* EngineSpeed_1 → raw 800 */
+    f[0] = 0x01; /* CruiseControlStsFordisplay = 1 */
+    feed(&st, 0x42B, f);
     expect_i("rpm", st.rpm, 800);
+    expect_i("cool", st.cool_c10, 90);
+    expect_i("cruise sts", st.cruise_kmh, 1);
 
     memset(f, 0, sizeof(f));
-    f[2] = 184;
-    feed(&st, 0x501, f);
-    expect_i("cool", st.cool_c10, 900);
-
-    memset(f, 0, sizeof(f));
-    f[2] = 0x05;
-    f[3] = 0x00;
-    feed(&st, 0x4E0, f);
-    expect_i("cons", st.cons_c10, 80);
-    f[2] = 0xFF;
-    f[3] = 0xFF;
-    feed(&st, 0x4E0, f);
-    expect_i("cons invalid", st.cons_known, 0);
-
-    memset(f, 0, sizeof(f));
-    f[0] = 0x3B;
-    f[2] = 120;
-    feed(&st, 0x300, f);
-    expect_s("gear", st.gear_mode, "D");
-    expect_i("gear n", st.gear_current, 3);
-    expect_s("drv", st.gear_drive, "ECO");
-    expect_i("oil", st.oil_c, 80);
-    expect_s("work", st.gear_work, "0");
-
-    memset(f, 0, sizeof(f));
-    f[0] = 0x80;
-    f[1] = 0x0F;
-    f[2] = 0x0F;
-    feed(&st, 0x0C4, f);
-    expect_i("steer", st.steer_c10, 10);
+    f[0] = 0;
+    f[1] = 100;
+    f[2] = 0x02; /* SteeringAngleValidData */
+    f[3] = 15;
+    feed(&st, 0x560, f);
+    expect_i("steer", st.steer_c10, 100);
     expect_i("steer spd", st.steer_spd, 15);
 
     memset(f, 0, sizeof(f));
-    f[2] = 0x80;
-    f[3] = 0x9F;
-    feed(&st, 0x394, f);
-    expect_i("echo", st.steer_echo_c10, 100);
-    expect_i("steer kept", st.steer_c10, 10);
+    f[1] = 12;
+    f[3] = 40;
+    feed(&st, 0x4D9, f);
+    expect_i("pm in", st.aqi_in, 12);
+    expect_i("pm out", st.aqi_out, 40);
+    f[0] = 0xFF;
+    f[1] = 0xFF;
+    feed(&st, 0x4D9, f);
+    expect_i("pm in cleared", st.aqi_in_known, 0);
+    expect_i("pm out held", st.aqi_out_known, 1);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0x04;
-    f[1] = 0x9B;
-    f[2] = 0x04;
-    f[3] = 0x9B;
-    f[4] = 0x01;
-    feed(&st, 0x313, f);
-    expect_i("esp fl", st.esp_c10[0], 100);
-    expect_i("pedal", st.pedal_pressed, 1);
+    f[0] = 80;
+    f[2] = 0xA4;
+    f[3] = 0x01;
+    feed(&st, 0x497, f);
+    expect_i("range", st.range_km, 420);
+    expect_i("cons", st.cons_c10, 80);
 
     memset(f, 0, sizeof(f));
-    f[2] = 0xC8;
-    feed(&st, 0x391, f);
-    expect_i("door", st.door_open, 1);
+    f[7] = 70;
+    feed(&st, 0x49F, f);
+    expect_i("out raw", st.outside_c10, 70);
+    expect_i("in absent", st.inside_known, 0);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0x11;
-    feed(&st, 0x393, f);
-    expect_i("epb", st.epb_applied, 1);
-    f[0] = 0x00;
-    feed(&st, 0x393, f);
-    expect_i("epb hold", st.epb_applied, 1);
-    f[0] = 0x22;
-    feed(&st, 0x393, f);
-    expect_i("epb off", st.epb_applied, 0);
-
-    memset(f, 0, sizeof(f));
-    f[0] = 0x28;
-    feed(&st, 0x4F0, f);
-    expect_i("act", st.epb_act, 0x28);
-    expect_i("epb untouched", st.epb_applied, 0);
-
-    memset(f, 0, sizeof(f));
-    f[3] = 0xFF;
+    f[2] = 90;
     f[4] = 90;
-    feed(&st, 0x51B, f);
-    expect_i("tire t held off", st.tire_t_known, 0);
-    expect_i("bar", st.tire_p_c100[0], 250);
-    f[3] = 90;
-    f[4] = 0xFF;
-    feed(&st, 0x51B, f);
-    expect_i("tire t", st.tire_c, 30);
-    expect_i("bar held", st.tire_p_c100[0], 250);
+    f[5] = 90;
+    f[6] = 90;
+    f[7] = 90;
+    feed(&st, 0x475, f);
+    expect_i("tire t", st.tire_c, 90);
+    expect_i("tire lf", st.tire_p_c100[0], 90);
 
     memset(f, 0, sizeof(f));
-    f[1] = 1;
-    f[2] = 0x21;
-    feed(&st, 0x490, f);
+    f[0] = 0x04; /* StaticEffect = 1 */
+    f[3] = 0x21; /* colour=2, Apiluminance=1 */
+    feed(&st, 0x41A, f);
     expect_i("atmo mode", st.atmo_mode, 1);
     expect_i("atmo bri", st.atmo_bri, 1);
     expect_i("atmo color", st.atmo_color, 2);
 
     memset(f, 0, sizeof(f));
-    f[4] = 0x2B;
-    feed(&st, 0x5C4, f);
-    expect_i("seat l", st.seat_left, 3);
-    expect_i("seat r", st.seat_right, 5);
+    f[0] = 0x04; /* BrakePedalSts */
+    f[2] = 0x01; /* DriverDoorSts */
+    feed(&st, 0x5D4, f);
+    expect_i("door", st.door_open, 1);
+    expect_i("pedal", st.pedal_pressed, 1);
+
+    memset(f, 0, sizeof(f));
+    f[0] = 0x0C; /* GBPositoionDisplay = 3 */
+    feed(&st, 0x4E5, f);
+    expect_s("gear", st.gear_mode, "3");
+    expect_i("gear n", st.gear_current, 3);
+
+    memset(f, 0, sizeof(f));
+    f[7] = 0x80; /* EPBWarningLampSts = 2 */
+    feed(&st, 0x457, f);
+    expect_i("epb lamp", st.epb_act, 2);
 
     /* CEM_IPM 0x470 (MCU DWARF): right 22.5, left 22.0, fan 5, auto,
      * recirc inside, blow face+feet (1), rear, A/C display, sync. */
