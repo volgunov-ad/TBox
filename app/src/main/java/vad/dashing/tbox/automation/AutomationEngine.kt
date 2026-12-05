@@ -186,10 +186,17 @@ class AutomationEngine(
     }
 
     suspend fun notifyBackgroundServiceStarted() {
-        if (started && !serviceReadyNotificationQueued) {
-            serviceReadyNotificationQueued = true
-            events.send(EngineEvent.ServiceReady(SystemClock.elapsedRealtime()))
+        if (!started) {
+            TboxRepository.addLog("WARN", LOG_TAG, "ServiceReady ignored: engine not started")
+            return
         }
+        if (serviceReadyNotificationQueued) {
+            TboxRepository.addLog("INFO", LOG_TAG, "ServiceReady already queued")
+            return
+        }
+        serviceReadyNotificationQueued = true
+        TboxRepository.addLog("INFO", LOG_TAG, "ServiceReady queued")
+        events.send(EngineEvent.ServiceReady(SystemClock.elapsedRealtime()))
     }
 
     /** Execute saved actions now: skip trigger matching and top-level conditions. */
@@ -333,8 +340,24 @@ class AutomationEngine(
         val now = SystemClock.elapsedRealtime()
         definitions.values.forEach { definition ->
             val evaluator = evaluators[definition.id] ?: return@forEach
-            val fire = evaluator.onSystemEvent(event, now) ?: return@forEach
-            dispatch(definition, evaluator, fire)
+            val fire = evaluator.onSystemEvent(event, now)
+            if (fire != null) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} fired " +
+                        "trigger=${fire.triggerId}",
+                )
+                dispatch(definition, evaluator, fire)
+                return@forEach
+            }
+            if (evaluator.hasPendingSystemEventHold(event)) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} hold started",
+                )
+            }
         }
     }
 
@@ -378,6 +401,11 @@ class AutomationEngine(
         serviceReadyElapsedMillis = elapsedMillis
         AutomationUiSnapshot.setServiceRunning(true)
         vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(elapsedMillis)
+        TboxRepository.addLog(
+            "INFO",
+            LOG_TAG,
+            "ServiceReady handled elapsed=$elapsedMillis evaluators=${evaluators.size}",
+        )
         val now = SystemClock.elapsedRealtime()
         evaluators.values.forEach { evaluator ->
             evaluator.initializeIntervals(
@@ -395,6 +423,18 @@ class AutomationEngine(
         definitions.values.forEach { definition ->
             val evaluator = evaluators[definition.id] ?: return@forEach
             val fire = evaluator.onTick(now) ?: return@forEach
+            val trigger = definition.triggers.firstOrNull { it.id == fire.triggerId }
+            if (
+                trigger is AutomationTrigger.SystemEvent &&
+                trigger.holdMillis > 0L
+            ) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${trigger.event.storageKey} hold completed " +
+                        "trigger=${fire.triggerId}",
+                )
+            }
             dispatch(definition, evaluator, fire)
         }
     }
@@ -411,18 +451,21 @@ class AutomationEngine(
         }
 
         val nextEvaluators = linkedMapOf<String, AutomationEvaluator>()
+        val catchUpAutomationIds = mutableListOf<String>()
         snapshot.document.automations.forEach { definition ->
             if (!AutomationValidator.isRunnable(definition)) {
                 return@forEach
             }
             val previousDefinition = definitions[definition.id]
             val previousEvaluator = evaluators[definition.id]
-            if (previousDefinition == definition && previousEvaluator != null) {
+            val reused = previousDefinition == definition && previousEvaluator != null
+            if (reused) {
                 nextEvaluators[definition.id] = previousEvaluator
             } else {
                 val evaluator = AutomationEvaluator(
                     definition = definition,
-                    // Enabling/editing always establishes a baseline and never runs immediately.
+                    // Enabling/editing always establishes a baseline and never runs immediately
+                    // for signal triggers; system-event ServiceReady is synthesized below when sticky.
                     allowStartupFire = false,
                 )
                 val now = SystemClock.elapsedRealtime()
@@ -445,6 +488,15 @@ class AutomationEngine(
                     }
                 }
                 nextEvaluators[definition.id] = evaluator
+                if (
+                    AutomationServiceReadyCatchUp.shouldSynthesize(
+                        serviceReady = serviceReady,
+                        reusedExistingEvaluator = false,
+                        definition = definition,
+                    )
+                ) {
+                    catchUpAutomationIds += definition.id
+                }
             }
         }
 
@@ -463,6 +515,46 @@ class AutomationEngine(
         }
         refreshHardKeyInterest()
         refreshRoadMatchInterest()
+
+        if (catchUpAutomationIds.isNotEmpty()) {
+            synthesizeBackgroundServiceStartedCatchUp(catchUpAutomationIds)
+        }
+    }
+
+    /**
+     * One-shot ServiceReady already passed; deliver [BACKGROUND_SERVICE_STARTED] to new/changed
+     * runnable rules (including holdMillis) so enable-after-boot still works.
+     */
+    private suspend fun synthesizeBackgroundServiceStartedCatchUp(
+        automationIds: List<String>,
+    ) {
+        val now = SystemClock.elapsedRealtime()
+        val event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED
+        automationIds.forEach { automationId ->
+            val definition = definitions[automationId] ?: return@forEach
+            val evaluator = evaluators[automationId] ?: return@forEach
+            TboxRepository.addLog(
+                "INFO",
+                LOG_TAG,
+                "${definition.name}: synthesizing ${event.storageKey} catch-up after ServiceReady",
+            )
+            val fire = evaluator.onSystemEvent(event, now)
+            if (fire != null) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} fired " +
+                        "trigger=${fire.triggerId} (catch-up)",
+                )
+                dispatch(definition, evaluator, fire)
+            } else if (evaluator.hasPendingSystemEventHold(event)) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} hold started (catch-up)",
+                )
+            }
+        }
     }
 
     private suspend fun dispatch(
@@ -480,7 +572,7 @@ class AutomationEngine(
         )
         if (!evaluator.isReadyToRun(context) && definition.conditionWaitMillis <= 0L) {
             TboxRepository.addLog(
-                "DEBUG",
+                "INFO",
                 LOG_TAG,
                 "${definition.name}: conditions rejected trigger=${fire.triggerId}",
             )

@@ -138,6 +138,15 @@ class AutomationEvaluator(
         return AutomationTriggerFire(trigger.id, oldValue = null, newValue = null)
     }
 
+    /** True while a system-event «в течение» hold is waiting for [onTick] completion. */
+    fun hasPendingSystemEventHold(event: AutomationSystemEvent): Boolean {
+        val trigger = definition.triggers.firstOrNull {
+            it is AutomationTrigger.SystemEvent && it.event == event
+        } as? AutomationTrigger.SystemEvent ?: return false
+        if (trigger.holdMillis <= 0L) return false
+        return triggerStates[trigger.id]?.matchingSinceElapsedMillis != null
+    }
+
     fun onWidgetPress(
         triggerId: String,
         pressKind: AutomationWidgetPressKind = AutomationWidgetPressKind.SINGLE,
