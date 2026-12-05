@@ -56,6 +56,7 @@ import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
 import vad.dashing.tbox.EMPTY_TILE_WIDGET_DATA_KEY
 import vad.dashing.tbox.EspRelayWidgetMode
 import vad.dashing.tbox.esp.ESP_BLE_RELAY_UNSET_VALUE_KEY
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 import vad.dashing.tbox.esp.EspBleRelayChannel
 import vad.dashing.tbox.esp.EspBleRelayIds
 import vad.dashing.tbox.esp.espBleRelayValueKey
@@ -2492,7 +2493,7 @@ fun DashboardWidgetRenderer(
             )
         }
 
-        "espBleRelay0", "espBleRelay1" -> {
+        ESP_BLE_RELAY_WIDGET_DATA_KEY, "espBleRelay0", "espBleRelay1" -> {
             val context = androidx.compose.ui.platform.LocalContext.current
             val relayId = EspBleRelayIds.normalize(widgetConfig.espBleRelayId)
             val channel = widgetConfig.espBleRelayChannel
