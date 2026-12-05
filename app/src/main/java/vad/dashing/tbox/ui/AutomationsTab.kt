@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +58,7 @@ import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.automation.AutomationDefinition
 import vad.dashing.tbox.automation.AutomationExecutionState
+import vad.dashing.tbox.automation.AutomationLastRunTrace
 import vad.dashing.tbox.automation.AutomationPickerSearch
 import vad.dashing.tbox.automation.AutomationRunMode
 import vad.dashing.tbox.automation.AutomationRuntimeStatus
@@ -62,6 +66,7 @@ import vad.dashing.tbox.automation.AutomationSystemEvent
 import vad.dashing.tbox.automation.AutomationTrigger
 import vad.dashing.tbox.automation.AutomationValidator
 import vad.dashing.tbox.automation.AutomationViewModel
+import vad.dashing.tbox.automation.formatAutomationLastRunTrace
 import vad.dashing.tbox.automation.nextAutomationTriggerId
 
 @Composable
@@ -72,6 +77,7 @@ fun AutomationsTab(
 ) {
     val snapshot by automationViewModel.storeSnapshot.collectAsStateWithLifecycle()
     val statuses by automationViewModel.runtimeStatuses.collectAsStateWithLifecycle()
+    val lastRunTraces by automationViewModel.lastRunTraces.collectAsStateWithLifecycle()
     val lastError by automationViewModel.lastError.collectAsStateWithLifecycle()
     val draft by automationViewModel.editorDraft.collectAsStateWithLifecycle()
     val pageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
@@ -81,6 +87,8 @@ fun AutomationsTab(
     val apps = rememberLaunchableAppEntries(settingsViewModel, launcherIconRevision)
     var pendingDelete by remember { mutableStateOf<AutomationDefinition?>(null) }
     var pendingExport by remember { mutableStateOf<AutomationDefinition?>(null) }
+    var pendingLastRun by remember { mutableStateOf<AutomationLastRunTrace?>(null) }
+    var showEmptyLastRun by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,6 +142,7 @@ fun AutomationsTab(
             AutomationsList(
                 automations = snapshot.document.automations,
                 statuses = statuses,
+                lastRunTraces = lastRunTraces,
                 onAdd = { automationViewModel.edit(AutomationDefinition.newDraft()) },
                 onImport = {
                     val openDocumentIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -157,6 +166,14 @@ fun AutomationsTab(
                 onEnabledChange = automationViewModel::setEnabled,
                 onDelete = { pendingDelete = it },
                 onExport = { pendingExport = it },
+                onShowLastRun = { definition ->
+                    val trace = lastRunTraces[definition.id]
+                    if (trace != null) {
+                        pendingLastRun = trace
+                    } else {
+                        showEmptyLastRun = true
+                    }
+                },
                 onRunNow = { definition ->
                     onServiceCommand(
                         BackgroundService.ACTION_AUTOMATION_RUN_NOW,
@@ -281,6 +298,54 @@ fun AutomationsTab(
         )
     }
 
+    pendingLastRun?.let { trace ->
+        AlertDialog(
+            onDismissRequest = { pendingLastRun = null },
+            title = {
+                AppAlertDialogTitle(ruEn("Лог последнего запуска", "Last run log"))
+            },
+            text = {
+                val scroll = rememberScrollState()
+                Text(
+                    text = formatAutomationLastRunTrace(trace),
+                    style = MaterialTheme.typography.tboxCaption,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(scroll),
+                )
+            },
+            confirmButton = {
+                Button(onClick = rememberWrappedOnClick { pendingLastRun = null }) {
+                    AppAlertDialogButtonLabel("OK")
+                }
+            },
+        )
+    }
+
+    if (showEmptyLastRun) {
+        AlertDialog(
+            onDismissRequest = { showEmptyLastRun = false },
+            title = {
+                AppAlertDialogTitle(ruEn("Лог последнего запуска", "Last run log"))
+            },
+            text = {
+                AppAlertDialogText(
+                    ruEn(
+                        "После срабатывания триггера ещё не было попыток запуска.",
+                        "There have been no run attempts after a trigger fired yet.",
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(onClick = rememberWrappedOnClick { showEmptyLastRun = false }) {
+                    AppAlertDialogButtonLabel("OK")
+                }
+            },
+        )
+    }
+
     lastError?.let { error ->
         AlertDialog(
             onDismissRequest = automationViewModel::clearError,
@@ -299,6 +364,7 @@ fun AutomationsTab(
 private fun AutomationsList(
     automations: List<AutomationDefinition>,
     statuses: Map<String, AutomationRuntimeStatus>,
+    lastRunTraces: Map<String, AutomationLastRunTrace>,
     onAdd: () -> Unit,
     onImport: () -> Unit,
     onEdit: (AutomationDefinition) -> Unit,
@@ -306,6 +372,7 @@ private fun AutomationsList(
     onEnabledChange: (String, Boolean) -> Unit,
     onDelete: (AutomationDefinition) -> Unit,
     onExport: (AutomationDefinition) -> Unit,
+    onShowLastRun: (AutomationDefinition) -> Unit,
     onRunNow: (AutomationDefinition) -> Unit,
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -365,7 +432,7 @@ private fun AutomationsList(
                     style = MaterialTheme.typography.tboxTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = ruEn("Нажмите «Добавить» или «Импорт».", "Tap “Add” or “Import”."),
                     style = MaterialTheme.typography.tboxBody,
@@ -399,11 +466,13 @@ private fun AutomationsList(
                         AutomationListCard(
                             definition = definition,
                             status = statuses[definition.id],
+                            hasLastRun = lastRunTraces.containsKey(definition.id),
                             onEdit = { onEdit(definition) },
                             onDuplicate = { onDuplicate(definition) },
                             onEnabledChange = { onEnabledChange(definition.id, it) },
                             onDelete = { onDelete(definition) },
                             onExport = { onExport(definition) },
+                            onShowLastRun = { onShowLastRun(definition) },
                             onRunNow = { onRunNow(definition) },
                         )
                     }
@@ -449,11 +518,13 @@ private fun InvalidAutomationConfiguration(
 private fun AutomationListCard(
     definition: AutomationDefinition,
     status: AutomationRuntimeStatus?,
+    hasLastRun: Boolean,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit,
+    onShowLastRun: () -> Unit,
     onRunNow: () -> Unit,
 ) {
     val issues = remember(definition) { AutomationValidator.validate(definition) }
@@ -514,6 +585,18 @@ private fun AutomationListCard(
             AutomationButtonLabel(ruEn("Выполнить сейчас", "Run now"))
         }
         OutlinedButton(
+            onClick = rememberWrappedOnClick(onShowLastRun),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            AutomationButtonLabel(
+                if (hasLastRun) {
+                    ruEn("Лог последнего запуска", "Last run log")
+                } else {
+                    ruEn("Лог последнего запуска (пусто)", "Last run log (empty)")
+                },
+            )
+        }
+        OutlinedButton(
             onClick = rememberWrappedOnClick(onExport),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -560,6 +643,7 @@ private fun AutomationDefinitionEditor(
     onRunNow: (AutomationDefinition) -> Unit,
 ) {
     val issues = remember(definition) { AutomationValidator.validate(definition) }
+    var editorModeGraph by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -598,6 +682,51 @@ private fun AutomationDefinitionEditor(
                 AutomationButtonLabel(ruEn("Сохранить", "Save"))
             }
         }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (editorModeGraph) {
+                OutlinedButton(
+                    onClick = rememberWrappedOnClick { editorModeGraph = false },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AutomationButtonLabel(ruEn("Форма", "Form"))
+                }
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AutomationButtonLabel(ruEn("Граф", "Graph"))
+                }
+            } else {
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AutomationButtonLabel(ruEn("Форма", "Form"))
+                }
+                OutlinedButton(
+                    onClick = rememberWrappedOnClick { editorModeGraph = true },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    AutomationButtonLabel(ruEn("Граф", "Graph"))
+                }
+            }
+        }
+        if (editorModeGraph) {
+            AutomationDefinitionGraph(
+                definition = definition,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        } else {
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -813,6 +942,7 @@ private fun AutomationDefinitionEditor(
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+        }
         }
     }
 }
