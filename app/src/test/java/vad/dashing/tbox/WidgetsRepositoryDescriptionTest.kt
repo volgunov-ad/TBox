@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 
 class WidgetsRepositoryDescriptionTest {
 
@@ -58,6 +59,25 @@ class WidgetsRepositoryDescriptionTest {
         )
         assertNotNull(WidgetsRepository.getDescriptionResForDataKey(SPEED_LIMITER_WIDGET_DATA_KEY))
         assertNotNull(WidgetsRepository.getActionsDescriptionResForDataKey(SPEED_LIMITER_WIDGET_DATA_KEY))
+    }
+
+    @Test
+    fun bleRelayOffersOnePickerEntryAndKeepsLegacyAliasesCataloged() {
+        val keys = WidgetsRepository.getAvailableDataKeysWidgets()
+        assertTrue(keys.contains(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        assertFalse(keys.contains("espBleRelay0"))
+        assertFalse(keys.contains("espBleRelay1"))
+        assertFalse(
+            WidgetsRepository.getAvailableDataKeysWidgets(noTboxConnect = true)
+                .contains("espBleRelay0"),
+        )
+        assertNotNull(WidgetsRepository.getDescriptionResForDataKey(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        assertNotNull(WidgetsRepository.getDescriptionResForDataKey("espBleRelay0"))
+        assertNotNull(WidgetsRepository.getDescriptionResForDataKey("espBleRelay1"))
+        assertTrue(WidgetsRepository.supportsEspRelayMode(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.supportsEspRelayMode("espBleRelay0"))
+        assertTrue(WidgetsRepository.supportsEspRelayMode("espRelay0"))
+        assertFalse(WidgetsRepository.supportsEspRelayMode("espConnected"))
     }
 
     @Test

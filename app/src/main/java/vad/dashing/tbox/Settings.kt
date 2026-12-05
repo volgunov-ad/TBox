@@ -303,13 +303,14 @@ data class FloatingDashboardWidgetConfig(
      */
     val fuelLitersDisplayMode: Int = FUEL_LITERS_DISPLAY_REMAINING,
     /**
-     * Companion relay tile mode ([espRelay0]/[espRelay1]): [EspRelayWidgetMode.BUTTON] or
-     * [EspRelayWidgetMode.RELAY]. Ignored for other data keys.
+     * Companion relay tile mode (GPIO [espRelay0]/[espRelay1] and BLE
+     * [vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY] / legacy aliases):
+     * [EspRelayWidgetMode.BUTTON] or [EspRelayWidgetMode.RELAY]. Ignored for other data keys.
      */
     val espRelayMode: EspRelayWidgetMode = EspRelayWidgetMode.DEFAULT,
     /**
-     * Paired BLE relay id for [espBleRelay0]/[espBleRelay1]. Empty means the tile
-     * has not been migrated off the old slot in the data key.
+     * Paired BLE relay id for BLE relay tiles. Empty means the tile has not
+     * been assigned a board (legacy slots used the data-key index as a hint).
      */
     val espBleRelayId: String = "",
     /**

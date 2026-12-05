@@ -3,6 +3,8 @@ package vad.dashing.tbox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_LEGACY_WIDGET_DATA_KEYS
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 
 class WidgetTypeSectionsTest {
     @Test
@@ -11,10 +13,12 @@ class WidgetTypeSectionsTest {
             .filter { it.isNotEmpty() }
             .toSet()
         val mapped = WidgetTypeSections.mappedDataKeys()
+        val hiddenButMapped = buildSet {
+            if (SPEED_LIMITER_UI_HIDDEN) add(SPEED_LIMITER_WIDGET_DATA_KEY)
+            addAll(ESP_BLE_RELAY_LEGACY_WIDGET_DATA_KEYS)
+        }
         val missing = available - mapped
-        val extra = mapped - available - setOfNotNull(
-            SPEED_LIMITER_WIDGET_DATA_KEY.takeIf { SPEED_LIMITER_UI_HIDDEN },
-        )
+        val extra = mapped - available - hiddenButMapped
         assertTrue(
             "Unmapped widget dataKeys (add to WidgetTypeSections): $missing",
             missing.isEmpty(),
@@ -23,8 +27,11 @@ class WidgetTypeSectionsTest {
             "Stale WidgetTypeSections keys not in catalog: $extra",
             extra.isEmpty(),
         )
-        val hiddenMapped = if (SPEED_LIMITER_UI_HIDDEN) 1 else 0
-        assertEquals(available.size + hiddenMapped, mapped.size)
+        assertEquals(available.size + hiddenButMapped.size, mapped.size)
+        assertEquals(WidgetTypeSectionId.Esp32, WidgetTypeSections.sectionFor(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        ESP_BLE_RELAY_LEGACY_WIDGET_DATA_KEYS.forEach { key ->
+            assertEquals(WidgetTypeSectionId.Esp32, WidgetTypeSections.sectionFor(key))
+        }
     }
 
     @Test
