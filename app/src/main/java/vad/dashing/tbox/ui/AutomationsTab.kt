@@ -55,6 +55,7 @@ import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.automation.AutomationDefinition
 import vad.dashing.tbox.automation.AutomationExecutionState
+import vad.dashing.tbox.automation.AutomationPickerSearch
 import vad.dashing.tbox.automation.AutomationRunMode
 import vad.dashing.tbox.automation.AutomationRuntimeStatus
 import vad.dashing.tbox.automation.AutomationSystemEvent
@@ -307,6 +308,20 @@ private fun AutomationsList(
     onExport: (AutomationDefinition) -> Unit,
     onRunNow: (AutomationDefinition) -> Unit,
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredAutomations = remember(automations, searchQuery) {
+        if (AutomationPickerSearch.normalize(searchQuery).isEmpty()) {
+            automations
+        } else {
+            automations.filter { definition ->
+                AutomationPickerSearch.matchesNameOrDescription(
+                    query = searchQuery,
+                    name = definition.name,
+                    description = definition.description,
+                )
+            }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -350,7 +365,7 @@ private fun AutomationsList(
                     style = MaterialTheme.typography.tboxTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(modifier.height(8.dp))
                 Text(
                     text = ruEn("Нажмите «Добавить» или «Импорт».", "Tap “Add” or “Import”."),
                     style = MaterialTheme.typography.tboxBody,
@@ -358,21 +373,40 @@ private fun AutomationsList(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(automations, key = AutomationDefinition::id) { definition ->
-                    AutomationListCard(
-                        definition = definition,
-                        status = statuses[definition.id],
-                        onEdit = { onEdit(definition) },
-                        onDuplicate = { onDuplicate(definition) },
-                        onEnabledChange = { onEnabledChange(definition.id, it) },
-                        onDelete = { onDelete(definition) },
-                        onExport = { onExport(definition) },
-                        onRunNow = { onRunNow(definition) },
-                    )
+            AutomationTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = stringResource(R.string.automations_search_label),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            )
+            if (filteredAutomations.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.automations_search_empty),
+                    style = MaterialTheme.typography.tboxBody,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filteredAutomations, key = AutomationDefinition::id) { definition ->
+                        AutomationListCard(
+                            definition = definition,
+                            status = statuses[definition.id],
+                            onEdit = { onEdit(definition) },
+                            onDuplicate = { onDuplicate(definition) },
+                            onEnabledChange = { onEnabledChange(definition.id, it) },
+                            onDelete = { onDelete(definition) },
+                            onExport = { onExport(definition) },
+                            onRunNow = { onRunNow(definition) },
+                        )
+                    }
                 }
             }
         }

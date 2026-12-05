@@ -41,6 +41,20 @@ object AutomationPickerSearch {
         return words.all { queryWord -> haystackWords.any { wordMatches(it, queryWord) } }
     }
 
+    /**
+     * Automations list filter: search [name] and [description] with the same
+     * inflection-tolerant rules as the action/signal pickers.
+     */
+    fun matchesNameOrDescription(
+        query: String,
+        name: String,
+        description: String,
+    ): Boolean = matches(
+        query = query,
+        label = name,
+        keywords = if (description.isBlank()) emptyList() else listOf(description),
+    )
+
     private fun splitWords(text: String, into: MutableList<String>) {
         into.addAll(text.split(' ').filter { it.isNotEmpty() })
     }
