@@ -1,4 +1,4 @@
-﻿# Прошивка ESP32-реле через UART. Запуск: Прошить.cmd [COMx] [бод]
+﻿# Flash ESP32 relay over UART. Launch: Прошить.cmd [COMx] [бод] (calls this ASCII-named script)
 # Плата без автосброса: перемычка I0—GND и Reset вручную, до и после записи.
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot

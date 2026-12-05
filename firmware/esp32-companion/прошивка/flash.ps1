@@ -1,4 +1,4 @@
-﻿# Прошивка компаньона ESP32-S3-DevKitC-1. Запуск: Прошить.cmd [COMx] [бод]
+﻿# Flash companion ESP32-S3-DevKitC-1. Launch: Прошить.cmd [COMx] [бод] (calls this ASCII-named script)
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 
