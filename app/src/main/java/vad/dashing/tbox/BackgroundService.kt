@@ -1423,7 +1423,10 @@ class BackgroundService : Service() {
         ensureServiceInfraReady()
         when (intent?.action) {
             null -> {
-                if (!kickoffStart) return
+                if (!kickoffStart) {
+                    maybeRelaunchStuckStartup(reason = "sticky")
+                    return
+                }
                 TboxRepository.addLog("INFO", "Service", "Sticky service restart")
                 ensureBootOpenMainEpisode(forceRestart = false)
                 launchServiceStartupPipeline()
@@ -1445,7 +1448,10 @@ class BackgroundService : Service() {
                     // Sticky / late start: resume unfinished boot-open episode if still pending.
                     ensureBootOpenMainEpisode(forceRestart = false)
                 }
-                if (!kickoffStart) return
+                if (!kickoffStart) {
+                    maybeRelaunchStuckStartup(reason = "start")
+                    return
+                }
                 launchServiceStartupPipeline()
             }
             ACTION_RESTART -> {
@@ -2666,6 +2672,13 @@ class BackgroundService : Service() {
                     servicePhase = ServiceLifecyclePhase.Idle
                     usageStatsForceShowAllowedAfterElapsedMs = Long.MAX_VALUE
                     TripRepository.setTripsProcessingEnabled(false)
+                    // Allow a later ACTION_START to kick off again (was stuck with isRunning=true).
+                    isRunning = false
+                    TboxRepository.addLog(
+                        "INFO",
+                        "Service",
+                        "Startup cancelled before Running; isRunning cleared for relaunch",
+                    )
                 }
                 throw e
             } catch (e: Exception) {
@@ -2682,11 +2695,48 @@ class BackgroundService : Service() {
                     servicePhase = ServiceLifecyclePhase.Idle
                     usageStatsForceShowAllowedAfterElapsedMs = Long.MAX_VALUE
                     TripRepository.setTripsProcessingEnabled(false)
+                    // FGS may still be up, but without Running there was no ServiceReady edge.
+                    isRunning = false
+                    TboxRepository.addLog(
+                        "INFO",
+                        "Service",
+                        "Startup failed before Running; isRunning cleared for relaunch",
+                    )
                 }
             }
         }
         serviceStartupJob = nextStartup
         nextStartup.start()
+    }
+
+    /**
+     * Late [ACTION_START] while companion [isRunning] is true normally skips the pipeline.
+     * If a previous attempt left Idle / no engine, relaunch so automations get ServiceReady.
+     */
+    private fun maybeRelaunchStuckStartup(reason: String) {
+        val hasEngine = automationEngine != null
+        if (
+            !BackgroundServiceStartupGate.shouldRelaunchStuckStartup(
+                phase = servicePhase,
+                hasAutomationEngine = hasEngine,
+            )
+        ) {
+            TboxRepository.addLog(
+                "INFO",
+                "Service",
+                "Kickoff skipped ($reason): phase=$servicePhase engine=$hasEngine",
+            )
+            return
+        }
+        TboxRepository.addLog(
+            "INFO",
+            "Service",
+            "Relaunch stuck startup ($reason): phase=$servicePhase engine=$hasEngine",
+        )
+        if (!isRunning) {
+            isRunning = true
+        }
+        launchServiceStartupPipeline()
     }
 
     private fun createNotificationChannel() {
