@@ -400,6 +400,8 @@ class AutomationEngine(
         serviceReady = true
         serviceReadyElapsedMillis = elapsedMillis
         AutomationUiSnapshot.setServiceReady(elapsedMillis)
+        // Persist wall-clock start so the next session can condition on "previous launch age".
+        BackgroundServiceStartHistory.recordSuccessfulStart(appContext)
         vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(elapsedMillis)
         TboxRepository.addLog(
             "INFO",

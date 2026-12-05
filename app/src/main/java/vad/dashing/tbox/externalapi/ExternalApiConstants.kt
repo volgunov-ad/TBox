@@ -3,6 +3,9 @@ package vad.dashing.tbox.externalapi
 object ExternalApiConstants {
     const val API_VERSION = 1
     /**
+     * 19 — previous background-service start: `minutes_since_previous_background_service_start`
+     * (wall-clock minutes) and `previous_background_service_start_epoch_s` (Unix epoch seconds),
+     * source `app`, polled every 5 s.
      * 18 — uptime signals `background_service_uptime_s` / `android_uptime_s` (whole seconds,
      * source `app`, polled every 1 s).
      * 17 — ambient-light write actions (`atmo_light_*` can_command) and signal scale
@@ -18,7 +21,7 @@ object ExternalApiConstants {
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 18
+    const val CATALOG_VERSION = 19
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

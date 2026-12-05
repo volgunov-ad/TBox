@@ -330,6 +330,16 @@ object AutomationParameterLabels {
             ruEn("Время работы фоновой службы", "Background service uptime")
         AutomationSignalId.ANDROID_UPTIME_S ->
             ruEn("Время работы Android", "Android uptime")
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
+            ruEn(
+                "Минут с предыдущего запуска службы",
+                "Minutes since previous service start",
+            )
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
+            ruEn(
+                "Предыдущий запуск службы (epoch, с)",
+                "Previous service start (epoch, s)",
+            )
         AutomationSignalId.TBOX_CONNECTED -> ruEn("TBox на связи", "TBox connected")
         AutomationSignalId.MODEM_SIGNAL_LEVEL -> ruEn("Модем: уровень сигнала", "Modem: signal level")
         AutomationSignalId.MODEM_RSSI_DBM -> ruEn("Модем: RSSI, дБм", "Modem: RSSI, dBm")

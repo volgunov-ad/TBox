@@ -171,6 +171,9 @@ internal object AutomationSignalReads {
                 AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
                 AutomationSignalId.ANDROID_UPTIME_S,
                 -> uptimeSignalFlow(key.signal)
+                AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+                AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
+                -> previousBackgroundServiceStartFlow(key.signal)
                 AutomationSignalId.FOREGROUND_APP -> foregroundAppFlow()
                 AutomationSignalId.DCL_ADAS_PANEL_VISIBLE -> dclUiBooleanFlow { it.adasPanelVisible }
                 AutomationSignalId.DCL_TOP_BAR_VISIBLE -> dclUiBooleanFlow { it.topBarVisible }

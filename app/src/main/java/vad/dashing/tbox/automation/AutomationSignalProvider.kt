@@ -435,6 +435,38 @@ internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
         ?: AutomationSignalValue.Unavailable
 
 /**
+ * Age / epoch of the previous successful background-service start (wall-clock).
+ * First emission is immediate so a one-shot `GET /v1/signals` already gets a number or Unavailable.
+ */
+internal fun previousBackgroundServiceStartValue(number: Double?): AutomationSignalValue =
+    number?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+internal fun previousBackgroundServiceStartFlow(
+    signal: AutomationSignalId,
+    nowEpochMs: () -> Long = { System.currentTimeMillis() },
+    minutesSincePrevious: (Long) -> Double? = { now ->
+        BackgroundServiceStartHistory.minutesSincePreviousStart(nowEpochMs = now)
+    },
+    previousEpochSeconds: () -> Double? = {
+        BackgroundServiceStartHistory.previousStartEpochSeconds()
+    },
+    periodMs: Long = BackgroundServiceStartHistory.SAMPLE_PERIOD_MS,
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        val value = when (signal) {
+            AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
+                previousBackgroundServiceStartValue(minutesSincePrevious(nowEpochMs()))
+            AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
+                previousBackgroundServiceStartValue(previousEpochSeconds())
+            else -> AutomationSignalValue.Unavailable
+        }
+        emit(value)
+        delay(periodMs)
+    }
+}.distinctUntilChanged()
+
+/**
  * One CPU % from two snapshots. Returns null when either read fails or the counters do not move.
  * The gap is inside this call, so the first emission of [huSystemLoadFlow] is already a number.
  */
