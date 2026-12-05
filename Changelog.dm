@@ -10,6 +10,7 @@
 3. Автоматизации и External API (`catalogVersion` 18): числовые сигналы `background_service_uptime_s` (секунды с успешного Running фоновой службы / pipeline ready) и `android_uptime_s` (секунды `SystemClock.elapsedRealtime`). Источник `app`, опрос раз в 1 с; пока служба не запущена — у первого сигнала значения нет.
 4. Автоматизации и External API (`catalogVersion` 19): сигналы предыдущего успешного запуска фоновой службы — `minutes_since_previous_background_service_start` (целые минуты wall-clock) и `previous_background_service_start_epoch_s` (Unix epoch, с). «Запуск» = Running / pipeline ready; значение якорится на предыдущую сессию. Источник `app`, опрос 5 с; до первого сохранённого старта значения нет.
 5. Среда DCL: повторный `launchApp(app_area)` не ломает VD split — учитываются `ignored`/`already_in_split` и пакеты left/right даже если push не прислал `screenMode=split`; в снимке UI читается `splitRatio`.
+6. Автоматизации: в списке правил есть поиск/фильтр по названию и описанию (те же правила, что у пикеров сигналов и действий).
 
 1.2.8
 1. Автоматизации и External API: действия атмосферной подсветки (режим / яркость 1…8 / цвет); шкалы сигналов выровнены с настройками ГУ (CFG 26/27/28).

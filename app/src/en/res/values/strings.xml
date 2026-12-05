@@ -171,6 +171,8 @@
     <string name="automations_export_json">Export JSON</string>
     <string name="automations_import">Import</string>
     <string name="automations_error_title">Error</string>
+    <string name="automations_search_label">Search by name or description</string>
+    <string name="automations_search_empty">Nothing found</string>
     <string name="dialog_save_automation_json_downloads">Save this automation to Downloads as JSON</string>
     <string name="toast_automations_imported">Imported automations: %1$d</string>
     <string name="toast_automations_import_read_error">Could not read the automation file</string>

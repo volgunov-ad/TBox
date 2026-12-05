@@ -130,4 +130,43 @@ class AutomationPickerSearchTest {
     fun normalize_collapsesWhitespaceAndLowercases() {
         assertEquals("печка тест", AutomationPickerSearch.normalize("  ПЕЧКА   ТеСт  "))
     }
+
+    @Test
+    fun matchesNameOrDescription_searchesBothFields() {
+        assertTrue(
+            AutomationPickerSearch.matchesNameOrDescription(
+                query = "обогрев",
+                name = "Обогрев руля",
+                description = "Утром в холод",
+            ),
+        )
+        assertTrue(
+            AutomationPickerSearch.matchesNameOrDescription(
+                query = "холод",
+                name = "Обогрев руля",
+                description = "Утром в холод",
+            ),
+        )
+        assertTrue(
+            AutomationPickerSearch.matchesNameOrDescription(
+                query = "обогрев холод",
+                name = "Обогрев руля",
+                description = "Утром в холод",
+            ),
+        )
+        assertFalse(
+            AutomationPickerSearch.matchesNameOrDescription(
+                query = "климат",
+                name = "Обогрев руля",
+                description = "Утром в холод",
+            ),
+        )
+        assertTrue(
+            AutomationPickerSearch.matchesNameOrDescription(
+                query = "  ",
+                name = "Обогрев руля",
+                description = "",
+            ),
+        )
+    }
 }
