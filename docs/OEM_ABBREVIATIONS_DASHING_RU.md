@@ -43,5 +43,5 @@
 
 Гибридные аббревиатуры EWD (DHT, IPB, BMS, VCU…) к бензиновому Dashing JX65 в практике TBM **не применялись** — оставлены в OEM-таблице без колонки кода.
 
-Топология шин: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md). Комплектации: [OEM_TRIM_FEATURES_DASHING_RU.md](OEM_TRIM_FEATURES_DASHING_RU.md).
+Топология шин: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md). Комплектации: [OEM_TRIM_FEATURES_DASHING_RU.md](OEM_TRIM_FEATURES_DASHING_RU.md). Каталог OEM DTC (P/B/C/U): [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
 )

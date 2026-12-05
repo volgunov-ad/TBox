@@ -8,7 +8,7 @@ OEM-контекст **заводского** модуля TBOX и его свя
 - **EN EWD 2023-12-26** (JX65 v00): *TBOX System*, *Audio System* (разъёмы A–D), *AVM/DMS/OMS* video, Instrument Panel fuse table; доп. контекст remote start — `X-1 электрика`
 - Парафраз; полные альбомы жгутов в git не копируются
 
-См. также: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md), [OEM_ABBREVIATIONS_DASHING_RU.md](OEM_ABBREVIATIONS_DASHING_RU.md), питание ГУ — [HEAD_UNITS_DEVICE_NOTES_RU.md](HEAD_UNITS_DEVICE_NOTES_RU.md) (§OEM предохранители).
+См. также: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md), [OEM_ABBREVIATIONS_DASHING_RU.md](OEM_ABBREVIATIONS_DASHING_RU.md), OEM DTC — [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md), питание ГУ — [HEAD_UNITS_DEVICE_NOTES_RU.md](HEAD_UNITS_DEVICE_NOTES_RU.md) (§OEM предохранители).
 
 ## Питание и предохранители
 
