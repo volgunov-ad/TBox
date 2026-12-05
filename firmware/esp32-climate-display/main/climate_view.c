@@ -239,6 +239,7 @@ void action_mode(lv_event_t *e)
 {
     (void)e;
     climate_model_cycle_mode();
+    push_controls();
 }
 
 void action_rear(lv_event_t *e)

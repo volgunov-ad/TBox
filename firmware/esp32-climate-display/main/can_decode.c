@@ -114,83 +114,28 @@ static bool gear_prep_b3(uint8_t b3)
     return b3 == 0x10 || b3 == 0x20 || b3 == 0x30 || b3 == 0x40 || b3 == 0x50 || b3 == 0x60 || b3 == 0x70;
 }
 
-static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 1) {
-        return;
-    }
-    uint8_t fan = (uint8_t)(d[0] >> 4);
-    st->blow_direction = (uint8_t)(d[0] & 0x0F);
-    st->blow_known = true;
-    if (fan <= 7) {
-        st->fan_speed = fan;
-        st->fan_known = true;
-        st->fan_auto = false;
-    } else if (fan == 0x0F) {
-        st->fan_known = false;
-        st->fan_auto = true;
-    } else {
-        st->fan_known = false;
-        st->fan_auto = false;
-    }
-    if (dlc < 2) {
-        return;
-    }
-    st->recirc_on = (d[1] & 0x03) == 0x01;
-    st->ac_on = (d[1] & 0x30) == 0x20;
-    st->rear_defrost = (d[1] & 0xC0) == 0x80;
-    if (dlc >= 6 && d[5] != 0) {
-        st->temp_left_c10 = (int16_t)((int)d[5] * 10 / 4);
-        st->temp_left_known = true;
-    }
-    if (dlc < 7) {
-        return;
-    }
-    if (d[6] == 1 || d[6] == 2) {
-        st->sync_on = d[6] == 2;
-    } else if (d[6] != 0) {
-        st->temp_right_c10 = (int16_t)((int)d[6] * 10 / 8);
-        st->temp_right_known = true;
-    }
-}
-
 static uint8_t field_bits(uint8_t byte, uint8_t start, uint8_t len)
 {
     return (uint8_t)((byte >> start) & (uint8_t)((1u << len) - 1u));
 }
 
-/* CGW_CEM_IPM. The HU indication copies these 8 bytes into the UART status at
- * offset 3, and VHAL receive.json (FuncID 2) names the fields there:
- *   b0[2:7] right °C×2 (32..60), b1[2:7] left °C×2
- *   b2[0:3] fan 0..7 (kept while auto is on)
- *   b3[6:7] recirc 1 inside / 2 outside, b3[2:4] blow mode (VHAL 0..4)
- *   b4[6] rear defrost 1 = on
- *   b6[5] A/C display 1 = on, b6[4] sync 1 = on, b6[3] auto 1 = on
- */
-static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+static void set_bits(uint8_t *byte, uint8_t start, uint8_t len, uint8_t val)
 {
-    if (dlc < 7) {
-        return;
+    uint8_t mask = (uint8_t)(((1u << len) - 1u) << start);
+    *byte = (uint8_t)((*byte & (uint8_t)~mask) | ((val << start) & mask));
+}
+
+/* IHU_5 / CEM_IPM wire blow mode 0..4 (A10 VHAL / MCU ModeAdjust). */
+static uint8_t mode_to_wire(climate_mode_t mode)
+{
+    if (mode >= CLIMATE_MODE_FACE && mode <= CLIMATE_MODE_DEFROST) {
+        return (uint8_t)(mode - 1);
     }
-    uint8_t right = field_bits(d[0], 2, 6);
-    uint8_t left = field_bits(d[1], 2, 6);
-    if (left >= 32 && left <= 60) {
-        st->temp_left_c10 = (int16_t)(left * 5);
-        st->temp_left_known = true;
-    }
-    if (right >= 32 && right <= 60) {
-        st->temp_right_c10 = (int16_t)(right * 5);
-        st->temp_right_known = true;
-    }
-    uint8_t fan = field_bits(d[2], 0, 4);
-    if (fan <= 7) {
-        st->fan_speed = fan;
-        st->fan_known = true;
-    } else {
-        st->fan_known = false;
-    }
-    st->recirc_on = field_bits(d[3], 6, 2) == 1;
-    uint8_t blow = field_bits(d[3], 2, 3);
+    return 0;
+}
+
+static void apply_blow_wire(climate_state_t *st, uint8_t blow)
+{
     switch (blow) {
     case 0:
         st->mode = CLIMATE_MODE_FACE;
@@ -217,10 +162,197 @@ static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t 
         st->blow_known = true;
         break;
     }
-    st->rear_defrost = field_bits(d[4], 6, 1) == 1;
-    st->ac_on = field_bits(d[6], 5, 1) == 1;
-    st->sync_on = field_bits(d[6], 4, 1) == 1;
-    st->fan_auto = field_bits(d[6], 3, 1) == 1;
+}
+
+static bool temp_raw2_ok(uint8_t raw2)
+{
+    return raw2 >= 32 && raw2 <= 60;
+}
+
+static int16_t temp_raw2_to_c10(uint8_t raw2)
+{
+    return (int16_t)(raw2 * 5);
+}
+
+static uint8_t temp_c10_to_raw2(int16_t c10)
+{
+    int raw = (int)((c10 + 2) / 5);
+    if (raw < 32) {
+        raw = 32;
+    }
+    if (raw > 60) {
+        raw = 60;
+    }
+    return (uint8_t)raw;
+}
+
+/* IHU_5 (0x52F) — MCU IlPutTxIHU_5_* bitfields (V097/V101):
+ *   b0[0:2] ModeAdjust 0..4, b0[4:7] BlowSpeedLevel (0..7; 0xF legacy auto)
+ *   b1[0:1] Circulation 1 in/2 out, b1[4:5] AC 2 on/1 off, b1[6:7] rear 2 on/1 off
+ *   b4[3:4] AutoState 2 on/1 off
+ *   b5[1:7] L °C×2, b5[0]+b6[2:7] R °C×2, b6[0:1] Sync 2 on/1 off
+ */
+static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 1) {
+        return;
+    }
+    apply_blow_wire(st, field_bits(d[0], 0, 3));
+    uint8_t fan = field_bits(d[0], 4, 4);
+    if (fan <= 7) {
+        st->fan_speed = fan;
+        st->fan_known = true;
+        st->fan_auto = false;
+    } else if (fan == 0x0F) {
+        st->fan_known = false;
+        st->fan_auto = true;
+    } else {
+        st->fan_known = false;
+        st->fan_auto = false;
+    }
+    if (dlc < 2) {
+        return;
+    }
+    uint8_t recirc = field_bits(d[1], 0, 2);
+    if (recirc == 1 || recirc == 2) {
+        st->recirc_on = recirc == 1;
+    }
+    uint8_t ac = field_bits(d[1], 4, 2);
+    if (ac == 1 || ac == 2) {
+        st->ac_on = ac == 2;
+    }
+    uint8_t rear = field_bits(d[1], 6, 2);
+    if (rear == 1 || rear == 2) {
+        st->rear_defrost = rear == 2;
+    }
+    if (dlc >= 5) {
+        uint8_t auto_st = field_bits(d[4], 3, 2);
+        if (auto_st == 1 || auto_st == 2) {
+            st->fan_auto = auto_st == 2;
+        }
+    }
+    if (dlc >= 6) {
+        uint8_t left = field_bits(d[5], 1, 7);
+        if (temp_raw2_ok(left)) {
+            st->temp_left_c10 = temp_raw2_to_c10(left);
+            st->temp_left_known = true;
+        }
+    }
+    if (dlc < 7) {
+        return;
+    }
+    uint8_t sync = field_bits(d[6], 0, 2);
+    if (sync == 1 || sync == 2) {
+        st->sync_on = sync == 2;
+    }
+    uint8_t right = (uint8_t)(field_bits(d[6], 2, 6) | (field_bits(d[5], 0, 1) << 6));
+    if (temp_raw2_ok(right)) {
+        st->temp_right_c10 = temp_raw2_to_c10(right);
+        st->temp_right_known = true;
+    }
+}
+
+/* CGW_CEM_IPM (0x470) — MCU DWARF _c_CGW_CEM_IPM_msgTypeTag.
+ * CEM_IPM_Indication copies these 8 bytes into the UART status at offset 3.
+ *   b0[2:7] FRTemp °C×2, b0[1:0] FLTempsts_1, b1[7:4] FLTempsts_0, b1[3:0] fan
+ *   left = (FLTempsts_0 << 2) | FLTempsts_1
+ *   b2[6:7] RecyMode 1 in/2 out, b2[2:4] FrontBlowMode 0..4, b2[5] ACStatus
+ *   b3[6] RearDefrosts
+ *   b5[3] FrontAuto, b5[4] Sync, b5[5] AC_Display
+ *   b7[0:2]/[3:5] seat heat/vent (also on 0x5C4)
+ */
+static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    uint8_t right = field_bits(d[0], 2, 6);
+    uint8_t left = (uint8_t)((field_bits(d[1], 4, 4) << 2) | field_bits(d[0], 0, 2));
+    if (temp_raw2_ok(left)) {
+        st->temp_left_c10 = temp_raw2_to_c10(left);
+        st->temp_left_known = true;
+    }
+    if (temp_raw2_ok(right)) {
+        st->temp_right_c10 = temp_raw2_to_c10(right);
+        st->temp_right_known = true;
+    }
+    uint8_t fan = field_bits(d[1], 0, 4);
+    if (fan <= 7) {
+        st->fan_speed = fan;
+        st->fan_known = true;
+    } else {
+        st->fan_known = false;
+    }
+    if (dlc < 3) {
+        return;
+    }
+    uint8_t recirc = field_bits(d[2], 6, 2);
+    if (recirc == 1 || recirc == 2) {
+        st->recirc_on = recirc == 1;
+    }
+    apply_blow_wire(st, field_bits(d[2], 2, 3));
+    /* Prefer AC_Display when present; ACStatus (compressor) is b2[5]. */
+    if (dlc >= 6) {
+        st->ac_on = field_bits(d[5], 5, 1) == 1;
+        st->sync_on = field_bits(d[5], 4, 1) == 1;
+        st->fan_auto = field_bits(d[5], 3, 1) == 1;
+    } else if (field_bits(d[2], 5, 1) == 1) {
+        st->ac_on = true;
+    }
+    if (dlc >= 4) {
+        st->rear_defrost = field_bits(d[3], 6, 1) == 1;
+    }
+    if (dlc >= 8) {
+        st->seat_left = field_bits(d[7], 0, 3);
+        st->seat_right = field_bits(d[7], 3, 3);
+        st->seat_known = true;
+    }
+}
+
+void can_decode_pack_ihu5(uint8_t frame[8], const climate_state_t *state)
+{
+    if (frame == NULL || state == NULL) {
+        return;
+    }
+
+    uint8_t mode = mode_to_wire(state->mode);
+    if (state->blow_known && state->blow_direction <= 4) {
+        mode = state->blow_direction;
+    }
+    set_bits(&frame[0], 0, 3, mode);
+
+    uint8_t fan_nibble = field_bits(frame[0], 4, 4);
+    if (state->fan_auto) {
+        /* MCU AutoState carries auto; keep last manual level in the speed nibble. */
+        if (state->fan_known) {
+            fan_nibble = (uint8_t)(state->fan_speed & 0x0F);
+        }
+    } else if (state->fan_known) {
+        fan_nibble = (uint8_t)(state->fan_speed & 0x0F);
+    }
+    set_bits(&frame[0], 4, 4, fan_nibble);
+
+    set_bits(&frame[1], 0, 2, state->recirc_on ? 1u : 2u);
+    set_bits(&frame[1], 4, 2, state->ac_on ? 2u : 1u);
+    set_bits(&frame[1], 6, 2, state->rear_defrost ? 2u : 1u);
+
+    set_bits(&frame[4], 3, 2, state->fan_auto ? 2u : 1u);
+
+    uint8_t left = 44;
+    if (state->temp_left_known) {
+        left = temp_c10_to_raw2(state->temp_left_c10);
+    }
+    /* R_Set_Temperature and SyncSwtich share byte 6 but are independent MCU
+     * fields: always write both. The model keeps right==left while sync is on. */
+    uint8_t right = left;
+    if (state->temp_right_known) {
+        right = temp_c10_to_raw2(state->temp_right_c10);
+    }
+
+    set_bits(&frame[5], 1, 7, left);
+    set_bits(&frame[5], 0, 1, (uint8_t)((right >> 6) & 1u));
+    set_bits(&frame[6], 2, 6, (uint8_t)(right & 0x3Fu));
+    set_bits(&frame[6], 0, 2, state->sync_on ? 2u : 1u);
 }
 
 static void apply_gear(climate_state_t *st, const uint8_t *d, uint8_t dlc)

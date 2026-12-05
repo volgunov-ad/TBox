@@ -229,19 +229,19 @@ int main(void)
     expect_i("seat l", st.seat_left, 3);
     expect_i("seat r", st.seat_right, 5);
 
-    /* 0x470 status: right 22.5 (raw 45), left 22.0 (raw 44), fan 5, auto,
-     * recirc inside, blow face+feet (VHAL 1), rear, A/C, sync. */
+    /* CEM_IPM 0x470 (MCU DWARF): right 22.5, left 22.0, fan 5, auto,
+     * recirc inside, blow face+feet (1), rear, A/C display, sync. */
     can_decode_read_setpoint(false);
     memset(&st, 0, sizeof(st));
     st.temp_left_c10 = 111;
     st.temp_right_c10 = 111;
     memset(f, 0, sizeof(f));
-    f[0] = (uint8_t)(45u << 2);
-    f[1] = (uint8_t)(44u << 2);
-    f[2] = 5;
-    f[3] = (uint8_t)((1u << 6) | (1u << 2));
-    f[4] = (uint8_t)(1u << 6);
-    f[6] = (uint8_t)((1u << 5) | (1u << 4) | (1u << 3));
+    f[0] = (uint8_t)((45u << 2) | (44u & 3u));
+    f[1] = (uint8_t)(((44u >> 2) << 4) | 5u);
+    f[2] = (uint8_t)((1u << 6) | (1u << 2));
+    f[3] = (uint8_t)(1u << 6);
+    f[5] = (uint8_t)((1u << 5) | (1u << 4) | (1u << 3));
+    f[7] = (uint8_t)((5u << 3) | 3u);
     feed(&st, 0x470, f);
     expect_i("st left", st.temp_left_c10, 220);
     expect_i("st right", st.temp_right_c10, 225);
@@ -254,6 +254,8 @@ int main(void)
     expect_i("st rear", st.rear_defrost, 1);
     expect_i("st mode", st.mode, CLIMATE_MODE_FACE_FEET);
     expect_i("st blow number hidden", st.blow_known, 0);
+    expect_i("st seat l", st.seat_left, 3);
+    expect_i("st seat r", st.seat_right, 5);
 
     f[0] = 0x47;
     f[1] = 0xA1;
@@ -263,6 +265,51 @@ int main(void)
     expect_i("setpoint ignored left", st.temp_left_c10, 220);
     expect_i("setpoint ignored sync", st.sync_on, 1);
     expect_i("setpoint ignored fan", st.fan_speed, 5);
+
+    /* IHU_5 pack round-trip (MCU IlPutTx bitfields). */
+    {
+        climate_state_t want;
+        memset(&want, 0, sizeof(want));
+        want.temp_left_c10 = 220;
+        want.temp_left_known = true;
+        want.temp_right_c10 = 225;
+        want.temp_right_known = true;
+        want.fan_speed = 4;
+        want.fan_known = true;
+        want.fan_auto = true;
+        want.ac_on = true;
+        want.sync_on = true;
+        want.recirc_on = false;
+        want.rear_defrost = true;
+        want.mode = CLIMATE_MODE_FEET;
+        memset(f, 0xA5, sizeof(f));
+        can_decode_pack_ihu5(f, &want);
+        expect_i("pack mode", f[0] & 0x07, 2);
+        expect_i("pack fan", (f[0] >> 4) & 0x0F, 4);
+        expect_i("pack recirc", f[1] & 0x03, 2);
+        expect_i("pack ac", (f[1] >> 4) & 0x03, 2);
+        expect_i("pack rear", (f[1] >> 6) & 0x03, 2);
+        expect_i("pack auto", (f[4] >> 3) & 0x03, 2);
+        expect_i("pack left", (f[5] >> 1) & 0x7F, 44);
+        expect_i("pack right hi", f[5] & 0x01, 0);
+        expect_i("pack right lo", (f[6] >> 2) & 0x3F, 45);
+        expect_i("pack sync", f[6] & 0x03, 2);
+        expect_i("pack preserve b2", f[2], 0xA5);
+        expect_i("pack preserve b3", f[3], 0xA5);
+
+        can_decode_read_setpoint(true);
+        memset(&st, 0, sizeof(st));
+        feed(&st, 0x52F, f);
+        expect_i("rt left", st.temp_left_c10, 220);
+        expect_i("rt right", st.temp_right_c10, 225);
+        expect_i("rt fan", st.fan_speed, 4);
+        expect_i("rt auto", st.fan_auto, 1);
+        expect_i("rt ac", st.ac_on, 1);
+        expect_i("rt sync", st.sync_on, 1);
+        expect_i("rt recirc", st.recirc_on, 0);
+        expect_i("rt rear", st.rear_defrost, 1);
+        expect_i("rt mode", st.mode, CLIMATE_MODE_FEET);
+    }
 
     if (g_fail != 0) {
         printf("%d FAILED\n", g_fail);

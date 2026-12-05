@@ -3,14 +3,13 @@
 esp32-climate-display (Waveshare ESP32-S3-Touch-LCD-7, CAN платы через
 трансивер SN65HVD230).
 
-Статус блока климата уходит кадром 0x470 (CGW_CEM_IPM), как его читает MCU ГУ:
-  b0[2:7] правая °C×2, b1[2:7] левая °C×2 (32..60 = 16.0..30.0);
-  b2[0:3] скорость вентилятора 0..7, в авто скорость остаётся;
-  b3[6:7] рециркуляция 1 внутри / 2 снаружи, b3[2:4] обдув VHAL 0..4;
-  b4[6] задний обогрев, b6[5] A/C, b6[4] SYNC, b6[3] авто. 1 = вкл.
+Статус блока климата уходит кадром 0x470 (CGW_CEM_IPM), как в MCU ГУ (DWARF):
+  b0[2:7] правая °C×2, b0[1:0]+b1[7:4] левая °C×2, b1[3:0] вентилятор 0..7;
+  b2[6:7] рециркуляция 1 внутри / 2 снаружи, b2[2:4] обдув VHAL 0..4;
+  b3[6] задний обогрев; b5[5] A/C display, b5[4] SYNC, b5[3] авто.
 
-Команды панели приходят в 0x52F и печатаются строкой «команда». После первой
-такой команды качание останавливается и 0x470 повторяет принятую уставку.
+Команды панели — IHU_5 (0x52F), те же битовые поля, что IlPutTxIHU_5_* MCU.
+После первой команды качание останавливается и 0x470 повторяет уставку.
 
 --discovery один раз шлёт пример каждого разобранного ID (страница CAR на экране)
 и неизвестный 0x5EE, чтобы в логе появился "new CAN id".
@@ -89,36 +88,36 @@ def format_bus_frame(can_id, data):
     shown = can_id & 0x1FFFFFFF
     ident = "0x%08X" % shown if can_id & CAN_EFF_FLAG else "0x%03X" % shown
     if shown == CAN_ID_CLIMATE_SET and len(data) >= 7 and not (can_id & CAN_EFF_FLAG):
-        fan = data[0] >> 4
-        if fan <= 7:
-            fan_s = "%d" % fan
-        elif fan == 0x0F:
+        fan = (data[0] >> 4) & 0x0F
+        auto = ((data[4] >> 3) & 0x03) == 2 or fan == 0x0F
+        if auto:
             fan_s = "авто"
+        elif fan <= 7:
+            fan_s = "%d" % fan
         else:
             fan_s = "?"
-        if data[5]:
-            left = " лев %.1f" % (data[5] / 4.0)
-        else:
-            left = ""
-        if data[6] == 1:
-            right = " sync выкл"
-        elif data[6] == 2:
-            right = " sync вкл"
-        elif data[6]:
-            right = " прав %.1f" % (data[6] / 8.0)
-        else:
-            right = ""
+        left_raw = (data[5] >> 1) & 0x7F
+        right_raw = ((data[6] >> 2) & 0x3F) | ((data[5] & 0x01) << 6)
+        sync = data[6] & 0x03
+        left = " лев %.1f" % (left_raw / 2.0) if 32 <= left_raw <= 60 else ""
+        right = " прав %.1f" % (right_raw / 2.0) if 32 <= right_raw <= 60 else ""
+        sync_s = ""
+        if sync == 2:
+            sync_s = " sync вкл"
+        elif sync == 1:
+            sync_s = " sync выкл"
         return (
-            "команда %s вентилятор %s направление %X рецирк %s A/C %s зад %s%s%s  [%s]"
+            "команда %s вентилятор %s обдув %d рецирк %s A/C %s зад %s%s%s%s  [%s]"
             % (
                 ident,
                 fan_s,
-                data[0] & 0x0F,
+                data[0] & 0x07,
                 "вкл" if (data[1] & 0x03) == 0x01 else "выкл",
-                "вкл" if (data[1] & 0x30) == 0x20 else "выкл",
-                "вкл" if (data[1] & 0xC0) == 0x80 else "выкл",
+                "вкл" if ((data[1] >> 4) & 0x03) == 0x02 else "выкл",
+                "вкл" if ((data[1] >> 6) & 0x03) == 0x02 else "выкл",
                 left,
                 right,
+                sync_s,
                 hexb,
             )
         )
@@ -126,15 +125,19 @@ def format_bus_frame(can_id, data):
 
 
 def build_climate_set(celsius, fan_nibble, flags, right):
-    raw4 = int(round(celsius * 4))
-    if raw4 <= 0 or raw4 > 255:
+    """Legacy helper: packs IHU_5 temps as °C×2 in MCU bitfields."""
+    raw2 = int(round(celsius * 2))
+    if raw2 < 32 or raw2 > 60:
         return None
+    right_raw = right
+    if isinstance(right, float):
+        right_raw = int(round(right * 2))
     data = bytearray(CAN_DLC)
-    data[0] = ((fan_nibble & 0x0F) << 4) | 0x07
+    data[0] = ((fan_nibble & 0x0F) << 4)
     data[1] = flags & 0xFF
-    data[5] = raw4 & 0xFF
-    data[6] = right & 0xFF
-    return CAN_ID_CLIMATE_SET, bytes(data), raw4
+    data[5] = ((raw2 & 0x7F) << 1) | ((right_raw >> 6) & 0x01)
+    data[6] = ((right_raw & 0x3F) << 2)
+    return CAN_ID_CLIMATE_SET, bytes(data), raw2
 
 
 class MockCan:
@@ -772,19 +775,21 @@ def _c10_to_raw2(c10):
 
 
 def build_climate_status(left_c10, right_c10, fan, auto, ac, recirc, rear, sync, blow):
+    """CEM_IPM (0x470) layout from MCU DWARF _c_CGW_CEM_IPM_msgTypeTag."""
     data = bytearray(CAN_DLC)
-    data[0] = (_c10_to_raw2(right_c10) & 0x3F) << 2
-    data[1] = (_c10_to_raw2(left_c10) & 0x3F) << 2
-    data[2] = fan & 0x0F
-    data[3] = ((1 if recirc else 2) << 6) | ((blow & 0x07) << 2)
+    left = _c10_to_raw2(left_c10) & 0x3F
+    right = _c10_to_raw2(right_c10) & 0x3F
+    data[0] = ((right & 0x3F) << 2) | (left & 0x03)
+    data[1] = ((left >> 2) << 4) | (fan & 0x0F)
+    data[2] = ((1 if recirc else 2) << 6) | ((blow & 0x07) << 2)
     if rear:
-        data[4] |= 0x40
-    if ac:
-        data[6] |= 0x20
-    if sync:
-        data[6] |= 0x10
+        data[3] |= 0x40
     if auto:
-        data[6] |= 0x08
+        data[5] |= 0x08
+    if sync:
+        data[5] |= 0x10
+    if ac:
+        data[5] |= 0x20
     return bytes(data)
 
 
@@ -824,24 +829,38 @@ class ClimateStatus:
         if shown != CAN_ID_CLIMATE_SET or (can_id & (CAN_EFF_FLAG | CAN_ERR_FLAG)) or len(data) < 7:
             return
         with self._lock:
-            fan = data[0] >> 4
-            if fan <= 7:
-                self.fan = fan
-                self.auto = False
+            fan = (data[0] >> 4) & 0x0F
+            mode = data[0] & 0x07
+            if mode <= 4:
+                self.blow = mode
+            auto_st = (data[4] >> 3) & 0x03
+            if auto_st == 1 or auto_st == 2:
+                self.auto = auto_st == 2
             elif fan == 0x0F:
                 self.auto = True
+            if fan <= 7:
+                self.fan = fan
+                if auto_st not in (1, 2) and fan != 0x0F:
+                    self.auto = False
             flags = data[1]
-            self.recirc = (flags & 0x03) == 0x01
-            self.ac = (flags & 0x30) == 0x20
-            self.rear = (flags & 0xC0) == 0x80
-            if data[5]:
-                self.left_c10 = data[5] * 10 // 4
-            if data[6] == 1:
-                self.sync = False
-            elif data[6] == 2:
-                self.sync = True
-            elif data[6]:
-                self.right_c10 = data[6] * 10 // 8
+            recirc = flags & 0x03
+            if recirc in (1, 2):
+                self.recirc = recirc == 1
+            ac = (flags >> 4) & 0x03
+            if ac in (1, 2):
+                self.ac = ac == 2
+            rear = (flags >> 6) & 0x03
+            if rear in (1, 2):
+                self.rear = rear == 2
+            left_raw = (data[5] >> 1) & 0x7F
+            if 32 <= left_raw <= 60:
+                self.left_c10 = left_raw * 5
+            right_raw = ((data[6] >> 2) & 0x3F) | ((data[5] & 0x01) << 6)
+            if 32 <= right_raw <= 60:
+                self.right_c10 = right_raw * 5
+            sync = data[6] & 0x03
+            if sync in (1, 2):
+                self.sync = sync == 2
             if self.sync:
                 self.right_c10 = self.left_c10
             self.hold = True
