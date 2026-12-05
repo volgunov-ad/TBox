@@ -12,6 +12,7 @@
 #include "board_bsp.h"
 #include "board_pins.h"
 #include "can_link.h"
+#include "can_log.h"
 #include "can_map.h"
 #include "climate_model.h"
 #include "climate_view.h"
@@ -127,6 +128,7 @@ void app_main(void)
     ESP_ERROR_CHECK(board_bsp_mux_set_can(can_mode));
     if (can_mode) {
         ESP_ERROR_CHECK(can_link_start());
+        ESP_ERROR_CHECK(can_log_init());
     }
 
     const lvgl_port_cfg_t lvgl_cfg = ESP_LVGL_PORT_INIT_CONFIG();

@@ -38,14 +38,23 @@
 
 /* CH422G output byte, EXIO0 = bit 0. Waveshare ESP32-S3-Touch-LCD-7:
  * EXIO1 TP_RST, EXIO2 backlight (high = on, no PWM), EXIO3 LCD reset,
- * EXIO4 SD_CS (active low, keep high), EXIO5 USB/CAN (low = USB, high = CAN). */
+ * EXIO4 SD_CS (active low), EXIO5 USB/CAN (low = USB, high = CAN). */
 #define BOARD_CH422G_MODE_ADDR          (0x24)
 #define BOARD_CH422G_SET_ADDR           (0x38)
 #define BOARD_CH422G_MODE_OUTPUT        (0x01)
 #define BOARD_CH422G_TP_RESET_PREPARE   (0x2C)
 #define BOARD_CH422G_TP_RESET_RELEASE   (0x2E)
-#define BOARD_CH422G_SET_USB_MODE       (0x1E)
-#define BOARD_CH422G_SET_CAN_MODE       (0x3E)
+/* Base EXIO1|2|3 high. OR EXIO5 for CAN, OR EXIO4 when SD deselected. */
+#define BOARD_CH422G_EXIO_BASE          (0x0E)
+#define BOARD_CH422G_EXIO_SD_CS         (0x10)
+#define BOARD_CH422G_EXIO_USB_CAN       (0x20)
+#define BOARD_CH422G_SET_USB_MODE       (BOARD_CH422G_EXIO_BASE | BOARD_CH422G_EXIO_SD_CS)
+#define BOARD_CH422G_SET_CAN_MODE       (BOARD_CH422G_EXIO_BASE | BOARD_CH422G_EXIO_SD_CS | BOARD_CH422G_EXIO_USB_CAN)
+
+/* TF slot SPI (CS = CH422G EXIO4). */
+#define BOARD_SD_MOSI                   (GPIO_NUM_11)
+#define BOARD_SD_SCK                    (GPIO_NUM_12)
+#define BOARD_SD_MISO                   (GPIO_NUM_13)
 
 /* GT911 INT. Held low only during reset so the controller picks address 0x5D.
  * After that it must be an input: the touch IC drives the interrupt. */

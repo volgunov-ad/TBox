@@ -1,5 +1,6 @@
 #include "can_link.h"
 #include "board_pins.h"
+#include "can_log.h"
 
 #include "driver/twai.h"
 #include "esp_check.h"
@@ -50,6 +51,7 @@ static void can_rx_task(void *arg)
         if (err == ESP_OK) {
             s_frames++;
             s_last_rx_us = esp_timer_get_time();
+            can_log_on_frame(&msg);
             if (s_rx_queue != NULL && xQueueSend(s_rx_queue, &msg, 0) != pdTRUE) {
                 s_dropped++;
             }
