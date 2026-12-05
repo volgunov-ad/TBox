@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -19,23 +20,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import vad.dashing.tbox.automation.AutomationAction
 import vad.dashing.tbox.automation.AutomationDefinition
+import vad.dashing.tbox.automation.AutomationDisplayFormat
+import vad.dashing.tbox.automation.AutomationGraphActionNode
 import vad.dashing.tbox.automation.AutomationRunTraceCapture
 import vad.dashing.tbox.automation.AutomationTrigger
+import vad.dashing.tbox.automation.buildAutomationGraphActions
 import vad.dashing.tbox.ui.theme.tboxBody
 import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxTitle
 
 /**
  * View-only graph of an automation: triggers (OR) → conditions (AND) → actions.
- * Replaces the form in the editor when Graph mode is selected.
+ * If/Then/Else render as parallel branches; nested Ifs split further inside a branch.
  */
 @Composable
 internal fun AutomationDefinitionGraph(
     definition: AutomationDefinition,
     modifier: Modifier = Modifier,
 ) {
+    val actionNodes = buildAutomationGraphActions(definition.actions)
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
@@ -98,7 +102,7 @@ internal fun AutomationDefinitionGraph(
             itemsIndexed(definition.conditions) { index, condition ->
                 GraphNode(
                     title = ruEn("Условие ${index + 1}", "Condition ${index + 1}"),
-                    body = AutomationRunTraceCapture.conditionSummary(condition),
+                    body = AutomationDisplayFormat.conditionSummary(condition),
                     accent = MaterialTheme.colorScheme.tertiary,
                 )
                 if (index < definition.conditions.lastIndex) {
@@ -110,7 +114,7 @@ internal fun AutomationDefinitionGraph(
         item {
             GraphSectionTitle(ruEn("Действия", "Actions"))
         }
-        if (definition.actions.isEmpty()) {
+        if (actionNodes.isEmpty()) {
             item {
                 GraphNode(
                     title = ruEn("Нет действий", "No actions"),
@@ -119,8 +123,8 @@ internal fun AutomationDefinitionGraph(
                 )
             }
         } else {
-            itemsIndexed(definition.actions) { index, action ->
-                ActionGraphNodes(index = index, action = action, depth = 0)
+            itemsIndexed(actionNodes) { _, node ->
+                GraphActionTree(node = node)
             }
         }
         item {
@@ -132,32 +136,67 @@ internal fun AutomationDefinitionGraph(
 }
 
 @Composable
-private fun ActionGraphNodes(index: Int, action: AutomationAction, depth: Int) {
-    when (action) {
-        is AutomationAction.IfThenElse -> {
+private fun GraphActionTree(node: AutomationGraphActionNode) {
+    when (node) {
+        is AutomationGraphActionNode.Step -> {
             GraphNode(
-                title = ruEn("Если ${index + 1}", "If ${index + 1}"),
-                body = AutomationRunTraceCapture.conditionSummary(action.condition),
+                title = ruEn(
+                    "Действие ${node.index + 1}: ${node.title}",
+                    "Action ${node.index + 1}: ${node.title}",
+                ),
+                body = node.body,
                 accent = MaterialTheme.colorScheme.secondary,
             )
-            GraphConnector(ruEn("то", "then"))
-            action.thenActions.forEachIndexed { nestedIndex, nested ->
-                ActionGraphNodes(nestedIndex, nested, depth + 1)
-            }
-            if (action.elseActions.isNotEmpty()) {
-                GraphConnector(ruEn("иначе", "else"))
-                action.elseActions.forEachIndexed { nestedIndex, nested ->
-                    ActionGraphNodes(nestedIndex, nested, depth + 1)
-                }
+        }
+        is AutomationGraphActionNode.IfBranch -> {
+            GraphNode(
+                title = ruEn("Если ${node.index + 1}", "If ${node.index + 1}"),
+                body = node.conditionBody,
+                accent = MaterialTheme.colorScheme.secondary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GraphBranchColumn(
+                    label = ruEn("то", "then"),
+                    nodes = node.thenBranch,
+                    modifier = Modifier.weight(1f),
+                )
+                GraphBranchColumn(
+                    label = ruEn("иначе", "else"),
+                    nodes = node.elseBranch,
+                    modifier = Modifier.weight(1f),
+                    emptyLabel = ruEn("(пусто)", "(empty)"),
+                )
             }
         }
-        else -> {
-            GraphNode(
-                title = ruEn("Действие ${index + 1}", "Action ${index + 1}"),
-                body = AutomationRunTraceCapture.actionSummary(action),
-                accent = MaterialTheme.colorScheme.secondary,
-                indent = depth,
+    }
+}
+
+@Composable
+private fun GraphBranchColumn(
+    label: String,
+    nodes: List<AutomationGraphActionNode>,
+    modifier: Modifier = Modifier,
+    emptyLabel: String = ruEn("(нет шагов)", "(no steps)"),
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GraphConnector(label)
+        if (nodes.isEmpty()) {
+            Text(
+                text = emptyLabel,
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
+        } else {
+            nodes.forEach { child ->
+                GraphActionTree(node = child)
+            }
         }
     }
 }
@@ -190,13 +229,11 @@ private fun GraphNode(
     title: String,
     body: String,
     accent: androidx.compose.ui.graphics.Color,
-    indent: Int = 0,
 ) {
     val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (indent * 12).dp)
             .border(1.dp, accent.copy(alpha = 0.55f), shape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), shape)
             .padding(12.dp)
