@@ -32,7 +32,9 @@ Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetu
 | Main `full_width` | DCL `full_width` → иначе `app_area` → Adayo → fullscreen |
 | Main `fullscreen` | DCL `fullscreen` если capability есть, иначе raw fullscreen |
 
-**Первый open после install/update:** cold redirect из `MainActivity` в DCL/Adayo **можно пропустить** (fullscreen допустим) — `PostUpdateMainLaunchGate` / `MY_PACKAGE_REPLACED` + stamp `versionCode`. **Со второго open** (в т.ч. `onNewIntent` у живого `singleTask`) — повторный `launchApp` с выбранным mode **без** `finish()` (анти-husk после #546). `MainActivityIntentHelper` (панели, boot, виджеты, broadcast, ярлык DCL→Main) всегда уважает mode/boolean; gate на него не действует. Adayo `LAUNCH_APP` по-прежнему finish (хост на virtual display).
+**Первый open после install/update:** cold redirect из `MainActivity` в DCL/Adayo **можно пропустить** (fullscreen допустим) — `PostUpdateMainLaunchGate` / `MY_PACKAGE_REPLACED` + stamp `versionCode`. **Со второго open** (в т.ч. `onNewIntent` у живого `singleTask`) — повторный `launchApp` с выбранным mode **без** `finish()` (анти-husk после #546), **кроме** случая, когда Main уже в VD split (`leftPackage`/`rightPackage` или `screenMode=split`, либо DCL вернул `ignored`/`already_in_split`) — тогда re-apply пропускается, чтобы не вызывать `launch_single`. `MainActivityIntentHelper` (панели, boot, виджеты, broadcast, ярлык DCL→Main) всегда уважает mode/boolean; gate на него не действует. Adayo `LAUNCH_APP` по-прежнему finish (хост на virtual display).
+
+**Не путать** с режимом дилера в `tools/dcl_install` (hide DCL / unhide `wt.launcher3` + SystemUI): env-toggle в Monitor только меняет маршрутизацию launch, не прячет лаунчер.
 
 Bulk-convert в Settings: freeform/VD/stock на ярлыках (legacy dashboard + main panels + floating) и в `LaunchApplication` → «Обычный». Не трогает Main, App List, уже-Обычный / DCL full_width / DCL fullscreen.
 

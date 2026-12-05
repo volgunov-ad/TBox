@@ -754,4 +754,55 @@ class LaunchMainInStockAppWindowDecisionTest {
             ),
         )
     }
+
+    @Test
+    fun shouldReapplyDclLaunchModeOnAliveMain_skipsWhenPanesListSelfWithoutSplitMode() {
+        // HU 2026-12-05: push stayed mode=single/home while left/right listed TBM in VD split.
+        assertFalse(
+            LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
+                backend = MainAppWindowBackend.DCL_APP_AREA,
+                intentSkipsRedirect = false,
+                dclForegroundPackage = "ru.yandex.yandexnavi",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_SINGLE,
+                selfPackageName = "vad.dashing.tbox",
+                nowMs = 100_000L,
+                lastReapplyAtMs = 0L,
+                dclLeftPackage = "ru.yandex.yandexnavi",
+                dclRightPackage = "vad.dashing.tbox",
+            ),
+        )
+        assertFalse(
+            LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
+                backend = MainAppWindowBackend.DCL_APP_AREA,
+                intentSkipsRedirect = false,
+                dclForegroundPackage = "",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_HOME,
+                selfPackageName = "vad.dashing.tbox",
+                nowMs = 100_000L,
+                lastReapplyAtMs = 0L,
+                dclLeftPackage = "vad.dashing.tbox",
+                dclRightPackage = "ru.yandex.yandexnavi",
+            ),
+        )
+        assertTrue(
+            LaunchMainInStockAppWindowDecision.isAlreadyHostedByDclLayout(
+                dclForegroundPackage = "ru.yandex.yandexnavi",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_SINGLE,
+                selfPackageName = "vad.dashing.tbox",
+                dclLeftPackage = "ru.yandex.yandexnavi",
+                dclRightPackage = "vad.dashing.tbox",
+            ),
+        )
+        assertTrue(
+            LaunchMainInStockAppWindowDecision.shouldSkipDclRedirectAntiLoop(
+                alreadyRedirectedViaDclThisProcess = false,
+                intentSkipsRedirect = false,
+                dclForegroundPackage = "ru.yandex.yandexnavi",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_HOME,
+                selfPackageName = "vad.dashing.tbox",
+                dclLeftPackage = "ru.yandex.yandexnavi",
+                dclRightPackage = "vad.dashing.tbox",
+            ),
+        )
+    }
 }

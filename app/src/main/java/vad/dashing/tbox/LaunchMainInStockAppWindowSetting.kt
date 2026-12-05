@@ -324,6 +324,9 @@ internal object LaunchMainInStockAppWindowDecision {
     /**
      * DCL uiState already hosts [selfPackageName] in a non-home layout (single /
      * full_width / fullscreen / **split** left|right|focus).
+     *
+     * Pane packages (`left`/`right`) count even when [dclScreenMode] lags or omits
+     * `split` (HU logs 2026-12-05: push stayed `home`/`single` during VD split).
      */
     fun isAlreadyHostedByDclLayout(
         dclForegroundPackage: String?,
@@ -333,16 +336,23 @@ internal object LaunchMainInStockAppWindowDecision {
         dclRightPackage: String? = null,
     ): Boolean {
         if (selfPackageName.isBlank()) return false
+        fun matches(pkg: String?): Boolean = pkg?.trim() == selfPackageName
+        // Infer active split from pane fields first — do not require screenMode=split.
+        if (matches(dclLeftPackage) || matches(dclRightPackage)) return true
         val mode = dclScreenMode?.trim().orEmpty()
         if (mode.isEmpty() || mode == DclLauncherApiContract.SCREEN_MODE_HOME) return false
+        return matches(dclForegroundPackage)
+    }
+
+    /** True when uiState pane fields place [selfPackageName] in a VD split side. */
+    fun isListedInDclSplitPanes(
+        selfPackageName: String,
+        dclLeftPackage: String?,
+        dclRightPackage: String?,
+    ): Boolean {
+        if (selfPackageName.isBlank()) return false
         fun matches(pkg: String?): Boolean = pkg?.trim() == selfPackageName
-        return if (mode == DclLauncherApiContract.SCREEN_MODE_SPLIT) {
-            matches(dclForegroundPackage) ||
-                matches(dclLeftPackage) ||
-                matches(dclRightPackage)
-        } else {
-            matches(dclForegroundPackage)
-        }
+        return matches(dclLeftPackage) || matches(dclRightPackage)
     }
 
     /**
@@ -416,6 +426,16 @@ internal object LaunchMainInStockAppWindowDecision {
             return false
         }
         if (selfPackageName.isBlank()) return true
+        // Pane listing alone: DCL may omit screenMode=split in push while left/right are set.
+        if (
+            isListedInDclSplitPanes(
+                selfPackageName = selfPackageName,
+                dclLeftPackage = dclLeftPackage,
+                dclRightPackage = dclRightPackage,
+            )
+        ) {
+            return false
+        }
         val screen = dclScreenMode?.trim().orEmpty()
         // DCL split/freeform layout is intentional — do not expand to Main's saved mode.
         if (

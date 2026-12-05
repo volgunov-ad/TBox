@@ -89,6 +89,11 @@ data class DclUiState(
     val cruiseState: String? = null,
     /** Recognized speed limit km/h; absent when unknown / older DCL. */
     val effectiveSpeedLimit: Int? = null,
+    /**
+     * Left-pane width share for active VD split; absent on older launchers / non-split.
+     * Gist default outside split is `0.5`.
+     */
+    val splitRatio: Float? = null,
 ) {
     fun adasBounds(): DclBounds =
         DclBounds.parse(adasPanelBounds, DclBounds.DEFAULT_ADAS)
@@ -127,10 +132,24 @@ data class DclLaunchResult(
     val packageName: String?,
     val mode: String?,
     val error: DclApiError?,
+    /**
+     * DCL kept the current VD split and did not re-launch (gist v1.3).
+     * Still a [success] when [status] is ok/accepted.
+     */
+    val ignored: Boolean = false,
+    /** e.g. [DclLauncherApiContract.REASON_ALREADY_IN_SPLIT]. */
+    val reason: String? = null,
+    /** Echo / actual screen mode after launch (often `split` when [ignored]). */
+    val screenMode: String? = null,
 ) {
     val success: Boolean
         get() = status == DclLauncherApiContract.STATUS_OK ||
             status == DclLauncherApiContract.STATUS_ACCEPTED
+
+    /** True when DCL reported a no-op keep-split for an already-visible pane package. */
+    val alreadyInSplit: Boolean
+        get() = ignored &&
+            reason == DclLauncherApiContract.REASON_ALREADY_IN_SPLIT
 }
 
 /** Pure Bundle/Intent parsing for the DCL Launcher API (unit-testable). */
@@ -196,6 +215,9 @@ object DclLauncherApiCodec {
                 } else {
                     null
                 },
+                ignored = optionalBoolean(bundle, DclLauncherApiContract.KEY_IGNORED) == true,
+                reason = optionalString(bundle, DclLauncherApiContract.KEY_REASON),
+                screenMode = optionalString(bundle, DclLauncherApiContract.KEY_SCREEN_MODE),
             )
         }.getOrElse {
             DclLaunchResult(
@@ -393,6 +415,7 @@ object DclLauncherApiCodec {
             ) ?: "",
             leftPackage = safeString(bundle, DclLauncherApiContract.KEY_LEFT_PACKAGE, "") ?: "",
             rightPackage = safeString(bundle, DclLauncherApiContract.KEY_RIGHT_PACKAGE, "") ?: "",
+            splitRatio = optionalFloat(bundle, DclLauncherApiContract.KEY_SPLIT_RATIO),
             topBarHeightPx = safeInt(
                 bundle,
                 DclLauncherApiContract.KEY_TOP_BAR_HEIGHT_PX,
@@ -493,6 +516,9 @@ object DclLauncherApiCodec {
     private fun optionalInt(bundle: Bundle, key: String): Int? =
         if (extrasContains(bundle, key)) safeInt(bundle, key, 0) else null
 
+    private fun optionalFloat(bundle: Bundle, key: String): Float? =
+        if (extrasContains(bundle, key)) safeFloat(bundle, key) else null
+
     private fun optionalString(bundle: Bundle, key: String): String? =
         if (extrasContains(bundle, key)) {
             safeString(bundle, key)?.takeIf { it.isNotBlank() }
@@ -549,4 +575,18 @@ object DclLauncherApiCodec {
                 else -> default
             }
         }.getOrDefault(default)
+
+    private fun safeFloat(bundle: Bundle, key: String): Float? =
+        runCatching {
+            when (val value = bundle.get(key)) {
+                null -> null
+                is Float -> value
+                is Double -> value.toFloat()
+                is Int -> value.toFloat()
+                is Long -> value.toFloat()
+                is Number -> value.toFloat()
+                is String -> value.toFloatOrNull()
+                else -> null
+            }
+        }.getOrNull()
 }
