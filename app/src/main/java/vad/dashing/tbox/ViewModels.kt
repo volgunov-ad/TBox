@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.Locale
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
+import vad.dashing.tbox.esp.isEspBleRelayLegacyPickerAlias
 import vad.dashing.tbox.ui.theme.DARK_THEME_ON_SURFACE_COLOR_INT
 import vad.dashing.tbox.ui.theme.LIGHT_THEME_ON_SURFACE_COLOR_INT
 import vad.dashing.tbox.utils.GEARBOX_MODE_CURRENT_GEAR_DATA_KEY
@@ -586,8 +588,9 @@ object WidgetsRepository {
         "espGpioIn3" to DataTitle(R.string.data_title_esp_gpio_in_3),
         "espRelay0" to DataTitle(R.string.data_title_esp_relay_0),
         "espRelay1" to DataTitle(R.string.data_title_esp_relay_1),
-        "espBleRelay0" to DataTitle(R.string.data_title_esp_ble_relay_0),
-        "espBleRelay1" to DataTitle(R.string.data_title_esp_ble_relay_1),
+        ESP_BLE_RELAY_WIDGET_DATA_KEY to DataTitle(R.string.data_title_esp_ble_relay),
+        "espBleRelay0" to DataTitle(R.string.data_title_esp_ble_relay),
+        "espBleRelay1" to DataTitle(R.string.data_title_esp_ble_relay),
         EXTERNAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_external_app_widget),
         HIDE_FLOATING_PANELS_WIDGET_DATA_KEY to DataTitle(R.string.data_title_hide_floating_panels_widget),
         TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY to DataTitle(
@@ -1049,6 +1052,7 @@ object WidgetsRepository {
         "espGpioIn3" to WidgetDescription(R.string.widget_desc_esp_gpio),
         "espRelay0" to WidgetDescription(R.string.widget_desc_esp_relay),
         "espRelay1" to WidgetDescription(R.string.widget_desc_esp_relay),
+        ESP_BLE_RELAY_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_esp_ble_relay),
         "espBleRelay0" to WidgetDescription(R.string.widget_desc_esp_ble_relay),
         "espBleRelay1" to WidgetDescription(R.string.widget_desc_esp_ble_relay),
         EXTERNAL_WIDGET_DATA_KEY to WidgetDescription(
@@ -1099,6 +1103,7 @@ object WidgetsRepository {
     ): List<String> {
         val keys = dataKeyTitlesWidgets.keys.toList()
             .filterNot { isSpeedLimiterHiddenFromWidgetPicker(it) }
+            .filterNot { isEspBleRelayLegacyPickerAlias(it) }
             .filterNot { isClimateWidgetHiddenFromPicker(it, climateType) }
             .filterNot { isCruiseWidgetHiddenFromPicker(it, cruiseType) }
         if (!noTboxConnect) return keys
