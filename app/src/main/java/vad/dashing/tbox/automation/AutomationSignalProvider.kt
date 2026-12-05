@@ -238,6 +238,21 @@ internal fun dclUiBooleanFlow(
         }
         .distinctUntilChanged()
 
+/** Package name from DCL UI state; empty / no snapshot → Unavailable. */
+internal fun dclUiPackageFlow(
+    read: (vad.dashing.tbox.dcl.DclUiState) -> String,
+): Flow<AutomationSignalValue> =
+    vad.dashing.tbox.dcl.DclLauncherApiRepository.uiState
+        .map { state ->
+            val pkg = state?.let(read)?.trim().orEmpty()
+            if (pkg.isEmpty()) {
+                AutomationSignalValue.Unavailable
+            } else {
+                AutomationSignalValue.State(pkg)
+            }
+        }
+        .distinctUntilChanged()
+
 internal fun dclSmartAccBooleanFlow(
     read: (vad.dashing.tbox.dcl.DclSmartAccState) -> Boolean?,
 ): Flow<AutomationSignalValue> =

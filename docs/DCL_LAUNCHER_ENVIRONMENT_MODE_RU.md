@@ -50,7 +50,11 @@ Bulk-convert в Settings: freeform/VD/stock на ярлыках (legacy dashboar
 | `dcl_top_bar_visible` | STATE on/off | `topBarVisible` |
 | `dcl_bottom_bar_visible` | STATE on/off | `bottomBarVisible` |
 | `dcl_notification_shade_expanded` | STATE on/off | `notificationShadeExpanded` |
+| `dcl_overlay_open` | STATE on/off | `overlayOpen` (настройки DCL / Vehicle Settings) |
 | `dcl_screen_mode` | STATE home/single/full_width/fullscreen/split | `screenMode` |
+| `dcl_left_package` | STATE package | `leftPackage` (split; пустой → нет значения) |
+| `dcl_right_package` | STATE package | `rightPackage` (split; пустой → нет значения) |
+| `dcl_foreground_package` | STATE package | `foregroundPackage` (источник DCL; не UsageStats `foreground_app`) |
 | `dcl_smart_acc_active` | STATE on/off | `smartAccActive` (Smart ACC) |
 | `dcl_smart_acc_config_enabled` | STATE on/off | `smartAccConfigEnabled` |
 | `dcl_smart_acc_cruise_state` | STATE Off/Standby/Active/Override/Fault | `cruiseState` (не CAN `acc_cruise_state`) |

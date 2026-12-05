@@ -111,7 +111,7 @@ class CamdStatusSignalsTest {
                 AutomationParameterLabels.signalLabel(spec.signal),
             )
         }
-        assertEquals(19, ExternalApiConstants.CATALOG_VERSION)
+        assertEquals(20, ExternalApiConstants.CATALOG_VERSION)
     }
 
     @Test

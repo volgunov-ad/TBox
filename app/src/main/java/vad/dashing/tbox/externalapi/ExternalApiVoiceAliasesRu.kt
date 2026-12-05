@@ -442,9 +442,29 @@ object ExternalApiVoiceAliasesRu {
             "шторка DCL",
             "control center DCL",
         ),
+        AutomationSignalId.DCL_OVERLAY_OPEN to listOf(
+            "оверлей DCL",
+            "настройки DCL открыты",
+            "vehicle settings DCL",
+        ),
         AutomationSignalId.DCL_SCREEN_MODE to listOf(
             "режим экрана DCL",
             "экран DCL",
+        ),
+        AutomationSignalId.DCL_LEFT_PACKAGE to listOf(
+            "пакет слева DCL",
+            "левое окно DCL",
+            "split слева",
+        ),
+        AutomationSignalId.DCL_RIGHT_PACKAGE to listOf(
+            "пакет справа DCL",
+            "правое окно DCL",
+            "split справа",
+        ),
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE to listOf(
+            "пакет на экране DCL",
+            "foreground DCL",
+            "приложение DCL",
         ),
         AutomationSignalId.DCL_SMART_ACC_ACTIVE to listOf(
             "умный acc",
