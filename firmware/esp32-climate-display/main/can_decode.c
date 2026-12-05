@@ -73,11 +73,13 @@ static void set_bits(uint8_t *byte, uint8_t start, uint8_t len, uint8_t val)
     *byte = (uint8_t)((*byte & (uint8_t)~mask) | ((val << start) & mask));
 }
 
-/* DWARF2 bitfield in a 16-bit BE container at data_member_location `loc`:
- * word = (d[loc]<<8)|d[loc+1]; bit_offset is from the MSB of that word. */
+/* DWARF2 bitfield in a 16-bit little-endian container at data_member_location
+ * `loc` (ARM EABI / S32K144 MCU): word = d[loc] | (d[loc+1]<<8).
+ * DW_AT_bit_offset is counted from the MSB of that 16-bit unit. Verified
+ * against IlPutTxIHU_5_* (bfi on wire bytes) and CEM_IPM_3_Indication. */
 static uint32_t dwarf16(const uint8_t *d, uint8_t loc, uint8_t bit_offset, uint8_t bit_size)
 {
-    uint16_t word = (uint16_t)(((uint16_t)d[loc] << 8) | d[loc + 1]);
+    uint16_t word = (uint16_t)(d[loc] | ((uint16_t)d[loc + 1] << 8));
     uint8_t shift = (uint8_t)(16u - bit_size - bit_offset);
     return (uint32_t)((word >> shift) & (uint16_t)((1u << bit_size) - 1u));
 }
@@ -318,9 +320,8 @@ static void apply_icm_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     if (dlc < 8) {
         return;
     }
-    uint32_t spd0 = dwarf16(d, 0, 0, 8);
-    uint32_t spd1 = dwarf16(d, 0, 11, 5);
-    /* Fragment _0 is the MSB side of the DWARF container (climate FLTempsts same). */
+    uint32_t spd0 = dwarf16(d, 0, 0, 8);   /* _0 = high 8 (closer to MSB) */
+    uint32_t spd1 = dwarf16(d, 0, 11, 5);  /* _1 = low 5 */
     uint32_t spd = (spd0 << 5) | spd1;
     st->speed_c10 = (int16_t)(spd * 10u); /* DisplayVehicleSpeed, factor 1 → km/h */
     st->speed_known = true;
@@ -331,7 +332,7 @@ static void apply_icm_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     uint32_t odo0 = dwarf16(d, 6, 0, 8);
     uint32_t odo1 = dwarf16(d, 6, 8, 8);
     uint32_t odo2 = dwarf16(d, 4, 4, 4);
-    /* Adjacent _0/_1 bytes → _0 is low byte; _2 high nibble. Name ends in _Km. */
+    /* _0 = low byte on wire (LE low half of loc6), _2 = high nibble. */
     st->odo_km = odo0 | (odo1 << 8) | (odo2 << 16);
     st->odo_known = true;
 }
@@ -433,29 +434,30 @@ static void apply_icm_4(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     st->cons_known = true;
 }
 
-/* CGW_CEM_IPM_3 @ 0x49F — ExternalTemperatureRaw only (name says Raw). */
+/* CGW_CEM_IPM_3 @ 0x49F — ExternalTemperatureRaw (CanRx DLC 7; Indication reads byte 6).
+ * DWARF loc=6 bo=8 bs=8 in LE container == d[6]; do not read d[7] (past DLC). */
 static void apply_ipm_3(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
-    if (dlc < 8) {
+    if (dlc < 7) {
         return;
     }
-    st->outside_c10 = (int16_t)d[7];
+    st->outside_c10 = (int16_t)d[6];
     st->outside_known = true;
 }
 
-/* CGW_CEM_BCM_5 @ 0x475 — tyre pressures + temperature (raw). */
+/* CGW_CEM_BCM_5 @ 0x475 — tyre pressures + temperature (raw, DWARF LE). */
 static void apply_bcm_5(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 8) {
         return;
     }
-    st->tire_c = (int16_t)d[2];
+    st->tire_c = (int16_t)dwarf16(d, 2, 0, 8);
     st->tire_t_known = true;
     /* LF / RF / LR / RR → indices 0..3 */
-    st->tire_p_c100[0] = (int16_t)d[5];
-    st->tire_p_c100[1] = (int16_t)d[4];
-    st->tire_p_c100[2] = (int16_t)d[7];
-    st->tire_p_c100[3] = (int16_t)d[6];
+    st->tire_p_c100[0] = (int16_t)dwarf16(d, 4, 8, 8);
+    st->tire_p_c100[1] = (int16_t)dwarf16(d, 4, 0, 8);
+    st->tire_p_c100[2] = (int16_t)dwarf16(d, 6, 8, 8);
+    st->tire_p_c100[3] = (int16_t)dwarf16(d, 6, 0, 8);
     st->tire_p_known[0] = true;
     st->tire_p_known[1] = true;
     st->tire_p_known[2] = true;

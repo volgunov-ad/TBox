@@ -90,45 +90,46 @@ int main(void)
     expect_i("drop TBox 0x535", can_decode_known(0x535), 0);
 
     memset(f, 0, sizeof(f));
-    f[0] = 2;    /* DisplayVehicleSpeed_0 */
-    f[1] = 16;   /* DisplayVehicleSpeed_1 → 80 */
-    f[4] = 0x01; /* TotalOdometer_Km_2 */
-    f[5] = 50;   /* FuelLevel */
-    f[6] = 0x40; /* TotalOdometer_Km_0 */
-    f[7] = 0xE2; /* TotalOdometer_Km_1 → 123456 km */
+    /* LE DWARF: speed _1 in d[0] low5, _0 in d[1]; fuel d[4]; odo _1 d[6], _0 d[7], _2 d[5]. */
+    f[0] = 16;
+    f[1] = 2;    /* → 80 km/h */
+    f[4] = 50;   /* FuelLevel */
+    f[5] = 0x01; /* TotalOdometer_Km_2 */
+    f[6] = 0xE2; /* TotalOdometer_Km_1 */
+    f[7] = 0x40; /* TotalOdometer_Km_0 → 123456 km */
     feed(&st, 0x301, f);
     expect_i("spd", st.speed_c10, 800);
     expect_i("fuel", st.fuel_pct, 50);
     expect_i("odo", st.odo_km, 123456);
 
     memset(f, 0, sizeof(f));
-    f[2] = 4;  /* VSO_1 */
-    f[5] = 3;  /* VSO_0 → raw 100 */
+    f[3] = 4;  /* VSO_1 */
+    f[4] = 3;  /* VSO_0 → raw 100 */
     feed(&st, 0x4B2, f);
     expect_i("vso", st.speed_acc_c10, 100);
 
     memset(f, 0, sizeof(f));
-    f[3] = 90;   /* coolant raw */
-    f[4] = 0x60; /* EngineSpeed_0 */
-    f[5] = 32;   /* EngineSpeed_1 → raw 800 */
-    f[0] = 0x01; /* CruiseControlStsFordisplay = 1 */
+    f[2] = 90;   /* coolant raw */
+    f[4] = 32;   /* EngineSpeed_1 */
+    f[5] = 0x60; /* EngineSpeed_0 → raw 800 */
+    f[1] = 0x01; /* CruiseControlStsFordisplay = 1 */
     feed(&st, 0x42B, f);
     expect_i("rpm", st.rpm, 800);
     expect_i("cool", st.cool_c10, 90);
     expect_i("cruise sts", st.cruise_kmh, 1);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0;
-    f[1] = 100;
-    f[2] = 0x02; /* SteeringAngleValidData */
-    f[3] = 15;
+    f[0] = 100;
+    f[1] = 0;
+    f[2] = 15;
+    f[3] = 0x02; /* SteeringAngleValidData */
     feed(&st, 0x560, f);
     expect_i("steer", st.steer_c10, 100);
     expect_i("steer spd", st.steer_spd, 15);
 
     memset(f, 0, sizeof(f));
-    f[1] = 12;
-    f[3] = 40;
+    f[0] = 12;
+    f[2] = 40;
     feed(&st, 0x4D9, f);
     expect_i("pm in", st.aqi_in, 12);
     expect_i("pm out", st.aqi_out, 40);
@@ -139,52 +140,52 @@ int main(void)
     expect_i("pm out held", st.aqi_out_known, 1);
 
     memset(f, 0, sizeof(f));
-    f[0] = 80;
-    f[2] = 0xA4;
-    f[3] = 0x01;
+    f[1] = 80;
+    f[2] = 0x01;
+    f[3] = 0xA4;
     feed(&st, 0x497, f);
     expect_i("range", st.range_km, 420);
     expect_i("cons", st.cons_c10, 80);
 
     memset(f, 0, sizeof(f));
-    f[7] = 70;
+    f[6] = 70; /* ExternalTemperatureRaw @ byte 6 (DLC 7) */
     feed(&st, 0x49F, f);
     expect_i("out raw", st.outside_c10, 70);
     expect_i("in absent", st.inside_known, 0);
 
     memset(f, 0, sizeof(f));
-    f[2] = 90;
-    f[4] = 90;
-    f[5] = 90;
-    f[6] = 90;
-    f[7] = 90;
+    f[3] = 90; /* TyreTemperature */
+    f[4] = 90; /* LF */
+    f[5] = 90; /* RF */
+    f[6] = 90; /* LR */
+    f[7] = 90; /* RR */
     feed(&st, 0x475, f);
     expect_i("tire t", st.tire_c, 90);
     expect_i("tire lf", st.tire_p_c100[0], 90);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0x04; /* StaticEffect = 1 */
-    f[3] = 0x21; /* colour=2, Apiluminance=1 */
+    f[1] = 0x04; /* StaticEffect = 1 */
+    f[2] = 0x21; /* colour=2, Apiluminance=1 */
     feed(&st, 0x41A, f);
     expect_i("atmo mode", st.atmo_mode, 1);
     expect_i("atmo bri", st.atmo_bri, 1);
     expect_i("atmo color", st.atmo_color, 2);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0x04; /* BrakePedalSts */
-    f[2] = 0x01; /* DriverDoorSts */
+    f[1] = 0x04; /* BrakePedalSts */
+    f[3] = 0x01; /* DriverDoorSts */
     feed(&st, 0x5D4, f);
     expect_i("door", st.door_open, 1);
     expect_i("pedal", st.pedal_pressed, 1);
 
     memset(f, 0, sizeof(f));
-    f[0] = 0x0C; /* GBPositoionDisplay = 3 */
+    f[1] = 0x0C; /* GBPositoionDisplay = 3 */
     feed(&st, 0x4E5, f);
     expect_s("gear", st.gear_mode, "3");
     expect_i("gear n", st.gear_current, 3);
 
     memset(f, 0, sizeof(f));
-    f[7] = 0x80; /* EPBWarningLampSts = 2 */
+    f[6] = 0x80; /* EPBWarningLampSts = 2 */
     feed(&st, 0x457, f);
     expect_i("epb lamp", st.epb_act, 2);
 

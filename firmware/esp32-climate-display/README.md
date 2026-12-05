@@ -23,6 +23,8 @@
 - **CAN** платы: TX=GPIO20, RX=GPIO19, 500 кбит/с, режим NORMAL.
   Команда климата — `IHU_5` (`0x52F`), статус — `CGW_CEM_IPM` (`0x470`), те же битовые
   поля, что в MCU ГУ (`IlPutTxIHU_5_*` / DWARF `_c_CGW_CEM_IPM_msgTypeTag`).
+  Vehicle-сигналы: DWARF-контейнеры **little-endian** (ARM S32K144), `CanRxId0` = id<<2;
+  `ExternalTemperatureRaw` — байт 6 кадра `0x49F` (DLC 7), не байт 7.
   Картинка по умолчанию из `0x470`. Кнопка «статус» временно читает сам `0x52F`.
   EXIO5 высокий переключает эти пины с USB на трансивер. После этого native USB пропадает;
   журнал остаётся на UART0 115200 (отдельный USB-UART платы). Подсветка EXIO2 только вкл/выкл,
