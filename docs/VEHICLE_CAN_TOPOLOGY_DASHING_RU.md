@@ -92,4 +92,6 @@
 - Message-level матрица ID на каждой шине (нужен NEW CAN EWD или трассировка) — **не сведено**.
 - Полные pinout Dist. GW — только по необходимости hardware debug.
 - Соответствие маркетинговых trim ↔ конкретный Dist. GW population — см. trim-док; пробелы помечены там.
+
+OEM DTC (в т.ч. U-коды «потеря связи» по узлам на этих шинах): [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
 )

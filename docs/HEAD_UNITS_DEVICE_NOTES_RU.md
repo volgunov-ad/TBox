@@ -4,7 +4,7 @@
 
 Исследование взаимозаменяемости A9/A10, таблицы CAN MCU и ограничения переноса этих карт на поток TBox: [HEAD_UNITS_CAN_COMPATIBILITY_RU.md](HEAD_UNITS_CAN_COMPATIBILITY_RU.md). Полная взаимозаменяемость конкретных экземпляров пока не подтверждена.
 
-OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md).
+OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md); OEM DTC: [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
 
 ## 1. Профили устройств
 
@@ -93,7 +93,7 @@ Recovery Adayo — автоматический агент обновления.
 
 ## 2.3. OEM предохранители и питание Audio / TBOX / ICM (Dashing)
 
-Ориентир для отладки boot / power-loss на автомобиле (не замена замеров на ГУ). Источник: EN EWD **2023-12-26**, Instrument Panel fuse table + Audio B pins; PDF — [Яндекс.Диск](https://disk.yandex.ru/d/mpA0-OSqzuCLIg). Парафраз. Подробнее жгут TBOX: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md).
+Ориентир для отладки boot / power-loss на автомобиле (не замена замеров на ГУ). Источник: EN EWD **2023-12-26**, Instrument Panel fuse table + Audio B pins; PDF — [Яндекс.Диск](https://disk.yandex.ru/d/mpA0-OSqzuCLIg). Парафраз. Подробнее жгут TBOX: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md). Коды неисправностей модулей (в т.ч. U-коды потери связи IHU/CEM/CLM): [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
 
 | Предохр. | Номинал | Нагрузка (EWD, кратко) | Зачем смотреть |
 |----------|---------|------------------------|----------------|
