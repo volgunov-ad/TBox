@@ -138,7 +138,7 @@ public class InstallActivity extends Activity {
         wallpapers.addView(pictureWallpaper);
         wallpapers.addView(blackWallpaper);
         wallpapers.addView(customWallpaper);
-        wallpapers.check(blackWallpaper.getId());
+        wallpapers.check(pictureWallpaper.getId());
         wallpapers.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
@@ -1209,10 +1209,10 @@ public class InstallActivity extends Activity {
         manual.setChecked(stored.getBoolean("hideManual", false));
         String image = stored.getString("customImage", "");
         customImagePath = image == null || image.length() == 0 ? null : image;
-        String mode = stored.getString("wallpaper", "black");
-        if ("picture".equals(mode)) pictureWallpaper.setChecked(true);
+        String mode = stored.getString("wallpaper", "picture");
+        if ("black".equals(mode)) blackWallpaper.setChecked(true);
         else if ("custom".equals(mode)) customWallpaper.setChecked(true);
-        else blackWallpaper.setChecked(true);
+        else pictureWallpaper.setChecked(true);
         restoring = false;
     }
 
