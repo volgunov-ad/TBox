@@ -10,6 +10,10 @@
 #include "ui/fonts.h"
 #include "ui/ui.h"
 
+#if defined(ESP_PLATFORM)
+#include "can_log.h"
+#endif
+
 #define CAR_COUNT 24
 
 enum {
@@ -61,6 +65,8 @@ static lv_obj_t *s_recirc_button = NULL;
 static lv_obj_t *s_rear_button = NULL;
 static lv_obj_t *s_source_button = NULL;
 static lv_obj_t *s_source_label = NULL;
+static lv_obj_t *s_can_log_button = NULL;
+static lv_obj_t *s_can_log_status = NULL;
 static lv_obj_t *s_car[CAR_COUNT];
 
 static void c10_text(char *buf, size_t n, int16_t c10, bool known)
@@ -230,6 +236,17 @@ void action_rear(lv_event_t *e)
     push_controls();
 }
 
+void action_can_log_toggle(lv_event_t *e)
+{
+    (void)e;
+#if defined(ESP_PLATFORM)
+    bool next = !can_log_is_enabled();
+    can_log_set_enabled(next);
+#else
+    /* PC simulator: no TF slot. */
+#endif
+}
+
 static void bind_objects(void)
 {
     s_badge = objects.badge;
@@ -287,6 +304,11 @@ static void bind_objects(void)
     s_car[CAR_SEAT] = objects.car_seat;
     s_car[CAR_BUS] = objects.car_bus;
     s_car[CAR_IDS] = objects.car_ids;
+
+    s_can_log_button = objects.btn_can_log;
+    s_can_log_status = objects.can_log_status;
+    style_toggle(s_can_log_button);
+    wrap_button_label(s_can_log_button);
 }
 
 static void on_source(lv_event_t *e)
@@ -537,6 +559,31 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
              (unsigned long)link->frames, (unsigned long)link->dropped, (unsigned long)link->errors);
         line(CAR_IDS, "ид %u", (unsigned)link->seen);
     }
+
+#if defined(ESP_PLATFORM)
+    {
+        can_log_status_t logst;
+        can_log_get_status(&logst);
+        set_checked(s_can_log_button, logst.enabled);
+        char log_line[96];
+        if (logst.enabled) {
+            unsigned free_mb = (unsigned)(logst.free_bytes / (1024ull * 1024ull));
+            snprintf(log_line, sizeof(log_line), "лог %s  %lu кБ  своб %u МБ  пот %lu",
+                     logst.file_name[0] ? logst.file_name : logst.detail,
+                     (unsigned long)(logst.file_bytes / 1024u),
+                     free_mb,
+                     (unsigned long)logst.dropped);
+        } else if (logst.detail[0] != '\0') {
+            snprintf(log_line, sizeof(log_line), "лог %s", logst.detail);
+        } else {
+            snprintf(log_line, sizeof(log_line), "лог выкл");
+        }
+        set_label(s_can_log_status, log_line);
+    }
+#else
+    set_checked(s_can_log_button, false);
+    set_label(s_can_log_status, "лог SIM");
+#endif
 }
 
 void climate_view_refresh(const climate_state_t *state, const climate_link_info_t *link)

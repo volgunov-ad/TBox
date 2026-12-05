@@ -212,6 +212,15 @@
       "userProperties": [],
       "name": "rear",
       "implementationType": "native"
+    },
+    {
+      "objID": "ffaf2b1e-66ea-4533-b96c-95a64e4c4d0b",
+      "components": [],
+      "connectionLines": [],
+      "localVariables": [],
+      "userProperties": [],
+      "name": "can_log_toggle",
+      "implementationType": "native"
     }
   ],
   "userPages": [
@@ -2517,16 +2526,16 @@
           "recolor": false
         },
         {
-          "objID": "dfbe9794-4bc6-4939-9b54-ef44fee89cf0",
+          "objID": "3441c1a7-3f8e-4126-a6c8-d6dd1200771d",
           "type": "LVGLButtonWidget",
-          "left": 648,
+          "left": 400,
           "top": 6,
-          "width": 140,
+          "width": 230,
           "height": 40,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "4da72fe2-5602-44a7-bf5c-683361efa80a",
+            "objID": "cb3657e1-9a27-46e4-b011-eba2c8586f81",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2534,10 +2543,10 @@
           "timeline": [],
           "eventHandlers": [
             {
-              "objID": "f2ecfd4e-bbd4-4222-9f10-e08e8d3d5723",
+              "objID": "e5f98ba8-8b83-4db8-98d9-713a5ade896f",
               "eventName": "CLICKED",
               "handlerType": "action",
-              "action": "show_climate",
+              "action": "can_log_toggle",
               "userData": 0
             }
           ],
@@ -2547,7 +2556,7 @@
           "heightUnit": "px",
           "children": [
             {
-              "objID": "95fe445f-de95-42aa-b2e9-ccddc56b0b96",
+              "objID": "4cb39c04-8bed-4c70-a5a2-c3ad1c90f571",
               "type": "LVGLLabelWidget",
               "left": 0,
               "top": 0,
@@ -2556,7 +2565,7 @@
               "customInputs": [],
               "customOutputs": [],
               "style": {
-                "objID": "49e0b411-933d-4a2e-8f63-a65a061f8cde",
+                "objID": "094c76e4-e2f2-4fca-a8d9-f2829de9bee4",
                 "useStyle": "default",
                 "conditionalStyles": [],
                 "childStyles": []
@@ -2577,7 +2586,105 @@
               "disabledStateType": "literal",
               "states": "",
               "localStyles": {
-                "objID": "35a03290-8abb-4122-bece-4ddc86d8b7a0",
+                "objID": "ab9907c8-c8ac-4ead-a0e9-495e9ae86f99",
+                "definition": {
+                  "MAIN": {
+                    "DEFAULT": {
+                      "align": "CENTER"
+                    }
+                  }
+                }
+              },
+              "text": "Запись CAN",
+              "textType": "literal",
+              "longMode": "WRAP",
+              "recolor": false
+            }
+          ],
+          "flags": "CLICKABLE|PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
+          "hiddenFlagType": "literal",
+          "clickableFlagType": "literal",
+          "scrollbarMode": "auto",
+          "scrollDirection": "all",
+          "checkedStateType": "literal",
+          "disabledStateType": "literal",
+          "states": "",
+          "localStyles": {
+            "objID": "c7adce49-ea1b-4526-9b08-71b9eacb6566",
+            "definition": {
+              "MAIN": {
+                "CHECKED": {
+                  "bg_color": "#3DDC97",
+                  "bg_opa": 255
+                }
+              }
+            }
+          },
+          "clickableFlag": true,
+          "identifier": "btn_can_log"
+        },
+        {
+          "objID": "f2b0ca6c-9a8e-41c6-ae58-d6b25a4d9def",
+          "type": "LVGLButtonWidget",
+          "left": 648,
+          "top": 6,
+          "width": 140,
+          "height": 40,
+          "customInputs": [],
+          "customOutputs": [],
+          "style": {
+            "objID": "5efd0501-fc88-45eb-b328-5c8d4b98f516",
+            "useStyle": "default",
+            "conditionalStyles": [],
+            "childStyles": []
+          },
+          "timeline": [],
+          "eventHandlers": [
+            {
+              "objID": "c022c104-8aff-485a-959f-6326af9c8b2a",
+              "eventName": "CLICKED",
+              "handlerType": "action",
+              "action": "show_climate",
+              "userData": 0
+            }
+          ],
+          "leftUnit": "px",
+          "topUnit": "px",
+          "widthUnit": "px",
+          "heightUnit": "px",
+          "children": [
+            {
+              "objID": "2459234b-d8d5-4324-9b17-b20a85d27508",
+              "type": "LVGLLabelWidget",
+              "left": 0,
+              "top": 0,
+              "width": 80,
+              "height": 16,
+              "customInputs": [],
+              "customOutputs": [],
+              "style": {
+                "objID": "87494b61-2627-4961-b7cc-5651468480fc",
+                "useStyle": "default",
+                "conditionalStyles": [],
+                "childStyles": []
+              },
+              "timeline": [],
+              "eventHandlers": [],
+              "leftUnit": "px",
+              "topUnit": "px",
+              "widthUnit": "content",
+              "heightUnit": "content",
+              "children": [],
+              "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
+              "hiddenFlagType": "literal",
+              "clickableFlagType": "literal",
+              "scrollbarMode": "auto",
+              "scrollDirection": "all",
+              "checkedStateType": "literal",
+              "disabledStateType": "literal",
+              "states": "",
+              "localStyles": {
+                "objID": "db8302e1-e4a2-4e6f-98f0-7d2f66a154b0",
                 "definition": {
                   "MAIN": {
                     "DEFAULT": {
@@ -2601,7 +2708,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "6ab126a7-39a2-4133-b33f-7e526ee360f0",
+            "objID": "6f5baf80-64a9-455c-874d-11cb85ffc5d2",
             "definition": {
               "MAIN": {
                 "CHECKED": {
@@ -2615,7 +2722,7 @@
           "identifier": "btn_show_climate"
         },
         {
-          "objID": "7cbdf72a-c2c9-44d4-8af7-d9602f396d4a",
+          "objID": "6a46ac92-0837-41c6-9e9c-e443495f47a3",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 52,
@@ -2624,7 +2731,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "c25ee8a7-3d88-4b72-9955-ff60384526bf",
+            "objID": "82d904b6-f627-40a7-824e-6747732288b7",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2645,7 +2752,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "5b430b5f-37f4-4ad1-9059-6bc7119054c1",
+            "objID": "b33a5475-5bad-497f-aba0-0238726df272",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2661,7 +2768,7 @@
           "identifier": "car_spd"
         },
         {
-          "objID": "50ccfa93-5c96-4384-aa06-e71600134742",
+          "objID": "b0f7476f-7056-4b00-983d-76b14f74a10f",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 75,
@@ -2670,7 +2777,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "da3e3370-6ec1-43b5-976e-cfa971a5bd7b",
+            "objID": "e3eb74a6-5971-4df5-9854-03946a674989",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2691,7 +2798,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "b227f4d3-aea2-4f90-b151-c7f16dd072ca",
+            "objID": "1ec00984-8708-4839-af32-ad5b8ca1aac4",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2707,7 +2814,7 @@
           "identifier": "car_acc"
         },
         {
-          "objID": "221223df-9200-417d-b8d8-cff07b1e2fca",
+          "objID": "3afa0fec-b70c-4022-bbd2-3eb4a435f761",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 98,
@@ -2716,7 +2823,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "f4de11cc-7154-4075-afe8-bb5b320f90e7",
+            "objID": "e680e3f7-305f-4974-847f-21154b040b46",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2737,7 +2844,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "74d74c43-8481-4ada-a117-c3e711d083ca",
+            "objID": "4758e61b-afae-4336-b214-f8ca0293a928",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2753,7 +2860,7 @@
           "identifier": "car_rpm"
         },
         {
-          "objID": "0b4d1110-9faa-4e25-bb7c-c6f6610bfb55",
+          "objID": "64c05f32-2bca-4c77-9f69-8aaeeb65179f",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 121,
@@ -2762,7 +2869,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "e5cd2aba-854b-4832-a569-660a5da7f118",
+            "objID": "98e3fc0e-c9ed-45be-9b5e-ece3de4c8fbc",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2783,7 +2890,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "d9d01de4-0274-451b-9145-150098bff0ed",
+            "objID": "b7bd9ca4-a1f6-477d-849a-57a1519106cc",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2799,7 +2906,7 @@
           "identifier": "car_cool"
         },
         {
-          "objID": "49186dc1-516c-4262-9902-6edb59300e7c",
+          "objID": "4e3b37e1-003d-4eab-abf5-d05e79244c45",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 144,
@@ -2808,7 +2915,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "229bd4b7-f704-4bed-aa04-136721cbd93d",
+            "objID": "bec9ac06-bb25-4750-b943-0e4979ed8871",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2829,7 +2936,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "d7fe0334-6948-4b22-9f4d-9dfd91973496",
+            "objID": "f0573720-02fc-4121-84fe-2d30572f19c0",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2845,7 +2952,7 @@
           "identifier": "car_fuel"
         },
         {
-          "objID": "c5833724-1c79-4f91-a995-1537d7b3d8ea",
+          "objID": "443234c6-5a02-4065-a91f-e7a2fff4d608",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 167,
@@ -2854,7 +2961,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "38ab8faa-9764-4c80-80c9-3e41e67eb05c",
+            "objID": "3d5be5ae-f4b4-4dff-9506-bb54b55ed963",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2875,7 +2982,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "399c2da6-53e1-418d-b53b-fc86719e9d63",
+            "objID": "5849b117-3b14-42ec-a054-da67332f0e21",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2891,7 +2998,7 @@
           "identifier": "car_range"
         },
         {
-          "objID": "c9886985-f6ca-40cb-ada6-d22f5adb4cb0",
+          "objID": "b47b2e61-fad2-4fb4-ab7a-5ccde2994f2e",
           "type": "LVGLLabelWidget",
           "left": 16,
           "top": 190,
@@ -2900,7 +3007,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "422f1993-9a90-425d-a030-e1bea3d026a3",
+            "objID": "d2d3cab6-05dd-467b-a6b0-8129e4eae5ee",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -2921,53 +3028,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "fd42bc0e-a3e4-4131-8c44-d60a957713f3",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_volt"
-        },
-        {
-          "objID": "542313ff-38cb-4ecf-9589-ada42a63de22",
-          "type": "LVGLLabelWidget",
-          "left": 16,
-          "top": 213,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "4448d090-2692-4bf3-af88-a0a5b1d10a0a",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "8d78582b-44e1-44a4-bb9b-d48d1cca6606",
+            "objID": "40db1161-4ad7-4358-bb58-8261db9ba752",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -2983,16 +3044,16 @@
           "identifier": "car_odo"
         },
         {
-          "objID": "2cfd3f46-68f2-4e2c-96f4-20349297cf68",
+          "objID": "f42f592b-6c02-498e-a34f-63b55236d8a8",
           "type": "LVGLLabelWidget",
           "left": 16,
-          "top": 236,
+          "top": 213,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "11cd701c-4874-45f2-b69e-2317ad443700",
+            "objID": "96861bb4-4492-40c3-80ad-a171407ccb78",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3013,7 +3074,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "c7167f37-47ca-4870-934f-cbf8cbe19868",
+            "objID": "d1afb3cc-050b-4ae5-90f6-84daa28f5aa2",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3029,16 +3090,16 @@
           "identifier": "car_cons"
         },
         {
-          "objID": "13eeaec0-cc47-42dd-96b1-58e79a08d228",
+          "objID": "a64d84c2-5abc-4495-a6b4-8f29f091cf02",
           "type": "LVGLLabelWidget",
           "left": 16,
-          "top": 259,
+          "top": 236,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "a7a202e8-5344-48c3-b95c-3f13453fadd8",
+            "objID": "cf920b9a-5ac0-4d6d-bed1-b99cf780a38f",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3059,7 +3120,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "0f959564-2fc6-4697-92f8-86c65fe979db",
+            "objID": "4fb9f5ec-9730-453a-bc0f-b6de0900b23f",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3075,16 +3136,16 @@
           "identifier": "car_gear"
         },
         {
-          "objID": "21872d36-3efb-4ea4-ae2d-34ea73e65e79",
+          "objID": "9996c85d-2e90-4eb3-935c-fd0adc74263e",
           "type": "LVGLLabelWidget",
           "left": 16,
-          "top": 282,
+          "top": 259,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "314df595-2f21-4580-b5b8-a7a87e7896d0",
+            "objID": "9a879c40-43d6-4932-ba78-3dc3df0ecf98",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3105,7 +3166,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "dbce21ca-7184-4bdd-be0f-4f657e45650b",
+            "objID": "0988defa-200f-4ad6-a3a7-a3e610487aa6",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3121,16 +3182,16 @@
           "identifier": "car_drv"
         },
         {
-          "objID": "e875b026-9f39-4dcc-9c16-d665e0342b1b",
+          "objID": "6fe4ada8-930f-4cdd-be62-7b691e6305f5",
           "type": "LVGLLabelWidget",
           "left": 16,
-          "top": 305,
+          "top": 282,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "30145567-b968-4f24-b056-648c9cc6d294",
+            "objID": "f30e6362-8e3d-4bac-9c3d-11d91bfaf87b",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3151,7 +3212,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "0405170a-04a9-47e0-a4bb-0cfe9d1bb047",
+            "objID": "7e327f5f-637e-4086-b0d2-61ddb091c081",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3167,16 +3228,16 @@
           "identifier": "car_prep"
         },
         {
-          "objID": "fe344850-0a50-4b37-9fa5-51f2d2da8402",
+          "objID": "7c72b73c-89fc-49eb-8ebf-fd18df7b6f21",
           "type": "LVGLLabelWidget",
           "left": 16,
-          "top": 328,
+          "top": 305,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "3930c78e-d7b0-46a3-a10a-f3383913b85b",
+            "objID": "260f7b6d-db32-4f2a-9683-dc0991040561",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3197,53 +3258,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "4573f46f-ddc4-4226-aece-9c32099d4fb0",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_oil"
-        },
-        {
-          "objID": "bd020091-1896-41e7-9467-a14d4e3c2804",
-          "type": "LVGLLabelWidget",
-          "left": 16,
-          "top": 351,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "b972d4bb-14a5-452b-a8f5-1c7adb032f3f",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "a7759311-47ba-4265-8566-a2c29e250243",
+            "objID": "9fdad3e3-20e4-4071-862a-bb6c8f5fdfc0",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3259,16 +3274,16 @@
           "identifier": "car_cruise"
         },
         {
-          "objID": "3f876fb4-e854-4f61-98e0-d201b708f4aa",
+          "objID": "b99ce492-1a5b-44e4-85b9-3a65860626db",
           "type": "LVGLLabelWidget",
           "left": 16,
-          "top": 374,
+          "top": 328,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "840cee5e-b6cd-4419-9e50-21c4f4000ca7",
+            "objID": "8b56bc6d-5de1-4c8e-8c84-733aa26a3c6c",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3289,99 +3304,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "47129072-e331-49f9-81c9-84364b654858",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_serv"
-        },
-        {
-          "objID": "f9104fda-7ed8-4fc8-871d-57cdee47d0fe",
-          "type": "LVGLLabelWidget",
-          "left": 16,
-          "top": 397,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "6b6549a9-9a42-492b-b88b-ec9e867264fc",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "c7fb3bc4-1b7c-4d01-9e6a-b5d45704f4d4",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_force"
-        },
-        {
-          "objID": "a2d6a9df-ddd6-46a6-944f-2c3f82ec7e41",
-          "type": "LVGLLabelWidget",
-          "left": 16,
-          "top": 420,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "4671dde4-e611-4160-a356-b036fdf250b8",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "58ef5d9c-8613-4149-aee0-602979fe03fd",
+            "objID": "9acf33e8-411e-442c-9c36-bef8bdc1cc85",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3397,7 +3320,7 @@
           "identifier": "car_steer"
         },
         {
-          "objID": "8a4a7baf-f2ec-4c0e-9069-56c99acb7b59",
+          "objID": "4d9dabae-3c0e-41a6-9392-dfacab1ae8b1",
           "type": "LVGLLabelWidget",
           "left": 408,
           "top": 52,
@@ -3406,7 +3329,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "fd2b582c-ac3d-4602-8a43-9130a7ad8892",
+            "objID": "dbb29bdc-ebcb-4829-b011-ee86ae6a060e",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3427,7 +3350,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "b4392f3d-7beb-472f-b281-ae7a796bb409",
+            "objID": "b8fd4f4c-705b-425c-8931-d4d7e0362656",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3443,7 +3366,7 @@
           "identifier": "car_tire"
         },
         {
-          "objID": "b557681d-4b4d-458e-a493-8a5af1907e1e",
+          "objID": "33711f61-fc1c-4a74-a9f9-8f072245e05c",
           "type": "LVGLLabelWidget",
           "left": 408,
           "top": 75,
@@ -3452,7 +3375,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "1a70d689-d064-4dd5-a50b-ece0ffef0010",
+            "objID": "6b3beea3-2ea2-4f5c-872e-f8490741551c",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3473,7 +3396,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "91e7194b-375e-4f00-8b93-ae8fc4943273",
+            "objID": "7fb4f78a-07c6-4c4a-9a58-deeb16094493",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3489,7 +3412,7 @@
           "identifier": "car_bar_f"
         },
         {
-          "objID": "570488c6-b30d-472b-949c-0bda49b7861d",
+          "objID": "628e40da-4436-4201-9ced-fa550d0fd12c",
           "type": "LVGLLabelWidget",
           "left": 408,
           "top": 98,
@@ -3498,7 +3421,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "5c934a6d-a118-4660-8ff0-90517d64cf1a",
+            "objID": "dbb285b7-463e-4896-bebd-447460c852ac",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3519,7 +3442,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "9c4f02cd-e1d0-4f39-964c-49815fc7bf3a",
+            "objID": "2ffc6f32-e69e-4023-9ca5-9b6ff8b90b8c",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3535,7 +3458,7 @@
           "identifier": "car_bar_r"
         },
         {
-          "objID": "5648c3ea-cf14-4311-887a-5e549d68aba8",
+          "objID": "6d016d28-48f9-4370-bea3-8e2d1b5e34a6",
           "type": "LVGLLabelWidget",
           "left": 408,
           "top": 121,
@@ -3544,7 +3467,7 @@
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "1da74c18-4c26-461f-9661-36ee8ac64d88",
+            "objID": "759f851b-2d38-4c28-bef9-ff34f8506fd8",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3565,99 +3488,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "469e3f57-3bfa-493d-b830-9dce936e8561",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_wheel"
-        },
-        {
-          "objID": "5be405c2-f537-4329-9c36-498c0891533a",
-          "type": "LVGLLabelWidget",
-          "left": 408,
-          "top": 144,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "7fb8c38a-9b23-4f50-bf02-35e83a1a7d58",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "11de2c1b-03b7-477b-9999-8ae895f60b6e",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_esp"
-        },
-        {
-          "objID": "bb0a24c3-4bde-4e55-b6d5-b274f6625d9e",
-          "type": "LVGLLabelWidget",
-          "left": 408,
-          "top": 167,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "c4aafd3a-7374-402c-8d9b-233f77ea6d84",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "a286d1c4-2651-4693-befc-652bf5ffe7ca",
+            "objID": "93b725b9-896c-40d5-8cd0-8bc06da94287",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3673,16 +3504,16 @@
           "identifier": "car_turn"
         },
         {
-          "objID": "21b8e394-0a3e-4c06-8d6f-6e1122e4b1d1",
+          "objID": "91773b09-57cd-405b-b508-c26703f8ea93",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 190,
+          "top": 144,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "054e73ab-83fd-431b-8415-78de9339631d",
+            "objID": "c0ccb123-2136-4d32-9ace-2f9ce5046b05",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3703,7 +3534,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "3a0ea237-3e5c-415e-8b28-3f146aa33157",
+            "objID": "033bbc57-7b25-43cc-8351-f953ac62e669",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3719,16 +3550,16 @@
           "identifier": "car_door"
         },
         {
-          "objID": "1c2f7913-3d6e-42e6-8196-2f75741dd086",
+          "objID": "6c36b37e-7d66-4e87-8bf0-3771651336f6",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 213,
+          "top": 167,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "9212bf1c-b97c-44cf-a588-6274dd8960ee",
+            "objID": "708e69dc-30d5-42b4-a15e-3481c845ccd6",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3749,53 +3580,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "051a25d7-1f84-4e1b-b572-9cc1f6325bcf",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_epb"
-        },
-        {
-          "objID": "6e77c94c-af1a-44bf-b0b0-64dd52ec872b",
-          "type": "LVGLLabelWidget",
-          "left": 408,
-          "top": 236,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "60fd124d-c29f-4390-b8cb-e588a8411205",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "bae1f651-e6c7-4394-9de7-ba5aebf9fa64",
+            "objID": "cf10122f-e824-4229-a173-1f8c4a70349c",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3811,16 +3596,16 @@
           "identifier": "car_act"
         },
         {
-          "objID": "713ffd03-95f2-4b9d-90e2-93416f3de370",
+          "objID": "36233992-1a46-49f3-a049-076ec7f84ecb",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 259,
+          "top": 190,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "a53a90a0-9939-499d-b502-490315f15200",
+            "objID": "cc1e712b-b026-400c-96f1-51c907368037",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3841,7 +3626,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "43eb0577-5f1e-4739-b1b3-f00342562dd2",
+            "objID": "72a5a76d-2c98-4582-b19d-b9e82078773b",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3857,16 +3642,16 @@
           "identifier": "car_pedal"
         },
         {
-          "objID": "2c247e51-0046-459f-afcd-50481e2245f0",
+          "objID": "c92d1e27-581e-4a49-ac43-b9209d960418",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 282,
+          "top": 213,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "d9cebfe4-f7cf-4698-b7fb-2c2cd8e5ec9c",
+            "objID": "1c8b3662-d975-47b6-8fee-b4872dca3694",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3887,7 +3672,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "ed6ccbb2-d9fe-4f40-bd37-944ccaba53b2",
+            "objID": "64f71d4d-23c5-42ae-b12d-6dd9b866d307",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3903,16 +3688,16 @@
           "identifier": "car_atmo"
         },
         {
-          "objID": "2f27623b-bc1f-4c52-9d48-397556ff28f6",
+          "objID": "dd261ca7-9a2f-4797-aa2a-b2a881389a00",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 305,
+          "top": 236,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "23cfa31a-6e57-4638-90b7-608682ac6a5b",
+            "objID": "f76b6fa4-93b4-428c-b77c-47a4aa29ae1e",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3933,7 +3718,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "ed8e21e9-861d-496d-bab8-d7e4fbd869c6",
+            "objID": "ce8bf2b0-7489-4d8a-864d-15dc5e3a8ff2",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -3949,16 +3734,16 @@
           "identifier": "car_seat"
         },
         {
-          "objID": "0ceace1d-9aec-4078-b4e2-f7b654815aac",
+          "objID": "45f5a0a8-b022-4e00-a731-31ac9447b6b9",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 328,
+          "top": 259,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "f42b842d-5cb0-4572-9162-19d44f8dbcd6",
+            "objID": "97e2311a-3197-4190-9358-2e07a0e0015a",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -3979,99 +3764,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "7326662a-e4d6-4e00-aed7-2a673ec89355",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_win"
-        },
-        {
-          "objID": "268eee26-597c-408f-8a6d-ec3ee7c5bf7a",
-          "type": "LVGLLabelWidget",
-          "left": 408,
-          "top": 351,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "9ddffe5b-9116-4d5b-beff-094ffa8d259d",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "e685f01a-4f1e-4249-9245-297d9298fc21",
-            "definition": {
-              "MAIN": {
-                "DEFAULT": {
-                  "text_color": "#E8EEF5"
-                }
-              }
-            }
-          },
-          "text": "--",
-          "textType": "literal",
-          "longMode": "WRAP",
-          "recolor": false,
-          "identifier": "car_echo"
-        },
-        {
-          "objID": "78f2a168-6219-4875-b2ac-719120620e0a",
-          "type": "LVGLLabelWidget",
-          "left": 408,
-          "top": 374,
-          "width": 370,
-          "height": 16,
-          "customInputs": [],
-          "customOutputs": [],
-          "style": {
-            "objID": "f0160efc-1a1b-4b2f-8ce4-33e779df2523",
-            "useStyle": "default",
-            "conditionalStyles": [],
-            "childStyles": []
-          },
-          "timeline": [],
-          "eventHandlers": [],
-          "leftUnit": "px",
-          "topUnit": "px",
-          "widthUnit": "px",
-          "heightUnit": "content",
-          "children": [],
-          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
-          "hiddenFlagType": "literal",
-          "clickableFlagType": "literal",
-          "scrollbarMode": "auto",
-          "scrollDirection": "all",
-          "checkedStateType": "literal",
-          "disabledStateType": "literal",
-          "states": "",
-          "localStyles": {
-            "objID": "2d6041da-f7fb-43fb-91d2-02ae037e6d92",
+            "objID": "321a651b-4500-4d7c-89d2-a0b0aba7b81f",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -4087,16 +3780,16 @@
           "identifier": "car_bus"
         },
         {
-          "objID": "debba08a-1f9b-465f-a23c-b1d62a6df863",
+          "objID": "e74d3f6d-6f1b-42cb-b166-40f6298a80b5",
           "type": "LVGLLabelWidget",
           "left": 408,
-          "top": 397,
+          "top": 282,
           "width": 370,
           "height": 16,
           "customInputs": [],
           "customOutputs": [],
           "style": {
-            "objID": "acc3d82b-f132-4167-a16c-4e8f08488f78",
+            "objID": "0d50010b-8cdd-434e-ad02-b11d7d03e2fa",
             "useStyle": "default",
             "conditionalStyles": [],
             "childStyles": []
@@ -4117,7 +3810,7 @@
           "disabledStateType": "literal",
           "states": "",
           "localStyles": {
-            "objID": "5bfadf22-ff1a-4d7e-afab-97660c28ac37",
+            "objID": "38328390-414f-43b1-bebf-bb4e515a1288",
             "definition": {
               "MAIN": {
                 "DEFAULT": {
@@ -4131,6 +3824,52 @@
           "longMode": "WRAP",
           "recolor": false,
           "identifier": "car_ids"
+        },
+        {
+          "objID": "f74ab1a8-2c4c-4df1-aa61-282ad90e6501",
+          "type": "LVGLLabelWidget",
+          "left": 16,
+          "top": 380,
+          "width": 760,
+          "height": 16,
+          "customInputs": [],
+          "customOutputs": [],
+          "style": {
+            "objID": "3228eda7-bbd6-4638-b30b-7b1b3ed24e2e",
+            "useStyle": "default",
+            "conditionalStyles": [],
+            "childStyles": []
+          },
+          "timeline": [],
+          "eventHandlers": [],
+          "leftUnit": "px",
+          "topUnit": "px",
+          "widthUnit": "px",
+          "heightUnit": "content",
+          "children": [],
+          "flags": "PRESS_LOCK|CLICK_FOCUSABLE|GESTURE_BUBBLE|SNAPPABLE|SCROLLABLE|SCROLL_ELASTIC|SCROLL_MOMENTUM|SCROLL_CHAIN",
+          "hiddenFlagType": "literal",
+          "clickableFlagType": "literal",
+          "scrollbarMode": "auto",
+          "scrollDirection": "all",
+          "checkedStateType": "literal",
+          "disabledStateType": "literal",
+          "states": "",
+          "localStyles": {
+            "objID": "f8fb044c-f6a2-46e5-818e-b0a37dda6167",
+            "definition": {
+              "MAIN": {
+                "DEFAULT": {
+                  "text_color": "#E8EEF5"
+                }
+              }
+            }
+          },
+          "text": "лог выкл",
+          "textType": "literal",
+          "longMode": "WRAP",
+          "recolor": false,
+          "identifier": "can_log_status"
         }
       ],
       "connectionLines": [],

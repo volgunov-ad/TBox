@@ -18,3 +18,6 @@ esp_err_t board_bsp_sync_framebuffers(esp_lcd_panel_handle_t panel);
 esp_err_t board_bsp_sync_memory(void *addr, size_t bytes);
 
 esp_err_t board_bsp_mux_set_can(bool can_mode);
+
+/* EXIO4 SD_CS: active low. Keeps backlight and USB/CAN mux unchanged. */
+esp_err_t board_bsp_sd_select(bool select);

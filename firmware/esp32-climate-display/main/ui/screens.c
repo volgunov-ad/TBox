@@ -130,6 +130,12 @@ static void event_handler_cb_btn_show_climate(lv_event_t *e) {
     }
 }
 
+static void event_handler_cb_btn_can_log(lv_event_t *e) {
+    if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
+        action_can_log_toggle(e);
+    }
+}
+
 void create_screen_climate(void) {
     lv_obj_t *obj = lv_obj_create(0);
     objects.climate = obj;
@@ -597,6 +603,25 @@ void create_screen_vehicle(void) {
         }
         {
             lv_obj_t *obj = lv_button_create(parent_obj);
+            objects.btn_can_log = obj;
+            lv_obj_set_pos(obj, 400, 6);
+            lv_obj_set_size(obj, 230, 40);
+            lv_obj_add_event_cb(obj, event_handler_cb_btn_can_log, LV_EVENT_CLICKED, NULL);
+            lv_obj_set_style_bg_color(obj, lv_color_hex(0x3DDC97), LV_PART_MAIN | LV_STATE_CHECKED);
+            lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_CHECKED);
+            {
+                lv_obj_t *parent_obj = obj;
+                {
+                    lv_obj_t *obj = lv_label_create(parent_obj);
+                    lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+                    lv_obj_set_style_align(obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+                    lv_label_set_text(obj, "Запись CAN");
+                    lv_obj_set_style_text_font(obj, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+                }
+            }
+        }
+        {
+            lv_obj_t *obj = lv_button_create(parent_obj);
             objects.btn_show_climate = obj;
             lv_obj_set_pos(obj, 648, 6);
             lv_obj_set_size(obj, 140, 40);
@@ -831,15 +856,15 @@ void create_screen_vehicle(void) {
             lv_obj_set_style_text_font(obj, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
             lv_obj_set_style_text_color(obj, lv_color_hex(0xffe8eef5), LV_PART_MAIN | LV_STATE_DEFAULT);
         }
-        objects.car_volt = NULL;
-        objects.car_oil = NULL;
-        objects.car_serv = NULL;
-        objects.car_force = NULL;
-        objects.car_wheel = NULL;
-        objects.car_esp = NULL;
-        objects.car_epb = NULL;
-        objects.car_win = NULL;
-        objects.car_echo = NULL;
+        {
+            lv_obj_t *obj = lv_label_create(parent_obj);
+            objects.can_log_status = obj;
+            lv_obj_set_pos(obj, 16, 380);
+            lv_obj_set_size(obj, 760, LV_SIZE_CONTENT);
+            lv_label_set_text(obj, "лог выкл");
+            lv_obj_set_style_text_font(obj, &lv_font_montserrat_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+            lv_obj_set_style_text_color(obj, lv_color_hex(0xffe8eef5), LV_PART_MAIN | LV_STATE_DEFAULT);
+        }
     }
 }
 

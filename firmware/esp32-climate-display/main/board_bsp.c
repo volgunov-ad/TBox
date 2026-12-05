@@ -20,6 +20,29 @@ static const char *TAG = "board_bsp";
 static i2c_master_bus_handle_t s_i2c_bus = NULL;
 static i2c_master_dev_handle_t s_ch422g_mode_dev = NULL;
 static i2c_master_dev_handle_t s_ch422g_set_dev = NULL;
+static bool s_can_mode = false;
+static bool s_sd_selected = false;
+
+static esp_err_t i2c_bus_init(void);
+static esp_err_t ch422g_write(i2c_master_dev_handle_t dev, uint8_t value);
+
+static uint8_t ch422g_out_byte(void)
+{
+    uint8_t value = BOARD_CH422G_EXIO_BASE;
+    if (s_can_mode) {
+        value |= BOARD_CH422G_EXIO_USB_CAN;
+    }
+    if (!s_sd_selected) {
+        value |= BOARD_CH422G_EXIO_SD_CS;
+    }
+    return value;
+}
+
+static esp_err_t ch422g_apply_outputs(void)
+{
+    ESP_RETURN_ON_ERROR(i2c_bus_init(), TAG, "I2C bus init failed");
+    return ch422g_write(s_ch422g_set_dev, ch422g_out_byte());
+}
 
 static esp_err_t ch422g_add_device(uint16_t address, i2c_master_dev_handle_t *out_dev)
 {
@@ -213,6 +236,12 @@ esp_err_t board_bsp_init(esp_lcd_panel_handle_t *out_panel, esp_lcd_touch_handle
 
 esp_err_t board_bsp_mux_set_can(bool can_mode)
 {
-    ESP_RETURN_ON_ERROR(i2c_bus_init(), TAG, "I2C bus init failed");
-    return ch422g_write(s_ch422g_set_dev, can_mode ? BOARD_CH422G_SET_CAN_MODE : BOARD_CH422G_SET_USB_MODE);
+    s_can_mode = can_mode;
+    return ch422g_apply_outputs();
+}
+
+esp_err_t board_bsp_sd_select(bool select)
+{
+    s_sd_selected = select;
+    return ch422g_apply_outputs();
 }
