@@ -352,13 +352,19 @@ fun formatAutomationLastRunTrace(trace: AutomationLastRunTrace): String = buildS
                 "  Wait: ${wait.waitMillis} ms, timedOut=${wait.timedOut}",
             ),
         )
-        wait.samples.forEach { sample ->
-            appendLine(
-                ruEn(
-                    "    +${sample.elapsedFromWaitStartMs} мс: ${sample.summary} (ready=${sample.ready})",
-                    "    +${sample.elapsedFromWaitStartMs} ms: ${sample.summary} (ready=${sample.ready})",
-                ),
-            )
+        for (item in ellipsizeAutomationCheckSequence(wait.samples)) {
+            when (item) {
+                is EllipsizedCheckItem.Value -> {
+                    val sample = item.value
+                    appendLine(
+                        ruEn(
+                            "    +${sample.elapsedFromWaitStartMs} мс: ${sample.summary} (ready=${sample.ready})",
+                            "    +${sample.elapsedFromWaitStartMs} ms: ${sample.summary} (ready=${sample.ready})",
+                        ),
+                    )
+                }
+                EllipsizedCheckItem.Ellipsis -> appendLine("    …")
+            }
         }
     }
     appendLine()
@@ -418,4 +424,30 @@ fun filterAutomationWaitSamples(
         result += tail[index.coerceIn(0, tail.lastIndex)]
     }
     return result.distinctBy { it.elapsedFromWaitStartMs to it.summary to it.ready }
+}
+
+/** Display token for a state-check sequence: keep first and last, omit the middle. */
+sealed class EllipsizedCheckItem<out T> {
+    data class Value<T>(val value: T) : EllipsizedCheckItem<T>()
+    data object Ellipsis : EllipsizedCheckItem<Nothing>()
+}
+
+/**
+ * For state-check sequences (e.g. condition-wait samples), show only the first and last
+ * check with an ellipsis between them when there are more than two.
+ */
+fun <T> ellipsizeAutomationCheckSequence(items: List<T>): List<EllipsizedCheckItem<T>> {
+    if (items.isEmpty()) return emptyList()
+    if (items.size == 1) return listOf(EllipsizedCheckItem.Value(items.first()))
+    if (items.size == 2) {
+        return listOf(
+            EllipsizedCheckItem.Value(items.first()),
+            EllipsizedCheckItem.Value(items.last()),
+        )
+    }
+    return listOf(
+        EllipsizedCheckItem.Value(items.first()),
+        EllipsizedCheckItem.Ellipsis,
+        EllipsizedCheckItem.Value(items.last()),
+    )
 }

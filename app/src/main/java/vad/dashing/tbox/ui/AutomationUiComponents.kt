@@ -243,6 +243,7 @@ internal fun AutomationTextField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -255,6 +256,7 @@ internal fun AutomationTextField(
         },
         singleLine = singleLine,
         minLines = minLines,
+        trailingIcon = trailingIcon,
         textStyle = MaterialTheme.typography.tboxTitle.copy(
             color = MaterialTheme.colorScheme.onSurface,
         ),
@@ -954,20 +956,11 @@ private fun defaultCondition(
     ConditionUiKind.NOT -> AutomationCondition.Not(defaultNumericCondition())
 }
 
-internal fun automationSourceLabel(source: AutomationSignalSource): String = when (source) {
-    AutomationSignalSource.TBOX -> "TBox"
-    AutomationSignalSource.HEAD_UNIT -> "mbCAN/VHAL"
-    AutomationSignalSource.APP -> ruEn("Приложение", "App")
-}
+internal fun automationSourceLabel(source: AutomationSignalSource): String =
+    vad.dashing.tbox.automation.AutomationDisplayFormat.sourceLabel(source)
 
-internal fun automationComparisonLabel(comparison: AutomationComparison): String = when (comparison) {
-    AutomationComparison.ABOVE -> ">"
-    AutomationComparison.BELOW -> "<"
-    AutomationComparison.AT_LEAST -> "≥"
-    AutomationComparison.AT_MOST -> "≤"
-    AutomationComparison.EQUAL -> "="
-    AutomationComparison.NOT_EQUAL -> "≠"
-}
+internal fun automationComparisonLabel(comparison: AutomationComparison): String =
+    vad.dashing.tbox.automation.AutomationDisplayFormat.comparisonLabel(comparison)
 
 internal fun automationStateLabel(value: String): String =
     AutomationSignalCatalog.stateOptionLabel(value)

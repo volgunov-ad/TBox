@@ -17,44 +17,11 @@ object AutomationRunTraceCapture {
         AutomationSignalValue.Unavailable -> "unavailable"
     }
 
-    fun triggerKind(trigger: AutomationTrigger): String = when (trigger) {
-        is AutomationTrigger.SystemEvent -> "system_event"
-        is AutomationTrigger.WidgetPressed -> "widget_press"
-        is AutomationTrigger.HardKey -> "hard_key"
-        is AutomationTrigger.EspBleBtn -> "esp_ble_btn"
-        is AutomationTrigger.EspGpioBtn -> "esp_gpio_btn"
-        is AutomationTrigger.Interval -> "interval"
-        is AutomationTrigger.NumericThreshold -> "numeric_threshold"
-        is AutomationTrigger.StateEquals -> "state_equals"
-        is AutomationTrigger.Geofence -> "geofence"
-        is AutomationTrigger.Time -> "time"
-        is AutomationTrigger.Solar -> "solar"
-    }
+    fun triggerKind(trigger: AutomationTrigger): String =
+        AutomationDisplayFormat.triggerKindLabel(trigger)
 
-    fun triggerConfigured(trigger: AutomationTrigger): String = when (trigger) {
-        is AutomationTrigger.SystemEvent -> trigger.event.storageKey
-        is AutomationTrigger.WidgetPressed ->
-            "widget=${trigger.triggerId} press=${trigger.pressKind.storageKey}"
-        is AutomationTrigger.HardKey ->
-            "key=${trigger.keyCode} status=${trigger.keyStatus.storageKey}"
-        is AutomationTrigger.EspBleBtn ->
-            "mac=${trigger.mac} btn=${trigger.btn} act=${trigger.act.storageKey}"
-        is AutomationTrigger.EspGpioBtn ->
-            "ch=${trigger.channel} status=${trigger.status.storageKey}"
-        is AutomationTrigger.Interval -> "every=${trigger.intervalMillis}ms"
-        is AutomationTrigger.NumericThreshold ->
-            "${trigger.signal.storageKey} ${trigger.direction.storageKey} ${formatNumber(trigger.threshold)}" +
-                " src=${trigger.source.storageKey}"
-        is AutomationTrigger.StateEquals ->
-            "${trigger.signal.storageKey}=${trigger.expectedState} src=${trigger.source.storageKey}"
-        is AutomationTrigger.Geofence ->
-            "${trigger.direction.storageKey} r=${trigger.zoneRadiusMeters} " +
-                "@ ${trigger.latitude},${trigger.longitude}"
-        is AutomationTrigger.Time ->
-            "at=${trigger.at.hour}:${trigger.at.minute.toString().padStart(2, '0')}"
-        is AutomationTrigger.Solar ->
-            "${trigger.event.storageKey} ${trigger.offsetDirection.storageKey}${trigger.offsetMinutes}m"
-    }
+    fun triggerConfigured(trigger: AutomationTrigger): String =
+        AutomationDisplayFormat.triggerConfiguredLabel(trigger)
 
     fun triggerActual(
         trigger: AutomationTrigger,
@@ -143,27 +110,8 @@ object AutomationRunTraceCapture {
             )
         }
 
-    fun conditionSummary(condition: AutomationCondition): String = when (condition) {
-        AutomationCondition.Always -> "always"
-        is AutomationCondition.Numeric ->
-            "${condition.signal.storageKey} ${condition.comparison.storageKey} ${formatNumber(condition.expectedValue)}"
-        is AutomationCondition.State ->
-            "${condition.signal.storageKey}=${condition.expectedState}"
-        is AutomationCondition.TriggeredBy ->
-            "triggered_by=${condition.triggerIds.sorted().joinToString(",")}"
-        is AutomationCondition.All -> "all(${condition.conditions.size})"
-        is AutomationCondition.Any -> "any(${condition.conditions.size})"
-        is AutomationCondition.Not -> "not"
-        is AutomationCondition.Time -> "time"
-        is AutomationCondition.Solar -> "solar"
-        is AutomationCondition.Geofence -> "geofence ${condition.presence.storageKey}"
-        is AutomationCondition.UiState -> "ui=${condition.state.storageKey}"
-        is AutomationCondition.TriggerWidget ->
-            "widget=${condition.triggerId} active=${condition.active}"
-        is AutomationCondition.AutomationEnabled ->
-            "automation=${condition.automationId} enabled=${condition.enabled}"
-        is AutomationCondition.AdbTcp -> "adb_tcp listening=${condition.listening}"
-    }
+    fun conditionSummary(condition: AutomationCondition): String =
+        AutomationDisplayFormat.conditionSummary(condition)
 
     fun conditionConfiguredAndActual(
         condition: AutomationCondition,
@@ -225,34 +173,11 @@ object AutomationRunTraceCapture {
         -> conditionSummary(condition) to "nested"
     }
 
-    fun actionKind(action: AutomationAction): String = when (action) {
-        is AutomationAction.Delay -> "delay"
-        is AutomationAction.IfThenElse -> "if_then_else"
-        is AutomationAction.CanCommand -> "can"
-        is AutomationAction.LaunchApplication -> "launch_app"
-        is AutomationAction.OpenMainScreen -> "open_main"
-        is AutomationAction.HttpRequest -> "http"
-        is AutomationAction.Builtin -> action.type.storageKey
-    }
+    fun actionKind(action: AutomationAction): String =
+        AutomationDisplayFormat.actionKindLabel(action)
 
-    fun actionSummary(action: AutomationAction): String = when (action) {
-        is AutomationAction.Delay -> "delay ${action.durationMillis}ms"
-        is AutomationAction.IfThenElse -> "if ${conditionSummary(action.condition)}"
-        is AutomationAction.CanCommand ->
-            "can ${action.bus.storageKey} id=${action.propertyId} ${action.operation.storageKey}"
-        is AutomationAction.LaunchApplication -> "launch ${action.packageName}"
-        is AutomationAction.OpenMainScreen -> "main ${action.target.storageKey}"
-        is AutomationAction.HttpRequest -> "http"
-        is AutomationAction.Builtin -> {
-            val extras = buildList {
-                if (action.stringValue.isNotBlank()) add(action.stringValue)
-                if (action.intValue != 0) add(action.intValue.toString())
-                if (action.boolValue) add("true")
-            }
-            if (extras.isEmpty()) action.type.storageKey
-            else "${action.type.storageKey}(${extras.joinToString(",")})"
-        }
-    }
+    fun actionSummary(action: AutomationAction): String =
+        AutomationDisplayFormat.actionSummary(action)
 
     fun buildRejectedAttempt(
         definition: AutomationDefinition,
