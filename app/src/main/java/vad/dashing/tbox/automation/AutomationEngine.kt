@@ -494,6 +494,7 @@ class AutomationEngine(
                         serviceReady = serviceReady,
                         reusedExistingEvaluator = false,
                         definition = definition,
+                        previousDefinition = previousDefinition,
                     )
                 ) {
                     catchUpAutomationIds += definition.id
@@ -524,8 +525,9 @@ class AutomationEngine(
     }
 
     /**
-     * One-shot ServiceReady already passed; deliver [BACKGROUND_SERVICE_STARTED] to new/changed
-     * runnable rules (including holdMillis) so enable-after-boot still works.
+     * One-shot ServiceReady already passed; deliver [BACKGROUND_SERVICE_STARTED] to rules that
+     * newly became runnable or newly gained this trigger (including holdMillis) so
+     * enable-after-boot still works. Rewrites of an already-on rule do not re-fire.
      */
     private suspend fun synthesizeBackgroundServiceStartedCatchUp(
         automationIds: List<String>,
