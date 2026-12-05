@@ -29,15 +29,13 @@
 
 - LVGL 9 через `espressif/esp_lvgl_port` v2 (`lvgl_port_add_disp_rgb`, direct mode + avoid_tearing).
 - Климат: левая и правая уставки, вентилятор 0..7 и AUTO, A/C, SYNC, рециркуляция,
-  задний обогрев, сырой ниббл направления обдува. Сверху строка: салон (в MCU RX нет),
-  улица (`CEM_IPM_3_ExternalTemperatureRaw`), PM2.5 density, обдув.
-  Кнопка CAR — поля с той же шины, что у ГУ, по `CanRx` MCU V097 и DWARF
-  `_c_CGW_*_msgTypeTag` (`can_decode.c`): `0x301` ICM_1 (скорость/топливо/одометр),
-  `0x4B2` ABS_ESP_1 (VSO raw), `0x42B` EMS_1_G (об/мин и ОЖ raw, cruise sts),
-  `0x560` SAS, `0x497` ICM_4 (запас км / расход raw), `0x49F` IPM_3, `0x4D9` PM25,
-  `0x475` BCM_5 TPMS, `0x41A` ALM, `0x5C4`/`0x5D4` BCM двери/поворот/педаль,
-  `0x4E5` TCU, `0x457` EPB lamp. Где в IL нет шкалы — на экране `raw`.
-  ID из TBox/`CanFramesProcess.kt` не используются.
+  задний обогрев, сырой ниббл направления обдува. Сверху строка: улица
+  (`CEM_IPM_3_ExternalTemperatureRaw`), PM2.5 density, обдув (салонной t° в MCU RX нет).
+  Кнопка CAR — только поля из `CanRx` MCU V097 / DWARF (`can_decode.c`): `0x301` ICM_1,
+  `0x4B2` VSO, `0x42B` EMS, `0x560` SAS, `0x497` ICM_4, `0x49F` IPM_3, `0x4D9` PM25,
+  `0x475` TPMS, `0x41A` ALM, `0x5C4`/`0x5D4` BCM, `0x4E5` TCU, `0x457` EPB lamp.
+  Без MCU-сигнала (акб, ТО, колёса/ESP TBox, окна, эхо руля, масло…) на экран не выводятся.
+  Где в IL нет шкалы — `raw`.
 - Кнопки температуры, вентилятора, AUTO, A/C, SYNC, рециркуляции, заднего обогрева и
   обдува после нажатия патчат последний кадр `IHU_5` (`0x52F`) полей MCU и шлют его.
   Пока живого `0x52F` не было — шаблон 22.0 °C. AUTO пишет `AutoState` (b4[3:4]),

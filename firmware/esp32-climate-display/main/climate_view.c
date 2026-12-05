@@ -10,7 +10,7 @@
 #include "ui/fonts.h"
 #include "ui/ui.h"
 
-#define CAR_COUNT 33
+#define CAR_COUNT 24
 
 enum {
     CAR_SPD = 0,
@@ -19,31 +19,22 @@ enum {
     CAR_COOL,
     CAR_FUEL,
     CAR_RANGE,
-    CAR_VOLT,
     CAR_ODO,
     CAR_CONS,
     CAR_GEAR,
     CAR_DRV,
     CAR_PREP,
-    CAR_OIL,
     CAR_CRUISE,
-    CAR_SERV,
-    CAR_FORCE,
     CAR_STEER,
     CAR_TIRE,
     CAR_BAR_F,
     CAR_BAR_R,
-    CAR_WHEEL,
-    CAR_ESP,
     CAR_TURN,
     CAR_DOOR,
-    CAR_EPB,
     CAR_ACT,
     CAR_PEDAL,
     CAR_ATMO,
     CAR_SEAT,
-    CAR_WIN,
-    CAR_ECHO,
     CAR_BUS,
     CAR_IDS,
 };
@@ -278,31 +269,22 @@ static void bind_objects(void)
     s_car[CAR_COOL] = objects.car_cool;
     s_car[CAR_FUEL] = objects.car_fuel;
     s_car[CAR_RANGE] = objects.car_range;
-    s_car[CAR_VOLT] = objects.car_volt;
     s_car[CAR_ODO] = objects.car_odo;
     s_car[CAR_CONS] = objects.car_cons;
     s_car[CAR_GEAR] = objects.car_gear;
     s_car[CAR_DRV] = objects.car_drv;
     s_car[CAR_PREP] = objects.car_prep;
-    s_car[CAR_OIL] = objects.car_oil;
     s_car[CAR_CRUISE] = objects.car_cruise;
-    s_car[CAR_SERV] = objects.car_serv;
-    s_car[CAR_FORCE] = objects.car_force;
     s_car[CAR_STEER] = objects.car_steer;
     s_car[CAR_TIRE] = objects.car_tire;
     s_car[CAR_BAR_F] = objects.car_bar_f;
     s_car[CAR_BAR_R] = objects.car_bar_r;
-    s_car[CAR_WHEEL] = objects.car_wheel;
-    s_car[CAR_ESP] = objects.car_esp;
     s_car[CAR_TURN] = objects.car_turn;
     s_car[CAR_DOOR] = objects.car_door;
-    s_car[CAR_EPB] = objects.car_epb;
     s_car[CAR_ACT] = objects.car_act;
     s_car[CAR_PEDAL] = objects.car_pedal;
     s_car[CAR_ATMO] = objects.car_atmo;
     s_car[CAR_SEAT] = objects.car_seat;
-    s_car[CAR_WIN] = objects.car_win;
-    s_car[CAR_ECHO] = objects.car_echo;
     s_car[CAR_BUS] = objects.car_bus;
     s_car[CAR_IDS] = objects.car_ids;
 }
@@ -434,7 +416,6 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
     } else {
         line(CAR_RANGE, "запас --");
     }
-    line(CAR_VOLT, "акб --");
     if (state->odo_known) {
         line(CAR_ODO, "пробег %lu км", (unsigned long)state->odo_km);
     } else {
@@ -450,12 +431,10 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
         line(CAR_GEAR, "кпп --");
         line(CAR_DRV, "режим --");
         line(CAR_PREP, "цель --");
-        line(CAR_OIL, "масло --");
     } else {
         line(CAR_GEAR, "кпп raw %s", state->gear_mode);
         line(CAR_DRV, "режим raw %s", state->gear_drive);
         line(CAR_PREP, "цель raw %u", state->gear_prep);
-        line(CAR_OIL, "масло --");
     }
 
     if (state->cruise_known) {
@@ -463,8 +442,6 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
     } else {
         line(CAR_CRUISE, "круиз --");
     }
-    line(CAR_SERV, "то --");
-    line(CAR_FORCE, "торм --");
     if (state->steer_known) {
         if (state->steer_spd_known) {
             line(CAR_STEER, "руль raw %d %d", (int)state->steer_c10, (int)state->steer_spd);
@@ -495,16 +472,12 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
         line(CAR_BAR_R, "зл -- зп --");
     }
 
-    line(CAR_WHEEL, "колёса --");
-    line(CAR_ESP, "ESP --");
-
     line(CAR_TURN, "поворот %s", state->turn_known ? turn_name(state->turn) : "--");
     if (!state->door_known) {
         line(CAR_DOOR, "дверь --");
     } else {
         line(CAR_DOOR, "дверь %s", state->door_open ? "откр" : "закр");
     }
-    line(CAR_EPB, "ручник --");
     if (!state->epb_act_known) {
         line(CAR_ACT, "EPB lamp --");
     } else {
@@ -555,8 +528,6 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
         }
         line(CAR_SEAT, "сиденья %s %s", left, right);
     }
-    line(CAR_WIN, "окна --");
-    line(CAR_ECHO, "эхо --");
 
     if (link == NULL) {
         line(CAR_BUS, "кадр --");
@@ -575,7 +546,6 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     }
     char left[16];
     char right[16];
-    char inside[16];
     char outside[16];
     char info[192];
     c10_text(left, sizeof(left), state->temp_left_c10, state->temp_left_known);
@@ -583,8 +553,7 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     set_label(s_temp_left_label, left);
     set_label(s_temp_right_label, right);
 
-    /* No cabin ambient in MCU RX; outside is CEM_IPM_3_ExternalTemperatureRaw. */
-    snprintf(inside, sizeof(inside), "--");
+    /* Outside: CEM_IPM_3_ExternalTemperatureRaw. No cabin ambient in MCU RX. */
     if (state->outside_known) {
         snprintf(outside, sizeof(outside), "raw %d", (int)state->outside_c10);
     } else {
@@ -617,7 +586,7 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
         } else {
             snprintf(aqi, sizeof(aqi), "--");
         }
-        snprintf(info, sizeof(info), "салон %s   улица %s   PM %s   обдув %s", inside, outside, aqi, blow);
+        snprintf(info, sizeof(info), "улица %s   PM %s   обдув %s", outside, aqi, blow);
         set_label(s_info_label, info);
     }
 
