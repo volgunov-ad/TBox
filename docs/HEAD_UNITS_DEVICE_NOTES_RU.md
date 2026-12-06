@@ -25,7 +25,7 @@ OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_T
 
 ## 2. Работа с ГУ по ADB с Windows
 
-- Подключение: `adb connect 192.168.1.7:5555` (A10), `adb connect 192.168.1.128:5555` (A9). **Wi-Fi на ГУ не выключать** — пропадёт доступ (на A10 восстановление — через UART, §2.1).
+- Подключение: `adb connect 192.168.1.7:5555` (A10), `adb connect 192.168.1.128:5555` (A9). **Wi-Fi на ГУ не выключать** — пропадёт доступ (на A10 восстановление — через UART, §2.1). Без ПК-ADB доступ на A9 можно открыть с флешки — флаг `mblog/wifiport` у штатного `mb_daemon` ([MB_DAEMON_USB_FLAGS_RU.md](MB_DAEMON_USB_FLAGS_RU.md) §3).
 - PowerShell портит `$(...)`, кавычки и `>` внутри `adb shell "..."`. Надёжно: сохранить скрипт локально **с переводами строк LF** (CRLF даёт `syntax error: unmatched 'if'`), `adb push` в `/data/local/tmp/`, запустить `sh` или `su 0 sh`.
 - Скриншот: `adb shell screencap -p /data/local/tmp/s.png` + `adb pull` (перенаправление `screencap -p >` в PowerShell портит PNG).
 - `uiautomator dump` на A10 возвращает пустой корень — навигация только по скриншотам.
@@ -476,7 +476,7 @@ if command -v su >/dev/null 2>&1; then setsid su 0 sh -c 'sleep 1; svc power reb
 
 ### 10.1. Root-исполнение без модификации системы
 
-`mb_daemon` (работает от `uid=0(root)`, контекст `u:r:mb_daemon:s0`; SELinux на A9 Permissive) исполняет `/sdcard/autorun.sh` при взводе свойства `vendor.autorun.sdcard.logfile`. Значение свойства — путь к **существующему** файлу-флагу (иначе молча не срабатывает). Скрипт выполняется в глобальном mount namespace — его изменения видны из `adb shell` (проверено на remount `/vendor`), т. е. применим для bind-оверлеев.
+`mb_daemon` (работает от `uid=0(root)`, контекст `u:r:mb_daemon:s0`; SELinux на A9 Permissive) исполняет `/sdcard/autorun.sh` при взводе свойства `vendor.autorun.sdcard.logfile`. Значение свойства — путь к **существующему** файлу-флагу (иначе молча не срабатывает). Скрипт выполняется в глобальном mount namespace — его изменения видны из `adb shell` (проверено на remount `/vendor`), т. е. применим для bind-оверлеев. Тот же демон отслеживает USB-hotplug и принимает команды файлами-флагами на флешке (`mblog/wifiport` — ADB по сети, `mblog/adbenable` — USB host→device, FTDI/CH340-адаптер) — см. [MB_DAEMON_USB_FLAGS_RU.md](MB_DAEMON_USB_FLAGS_RU.md).
 
 Взвод (с ПК по Wi-Fi ADB):
 
