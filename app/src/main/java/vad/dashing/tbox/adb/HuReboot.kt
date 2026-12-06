@@ -18,7 +18,8 @@ import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
  * Head-unit reboot from Settings → System.
  *
  * Before any reboot path: refresh DataStore `.bak` ([DataStoreBackupManager.backupAll]),
- * wait briefly, and best-effort `sync` so settings survive an abrupt SoC reset.
+ * pin a reboot-flush marker, fsync store files, wait briefly, and best-effort `sync`
+ * so settings survive an abrupt SoC reset (boot heal undoes silent main rollback).
  *
  * - **A9:** prefer rootsvc [RootSvcProtocol.CMD_POWER_REBOOT] (`svc power reboot`);
  *   else mbCAN [MbCanKnownVehiclePropertyId.SYSTEM_REBOOT].
@@ -34,17 +35,20 @@ internal object HuReboot {
     private const val ROOTSVC_REBOOT_TIMEOUT_MS = 5_000L
 
     /**
-     * Copy live DataStore files into private (+ public) `.bak`, then delay and `sync`.
+     * Copy live DataStore files into private (+ public) `.bak`, pin a reboot-flush marker,
+     * force-sync store files, then delay and process-wide `sync`.
      * Safe to call even when no main files exist yet.
      */
     suspend fun flushSettingsBeforeReboot(context: Context) {
         val app = context.applicationContext
         try {
             DataStoreBackupManager.backupAll(app)
+            DataStoreBackupManager.markRebootFlushPending(app.filesDir)
+            DataStoreBackupManager.forceSyncManagedStoreFiles(app.filesDir)
             TboxRepository.addLog(
                 level = "INFO",
                 tag = TAG,
-                message = "DataStore backupAll before HU reboot",
+                message = "DataStore backupAll + reboot-flush marker before HU reboot",
             )
         } catch (error: Exception) {
             TboxRepository.addLog(
@@ -57,6 +61,13 @@ internal object HuReboot {
         syncFilesystemBestEffort()
     }
 
+    private fun discardRebootFlushIfRebootAborted(context: Context) {
+        try {
+            DataStoreBackupManager.clearRebootFlushPending(context.applicationContext.filesDir)
+        } catch (_: Exception) {
+        }
+    }
+
     /**
      * A9: soft reboot via rootsvc when available; otherwise mbCAN SYSTEM_REBOOT.
      * [mbCanAvailable] gates the mbCAN fallback only.
@@ -65,9 +76,13 @@ internal object HuReboot {
         flushSettingsBeforeReboot(context)
         val soft = tryRootsvcSoftReboot()
         if (soft != null) {
+            if (soft is HuRebootResult.Failed) {
+                discardRebootFlushIfRebootAborted(context)
+            }
             return soft
         }
         if (!mbCanAvailable) {
+            discardRebootFlushIfRebootAborted(context)
             val detail = "rootsvc unavailable and mbCAN not bound"
             TboxRepository.addLog(level = "ERROR", tag = TAG, message = "HU reboot A9: $detail")
             return HuRebootResult.Failed(detail)
@@ -107,7 +122,11 @@ internal object HuReboot {
     /** A10: flush then localhost ADB soft reboot. */
     suspend fun rebootAndroid10(context: Context): HuRebootResult {
         flushSettingsBeforeReboot(context)
-        return HuRebootAdb.reboot(context)
+        val result = HuRebootAdb.reboot(context)
+        if (result !is HuRebootResult.Sent) {
+            discardRebootFlushIfRebootAborted(context)
+        }
+        return result
     }
 
     /**

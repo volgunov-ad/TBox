@@ -452,7 +452,7 @@ Recovery без UART не управляется (сети там нет, скр
 
 ## 8. Перезагрузка ГУ из TBox Monitor
 
-Перед любой веткой кнопка вызывает `DataStoreBackupManager.backupAll()` (обновление private/public `.bak`), короткую паузу (~0,75 с) и best-effort `sync` (`adb/HuReboot`), чтобы настройки не откатывались к устаревшему bak после резкого сброса SoC. Код: `adb/HuReboot`, журнал `HU_REBOOT`.
+Перед любой веткой кнопка вызывает `DataStoreBackupManager.backupAll()` (обновление private/public `.bak`), reboot-flush marker, fsync файлов store, короткую паузу (~0,75 с) и best-effort `sync` (`adb/HuReboot`). При следующем старте `healSilentRollbackIfNeeded` (до первого чтения DataStore) возвращает main из свежего `.bak`, если после резкого сброса SoC main «тихо» откатился к старой целой версии без `CorruptionException` — иначе boot-`backupAll` мог бы затереть хороший bak. Код: `adb/HuReboot`, `DataStoreBackupManager`, журнал `HU_REBOOT` / `DataStore`.
 
 | | A9 | A10 |
 |---|---|---|

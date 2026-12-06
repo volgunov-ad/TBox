@@ -247,4 +247,96 @@ class DataStoreCorruptionRecoveryTest {
         assertTrue(publicBackupFile().isFile)
         assertTrue(backupFile().readBytes().contentEquals(publicBackupFile().readBytes()))
     }
+
+    @Test
+    fun healManagedSettingsStoreFromFresherBak() = runBlocking {
+        val settings = DATASTORE_NAME
+        val main = DataStoreFiles.mainFile(filesDir(), settings)
+        val bak = DataStoreFiles.backupFile(filesDir(), settings)
+        writePreferences(main, "logs", 0)
+        // backupIfChanged for managed name
+        assertTrue(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        writePreferences(main, "logs", 1)
+        assertTrue(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        val good = bak.readBytes()
+        val rolled = File(tmpFolder.newFolder("rolled_settings"), "old.preferences_pb")
+        writePreferences(rolled, "logs", 0)
+        rolled.copyTo(main, overwrite = true)
+        main.setLastModified(bak.lastModified() - 5_000L)
+        DataStoreBackupManager.markRebootFlushPending(filesDir())
+
+        val count = DataStoreBackupManager.healSilentRollbackIfNeeded(filesDir())
+        assertTrue(count >= 1)
+        assertTrue(good.contentEquals(main.readBytes()))
+        assertEquals(1, readPreferencesFromFile(main)?.get(intPreferencesKey("logs")))
+        assertFalse(DataStoreBackupManager.isRebootFlushPendingFresh(filesDir()))
+        assertTrue(markerFile().readText().contains("silent_rollback"))
+        assertTrue(markerFile().readText().contains("store=$settings"))
+    }
+
+    @Test
+    fun backupSkippedWhenPendingFlushWouldClobberFresherBak() = runBlocking {
+        val settings = DATASTORE_NAME
+        val main = DataStoreFiles.mainFile(filesDir(), settings)
+        val bak = DataStoreFiles.backupFile(filesDir(), settings)
+        writePreferences(main, "logs", 1)
+        assertTrue(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        val goodBak = bak.readBytes()
+        val rolled = File(tmpFolder.newFolder("rolled_skip"), "old.preferences_pb")
+        writePreferences(rolled, "logs", 0)
+        rolled.copyTo(main, overwrite = true)
+        main.setLastModified(bak.lastModified() - 5_000L)
+        DataStoreBackupManager.markRebootFlushPending(filesDir())
+
+        assertFalse(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        assertTrue(goodBak.contentEquals(bak.readBytes()))
+    }
+
+    @Test
+    fun staleRebootFlushMarkerIgnored() = runBlocking {
+        val pending = DataStoreFiles.rebootFlushPendingFile(filesDir())
+        pending.parentFile?.mkdirs()
+        val old =
+            System.currentTimeMillis() -
+                DataStoreBackupManager.REBOOT_FLUSH_PENDING_MAX_AGE_MS - 1_000L
+        pending.writeText(old.toString())
+        assertFalse(DataStoreBackupManager.isRebootFlushPendingFresh(filesDir()))
+    }
+
+    @Test
+    fun healDoesNotPreferOlderBakWithoutPendingMarker() = runBlocking {
+        val settings = DATASTORE_NAME
+        val main = DataStoreFiles.mainFile(filesDir(), settings)
+        val bak = DataStoreFiles.backupFile(filesDir(), settings)
+        writePreferences(main, "logs", 0)
+        assertTrue(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        writePreferences(main, "logs", 1)
+        // Stale bak (older mtime), newer main — normal post-edit before next backupAll.
+        bak.setLastModified(main.lastModified() - 5_000L)
+        val mainBefore = main.readBytes()
+        val count = DataStoreBackupManager.healSilentRollbackIfNeeded(filesDir())
+        assertEquals(0, count)
+        assertTrue(mainBefore.contentEquals(main.readBytes()))
+        assertEquals(1, readPreferencesFromFile(main)?.get(intPreferencesKey("logs")))
+    }
+
+    @Test
+    fun healByMtimeAloneWithoutPendingMarker() = runBlocking {
+        val settings = DATASTORE_NAME
+        val main = DataStoreFiles.mainFile(filesDir(), settings)
+        val bak = DataStoreFiles.backupFile(filesDir(), settings)
+        writePreferences(main, "logs", 0)
+        assertTrue(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        writePreferences(main, "logs", 1)
+        assertTrue(DataStoreBackupManager.backupIfChanged(filesDir(), settings))
+        val good = bak.readBytes()
+        val rolled = File(tmpFolder.newFolder("rolled_mtime"), "old.preferences_pb")
+        writePreferences(rolled, "logs", 0)
+        rolled.copyTo(main, overwrite = true)
+        main.setLastModified(bak.lastModified() - 5_000L)
+        // No reboot-flush marker: fresher bak mtime still heals silent rollback.
+        val count = DataStoreBackupManager.healSilentRollbackIfNeeded(filesDir())
+        assertTrue(count >= 1)
+        assertTrue(good.contentEquals(main.readBytes()))
+    }
 }

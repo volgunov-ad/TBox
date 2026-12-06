@@ -31,6 +31,8 @@ internal object DataStoreFiles {
     private const val DIAGNOSTICS_DIR = "diagnostics"
     private const val CORRUPT_DIR_NAME = "corrupt"
     const val MARKER_FILE_NAME = "datastore_corruption.log"
+    /** Written by HU reboot flush; cleared on next boot heal. */
+    const val REBOOT_FLUSH_PENDING_NAME = "reboot_flush.pending"
 
     fun backupFileName(storeName: String): String = "$storeName$BACKUP_FILE_SUFFIX"
 
@@ -45,6 +47,13 @@ internal object DataStoreFiles {
 
     fun markerFile(filesDir: File): File =
         File(File(filesDir, DIAGNOSTICS_DIR), MARKER_FILE_NAME)
+
+    fun rebootFlushPendingFile(filesDir: File): File =
+        File(File(filesDir, BACKUP_DIR), REBOOT_FLUSH_PENDING_NAME)
+
+    fun datastoreDir(filesDir: File): File = File(filesDir, DATASTORE_DIR)
+
+    fun backupDir(filesDir: File): File = File(filesDir, BACKUP_DIR)
 }
 
 internal object DataStoreCorruptionDiagnostics {
@@ -92,6 +101,17 @@ internal object DataStoreCorruptionDiagnostics {
     } catch (_: Exception) {
     }
 
+    fun appendSilentRollbackMarker(filesDir: File, storeName: String, restored: Boolean) = try {
+        val marker = DataStoreFiles.markerFile(filesDir)
+        marker.parentFile?.let { it.mkdirs() }
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+        marker.appendText(
+            "$stamp store=$storeName silent_rollback restored=$restored\n",
+        )
+        DataStorePublicMirror.mirrorMarker(marker)
+    } catch (_: Exception) {
+    }
+
     private fun rotateOldCopies(dir: File, storeName: String) {
         val copies =
             dir.listFiles { file -> file.isFile && file.name.startsWith("$storeName.") } ?: return
@@ -104,6 +124,14 @@ internal object DataStoreCorruptionDiagnostics {
 
 internal object DataStoreBackupManager {
     const val BACKUP_INTERVAL_MS = 5 * 60_000L
+
+    /**
+     * Ignore a leftover reboot-flush marker older than this (failed reboot that never came).
+     * Boots after intentional HU reboot are well under a minute.
+     */
+    const val REBOOT_FLUSH_PENDING_MAX_AGE_MS = 10 * 60_000L
+
+    private val managedStoreNames = listOf(DATASTORE_NAME, APP_DATA_NAME)
 
     fun startPeriodicBackup(scope: CoroutineScope) {
         scope.launch {
@@ -124,6 +152,69 @@ internal object DataStoreBackupManager {
         backupIfChanged(filesDir, APP_DATA_NAME)
     }
 
+    /**
+     * After [backupAll] before HU reboot: remember that `.bak` is the intended post-reboot
+     * state so boot heal can undo a silent main rollback (valid-but-stale main, no
+     * [CorruptionException]).
+     */
+    fun markRebootFlushPending(filesDir: File) {
+        val pending = DataStoreFiles.rebootFlushPendingFile(filesDir)
+        val parent = pending.parentFile
+        if (parent != null && !parent.isDirectory && !parent.mkdirs()) return
+        pending.writeText(System.currentTimeMillis().toString())
+        forceSyncFileAndDir(pending)
+    }
+
+    fun clearRebootFlushPending(filesDir: File) {
+        val pending = DataStoreFiles.rebootFlushPendingFile(filesDir)
+        if (pending.isFile) {
+            pending.delete()
+        }
+    }
+
+    fun isRebootFlushPendingFresh(filesDir: File, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val pending = DataStoreFiles.rebootFlushPendingFile(filesDir)
+        if (!pending.isFile) return false
+        val writtenMs = pending.readText().trim().toLongOrNull() ?: pending.lastModified()
+        val age = nowMs - writtenMs
+        return age in 0..REBOOT_FLUSH_PENDING_MAX_AGE_MS
+    }
+
+    /**
+     * Must run **before** the first Preferences DataStore open on a process.
+     *
+     * AndroidX DataStore may silently present a previous intact main after abrupt power loss
+     * (rename without directory fsync). If `.bak` is fresher / was pinned by a reboot flush,
+     * copy it back over main so settings such as `left_menu_layout` survive TBM «Перезагрузка ГУ».
+     *
+     * @return number of stores restored from `.bak`
+     */
+    suspend fun healSilentRollbackIfNeeded(filesDir: File): Int =
+        withContext(Dispatchers.IO) {
+            val pendingFresh = isRebootFlushPendingFresh(filesDir)
+            var restoredCount = 0
+            for (storeName in managedStoreNames) {
+                if (healStoreIfNeeded(filesDir, storeName, pendingFresh)) {
+                    restoredCount++
+                }
+            }
+            clearRebootFlushPending(filesDir)
+            restoredCount
+        }
+
+    /**
+     * Best-effort durability for live main + bak files before an abrupt SoC reset.
+     * Complements process-wide `sync` in [vad.dashing.tbox.adb.HuReboot].
+     */
+    fun forceSyncManagedStoreFiles(filesDir: File) {
+        for (storeName in managedStoreNames) {
+            forceSyncFileAndDir(DataStoreFiles.mainFile(filesDir, storeName))
+            forceSyncFileAndDir(DataStoreFiles.backupFile(filesDir, storeName))
+        }
+        forceSyncDir(DataStoreFiles.datastoreDir(filesDir))
+        forceSyncDir(DataStoreFiles.backupDir(filesDir))
+    }
+
     suspend fun backupIfChanged(filesDir: File, storeName: String): Boolean =
         withContext(Dispatchers.IO) {
             val main = DataStoreFiles.mainFile(filesDir, storeName)
@@ -136,6 +227,14 @@ internal object DataStoreBackupManager {
                 return@withContext false
             }
             if (readPreferencesFromFile(main) == null) return@withContext false
+            // Do not clobber a fresher reboot-flush bak with a silently rolled-back main.
+            if (backup.isFile &&
+                isRebootFlushPendingFresh(filesDir) &&
+                shouldPreferBackupOverMain(main, backup)
+            ) {
+                DataStorePublicMirror.mirrorBackupIfPublicMissing(backup, storeName)
+                return@withContext false
+            }
             atomicCopy(main, backup)
             DataStorePublicMirror.mirrorBackup(backup, storeName)
             true
@@ -143,6 +242,51 @@ internal object DataStoreBackupManager {
 
     suspend fun restorePreferences(filesDir: File, storeName: String): Preferences? =
         readPreferencesFromFile(DataStoreFiles.backupFile(filesDir, storeName))
+
+    private suspend fun healStoreIfNeeded(
+        filesDir: File,
+        storeName: String,
+        pendingFresh: Boolean,
+    ): Boolean {
+        val main = DataStoreFiles.mainFile(filesDir, storeName)
+        val backup = DataStoreFiles.backupFile(filesDir, storeName)
+        val bakPrefs = readPreferencesFromFile(backup) ?: return false
+        val mainPrefs = readPreferencesFromFile(main)
+        if (mainPrefs != null && preferencesEqual(mainPrefs, bakPrefs)) {
+            return false
+        }
+        val preferBak =
+            pendingFresh ||
+                mainPrefs == null ||
+                shouldPreferBackupOverMain(main, backup)
+        if (!preferBak) return false
+        atomicCopy(backup, main)
+        DataStoreCorruptionDiagnostics.appendSilentRollbackMarker(
+            filesDir,
+            storeName,
+            restored = true,
+        )
+        try {
+            TboxRepository.addLog(
+                level = "WARN",
+                tag = "DataStore",
+                message = "Silent rollback heal: restored $storeName from .bak",
+            )
+        } catch (_: Exception) {
+        }
+        return true
+    }
+
+    private fun shouldPreferBackupOverMain(main: File, backup: File): Boolean {
+        if (!backup.isFile) return false
+        if (!main.isFile) return true
+        // atomicCopy stamps bak mtime from main at backup time. After a silent rollback the
+        // revived main carries an older mtime than the pre-reboot bak snapshot.
+        return backup.lastModified() > main.lastModified()
+    }
+
+    private fun preferencesEqual(a: Preferences, b: Preferences): Boolean =
+        a.asMap() == b.asMap()
 
     private fun fileSignature(file: File): Pair<Long, Long> =
         Pair(file.length(), file.lastModified())
@@ -156,11 +300,30 @@ internal object DataStoreBackupManager {
             FileChannel.open(tmp.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
             if (!tmp.renameTo(target)) {
                 source.copyTo(target, overwrite = true)
+                FileChannel.open(target.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
                 tmp.delete()
             }
             target.setLastModified(source.lastModified())
+            forceSyncDir(parent)
         } finally {
-            tmp.delete()
+            if (tmp.exists()) tmp.delete()
+        }
+    }
+
+    private fun forceSyncFileAndDir(file: File) {
+        if (!file.isFile) return
+        try {
+            FileChannel.open(file.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+        } catch (_: Exception) {
+        }
+        forceSyncDir(file.parentFile)
+    }
+
+    private fun forceSyncDir(dir: File?) {
+        if (dir == null || !dir.isDirectory) return
+        try {
+            FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (_: Exception) {
         }
     }
 }
