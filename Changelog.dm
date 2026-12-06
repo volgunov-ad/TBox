@@ -21,6 +21,7 @@
 14. Среда DCL: `ignored`+`already_in_split` при явном `status=error` больше не считается успехом (реальный error не маскируется); странный non-error status без `ok`/`accepted` по-прежнему no-op без raw fallback.
 15. Автоматизации: долгое ожидание условий (`conditionWait` до 24 ч) после 1 / 5 / 30 минут поллит реже (1 с / 2 с / 5 с вместо каждых 250 мс) — меньше CPU/батарея; короткие окна и буфер сэмплов без изменений.
 16. Автоматизации: same-boot для `minutes_since_previous_background_service_start` без `BOOT_COUNT` опирается на kernel `boot_id` (`/proc/sys/kernel/random/boot_id`), а не только на wall−elapsed ±15 с — сильный NTP/SNTP jump больше не уводит минуты на wall-clock path.
+17. Автоматизации: поиск в списке правил ищет не только имя/описание, но и метки триггеров/действий/условий как в редакторе (группы, синонимы, storage keys; RU/EN).
 
 1.2.9
 1. Настройки → Автомобиль: убрана карточка «DCL: Умный ACC» (тумблеры «Умный ACC активен» / «Скорость АСС по ограничению» и статус Cruise/Limit/Offset/Target). Управление Smart ACC по-прежнему через автоматизации, External API и DCL Launcher.

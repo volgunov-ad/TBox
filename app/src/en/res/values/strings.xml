@@ -171,7 +171,7 @@
     <string name="automations_export_json">Export JSON</string>
     <string name="automations_import">Import</string>
     <string name="automations_error_title">Error</string>
-    <string name="automations_search_label">Search by name or description</string>
+    <string name="automations_search_label">Search by name, description, triggers, and actions</string>
     <string name="automations_search_empty">Nothing found</string>
     <string name="automations_last_run_log">Last run log</string>
     <string name="automations_last_run_empty">There have been no run attempts after a trigger fired yet.</string>

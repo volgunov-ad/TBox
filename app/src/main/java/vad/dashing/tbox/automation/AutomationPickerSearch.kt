@@ -42,8 +42,9 @@ object AutomationPickerSearch {
     }
 
     /**
-     * Automations list filter: search [name] and [description] with the same
-     * inflection-tolerant rules as the action/signal pickers.
+     * Name/description-only filter (kept for unit tests). Prefer
+     * [AutomationDefinitionSearch.matches] for the automations list — that also
+     * indexes trigger/action/condition labels like the editor pickers.
      */
     fun matchesNameOrDescription(
         query: String,
