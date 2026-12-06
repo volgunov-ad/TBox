@@ -161,6 +161,95 @@ class AutomationServiceReadyCatchUpTest {
     }
 
     @Test
+    fun wouldCatchUpAfterUpdateRequiresRunnableDefinition() {
+        val disabled = definition(
+            AutomationTrigger.SystemEvent(
+                id = "1",
+                event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+            ),
+            enabled = false,
+        )
+        val enabled = disabled.copy(enabled = true)
+        assertTrue(
+            AutomationServiceReadyCatchUp.wouldCatchUpAfterUpdate(
+                serviceReady = true,
+                definition = enabled,
+                previousDefinition = disabled,
+            ),
+        )
+        assertFalse(
+            AutomationServiceReadyCatchUp.wouldCatchUpAfterUpdate(
+                serviceReady = true,
+                definition = disabled,
+                previousDefinition = null,
+            ),
+        )
+        assertFalse(
+            AutomationServiceReadyCatchUp.wouldCatchUpAfterUpdate(
+                serviceReady = true,
+                definition = enabled.copy(name = "still on"),
+                previousDefinition = enabled,
+            ),
+        )
+    }
+
+    @Test
+    fun allowsVehicleStateWhenParkedOrStoppedOrUnknown() {
+        assertTrue(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = 40f,
+                gearMode = "P",
+            ),
+        )
+        assertTrue(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = 0f,
+                gearMode = "D",
+            ),
+        )
+        assertTrue(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = AutomationServiceReadyCatchUp.MOVING_SPEED_KMH,
+                gearMode = "D",
+            ),
+        )
+        assertTrue(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = null,
+                gearMode = null,
+            ),
+        )
+        assertTrue(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = Float.NaN,
+                gearMode = "D",
+            ),
+        )
+    }
+
+    @Test
+    fun deniesVehicleStateWhenMovingAndNotParked() {
+        assertFalse(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = 1.1f,
+                gearMode = "D",
+            ),
+        )
+        assertFalse(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = 50f,
+                gearMode = "N",
+            ),
+        )
+        assertFalse(
+            AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+                speedKmh = 5f,
+                gearMode = null,
+            ),
+        )
+    }
+
+    @Test
     fun catchUpEdgeFiresWithAllowStartupFireFalse() {
         AutomationUiSnapshot.setServiceRunning(true)
         try {
