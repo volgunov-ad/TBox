@@ -22,8 +22,12 @@ import vad.dashing.tbox.AppContextHolder
  * Semantics:
  * - Prefs hold the last successful start mark (epoch + elapsed + boot id).
  * - Before the current session records Ready, that stored mark is the previous/last start.
- * - On Ready the stored mark becomes the in-memory previous for this session, and prefs
- *   advance to now — so minutes-since stays anchored to the prior start, not the current one.
+ * - On the **first** Ready in this process the stored mark becomes the in-memory previous
+ *   for this session, and prefs advance to now — so minutes-since stays anchored to the
+ *   prior start, not the current one.
+ * - A second Ready in the same process (stuck relaunch / new [AutomationEngine]) must **not**
+ *   rotate again: that would set previous to the prior Ready (~0 minutes). Prefs still refresh
+ *   to the latest Ready so a future process sees the newest successful start.
  */
 internal object BackgroundServiceStartHistory {
     const val PREFS = "tbox_background_service_start"
@@ -73,10 +77,13 @@ internal object BackgroundServiceStartHistory {
         nowElapsedMs: Long = SystemClock.elapsedRealtime(),
         bootId: Long = currentBootId(context, nowEpochMs, nowElapsedMs),
     ) {
-        val previous = readStoredMark(context)
-        sessionPrevious = previous.takeIf { it.epochMs > 0L }
-        prefsPeeked = true
-        rotatedThisSession = true
+        if (!rotatedThisSession) {
+            val previous = readStoredMark(context)
+            sessionPrevious = previous.takeIf { it.epochMs > 0L }
+            prefsPeeked = true
+            rotatedThisSession = true
+        }
+        // Refresh persisted "last" even on a repeat Ready; do not re-rotate sessionPrevious.
         writeStoredMark(
             context,
             StartMark(
@@ -187,6 +194,13 @@ internal object BackgroundServiceStartHistory {
         usingTestStore = false
         testMark = null
         testBootId = null
+        sessionPrevious = null
+        prefsPeeked = false
+        rotatedThisSession = false
+    }
+
+    /** Drop in-memory session rotation so the next peek re-reads the stored mark (tests). */
+    internal fun forgetSessionForTests() {
         sessionPrevious = null
         prefsPeeked = false
         rotatedThisSession = false

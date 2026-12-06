@@ -879,8 +879,8 @@ TCP :5555 включают только если порт ещё не слуша
 | `data_fill_percent` | `app` | %, 0…100, насколько заполнен `/data`. Нечитаемый том — значения нет. Опрос раз в 4 с |
 | `background_service_uptime_s` | `app` | с, целые секунды с успешного Running фоновой службы (pipeline / ServiceReady). Пока служба не запущена — значения нет. Опрос раз в 1 с |
 | `android_uptime_s` | `app` | с, целые секунды с загрузки Android (`SystemClock.elapsedRealtime` / 1000). Опрос раз в 1 с |
-| `minutes_since_previous_background_service_start` | `app` | мин, целые минуты с предыдущего успешного Running службы (pipeline / ServiceReady): в той же загрузке — `elapsedRealtime`, после ребута — wall-clock. До первого сохранённого старта — значения нет. Опрос раз в 5 с |
-| `previous_background_service_start_epoch_s` | `app` | с, Unix epoch предыдущего успешного Running службы. До первого сохранённого старта — значения нет. Опрос раз в 5 с |
+| `minutes_since_previous_background_service_start` | `app` | мин, целые минуты с предыдущего успешного Running службы (pipeline / ServiceReady; якорь — старт до первого Ready в процессе, повторный Ready не сбрасывает): в той же загрузке — `elapsedRealtime`, после ребута — wall-clock. До первого сохранённого старта — значения нет. Опрос раз в 5 с |
+| `previous_background_service_start_epoch_s` | `app` | с, Unix epoch предыдущего успешного Running службы (тот же якорь previous, что у минут). До первого сохранённого старта — значения нет. Опрос раз в 5 с |
 | `esp_ble_battery` | `app` | %, 0..100 — батарея Shelly Blu; обязателен `mac` в триггере/условии |
 | `overspeed_alarm` | `head_unit` | км/ч, 30..230 с шагом 5 |
 | `audio_key_tone_volume` | `head_unit` | 0..3, только A9/mbCAN |
