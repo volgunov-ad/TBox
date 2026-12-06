@@ -452,10 +452,14 @@ Recovery без UART не управляется (сети там нет, скр
 
 ## 8. Перезагрузка ГУ из TBox Monitor
 
+Перед любой веткой кнопка вызывает `DataStoreBackupManager.backupAll()` (обновление private/public `.bak`), короткую паузу (~0,75 с) и best-effort `sync` (`adb/HuReboot`), чтобы настройки не откатывались к устаревшему bak после резкого сброса SoC. Код: `adb/HuReboot`, журнал `HU_REBOOT`.
+
 | | A9 | A10 |
 |---|---|---|
-| Механизм | mbCAN `SYSTEM_REBOOT` (74) = 1 | localhost ADB + `su` |
-| Условие активности кнопки | mbCAN доступен | всегда (ошибка — диалогом) |
+| Механизм | 1) rootsvc `power.reboot` → `svc power reboot`; 2) иначе mbCAN `SYSTEM_REBOOT` (74) = 1 | localhost ADB + `su` → `svc power reboot` |
+| Условие активности кнопки | всегда (ошибка — диалогом) | всегда (ошибка — диалогом) |
+
+На A9 предпочтителен **мягкий** reboot через общую root-службу (`vad.dashing.rootsvc`, команда `power.reboot`: ACK, затем `sleep 1` + `svc power reboot`). mbCAN `SYSTEM_REBOOT` остаётся запасным путём, когда rootsvc недоступен (нет пакета / сокета / unsupported). Подробнее — [ROOT_SERVICE_A9_RU.md](ROOT_SERVICE_A9_RU.md).
 
 На A10 у `shell` нет `android.permission.REBOOT`, поэтому `svc power reboot` без root не работает. Команда (`adb/HuRebootAdb`):
 

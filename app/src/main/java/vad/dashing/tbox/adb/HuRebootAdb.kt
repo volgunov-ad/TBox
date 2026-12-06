@@ -10,9 +10,14 @@ internal sealed interface HuRebootResult {
 }
 
 /**
- * Android 10 (VHAL) HU reboot: there is no mbCAN `SYSTEM_REBOOT`, and the shell uid lacks
- * `android.permission.REBOOT`, so the localhost ADB shell escalates with `su 0`.
- * The reboot is detached and delayed so the shell returns the marker before adbd dies.
+ * Android 10 (VHAL) soft HU reboot via localhost ADB.
+ *
+ * There is no mbCAN `SYSTEM_REBOOT`, and the shell uid lacks `android.permission.REBOOT`,
+ * so the shell escalates with `su 0`. The reboot is detached and delayed so the shell
+ * returns the marker before adbd dies.
+ *
+ * Callers that reboot from Settings must run [HuReboot.flushSettingsBeforeReboot] first
+ * (or use [HuReboot.rebootAndroid10], which does).
  */
 internal object HuRebootAdb {
     private const val TAG = "HU_REBOOT"
