@@ -17,6 +17,9 @@ const val BLE_RELAY_ONLINE_MS = 24_000L
 /** After hello advertises BLE, wait this long for bleStatus before asking hello again. */
 const val BLE_STATUS_REFRESH_AFTER_MS = 1_500L
 
+/** Cap hello retries while waiting for a complete bleStatus on one USB link. */
+const val BLE_STATUS_REFRESH_MAX_ATTEMPTS = 8
+
 data class EspDeviceInfo(
     val firmwareVersion: String = "",
     val gpioInCount: Int = 0,
@@ -282,6 +285,11 @@ object EspCompanionRepository {
     private var bleStatusReceivedForLink = false
     @Volatile
     private var bleHelloAtMs = 0L
+    @Volatile
+    private var bleStatusRefreshAttempts = 0
+    /** True after [restoreBleRoster] until a live `bleStatus` replaces the disk snapshot. */
+    @Volatile
+    private var bleRosterFromDisk = false
 
     fun isUm980Online(nowMs: Long = System.currentTimeMillis()): Boolean {
         val last = _lastGpsAtMs.value
@@ -289,9 +297,9 @@ object EspCompanionRepository {
     }
 
     /**
-     * @param clearBleRoster when false (watchdog force-reopen), keep BLE/phone/relay UI
-     * state across a brief USB reopen so Settings does not flash empty until the next
-     * `bleStatus`. Full disconnect / [stop] still clears.
+     * @param clearBleRoster when false (USB drop / watchdog force-reopen), keep BLE/phone/relay
+     * UI state so Settings does not flash empty until the next `bleStatus`. Explicit [stop]
+     * still clears memory; disk roster stays for the next start.
      */
     fun updateConnected(value: Boolean, clearBleRoster: Boolean = true) {
         val was = synchronized(gpioLevelLock) {
@@ -317,31 +325,54 @@ object EspCompanionRepository {
             _canLightActive.value = false
             _apStatus.value = EspApStatus()
             _routerBusy.value = false
-            if (clearBleRoster) {
-                _deviceInfo.value = EspDeviceInfo()
-                _bleOn.value = false
-                _bleLearnActive.value = false
-                _bleMacs.value = emptyList()
-                _bleKeyedMacs.value = emptySet()
-                _phones.value = emptyList()
-                _phoneLearnActive.value = false
-                _pendingPhone.value = null
-                _bleRelays.value = emptyList()
-                _bleRelayMasks.value = emptyMap()
-                _bleRelayOnline.value = emptyMap()
-                _bleDevices.value = emptyMap()
-                _lastBleBtn.value = null
-                clearBleStatusWait()
-            } else {
+            if (!clearBleRoster) {
                 // Keep roster on screen, but require a fresh bleStatus after the next hello.
                 bleStatusReceivedForLink = false
                 bleStatusNeededForLink = false
                 bleHelloAtMs = 0L
+                bleStatusRefreshAttempts = 0
             }
             if (!_otaBusy.value) {
                 clearOtaUiState()
             }
         }
+        // Full wipe even when already soft-disconnected (stop() after USB callback).
+        if (!value && clearBleRoster) {
+            wipeBleRosterMemory()
+        }
+    }
+
+    private fun wipeBleRosterMemory() {
+        _deviceInfo.value = EspDeviceInfo()
+        _bleOn.value = false
+        _bleLearnActive.value = false
+        _bleMacs.value = emptyList()
+        _bleKeyedMacs.value = emptySet()
+        _phones.value = emptyList()
+        _phoneLearnActive.value = false
+        _pendingPhone.value = null
+        _bleRelays.value = emptyList()
+        _bleRelayMasks.value = emptyMap()
+        _bleRelayOnline.value = emptyMap()
+        _bleDevices.value = emptyMap()
+        _lastBleBtn.value = null
+        bleRosterFromDisk = false
+        clearBleStatusWait()
+    }
+
+    /**
+     * Hydrate in-memory roster from disk before the first live `bleStatus`.
+     * No-op when memory already has phones/relays/macs (or a live status landed).
+     */
+    fun restoreBleRoster(snapshot: EspBleRosterSnapshot) {
+        if (bleStatusReceivedForLink) return
+        if (snapshot.isEmpty) return
+        val hasLive =
+            _bleMacs.value.isNotEmpty() ||
+                _phones.value.isNotEmpty() ||
+                _bleRelays.value.isNotEmpty()
+        if (hasLive) return
+        applyBleRosterSnapshot(snapshot, fromDisk = true)
     }
 
     /**
@@ -357,12 +388,15 @@ object EspCompanionRepository {
     fun markBleStatusReceived() {
         bleStatusNeededForLink = false
         bleStatusReceivedForLink = true
+        bleStatusRefreshAttempts = 0
+        bleRosterFromDisk = false
     }
 
     private fun clearBleStatusWait() {
         bleStatusNeededForLink = false
         bleStatusReceivedForLink = false
         bleHelloAtMs = 0L
+        bleStatusRefreshAttempts = 0
     }
 
     /** True when hello promised BLE but this link has not applied `bleStatus` yet. */
@@ -370,9 +404,23 @@ object EspCompanionRepository {
         if (!bleStatusNeededForLink || bleStatusReceivedForLink) return false
         if (!_connected.value) return false
         if (!_deviceInfo.value.ble) return false
+        if (bleStatusRefreshAttempts >= BLE_STATUS_REFRESH_MAX_ATTEMPTS) return false
         val helloAt = bleHelloAtMs
         return helloAt > 0L && nowMs - helloAt >= BLE_STATUS_REFRESH_AFTER_MS
     }
+
+    /** Record one hello re-request while waiting for bleStatus. */
+    fun noteBleStatusRefreshAttempt() {
+        bleStatusRefreshAttempts = (bleStatusRefreshAttempts + 1).coerceAtMost(
+            BLE_STATUS_REFRESH_MAX_ATTEMPTS,
+        )
+        bleHelloAtMs = System.currentTimeMillis()
+    }
+
+    fun bleStatusRefreshAttemptCount(): Int = bleStatusRefreshAttempts
+
+    fun bleRosterRestoredFromDisk(): Boolean = bleRosterFromDisk
+
 
     fun updateDeviceInfo(info: EspDeviceInfo) {
         _deviceInfo.value = info
@@ -435,7 +483,49 @@ object EspCompanionRepository {
         if (info.ble) {
             _deviceInfo.value = info.copy(bleOn = on, bleMacs = _bleMacs.value)
         }
+        persistBleRoster()
         touchMessage()
+    }
+
+    private fun applyBleRosterSnapshot(snapshot: EspBleRosterSnapshot, fromDisk: Boolean) {
+        _bleOn.value = snapshot.bleOn
+        _bleKeyedMacs.value = snapshot.keyed.map(::normalizeEspBleMac).filter { it.isNotEmpty() }.toSet()
+        _phones.value = snapshot.phones
+        _bleRelays.value = snapshot.relays
+        for (relay in snapshot.relays) {
+            val key = relay.id.trim().lowercase(java.util.Locale.US)
+            if (key.isEmpty()) continue
+            if (!_bleRelayMasks.value.containsKey(key)) {
+                _bleRelayMasks.value = _bleRelayMasks.value + (key to (relay.mask and 0xFF))
+            }
+        }
+        replaceBleMacs(snapshot.macs)
+        val info = _deviceInfo.value
+        if (info.ble || snapshot.bleOn || snapshot.macs.isNotEmpty()) {
+            _deviceInfo.value = info.copy(
+                ble = info.ble || snapshot.bleOn ||
+                    snapshot.macs.isNotEmpty() ||
+                    snapshot.phones.isNotEmpty() ||
+                    snapshot.relays.isNotEmpty(),
+                bleOn = snapshot.bleOn,
+                bleMacs = _bleMacs.value,
+                phone = info.phone || snapshot.phones.isNotEmpty(),
+                bleRelay = info.bleRelay || snapshot.relays.isNotEmpty(),
+            )
+        }
+        bleRosterFromDisk = fromDisk
+    }
+
+    private fun persistBleRoster() {
+        EspBleRosterStore.save(
+            EspBleRosterSnapshot(
+                bleOn = _bleOn.value,
+                macs = _bleMacs.value,
+                keyed = _bleKeyedMacs.value.toList(),
+                phones = _phones.value,
+                relays = _bleRelays.value.map { it.copy(online = false) },
+            ),
+        )
     }
 
     fun closePhoneLearn() {
@@ -450,14 +540,41 @@ object EspCompanionRepository {
     }
 
     /**
-     * `relayDev` report: update the channel mask and the online timestamp. The
-     * board list itself comes from bleStatus, so unknown ids are ignored here.
+     * `relayDev` report: update the channel mask and the online timestamp.
+     * If `bleStatus` never arrived (CDC cut after hello), seed a roster row so the
+     * BLE tab is not empty while keepalives already prove the board is paired.
      */
     fun applyRelayDev(id: String, mask: Int, flags: Int, uptimeS: Int) {
         val key = id.trim().lowercase(java.util.Locale.US)
         if (key.isEmpty()) return
         _bleRelayMasks.value = _bleRelayMasks.value + (key to (mask and 0xFF))
         _bleRelayOnline.value = _bleRelayOnline.value + (key to System.currentTimeMillis())
+        val existing = _bleRelays.value
+        if (existing.none { it.id.trim().lowercase(java.util.Locale.US) == key }) {
+            val seeded = EspRelayDevice(
+                id = key,
+                name = EspBleRosterCodec.defaultRelayName(key),
+                online = true,
+                mask = mask and 0xFF,
+            )
+            _bleRelays.value = existing + seeded
+            val info = _deviceInfo.value
+            if (!info.bleRelay || !info.ble) {
+                _deviceInfo.value = info.copy(ble = true, bleRelay = true)
+            }
+            if (!_bleOn.value) {
+                _bleOn.value = true
+            }
+            persistBleRoster()
+        } else {
+            _bleRelays.value = existing.map { relay ->
+                if (relay.id.trim().lowercase(java.util.Locale.US) == key) {
+                    relay.copy(online = true, mask = mask and 0xFF)
+                } else {
+                    relay
+                }
+            }
+        }
         touchMessage()
     }
 
