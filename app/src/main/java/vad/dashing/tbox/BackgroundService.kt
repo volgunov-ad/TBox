@@ -352,6 +352,14 @@ class BackgroundService : Service() {
     /** Cancels in-flight [ACTION_START] bootstrap if [ACTION_STOP] runs mid-startup. */
     private var serviceStartupJob: Job? = null
     private var serviceStartupGeneration: Long = 0L
+    /**
+     * [SystemClock.elapsedRealtime] when the current startup job entered
+     * [ServiceLifecyclePhase.Starting]; 0 when not in Starting.
+     */
+    @Volatile
+    private var serviceStartingEnteredElapsedMs: Long = 0L
+    /** Forces FullPipeline if Starting stays past [BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS]. */
+    private var startingStuckWatchdogJob: Job? = null
     private var infraBootstrapJob: Job? = null
     private var automationEngine: AutomationEngine? = null
     private var widgetButtonBindingCoordinator: WidgetButtonBindingCoordinator? = null
@@ -2088,6 +2096,7 @@ class BackgroundService : Service() {
     private suspend fun performServiceStopIfRunning() {
         if (!isRunning) return
         servicePhase = ServiceLifecyclePhase.Stopping
+        clearStartingStuckWatchdog()
         usageStatsForceShowAllowedAfterElapsedMs = Long.MAX_VALUE
         TripRepository.setTripsProcessingEnabled(false)
         serviceStartupGeneration += 1L
@@ -2498,7 +2507,7 @@ class BackgroundService : Service() {
                 timingReset()
                 timingMark("startup_begin")
                 if (generation != serviceStartupGeneration || !isRunning) return@launch
-                servicePhase = ServiceLifecyclePhase.Starting
+                markServiceStarting(generation)
                 usageStatsForceShowAllowedAfterElapsedMs = Long.MAX_VALUE
                 TripRepository.setTripsProcessingEnabled(false)
                 applyCriticalSnapshotForServiceStartup(forceReload = false)
@@ -2657,6 +2666,7 @@ class BackgroundService : Service() {
                 widgetButtonBindingCoordinator?.stop()
                 widgetButtonBindingCoordinator =
                     WidgetButtonBindingCoordinator(scope).also { it.start() }
+                clearStartingStuckWatchdog()
                 servicePhase = ServiceLifecyclePhase.Running
                 newEngine.notifyBackgroundServiceStarted()
                 candidateEngine = null
@@ -2669,6 +2679,7 @@ class BackgroundService : Service() {
                 if (generation == serviceStartupGeneration) {
                     automationEngine?.stop()
                     automationEngine = null
+                    clearStartingStuckWatchdog()
                     servicePhase = ServiceLifecyclePhase.Idle
                     usageStatsForceShowAllowedAfterElapsedMs = Long.MAX_VALUE
                     TripRepository.setTripsProcessingEnabled(false)
@@ -2692,6 +2703,7 @@ class BackgroundService : Service() {
                         "Service",
                         "Startup failed: ${e.message}"
                     )
+                    clearStartingStuckWatchdog()
                     servicePhase = ServiceLifecyclePhase.Idle
                     usageStatsForceShowAllowedAfterElapsedMs = Long.MAX_VALUE
                     TripRepository.setTripsProcessingEnabled(false)
@@ -2710,29 +2722,75 @@ class BackgroundService : Service() {
     }
 
     /**
+     * Enter [ServiceLifecyclePhase.Starting] and arm the stuck-Starting watchdog for this
+     * [generation]. A later generation or leave-Starting clears the arm.
+     */
+    private fun markServiceStarting(generation: Long) {
+        servicePhase = ServiceLifecyclePhase.Starting
+        serviceStartingEnteredElapsedMs = SystemClock.elapsedRealtime()
+        armStartingStuckWatchdog(generation)
+    }
+
+    private fun clearStartingStuckWatchdog() {
+        startingStuckWatchdogJob?.cancel()
+        startingStuckWatchdogJob = null
+        serviceStartingEnteredElapsedMs = 0L
+    }
+
+    private fun armStartingStuckWatchdog(generation: Long) {
+        startingStuckWatchdogJob?.cancel()
+        startingStuckWatchdogJob = scope.launch(exceptionHandler) {
+            delay(BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS)
+            if (generation != serviceStartupGeneration) return@launch
+            if (servicePhase != ServiceLifecyclePhase.Starting) return@launch
+            maybeRelaunchStuckStartup(reason = "starting-watchdog")
+        }
+    }
+
+    private fun startingElapsedMsNow(): Long {
+        val entered = serviceStartingEnteredElapsedMs
+        if (entered <= 0L || servicePhase != ServiceLifecyclePhase.Starting) return 0L
+        return (SystemClock.elapsedRealtime() - entered).coerceAtLeast(0L)
+    }
+
+    /**
      * Late [ACTION_START] while companion [isRunning] is true normally skips the pipeline.
      * Idle-after-failure gets a full pipeline relaunch; Running without an engine gets a
      * light ensure-engine path so trips / TBox / overlays are not mid-session reset.
+     * Starting past [BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS] forces FullPipeline
+     * (generation + cancelAndJoin of the hung job — same races as a normal relaunch).
      */
     private fun maybeRelaunchStuckStartup(reason: String) {
         val hasEngine = automationEngine != null
+        val startingElapsedMs = startingElapsedMsNow()
         val mode = BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
             phase = servicePhase,
             hasAutomationEngine = hasEngine,
+            startingElapsedMs = startingElapsedMs,
         )
         when (mode) {
             StuckStartupRelaunchMode.None -> {
                 TboxRepository.addLog(
                     "DEBUG",
                     "Service",
-                    "Kickoff skipped ($reason): phase=$servicePhase engine=$hasEngine",
+                    "Kickoff skipped ($reason): phase=$servicePhase engine=$hasEngine" +
+                        if (servicePhase == ServiceLifecyclePhase.Starting) {
+                            " startingElapsedMs=$startingElapsedMs"
+                        } else {
+                            ""
+                        },
                 )
             }
             StuckStartupRelaunchMode.FullPipeline -> {
                 TboxRepository.addLog(
                     "INFO",
                     "Service",
-                    "Relaunch stuck startup full ($reason): phase=$servicePhase engine=$hasEngine",
+                    "Relaunch stuck startup full ($reason): phase=$servicePhase engine=$hasEngine" +
+                        if (servicePhase == ServiceLifecyclePhase.Starting) {
+                            " startingElapsedMs=$startingElapsedMs"
+                        } else {
+                            ""
+                        },
                 )
                 if (!isRunning) {
                     isRunning = true
@@ -7573,6 +7631,7 @@ class BackgroundService : Service() {
     }
 
     private fun cancelAllJobs() {
+        clearStartingStuckWatchdog()
         listOf(
             infraBootstrapJob,
             serviceStartupJob,
