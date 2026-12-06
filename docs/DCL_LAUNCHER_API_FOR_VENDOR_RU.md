@@ -173,7 +173,7 @@ Monitor со своей стороны добавит в `<queries>` authority D
 | `reason` | String | опционально: например `already_in_split` |
 | `screenMode` | String | опционально: фактический режим после вызова (`split` при keep-split) |
 
-**Keep-split (gist v1.3):** если уже активен VD split и повторный `launchApp` с `mode=app_area` касается пакета левой или правой панели — **не** переводить в single/`launch_single`. Вернуть `status=ok`, `ignored=true`, `reason=already_in_split`, `screenMode=split`. Monitor считает это успехом (не error / не raw fallback); даже если `status` когда-нибудь придёт без `ok`/`accepted`, флаги `ignored`+`already_in_split` всё равно трактуются как успешный no-op.
+**Keep-split (gist v1.3):** если уже активен VD split и повторный `launchApp` с `mode=app_area` касается пакета левой или правой панели — **не** переводить в single/`launch_single`. Вернуть `status=ok`, `ignored=true`, `reason=already_in_split`, `screenMode=split`. Monitor считает это успехом (не error / не raw fallback); если `status` когда-нибудь придёт без `ok`/`accepted`, но и не `error`, флаги `ignored`+`already_in_split` всё равно трактуются как успешный no-op. Явный `status=error` не маскируется keep-split флагами.
 
 **Коды ошибок (`errorCode`):**
 
