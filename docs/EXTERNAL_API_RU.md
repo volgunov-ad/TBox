@@ -342,8 +342,8 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   Monitor **1.2.10** публикует этот каталог одной APK (прыжок **17→20** для клиентов, если пропускали mid-day сборки);
   **19** — предыдущий запуск службы
   `minutes_since_previous_background_service_start` /
-  `previous_background_service_start_epoch_s` (`app`, опрос 5 с; минуты — elapsed на same-boot,
-  иначе wall-clock; epoch — wall-clock);
+  `previous_background_service_start_epoch_s` (`app`, опрос 5 с; минуты — elapsed на same-boot
+  по `BOOT_COUNT` / kernel `boot_id` / wall−elapsed, иначе wall-clock; epoch — wall-clock);
   **18** — аптайм `background_service_uptime_s` /
   `android_uptime_s` (целые секунды, `app`, опрос 1 с);
   **17** — запись атмосферной подсветки `atmo_light_*` и шкалы
