@@ -232,6 +232,50 @@ class PreviousBackgroundServiceStartSignalsTest {
     }
 
     @Test
+    fun recordSuccessfulStart_secondReadySameProcessKeepsPrevious() {
+        val t0 = 1_700_000_000_000L
+        val e0 = 10L * 60_000L
+        BackgroundServiceStartHistory.useInMemoryStoreForTests(
+            storedEpochMs = t0,
+            storedElapsedMs = e0,
+            storedBootId = 5L,
+            bootId = 5L,
+        )
+        val t1 = t0 + 40L * 60_000L
+        val e1 = e0 + 40L * 60_000L
+        BackgroundServiceStartHistory.recordSuccessfulStart(
+            context = null,
+            nowEpochMs = t1,
+            nowElapsedMs = e1,
+            bootId = 5L,
+        )
+        assertEquals(t0, BackgroundServiceStartHistory.previousStartEpochMs())
+
+        // Second Ready soon after (stuck relaunch / new engine): must not rotate to t1.
+        val t2 = t1 + 5_000L
+        val e2 = e1 + 5_000L
+        BackgroundServiceStartHistory.recordSuccessfulStart(
+            context = null,
+            nowEpochMs = t2,
+            nowElapsedMs = e2,
+            bootId = 5L,
+        )
+        assertEquals(t0, BackgroundServiceStartHistory.previousStartEpochMs())
+        assertEquals(
+            40.0,
+            BackgroundServiceStartHistory.minutesSincePreviousStart(
+                nowEpochMs = t2,
+                nowElapsedMs = e2,
+                bootId = 5L,
+            )!!,
+            0.0,
+        )
+        // Prefs still refresh to the latest Ready for the next process.
+        BackgroundServiceStartHistory.forgetSessionForTests()
+        assertEquals(t2, BackgroundServiceStartHistory.previousStartEpochMs())
+    }
+
+    @Test
     fun minutesFlow_emitsAgeWhenPreviousKnown() = runBlocking {
         BackgroundServiceStartHistory.useInMemoryStoreForTests(
             storedEpochMs = 1_000_000L,

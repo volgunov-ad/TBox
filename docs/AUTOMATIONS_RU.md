@@ -292,8 +292,9 @@ CPU и GPU — `Unavailable`. Нет зоны или нечитаемый фай
 `previous_background_service_start_epoch_s`) — только источник «Приложение», опрос раз в 5 с.
 «Запуск» = успешный Running фоновой службы после startup pipeline / ServiceReady.
 В prefs сохраняются wall-clock epoch, `elapsedRealtime` и id загрузки (`BOOT_COUNT` или
-wall-minus-elapsed); в текущей сессии «предыдущий» — это старт до текущего Ready (после Ready
-якорь не сдвигается на текущий).
+wall-minus-elapsed); в текущей сессии «предыдущий» — это старт до **первого** Ready в этом
+процессе (после Ready якорь не сдвигается на текущий и не переставляется при повторном Ready
+в том же процессе — иначе минуты «с предыдущего» стали бы ~0).
 `minutes_since_previous_background_service_start` — целые минуты возраста: в **той же** загрузке
 Android по `SystemClock.elapsedRealtime` (сдвиг NTP/пользовательских часов не меняет значение);
 после ребута (или у старых prefs только с epoch) — wall-clock дельта
