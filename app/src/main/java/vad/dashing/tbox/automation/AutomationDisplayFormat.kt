@@ -159,14 +159,24 @@ object AutomationDisplayFormat {
         is AutomationAction.IfThenElse ->
             ruEn("Если ${conditionSummary(action.condition)}", "If ${conditionSummary(action.condition)}")
         is AutomationAction.CanCommand -> {
-            val name = AutomationCanCatalog.get(action.bus, action.propertyId)?.label
-                ?: "CAN ${action.propertyId}"
+            val entry = AutomationCanCatalog.get(action.bus, action.propertyId)
+            val name = entry?.label ?: "CAN ${action.propertyId}"
             val op = when (action.operation) {
                 AutomationCanOperation.SET -> ruEn("установить", "set")
                 AutomationCanOperation.TOGGLE -> ruEn("переключить", "toggle")
                 AutomationCanOperation.TRUNK_PULSE -> ruEn("импульс багажника", "trunk pulse")
             }
-            "$name · $op"
+            val setValueLabel = when (action.operation) {
+                AutomationCanOperation.TOGGLE -> null
+                AutomationCanOperation.SET,
+                AutomationCanOperation.TRUNK_PULSE,
+                -> canCommandSetValueLabel(action, entry)
+            }
+            if (setValueLabel.isNullOrBlank()) {
+                "$name · $op"
+            } else {
+                "$name · $op · $setValueLabel"
+            }
         }
         is AutomationAction.LaunchApplication ->
             ruEn("Запустить ${action.packageName}", "Launch ${action.packageName}")
@@ -275,4 +285,16 @@ object AutomationDisplayFormat {
 
     private fun formatNumber(value: Double): String =
         if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+
+    /**
+     * Label for the target of SET / TRUNK_PULSE (e.g. drive-mode ECO/NOR/SPT).
+     * Uses the same [AutomationCanCatalogEntry.valueLabel] wording as the editor dropdown.
+     */
+    private fun canCommandSetValueLabel(
+        action: AutomationAction.CanCommand,
+        entry: AutomationCanCatalogEntry?,
+    ): String {
+        val displayValue = action.value
+        return entry?.valueLabel(displayValue) ?: displayValue.toString()
+    }
 }
