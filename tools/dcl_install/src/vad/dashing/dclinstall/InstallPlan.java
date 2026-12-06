@@ -243,6 +243,9 @@ final class InstallPlan {
         sh.append(" || echo WARN grant_rootsvc_read\n");
         sh.append("append_secure enabled_accessibility_services ").append(q(ROOTSVC_A11Y)).append("\n");
         sh.append("settings put secure accessibility_enabled 1 || echo WARN rootsvc_a11y\n");
+        // Explicit EnsureDaemon kick (also fired by MY_PACKAGE_REPLACED / a11y bind).
+        sh.append("am broadcast -a vad.dashing.rootsvc.ENSURE -p ").append(ROOTSVC);
+        sh.append(" || echo WARN rootsvc_ensure\n");
         appendUninstallUsb(sh, false);
     }
 
