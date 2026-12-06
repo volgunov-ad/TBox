@@ -31,8 +31,8 @@ android {
         applicationId = "vad.dashing.rootsvc"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.1.0"
+        versionCode = 9
+        versionName = "1.1.1"
     }
 
     buildTypes {

@@ -64,7 +64,6 @@ public final class ServiceMain {
 
     public static void main(String[] args) {
         hardenStateDir();
-        ServiceLog.open(RootSvcProtocol.LOG_PATH);
         LocalServerSocket server;
         try {
             server = new LocalServerSocket(RootSvcProtocol.SOCKET);

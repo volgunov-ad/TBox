@@ -292,6 +292,7 @@ object EnsureDaemon {
             append("  old=${'$'}(cat ").append(pidFile).append(")\n")
             append(killLiveSupervisorGroupShell())
             append("fi\n")
+            // ServiceLog is stderr-only; this redirect (same path as supervisor.sh) fills rootsvc.log.
             append("setsid /system/bin/sh \"${'$'}DIR/supervisor.sh\" >> ").append(log)
                 .append(" 2>&1 < /dev/null &\n")
             append("echo \"started ").append(nonce).append("\" > \"${'$'}MARK\"\n")

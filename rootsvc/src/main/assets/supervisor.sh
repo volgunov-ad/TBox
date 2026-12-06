@@ -2,6 +2,7 @@
 # Root supervisor for vad.dashing.rootsvc. Restarted by the watchdog via mb_daemon.
 DIR=/data/local/vad-rootsvc
 DEX=$DIR/rootsvc.dex
+# ServiceLog prints to stderr only; redirect keeps a file copy for on-device debug.
 LOG=$DIR/rootsvc.log
 STATE=$DIR/state
 PIDFILE=$DIR/supervisor.pid
