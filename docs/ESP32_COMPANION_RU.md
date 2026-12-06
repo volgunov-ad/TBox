@@ -28,7 +28,7 @@
 | `gpioEvent` | `ch`, `level`, `ms` | изменение входа |
 | `relay` | `mask`, `latched?`, `pulse?` | состояние реле. `mask` — то, что сейчас на выходе (защёлка или импульс). `latched` — удержанные биты, `pulse` — биты импульса (fw **0.14+**). ГУ строит следующую защёлку из `latched`, не из `mask` |
 | `bleBtn` | `mac`, `btn` (1…4), `act` (`press`/`double`/`triple`/`long`/`hold`), `bat`, `rssi`, `ms` | Shelly Blu / BTHome (fw **0.8+**); только allowlisted MAC |
-| `bleStatus` | `on`, `learn`, `macs[]`, `keyed[]`, `phones[]?`, `relays[]?`, `lastBat?`, `lastRssi?`, `lastMac?` | снимок BLE; `keyed` (fw **0.11+**) — пульты с ключом BTHome. `phones` (fw **0.10+**) — сопряжённые телефоны `{id,name}`; `relays` (fw **0.13+**) — сопряжённые BLE-реле `{id,name,online,mask}` (`mask` — последняя известная маска, `0` пока реле не прислало 0x31); в `phones` у реле приходит флаг `"r":1` |
+| `bleStatus` | `on`, `learn`, `macs[]`, `keyed[]`, `phones[]?`, `relays[]?`, `lastBat?`, `lastRssi?`, `lastMac?` | снимок BLE; `keyed` (fw **0.11+**) — пульты с ключом BTHome. `phones` (fw **0.10+**) — сопряжённые телефоны `{id,name}`; `relays` (fw **0.13+**) — сопряжённые BLE-реле `{id,name,online,mask}` (`mask` — последняя известная маска, `0` пока реле не прислало 0x31); в `phones` у реле приходит флаг `"r":1`. fw **0.14.2+**: после reboot ГУ длинный статус может уйти несколькими NDJSON-строками (macs → phones → relays); ГУ сливает по наличию ключей. На `hello` сначала `relay`/`gpio`, потом `bleStatus`; при обрезке CDC — retry |
 | `bleSeen` | `mac`, `rssi`, `ms` | кандидат во время learn |
 | `bleAck` | `phase`=`set`/`learnBegin`/`learnEnd`/`allow`/`forget`/`key`/`phoneLearnBegin`/`phoneLearnEnd`/`phoneAllow`/`phoneDeny`/`phoneForget`/`relayDevSet`, `ok`, `err?`, `req?` | подтверждения BLE; `phone*` (fw **0.10+**) — телефонный канал, `relayDevSet` (fw **0.13+**) — команда BLE-реле (`err`=`no relay`, если id не найден или реле нет). `req` (fw **0.14+**) — эхо номера из `relayDevSet`, чтобы ack не пересёкся с другой командой |
 | `relayDev` | `id`, `mask`, `flags`, `uptime` | отчёт BLE-реле (fw **0.13+**): маска замкнутых каналов; `flags` bit0=applied (ответ на команду), bit1=restored (восстановлено после загрузки), bit2=pulse (идёт импульс), bit3=self-opened (реле разомкнулось само: лимит времени или потеря связи, fw **0.14+**); `uptime` — секунды (mod 65536). Реле шлёт 0x31 после команды и как keepalive каждые ~12 с. Повтор того же `gen` в 0x30 эхоируется и не исполняется. После перезагрузки компаньон берёт `gen` из первого 0x31 |
@@ -47,7 +47,7 @@
 
 | `t` | Поля | Смысл |
 |-----|------|--------|
-| `hello` | — | запрос caps. В ответ компаньон шлёт `hello`, `bleStatus`, текущие `relay` и `gpio`, чтобы перезапуск ГУ не начинал маску реле с нуля |
+| `hello` | — | запрос caps. В ответ компаньон шлёт `hello`, текущие `relay` и `gpio`, затем `bleStatus` (fw **0.14.2+**: порядок и чанки, чтобы CDC не обрезал длинный статус после reboot ГУ) |
 | `relaySet` | `mask` | установить реле (бит = канал) |
 | `um980Cmd` | `cmd` | ASCII-команда Unicore без `\r\n` (fw дописывает) |
 | `um980Baud` | `baud` | скорость ESP↔UM980; сохраняется в NVS компаньона |

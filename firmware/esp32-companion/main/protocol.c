@@ -9,6 +9,7 @@
 #include "bthome_crypt.h"
 #include "wifi_router.h"
 #include "esp_crc.h"
+#include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -21,6 +22,10 @@
 #include "tinyusb.h"
 #include "tusb_cdc_acm.h"
 #include "um980_uart.h"
+
+static const char *TAG = "esp_proto";
+
+static bool ble_status_send_once(void);
 
 static char s_line[512];
 static size_t s_line_len;
@@ -98,12 +103,19 @@ static void cdc_tx_unlock(void)
  * pdMS_TO_TICKS(1) is 0 and a delay loop would give up after a few microseconds.
  */
 #define CDC_TX_STALL_US (300 * 1000)
+/* bleStatus can be several KB after hello; HU reboot often drains CDC slowly. */
+#define CDC_TX_STALL_BLE_STATUS_US (2000 * 1000)
+#define BLE_STATUS_RETRY_MAX 3
+#define BLE_STATUS_RETRY_GAP_MS 200u
 
 static bool s_cdc_tx_stalled;
 /* The previous text line was cut mid-way; the host must see a '\n' before the next one. */
 static bool s_cdc_tx_line_cut;
+/* Deferred bleStatus resend when CDC cut the line after hello / a large status. */
+static uint8_t s_ble_status_retries_left;
+static uint32_t s_ble_status_retry_at_ms;
 
-static size_t cdc_write_locked(const uint8_t *data, size_t len)
+static size_t cdc_write_locked_budget(const uint8_t *data, size_t len, int64_t stall_us)
 {
     size_t off = 0;
     const int64_t start_us = esp_timer_get_time();
@@ -111,10 +123,15 @@ static size_t cdc_write_locked(const uint8_t *data, size_t len)
         uint32_t avail = tud_cdc_write_available();
         if (avail == 0) {
             tud_cdc_write_flush();
-            if (s_cdc_tx_stalled || esp_timer_get_time() - start_us >= CDC_TX_STALL_US) {
+            /* A prior short-message stall must not zero-wait a long bleStatus retry. */
+            if (esp_timer_get_time() - start_us >= stall_us) {
                 s_cdc_tx_stalled = true;
                 break;
             }
+            if (s_cdc_tx_stalled && stall_us <= CDC_TX_STALL_US) {
+                break;
+            }
+            s_cdc_tx_stalled = false;
             vTaskDelay(1);
             continue;
         }
@@ -130,28 +147,43 @@ static size_t cdc_write_locked(const uint8_t *data, size_t len)
     return off;
 }
 
-static void cdc_write_str(const char *s)
+static size_t cdc_write_locked(const uint8_t *data, size_t len)
+{
+    return cdc_write_locked_budget(data, len, CDC_TX_STALL_US);
+}
+
+/** true when the whole NDJSON line (including '\\n') reached the CDC FIFO. */
+static bool cdc_write_str_budget(const char *s, int64_t stall_us)
 {
     // Prefer DTR-connected, but some Android USB hosts never assert DTR even
     // after a successful SET_CONTROL_LINE_STATE — still TX when USB is ready.
     if (!tud_ready() || !s) {
-        return;
+        return false;
     }
+    bool complete = false;
     cdc_tx_lock();
     if (s_cdc_tx_line_cut) {
         /* Terminate the broken line so the host drops it instead of gluing it to this one. */
-        if (cdc_write_locked((const uint8_t *)"\n", 1) == 1) {
+        if (cdc_write_locked_budget((const uint8_t *)"\n", 1, stall_us) == 1) {
             s_cdc_tx_line_cut = false;
         }
     }
     if (!s_cdc_tx_line_cut) {
         size_t len = strlen(s);
-        size_t sent = cdc_write_locked((const uint8_t *)s, len);
-        if (sent > 0 && sent < len) {
+        size_t sent = cdc_write_locked_budget((const uint8_t *)s, len, stall_us);
+        if (sent == len) {
+            complete = true;
+        } else if (sent > 0) {
             s_cdc_tx_line_cut = true;
         }
     }
     cdc_tx_unlock();
+    return complete;
+}
+
+static void cdc_write_str(const char *s)
+{
+    (void)cdc_write_str_budget(s, CDC_TX_STALL_US);
 }
 
 static void json_escape_append(char *dst, size_t dst_sz, size_t *pos, const char *src)
@@ -297,6 +329,24 @@ void protocol_poll(uint32_t now_ms)
         s_line_len = 0;
         s_bin_rx_ms = 0;
         protocol_send_um980_bridge_ack("end", false, "timeout");
+    }
+    if (s_ble_status_retries_left > 0 &&
+        !protocol_ota_active() &&
+        (int32_t)(now_ms - s_ble_status_retry_at_ms) >= 0) {
+        s_ble_status_retries_left--;
+        if (ble_status_send_once()) {
+            ESP_LOGI(TAG, "bleStatus retry ok");
+            s_ble_status_retries_left = 0;
+        } else if (s_ble_status_retries_left > 0) {
+            ESP_LOGW(TAG, "bleStatus retry cut, %u left",
+                     (unsigned)s_ble_status_retries_left);
+            s_ble_status_retry_at_ms = now_ms + BLE_STATUS_RETRY_GAP_MS;
+            if (s_ble_status_retry_at_ms == 0) {
+                s_ble_status_retry_at_ms = 1;
+            }
+        } else {
+            ESP_LOGW(TAG, "bleStatus retries exhausted");
+        }
     }
 }
 
@@ -538,7 +588,16 @@ void protocol_send_ble_btn(const char *mac, int btn, const char *act,
     cdc_write_str(buf);
 }
 
-void protocol_send_ble_status(void)
+/**
+ * Build and send one bleStatus NDJSON line.
+ * Returns true when the full line left the CDC FIFO (host can parse it).
+ *
+ * Large status is split into three complete lines so each fits a drained HU
+ * CDC window after reboot: (1) on/learn/macs/keyed, (2) phones, (3) relays.
+ * Monitor merges partial bleStatus by key presence (fw 0.14.2+ / TBM 10046+);
+ * older apps that only see line (1) still get buttons; phones/relays follow.
+ */
+static bool ble_status_send_once(void)
 {
     char macs[ESP_COMPANION_BLE_MAX_MACS][18];
     char macs_json[512];
@@ -553,51 +612,95 @@ void protocol_send_ble_status(void)
     char *phones_json = malloc(2048);
     /* Relay boards go in their own array; 20 entries with names fit ~2.1 KB. */
     char *relay_json = ble_phone_relay_count() > 0 ? malloc(2304) : NULL;
-    size_t buf_cap = 3400 + (relay_json ? 2320 : 0);
-    char *buf = malloc(buf_cap);
-    if (!phones_json || !buf) {
+    /* Core line stays under ~1.5 KB; phones/relays each get their own line. */
+    char *core = malloc(1600);
+    char *phones_line = malloc(2200);
+    char *relays_line = relay_json ? malloc(2500) : NULL;
+    if (!phones_json || !core || !phones_line) {
         free(phones_json);
         free(relay_json);
-        free(buf);
-        return;
+        free(core);
+        free(phones_line);
+        free(relays_line);
+        return false;
     }
     ble_phone_write_json(phones_json, 2048);
     if (relay_json) {
         ble_phone_relay_json(relay_json, 2304);
     }
     const char *relays = relay_json ? relay_json : "[]";
+
     if (last_mac[0]) {
-        snprintf(buf, buf_cap,
+        snprintf(core, 1600,
                  "{\"v\":1,\"t\":\"bleStatus\",\"on\":%s,\"learn\":%s,\"phoneLearn\":%s,\"macs\":%s,"
-                 "\"keyed\":%s,\"phones\":%s,\"relays\":%s,\"lastBat\":%d,\"lastRssi\":%d,\"lastMac\":\"%s\"}\n",
+                 "\"keyed\":%s,\"lastBat\":%d,\"lastRssi\":%d,\"lastMac\":\"%s\"}\n",
                  ble_btn_is_on() ? "true" : "false",
                  ble_btn_is_learn() ? "true" : "false",
                  ble_phone_is_learn() ? "true" : "false",
                  macs_json,
                  keyed_json,
-                 phones_json,
-                 relays,
                  ble_btn_last_bat(),
                  ble_btn_last_rssi(),
                  last_mac);
     } else {
-        snprintf(buf, buf_cap,
+        snprintf(core, 1600,
                  "{\"v\":1,\"t\":\"bleStatus\",\"on\":%s,\"learn\":%s,\"phoneLearn\":%s,\"macs\":%s,"
-                 "\"keyed\":%s,\"phones\":%s,\"relays\":%s,\"lastBat\":%d,\"lastRssi\":%d}\n",
+                 "\"keyed\":%s,\"lastBat\":%d,\"lastRssi\":%d}\n",
                  ble_btn_is_on() ? "true" : "false",
                  ble_btn_is_learn() ? "true" : "false",
                  ble_phone_is_learn() ? "true" : "false",
                  macs_json,
                  keyed_json,
-                 phones_json,
-                 relays,
                  ble_btn_last_bat(),
                  ble_btn_last_rssi());
     }
-    cdc_write_str(buf);
+    snprintf(phones_line, 2200,
+             "{\"v\":1,\"t\":\"bleStatus\",\"phones\":%s}\n", phones_json);
+    if (relays_line) {
+        snprintf(relays_line, 2500,
+                 "{\"v\":1,\"t\":\"bleStatus\",\"relays\":%s}\n", relays);
+    }
+
+    /* Give a previously stalled short write a chance to recover before the big lines. */
+    s_cdc_tx_stalled = false;
+    bool ok = cdc_write_str_budget(core, CDC_TX_STALL_BLE_STATUS_US);
+    if (ok) {
+        ok = cdc_write_str_budget(phones_line, CDC_TX_STALL_BLE_STATUS_US);
+    }
+    if (ok && relays_line) {
+        ok = cdc_write_str_budget(relays_line, CDC_TX_STALL_BLE_STATUS_US);
+    } else if (ok && !relays_line) {
+        /* No relay boards: still publish an empty relays array so the host clears stale rows. */
+        ok = cdc_write_str_budget("{\"v\":1,\"t\":\"bleStatus\",\"relays\":[]}\n",
+                                  CDC_TX_STALL_BLE_STATUS_US);
+    }
+
     free(phones_json);
     free(relay_json);
-    free(buf);
+    free(core);
+    free(phones_line);
+    free(relays_line);
+    return ok;
+}
+
+static void ble_status_schedule_retry(uint32_t now_ms)
+{
+    s_ble_status_retries_left = BLE_STATUS_RETRY_MAX;
+    s_ble_status_retry_at_ms = now_ms + BLE_STATUS_RETRY_GAP_MS;
+    if (s_ble_status_retry_at_ms == 0) {
+        s_ble_status_retry_at_ms = 1;
+    }
+}
+
+void protocol_send_ble_status(void)
+{
+    if (protocol_ota_active()) return;
+    if (ble_status_send_once()) {
+        s_ble_status_retries_left = 0;
+        return;
+    }
+    ESP_LOGW(TAG, "bleStatus CDC cut — scheduling retry");
+    ble_status_schedule_retry(mono_ms());
 }
 
 void protocol_send_ble_seen(const char *mac, int rssi, uint32_t ms)
@@ -1341,12 +1444,12 @@ static void handle_line(const char *line)
     if (line_is(line, "hello")) {
         mark_app_valid();
         protocol_send_hello();
-        /* hello has no phone list or pairing state; a restarted host needs both. */
-        protocol_send_ble_status();
-        /* A Monitor restart does not re-enumerate USB, so the tud_ready edge
-         * already went out. Send the wired state with the reply. */
+        /* Small wired snapshots first so the HU keeps link liveness even if the
+         * large bleStatus burst is CDC-cut after reboot. */
         protocol_send_relay(gpio_io_get_relays(), gpio_io_latched(), gpio_io_pulse_mask());
         protocol_send_gpio(gpio_io_read_inputs(), mono_ms());
+        /* hello has no phone list or pairing state; a restarted host needs both. */
+        protocol_send_ble_status();
         return;
     }
     if (line_is(line, "otaBegin")) {

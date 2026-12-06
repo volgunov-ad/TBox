@@ -86,7 +86,8 @@ class EspCompanionManager(
         private const val UM980_ENSURE_SIGNALGROUP_NONE = 0
         private const val UM980_BAUD_SETTLE_MS = 400L
         /** A lost hello reply leaves board info (UM980, BLE, CAN) empty until the next link. */
-        private const val HELLO_RETRY_MS = 3_000L
+        /** Shared by blank-fw hello retry and missing-bleStatus refresh. */
+        private const val HELLO_RETRY_MS = 2_000L
         /** Firmware closes the window itself; this covers a lost closing bleStatus. */
         private const val PHONE_LEARN_GRACE_MS = 5_000L
         /** All paired BLE relays quiet this long while the link is healthy → reboot companion. */
@@ -174,6 +175,17 @@ class EspCompanionManager(
         Log.i(TAG, "starting companion USB session")
         TboxRepository.addLog("INFO", "Companion", "USB session starting")
         bleRelayRebootsThisSession = 0
+        // HU reboot kills the process: soft-clear cannot help an empty RAM roster.
+        // Show last known phones/relays/buttons until a live bleStatus (or relayDev) arrives.
+        val cachedRoster = EspBleRosterStore.load(context)
+        if (!cachedRoster.isEmpty) {
+            EspCompanionRepository.restoreBleRoster(cachedRoster)
+            Log.i(
+                TAG,
+                "restored BLE roster from disk macs=${cachedRoster.macs.size} " +
+                    "phones=${cachedRoster.phones.size} relays=${cachedRoster.relays.size}",
+            )
+        }
         session = EspUsbSerialSession(
             context = context,
             onLine = { line ->
@@ -185,7 +197,12 @@ class EspCompanionManager(
             },
             onConnectionChanged = { connected ->
                 val was = EspCompanionRepository.connected.value
-                EspCompanionRepository.updateConnected(connected)
+                // USB drops / force-reopen after reboot must not wipe BLE UI. Full clear is
+                // only [stop] (user toggled companion off / service teardown).
+                EspCompanionRepository.updateConnected(
+                    connected,
+                    clearBleRoster = false,
+                )
                 if (was != connected) {
                     Log.i(TAG, if (connected) "USB connected" else "USB disconnected")
                     TboxRepository.addLog(
@@ -256,7 +273,13 @@ class EspCompanionManager(
                     now - lastHelloRetryMs >= HELLO_RETRY_MS
                 ) {
                     lastHelloRetryMs = now
-                    Log.i(TAG, "bleStatus missing after hello — requesting hello refresh")
+                    EspCompanionRepository.noteBleStatusRefreshAttempt()
+                    val attempt = EspCompanionRepository.bleStatusRefreshAttemptCount()
+                    Log.i(
+                        TAG,
+                        "bleStatus missing after hello — requesting hello refresh " +
+                            "($attempt/$BLE_STATUS_REFRESH_MAX_ATTEMPTS)",
+                    )
                     requestHello()
                 }
                 val learnDeadline = phoneLearnDeadlineMs.get()
@@ -310,7 +333,8 @@ class EspCompanionManager(
         canLightDecoder.reset()
         EspCompanionRepository.updateCanLightActive(false)
         EspCompanionRepository.finishUm980ConfigBusy()
-        EspCompanionRepository.updateConnected(false)
+        // After soft USB drops, connected may already be false — still wipe RAM roster.
+        EspCompanionRepository.updateConnected(false, clearBleRoster = true)
     }
 
     fun setRelayMask(mask: Int) {
@@ -1570,7 +1594,11 @@ class EspCompanionManager(
                 Log.i(
                     TAG,
                     "bleStatus on=${msg.on} macs=${msg.macs.size} phones=${msg.phones.size} " +
-                        "relays=${msg.relays.size} learn=${msg.learn}",
+                        "relays=${msg.relays.size} learn=${msg.learn} " +
+                        "keys=${if (msg.hasOn) "on" else ""}" +
+                        "${if (msg.hasMacs) "+macs" else ""}" +
+                        "${if (msg.hasPhones) "+phones" else ""}" +
+                        "${if (msg.hasRelays) "+relays" else ""}",
                 )
                 EspCompanionRepository.applyBleStatus(
                     on = msg.on,
@@ -1583,6 +1611,13 @@ class EspCompanionManager(
                     phones = msg.phones,
                     keyed = msg.keyed,
                     relays = msg.relays,
+                    hasOn = msg.hasOn,
+                    hasLearn = msg.hasLearn,
+                    hasPhoneLearn = msg.hasPhoneLearn,
+                    hasMacs = msg.hasMacs,
+                    hasKeyed = msg.hasKeyed,
+                    hasPhones = msg.hasPhones,
+                    hasRelays = msg.hasRelays,
                 )
             }
             is EspMessage.PhonePair -> {
