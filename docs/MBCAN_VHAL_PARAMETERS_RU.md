@@ -627,8 +627,8 @@ UI ограничителя (раздел автонастроек «Огран�
 
 | Платформа + наименование | Параметр чтения | Параметр записи | Сырые значения записи | Push / Pull |
 |--------------------------|-----------------|-----------------|----------------------|-------------|
-| **Android 9** — Перезагрузка ГУ | — | **74** `eSYSTEM_REBOOT` (fallback) | **1** (`SYSTEM_REBOOT_VALUE`) | Сначала rootsvc `power.reboot` (`svc power reboot`); mbCAN — если rootsvc недоступен. Перед командой — `backupAll` + пауза/`sync` (`adb/HuReboot`). Без pull |
-| **Android 10** — Перезагрузка ГУ | — | — (не VHAL) | — | localhost ADB: `su 0 svc power reboot` (`adb/HuReboot` → `HuRebootAdb`); перед командой — `backupAll` + пауза/`sync`. См. [HEAD_UNITS_DEVICE_NOTES_RU.md](HEAD_UNITS_DEVICE_NOTES_RU.md) |
+| **Android 9** — Перезагрузка ГУ | — | **74** `eSYSTEM_REBOOT` (fallback) | **1** (`SYSTEM_REBOOT_VALUE`) | Сначала rootsvc `power.reboot` (`svc power reboot`); mbCAN — если rootsvc недоступен. Перед командой — `backupAll` + reboot-flush marker + fsync + пауза/`sync` (`adb/HuReboot`); boot heal из `.bak` при silent rollback. Без pull |
+| **Android 10** — Перезагрузка ГУ | — | — (не VHAL) | — | localhost ADB: `su 0 svc power reboot` (`adb/HuReboot` → `HuRebootAdb`); перед командой — `backupAll` + reboot-flush marker + fsync + пауза/`sync`. См. [HEAD_UNITS_DEVICE_NOTES_RU.md](HEAD_UNITS_DEVICE_NOTES_RU.md) |
 
 ---
 

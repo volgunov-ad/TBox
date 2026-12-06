@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import vad.dashing.tbox.cacerts.HuCaCertsClient
 import vad.dashing.tbox.dexopt.AppDexoptCompiler
 import vad.dashing.tbox.huaudio.HuUsbAudioPolicyClient
@@ -23,6 +24,15 @@ class TboxApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContextHolder.init(this)
+        // Before any Preferences DataStore open: undo silent main rollback using a fresher
+        // `.bak` (esp. after TBM HU reboot flush). Must stay synchronous and ahead of
+        // SettingsManager / appData flows below.
+        try {
+            runBlocking {
+                DataStoreBackupManager.healSilentRollbackIfNeeded(filesDir)
+            }
+        } catch (_: Exception) {
+        }
         DataStoreBackupManager.startPeriodicBackup(applicationScope)
         // Keep launchable-app pickers in sync when packages are installed/removed while
         // TBox Monitor stays alive (otherwise the in-process icon list stays stale until restart).
