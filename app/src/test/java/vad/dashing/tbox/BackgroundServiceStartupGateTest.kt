@@ -56,6 +56,8 @@ class BackgroundServiceStartupGateTest {
 
     @Test
     fun runningWithoutEngineUsesEnsureEngineOnly() {
+        // Ensure-engine restores sticky Ready without a live ServiceReady system-event edge
+        // (see AutomationServiceReadyEffects / notifyEngineRestoredAfterEnsure).
         assertEquals(
             StuckStartupRelaunchMode.EnsureEngineOnly,
             BackgroundServiceStartupGate.resolveStuckStartupRelaunch(

@@ -2755,8 +2755,9 @@ class BackgroundService : Service() {
     }
 
     /**
-     * Running without [automationEngine]: spin up the engine and emit ServiceReady without
-     * resetting trip state, reconnecting TBox, or rebuilding overlays.
+     * Running without [automationEngine]: spin up the engine with sticky Ready (no live
+     * BACKGROUND_SERVICE_STARTED edge) without resetting trip state, reconnecting TBox, or
+     * rebuilding overlays. Real ServiceReady still comes only from the full startup pipeline.
      */
     private fun launchEnsureAutomationEngine() {
         val previousStartup = serviceStartupJob
@@ -2820,12 +2821,13 @@ class BackgroundService : Service() {
                     widgetButtonBindingCoordinator =
                         WidgetButtonBindingCoordinator(scope).also { it.start() }
                 }
-                newEngine.notifyBackgroundServiceStarted()
+                // Sticky Ready only — do not re-fire BACKGROUND_SERVICE_STARTED mid-session.
+                newEngine.notifyEngineRestoredAfterEnsure()
                 candidateEngine = null
                 TboxRepository.addLog(
                     "INFO",
                     "Service",
-                    "Ensured automation engine + ServiceReady without full pipeline",
+                    "Ensured automation engine (sticky Ready, no ServiceReady edge)",
                 )
             } catch (e: CancellationException) {
                 candidateEngine?.stop()
