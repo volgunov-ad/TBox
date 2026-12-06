@@ -404,13 +404,83 @@ fun formatAutomationLastRunTrace(trace: AutomationLastRunTrace): String = buildS
     }
 }
 
-/** Keep only the last [max] wait samples, preferring the first + evenly spaced later ones. */
+/**
+ * O(1)-memory collector for condition-wait log samples: keeps the first check and the
+ * latest check only (matches last-run UX first / … / last from [ellipsizeAutomationCheckSequence]).
+ *
+ * Intermediate ticks update timing/ready for the eventual last sample without allocating
+ * more entries; [snapshots] materializes the last summary once at the end of the wait.
+ */
+class AutomationWaitSampleBuffer {
+    private var first: AutomationLastRunWaitSample? = null
+    private var lastElapsedMs: Long = 0L
+    private var lastReady: Boolean = false
+    private var seen: Int = 0
+
+    /** Number of [record] calls so far (may be >> [size]). */
+    val seenCount: Int get() = seen
+
+    /** Bound size of retained samples (0, 1, or 2). */
+    val size: Int
+        get() = when {
+            first == null -> 0
+            seen <= 1 -> 1
+            else -> 2
+        }
+
+    /**
+     * Record one readiness tick. [firstSummary] is evaluated only for the first tick;
+     * later ticks store elapsed/ready only until [snapshots].
+     */
+    fun record(
+        elapsedFromWaitStartMs: Long,
+        ready: Boolean,
+        firstSummary: () -> String,
+    ) {
+        seen += 1
+        if (first == null) {
+            first = AutomationLastRunWaitSample(
+                elapsedFromWaitStartMs = elapsedFromWaitStartMs,
+                summary = firstSummary(),
+                ready = ready,
+            )
+            return
+        }
+        lastElapsedMs = elapsedFromWaitStartMs
+        lastReady = ready
+    }
+
+    /**
+     * Build the retained sample list. [lastSummary] runs at most once, and only when more
+     * than one tick was recorded.
+     */
+    fun snapshots(lastSummary: () -> String): List<AutomationLastRunWaitSample> {
+        val firstSample = first ?: return emptyList()
+        if (seen <= 1) return listOf(firstSample)
+        return listOf(
+            firstSample,
+            AutomationLastRunWaitSample(
+                elapsedFromWaitStartMs = lastElapsedMs,
+                summary = lastSummary(),
+                ready = lastReady,
+            ),
+        )
+    }
+}
+
+/**
+ * Keep at most [max] wait samples for persistence / legacy callers.
+ * Prefer first + last when [max] is 2 (last-run UX); otherwise first + evenly spaced later ones.
+ */
 fun filterAutomationWaitSamples(
     samples: List<AutomationLastRunWaitSample>,
     max: Int = AutomationLastRunTraceLimits.MAX_WAIT_SAMPLES,
 ): List<AutomationLastRunWaitSample> {
     if (samples.size <= max || max <= 0) return samples
     if (max == 1) return listOf(samples.last())
+    if (max == 2) {
+        return listOf(samples.first(), samples.last())
+    }
     val result = ArrayList<AutomationLastRunWaitSample>(max)
     result += samples.first()
     val remaining = max - 1

@@ -80,6 +80,79 @@ class AutomationLastRunTraceTest {
     }
 
     @Test
+    fun filterWaitSamples_maxTwoKeepsFirstAndLastOnly() {
+        val samples = (0 until 50).map { i ->
+            AutomationLastRunWaitSample(
+                elapsedFromWaitStartMs = i * 100L,
+                summary = "s$i",
+                ready = i == 49,
+            )
+        }
+        val filtered = filterAutomationWaitSamples(samples, max = 2)
+        assertEquals(2, filtered.size)
+        assertEquals(0L, filtered.first().elapsedFromWaitStartMs)
+        assertEquals("s0", filtered.first().summary)
+        assertEquals(4_900L, filtered.last().elapsedFromWaitStartMs)
+        assertEquals("s49", filtered.last().summary)
+        assertTrue(filtered.last().ready)
+    }
+
+    @Test
+    fun waitSampleBuffer_staysBoundedAcrossLongWait() {
+        val buffer = AutomationWaitSampleBuffer()
+        var firstCaptures = 0
+        var lastCaptures = 0
+        // Simulate ~24h / 250ms ticks without allocating unbounded samples.
+        val ticks = 86_400_000L / 250L
+        for (i in 0 until ticks) {
+            buffer.record(
+                elapsedFromWaitStartMs = i * 250L,
+                ready = false,
+                firstSummary = {
+                    firstCaptures += 1
+                    "first"
+                },
+            )
+        }
+        assertEquals(ticks.toInt(), buffer.seenCount)
+        assertEquals(2, buffer.size)
+        assertEquals(1, firstCaptures)
+        val snapshots = buffer.snapshots {
+            lastCaptures += 1
+            "last"
+        }
+        assertEquals(1, lastCaptures)
+        assertEquals(2, snapshots.size)
+        assertEquals(0L, snapshots.first().elapsedFromWaitStartMs)
+        assertEquals("first", snapshots.first().summary)
+        assertEquals((ticks - 1) * 250L, snapshots.last().elapsedFromWaitStartMs)
+        assertEquals("last", snapshots.last().summary)
+        assertFalse(snapshots.last().ready)
+    }
+
+    @Test
+    fun waitSampleBuffer_singleTickKeepsOneSample() {
+        val buffer = AutomationWaitSampleBuffer()
+        buffer.record(elapsedFromWaitStartMs = 0L, ready = true) { "ready now" }
+        val snapshots = buffer.snapshots {
+            error("last summary must not run for a single tick")
+        }
+        assertEquals(1, buffer.seenCount)
+        assertEquals(1, buffer.size)
+        assertEquals(1, snapshots.size)
+        assertEquals("ready now", snapshots.single().summary)
+        assertTrue(snapshots.single().ready)
+    }
+
+    @Test
+    fun waitSampleBuffer_emptyUntilRecorded() {
+        val buffer = AutomationWaitSampleBuffer()
+        assertEquals(0, buffer.size)
+        assertEquals(0, buffer.seenCount)
+        assertTrue(buffer.snapshots { error("unused") }.isEmpty())
+    }
+
+    @Test
     fun capture_recordsFiredAndOtherTriggersAndFailedCondition() {
         val definition = AutomationDefinition(
             id = "auto-1",
