@@ -234,7 +234,10 @@ class EspCompanionManager(
                     // Reopen only our Espressif CDC handle — do not leave a half-dead
                     // "already open" session that blocks tryConnect.
                     Log.w(TAG, "link quiet >${EspCompanionProtocol.HEARTBEAT_TIMEOUT_MS}ms (force reopen)")
-                    EspCompanionRepository.updateConnected(false)
+                    // Keep BLE/phone/relay StateFlows: a truncated bleStatus after hello often
+                    // trips this reopen, and wiping the roster leaves Settings empty until the
+                    // next full bleStatus (user workaround: toggle «Подключаться к компаньону»).
+                    EspCompanionRepository.updateConnected(false, clearBleRoster = false)
                     optionalNmeaEnableSentForLink = false
                     EspCompanionRepository.updateLastError("ESP link timeout")
                     TboxRepository.addLog("WARN", "Companion", "USB link timeout — reopening")
@@ -247,6 +250,13 @@ class EspCompanionManager(
                     now - lastHelloRetryMs >= HELLO_RETRY_MS
                 ) {
                     lastHelloRetryMs = now
+                    requestHello()
+                }
+                if (EspCompanionRepository.needsBleStatusRefresh(now) &&
+                    now - lastHelloRetryMs >= HELLO_RETRY_MS
+                ) {
+                    lastHelloRetryMs = now
+                    Log.i(TAG, "bleStatus missing after hello — requesting hello refresh")
                     requestHello()
                 }
                 val learnDeadline = phoneLearnDeadlineMs.get()
@@ -1383,6 +1393,9 @@ class EspCompanionManager(
                 EspCompanionRepository.updateHeartbeat(0L)
                 EspCompanionRepository.updateConnected(true)
                 EspCompanionRepository.updateLastError(null)
+                if (msg.ble) {
+                    EspCompanionRepository.markBleStatusNeeded()
+                }
                 if (msg.um980) {
                     maybeSendOptionalNmeaEnableCommands()
                 }
@@ -1554,6 +1567,11 @@ class EspCompanionManager(
                 Log.i(TAG, "bleBtn mac=${msg.mac} btn=${msg.btn} act=${msg.act} bat=${msg.bat}")
             }
             is EspMessage.BleStatus -> {
+                Log.i(
+                    TAG,
+                    "bleStatus on=${msg.on} macs=${msg.macs.size} phones=${msg.phones.size} " +
+                        "relays=${msg.relays.size} learn=${msg.learn}",
+                )
                 EspCompanionRepository.applyBleStatus(
                     on = msg.on,
                     learn = msg.learn,

@@ -91,6 +91,59 @@ class EspCompanionRepositoryBleTest {
     }
 
     @Test
+    fun softDisconnect_keepsBleRosterUntilFullClear() {
+        EspCompanionRepository.updateConnected(true)
+        EspCompanionRepository.updateDeviceInfo(
+            EspDeviceInfo(ble = true, bleOn = true, bleMacs = listOf("aa:bb:cc:dd:ee:01")),
+        )
+        EspCompanionRepository.applyBleStatus(
+            on = true,
+            learn = false,
+            macs = listOf("aa:bb:cc:dd:ee:01"),
+            phones = listOf(EspPhoneDevice(id = "c3aa1f4d", name = "Redmi")),
+            relays = listOf(
+                EspRelayDevice(id = "cede0b7a", name = "Relay-0B7A", online = true, mask = 1),
+            ),
+        )
+        EspCompanionRepository.updateConnected(false, clearBleRoster = false)
+        assertFalse(EspCompanionRepository.connected.value)
+        assertTrue(EspCompanionRepository.bleOn.value)
+        assertEquals(listOf("aa:bb:cc:dd:ee:01"), EspCompanionRepository.bleMacs.value)
+        assertEquals(1, EspCompanionRepository.phones.value.size)
+        assertEquals(1, EspCompanionRepository.bleRelays.value.size)
+        assertEquals("cede0b7a", EspCompanionRepository.bleRelays.value[0].id)
+
+        // Full clear runs on the connected→disconnected edge (stop / real unplug).
+        EspCompanionRepository.updateConnected(true)
+        EspCompanionRepository.updateConnected(false, clearBleRoster = true)
+        assertFalse(EspCompanionRepository.bleOn.value)
+        assertTrue(EspCompanionRepository.bleMacs.value.isEmpty())
+        assertTrue(EspCompanionRepository.phones.value.isEmpty())
+        assertTrue(EspCompanionRepository.bleRelays.value.isEmpty())
+    }
+
+    @Test
+    fun needsBleStatusRefresh_afterHelloWithoutStatus() {
+        EspCompanionRepository.updateConnected(true)
+        EspCompanionRepository.updateDeviceInfo(EspDeviceInfo(ble = true, bleOn = true))
+        EspCompanionRepository.markBleStatusNeeded()
+        assertFalse(
+            EspCompanionRepository.needsBleStatusRefresh(System.currentTimeMillis()),
+        )
+        assertTrue(
+            EspCompanionRepository.needsBleStatusRefresh(
+                System.currentTimeMillis() + BLE_STATUS_REFRESH_AFTER_MS + 1,
+            ),
+        )
+        EspCompanionRepository.applyBleStatus(on = true, learn = false, macs = emptyList())
+        assertFalse(
+            EspCompanionRepository.needsBleStatusRefresh(
+                System.currentTimeMillis() + BLE_STATUS_REFRESH_AFTER_MS + 1,
+            ),
+        )
+    }
+
+    @Test
     fun finishOta_successIncrementsEpochAndClearResetsProgress() {
         val before = EspCompanionRepository.otaSuccessEpoch.value
         EspCompanionRepository.beginOta()
