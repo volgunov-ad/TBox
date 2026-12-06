@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `rootsvc-<versionName>-<debug|release>.apk`.
 
+1.1.1
+1. `ServiceLog` пишет только в stderr; прямой open/rotate файла `/data/local/vad-rootsvc/rootsvc.log` убран (файл по-прежнему наполняется redirect’ом `supervisor.sh` / EnsureDaemon).
+
 1.1.0
 1. Интеграция DCL `dclwm` protocol v16 в демон: Session/Helper/VdAgent в `rootsvc.dex`, legacy abstract socket `dclwm`, JSON `wm.*` на общем Session, команды `vd.*`, multi-client VD `(uid, slot)`, ContentProvider `vad.dashing.rootsvc.api` (`registerVdAgent` / `getVdAgent`).
 2. PID/log VdAgent и helper — в `/data/local/vad-rootsvc/` (не private files DCL); CLASSPATH агента — `rootsvc.dex`.

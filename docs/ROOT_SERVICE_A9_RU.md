@@ -78,6 +78,8 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 
 Каталог `/data/local/vad-rootsvc` — `0711`, `state` и `helpers/*.ver` — `0644` (сторож читает crashloop, camd — версию граббера).
 
+Журнал демона (`ServiceLog`): только **stderr** (строки `I …` / `W …`). Отдельной записи в файл и ротации в Java нет. `supervisor.sh` (и boot-скрипт `EnsureDaemon`) уже перенаправляют stdout/stderr `app_process` в `/data/local/vad-rootsvc/rootsvc.log` (`>> … 2>&1`); туда же супервизор пишет свои `restart code=…`. Константа `RootSvcProtocol.LOG_PATH` — путь этого redirect, не API записи из Java.
+
 Сторож (`EnsureDaemon`) армит только на A9 Mengbo (`RELEASE=9` + `ro.wt.solution.provider=MB`). При замене APK сравнивает `hello.server` с `SERVER_VERSION` и вызывает `admin.upgrade`.
 
 ## Протокол захвата `mb_daemon`

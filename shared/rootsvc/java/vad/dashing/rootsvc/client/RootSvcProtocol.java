@@ -5,7 +5,7 @@ package vad.dashing.rootsvc.client;
  */
 public final class RootSvcProtocol {
     public static final int PROTO = 1;
-    public static final String SERVER_VERSION = "1.1.0";
+    public static final String SERVER_VERSION = "1.1.1";
     /** Supervisor: refresh dex and restart immediately (not a crash). */
     public static final int EXIT_UPGRADE = 42;
     /** Supervisor: deliberate {@code admin.restart} — reset fail counter, no backoff. */
@@ -24,6 +24,7 @@ public final class RootSvcProtocol {
     public static final String HELPERS_DIR = DIR + "/helpers";
     public static final String DEX_PATH = DIR + "/rootsvc.dex";
     public static final String STATE_PATH = DIR + "/state";
+    /** Supervisor / EnsureDaemon shell redirect target (`>> … 2>&1`); not written by Java {@code ServiceLog}. */
     public static final String LOG_PATH = DIR + "/rootsvc.log";
     public static final String SUPERVISOR_PID = DIR + "/supervisor.pid";
     public static final String BOOT_BODY = "/sdcard/vad_rootsvc_boot.sh";
