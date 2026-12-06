@@ -171,7 +171,7 @@
     <string name="automations_export_json">Экспорт JSON</string>
     <string name="automations_import">Импорт</string>
     <string name="automations_error_title">Ошибка</string>
-    <string name="automations_search_label">Поиск по названию или описанию</string>
+    <string name="automations_search_label">Поиск по названию, описанию, триггерам и действиям</string>
     <string name="automations_search_empty">Ничего не найдено</string>
     <string name="automations_last_run_log">Лог последнего запуска</string>
     <string name="automations_last_run_empty">После срабатывания триггера ещё не было попыток запуска.</string>

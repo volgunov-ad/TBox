@@ -63,6 +63,7 @@ import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.automation.AutomationDefinition
 import vad.dashing.tbox.automation.AutomationExecutionState
 import vad.dashing.tbox.automation.AutomationLastRunTrace
+import vad.dashing.tbox.automation.AutomationDefinitionSearch
 import vad.dashing.tbox.automation.AutomationPickerSearch
 import vad.dashing.tbox.automation.AutomationRunMode
 import vad.dashing.tbox.automation.AutomationRuntimeStatus
@@ -490,10 +491,9 @@ private fun AutomationsList(
             automations
         } else {
             automations.filter { definition ->
-                AutomationPickerSearch.matchesNameOrDescription(
+                AutomationDefinitionSearch.matches(
                     query = searchQuery,
-                    name = definition.name,
-                    description = definition.description,
+                    definition = definition,
                 )
             }
         }
