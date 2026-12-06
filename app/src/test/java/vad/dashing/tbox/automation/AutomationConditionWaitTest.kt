@@ -81,6 +81,71 @@ class AutomationConditionWaitTest {
     }
 
     @Test
+    fun pollMillis_staysBaseUntilOneMinute() {
+        assertEquals(250L, automationConditionWaitPollMillis(0L))
+        assertEquals(250L, automationConditionWaitPollMillis(59_999L))
+        assertEquals(1_000L, automationConditionWaitPollMillis(60_000L))
+        assertEquals(1_000L, automationConditionWaitPollMillis(4 * 60_000L + 999L))
+        assertEquals(2_000L, automationConditionWaitPollMillis(5 * 60_000L))
+        assertEquals(2_000L, automationConditionWaitPollMillis(29 * 60_000L + 999L))
+        assertEquals(5_000L, automationConditionWaitPollMillis(30 * 60_000L))
+        assertEquals(5_000L, automationConditionWaitPollMillis(24 * 60 * 60_000L))
+    }
+
+    @Test
+    fun pollMillis_neverBelowCustomBase() {
+        assertEquals(3_000L, automationConditionWaitPollMillis(0L, basePollMillis = 3_000L))
+        assertEquals(3_000L, automationConditionWaitPollMillis(60_000L, basePollMillis = 3_000L))
+        assertEquals(3_000L, automationConditionWaitPollMillis(5 * 60_000L, basePollMillis = 3_000L))
+        assertEquals(5_000L, automationConditionWaitPollMillis(30 * 60_000L, basePollMillis = 3_000L))
+    }
+
+    @Test
+    fun longWait_backsOffAfterOneMinute() = runBlocking {
+        var now = 0L
+        val delays = mutableListOf<Long>()
+        val ready = awaitAutomationConditionWindow(
+            waitMillis = 90_000L,
+            isReady = { false },
+            nowElapsedMillis = { now },
+            delayFor = {
+                delays += it
+                now += it
+            },
+            pollMillis = 250L,
+        )
+        assertFalse(ready)
+        assertEquals(90_000L, now)
+        assertTrue(delays.takeWhile { it == 250L }.isNotEmpty())
+        assertTrue("expected 1s polls after 1 min, delays=$delays", delays.any { it == 1_000L })
+        assertTrue(
+            "early phase should stay at 250 ms",
+            delays.take(10).all { it == 250L },
+        )
+    }
+
+    @Test
+    fun dayLongWait_usesFarFewerChecksThanFixed250Ms() = runBlocking {
+        var now = 0L
+        var checks = 0
+        val ready = awaitAutomationConditionWindow(
+            waitMillis = 86_400_000L,
+            isReady = {
+                checks += 1
+                false
+            },
+            nowElapsedMillis = { now },
+            delayFor = { now += it },
+            pollMillis = 250L,
+        )
+        assertFalse(ready)
+        assertEquals(86_400_000L, now)
+        // Fixed 250 ms would be ~345_601 checks; backoff stays well under 20k.
+        assertTrue("checks=$checks should stay bounded with backoff", checks < 20_000)
+        assertTrue("checks=$checks still needs multi-step coverage", checks > 10_000)
+    }
+
+    @Test
     fun canStartupReadiness_waitsUntilAvailable() = runBlocking {
         var now = 0L
         val ready = awaitCanBackendReadyForAction(

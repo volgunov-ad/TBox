@@ -868,7 +868,7 @@ class AutomationEngine(
                         "Automation evaluator required unless skipConditions"
                     }
                     // Bound in RAM during wait: first + last only (UX #685 ellipsis).
-                    // Do not append every 250 ms tick — waits may last up to 24 h.
+                    // Poll backs off after long waits; do not append every tick (up to 24 h).
                     val waitSamples = AutomationWaitSampleBuffer()
                     fun captureWaitSummary(): String {
                         val conditions = AutomationRunTraceCapture.captureConditions(
