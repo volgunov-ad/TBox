@@ -2723,7 +2723,7 @@ class BackgroundService : Service() {
         when (mode) {
             StuckStartupRelaunchMode.None -> {
                 TboxRepository.addLog(
-                    "INFO",
+                    "DEBUG",
                     "Service",
                     "Kickoff skipped ($reason): phase=$servicePhase engine=$hasEngine",
                 )

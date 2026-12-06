@@ -576,7 +576,7 @@ class AutomationEngine(
         )
         if (!evaluator.isReadyToRun(context) && definition.conditionWaitMillis <= 0L) {
             TboxRepository.addLog(
-                "INFO",
+                "DEBUG",
                 LOG_TAG,
                 "${definition.name}: conditions rejected trigger=${fire.triggerId}",
             )
