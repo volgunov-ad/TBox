@@ -456,6 +456,25 @@ class EspCompanionProtocolTest {
         assertEquals(listOf("11:22:33:44:55:66"), status.macs)
         assertEquals(50, status.lastBat)
         assertEquals("11:22:33:44:55:66", status.lastMac)
+        assertTrue(status.hasOn)
+        assertTrue(status.hasMacs)
+        assertFalse(status.hasPhones)
+        assertFalse(status.hasRelays)
+
+        val phonesChunk = EspCompanionProtocol.parseLine(
+            """{"v":1,"t":"bleStatus","phones":[{"id":"c3aa1f4d","name":"Redmi"}]}""",
+        ) as EspMessage.BleStatus
+        assertTrue(phonesChunk.hasPhones)
+        assertFalse(phonesChunk.hasMacs)
+        assertFalse(phonesChunk.hasOn)
+        assertEquals("c3aa1f4d", phonesChunk.phones[0].id)
+
+        val relaysChunk = EspCompanionProtocol.parseLine(
+            """{"v":1,"t":"bleStatus","relays":[{"id":"cede0b7a","name":"Gate","online":true,"mask":1}]}""",
+        ) as EspMessage.BleStatus
+        assertTrue(relaysChunk.hasRelays)
+        assertFalse(relaysChunk.hasPhones)
+        assertEquals("cede0b7a", relaysChunk.relays[0].id)
 
         val set = EspCompanionProtocol.encodeBleSet(true)
         assertTrue(set.contains("\"t\":\"bleSet\""))

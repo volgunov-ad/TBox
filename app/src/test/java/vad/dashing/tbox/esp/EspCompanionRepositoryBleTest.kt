@@ -232,6 +232,52 @@ class EspCompanionRepositoryBleTest {
     }
 
     @Test
+    fun applyBleStatus_chunksMergeWithoutWipingAbsentKeys() {
+        EspCompanionRepository.updateConnected(true)
+        EspCompanionRepository.applyBleStatus(
+            on = true,
+            learn = false,
+            macs = listOf("aa:bb:cc:dd:ee:01"),
+            hasPhones = false,
+            hasRelays = false,
+        )
+        assertEquals(listOf("aa:bb:cc:dd:ee:01"), EspCompanionRepository.bleMacs.value)
+        assertTrue(EspCompanionRepository.phones.value.isEmpty())
+
+        EspCompanionRepository.applyBleStatus(
+            on = false,
+            learn = false,
+            macs = emptyList(),
+            phones = listOf(EspPhoneDevice(id = "c3aa1f4d", name = "Redmi")),
+            hasOn = false,
+            hasLearn = false,
+            hasMacs = false,
+            hasKeyed = false,
+            hasPhones = true,
+            hasRelays = false,
+        )
+        assertTrue(EspCompanionRepository.bleOn.value)
+        assertEquals(listOf("aa:bb:cc:dd:ee:01"), EspCompanionRepository.bleMacs.value)
+        assertEquals(1, EspCompanionRepository.phones.value.size)
+
+        EspCompanionRepository.applyBleStatus(
+            on = false,
+            learn = false,
+            macs = emptyList(),
+            relays = listOf(EspRelayDevice(id = "cede0b7a", name = "Gate", mask = 1)),
+            hasOn = false,
+            hasLearn = false,
+            hasMacs = false,
+            hasKeyed = false,
+            hasPhones = false,
+            hasRelays = true,
+        )
+        assertEquals(1, EspCompanionRepository.phones.value.size)
+        assertEquals(1, EspCompanionRepository.bleRelays.value.size)
+        assertEquals("cede0b7a", EspCompanionRepository.bleRelays.value[0].id)
+    }
+
+    @Test
     fun rosterCodec_roundTrip() {
         val snap = EspBleRosterSnapshot(
             bleOn = true,

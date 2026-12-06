@@ -1594,7 +1594,11 @@ class EspCompanionManager(
                 Log.i(
                     TAG,
                     "bleStatus on=${msg.on} macs=${msg.macs.size} phones=${msg.phones.size} " +
-                        "relays=${msg.relays.size} learn=${msg.learn}",
+                        "relays=${msg.relays.size} learn=${msg.learn} " +
+                        "keys=${if (msg.hasOn) "on" else ""}" +
+                        "${if (msg.hasMacs) "+macs" else ""}" +
+                        "${if (msg.hasPhones) "+phones" else ""}" +
+                        "${if (msg.hasRelays) "+relays" else ""}",
                 )
                 EspCompanionRepository.applyBleStatus(
                     on = msg.on,
@@ -1607,6 +1611,13 @@ class EspCompanionManager(
                     phones = msg.phones,
                     keyed = msg.keyed,
                     relays = msg.relays,
+                    hasOn = msg.hasOn,
+                    hasLearn = msg.hasLearn,
+                    hasPhoneLearn = msg.hasPhoneLearn,
+                    hasMacs = msg.hasMacs,
+                    hasKeyed = msg.hasKeyed,
+                    hasPhones = msg.hasPhones,
+                    hasRelays = msg.hasRelays,
                 )
             }
             is EspMessage.PhonePair -> {

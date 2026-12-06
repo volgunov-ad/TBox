@@ -741,19 +741,37 @@ object EspCompanionProtocol {
                     rssi = o.optInt("rssi", 0),
                     ms = o.optLong("ms", 0L),
                 )
-                TYPE_BLE_STATUS -> EspMessage.BleStatus(
-                    on = o.optBoolean("on", false),
-                    learn = o.optBoolean("learn", false),
-                    macs = parseStringList(o, "macs"),
-                    keyed = parseStringList(o, "keyed"),
-                    lastBat = if (o.has("lastBat")) o.optInt("lastBat", -1) else -1,
-                    lastRssi = if (o.has("lastRssi")) o.optInt("lastRssi", 0) else 0,
-                    lastMac = o.optString("lastMac", "").trim().lowercase(Locale.US)
-                        .ifBlank { null },
-                    phoneLearn = o.optBoolean("phoneLearn", false),
-                    phones = parsePhones(o),
-                    relays = parseRelays(o),
-                )
+                TYPE_BLE_STATUS -> {
+                    // fw 0.14.2+ may split bleStatus across several NDJSON lines
+                    // (macs / phones / relays). Absent keys must not wipe prior chunks.
+                    val hasOn = o.has("on")
+                    val hasLearn = o.has("learn")
+                    val hasPhoneLearn = o.has("phoneLearn")
+                    val hasMacs = o.has("macs")
+                    val hasKeyed = o.has("keyed")
+                    val hasPhones = o.has("phones")
+                    val hasRelays = o.has("relays")
+                    EspMessage.BleStatus(
+                        on = o.optBoolean("on", false),
+                        learn = o.optBoolean("learn", false),
+                        macs = if (hasMacs) parseStringList(o, "macs") else emptyList(),
+                        keyed = if (hasKeyed) parseStringList(o, "keyed") else emptyList(),
+                        lastBat = if (o.has("lastBat")) o.optInt("lastBat", -1) else -1,
+                        lastRssi = if (o.has("lastRssi")) o.optInt("lastRssi", 0) else 0,
+                        lastMac = o.optString("lastMac", "").trim().lowercase(Locale.US)
+                            .ifBlank { null },
+                        phoneLearn = o.optBoolean("phoneLearn", false),
+                        phones = if (hasPhones) parsePhones(o) else emptyList(),
+                        relays = if (hasRelays) parseRelays(o) else emptyList(),
+                        hasOn = hasOn,
+                        hasLearn = hasLearn,
+                        hasPhoneLearn = hasPhoneLearn,
+                        hasMacs = hasMacs,
+                        hasKeyed = hasKeyed,
+                        hasPhones = hasPhones,
+                        hasRelays = hasRelays,
+                    )
+                }
                 TYPE_PHONE_PAIR -> EspMessage.PhonePair(
                     id = o.optString("id", "").trim().lowercase(Locale.US),
                     name = o.optString("name", "").trim(),
@@ -1086,6 +1104,14 @@ sealed class EspMessage {
         val phoneLearn: Boolean = false,
         val phones: List<EspPhoneDevice> = emptyList(),
         val relays: List<EspRelayDevice> = emptyList(),
+        /** fw 0.14.2+ chunked bleStatus: only apply fields whose JSON keys were present. */
+        val hasOn: Boolean = true,
+        val hasLearn: Boolean = true,
+        val hasPhoneLearn: Boolean = true,
+        val hasMacs: Boolean = true,
+        val hasKeyed: Boolean = true,
+        val hasPhones: Boolean = true,
+        val hasRelays: Boolean = true,
     ) : EspMessage()
 
     data class PhonePair(

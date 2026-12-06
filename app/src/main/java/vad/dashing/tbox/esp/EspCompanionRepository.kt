@@ -454,19 +454,40 @@ object EspCompanionRepository {
         phones: List<EspPhoneDevice> = emptyList(),
         keyed: List<String> = emptyList(),
         relays: List<EspRelayDevice> = emptyList(),
+        hasOn: Boolean = true,
+        hasLearn: Boolean = true,
+        hasPhoneLearn: Boolean = true,
+        hasMacs: Boolean = true,
+        hasKeyed: Boolean = true,
+        hasPhones: Boolean = true,
+        hasRelays: Boolean = true,
     ) {
         markBleStatusReceived()
-        _bleKeyedMacs.value = keyed.map(::normalizeEspBleMac).filter { it.isNotEmpty() }.toSet()
-        _bleOn.value = on
-        _bleLearnActive.value = learn
-        _phoneLearnActive.value = phoneLearn
-        _phones.value = phones
-        if (!phoneLearn) {
-            _pendingPhone.value = null
+        if (hasKeyed) {
+            _bleKeyedMacs.value = keyed.map(::normalizeEspBleMac).filter { it.isNotEmpty() }.toSet()
         }
-        _bleRelays.value = relays
-        seedRelayLink(relays)
-        replaceBleMacs(macs)
+        if (hasOn) {
+            _bleOn.value = on
+        }
+        if (hasLearn) {
+            _bleLearnActive.value = learn
+        }
+        if (hasPhoneLearn) {
+            _phoneLearnActive.value = phoneLearn
+            if (!phoneLearn) {
+                _pendingPhone.value = null
+            }
+        }
+        if (hasPhones) {
+            _phones.value = phones
+        }
+        if (hasRelays) {
+            _bleRelays.value = relays
+            seedRelayLink(relays)
+        }
+        if (hasMacs) {
+            replaceBleMacs(macs)
+        }
         val mac = normalizeEspBleMac(lastMac.orEmpty())
         if (mac.isNotEmpty() && (lastBat in 0..100 || lastRssi != 0)) {
             _bleDevices.update { current ->
@@ -480,8 +501,11 @@ object EspCompanionRepository {
             }
         }
         val info = _deviceInfo.value
-        if (info.ble) {
-            _deviceInfo.value = info.copy(bleOn = on, bleMacs = _bleMacs.value)
+        if (info.ble && (hasOn || hasMacs)) {
+            _deviceInfo.value = info.copy(
+                bleOn = if (hasOn) on else info.bleOn,
+                bleMacs = if (hasMacs) _bleMacs.value else info.bleMacs,
+            )
         }
         persistBleRoster()
         touchMessage()
