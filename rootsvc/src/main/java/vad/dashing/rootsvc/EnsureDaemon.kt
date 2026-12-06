@@ -293,8 +293,12 @@ object EnsureDaemon {
             append(killLiveSupervisorGroupShell())
             append("fi\n")
             // ServiceLog is stderr-only; this redirect (same path as supervisor.sh) fills rootsvc.log.
+            // chmod after create so adb/apps can read without su (same as state/pid).
+            append(": >> ").append(log).append('\n')
+            append("chmod 644 ").append(log).append('\n')
             append("setsid /system/bin/sh \"${'$'}DIR/supervisor.sh\" >> ").append(log)
                 .append(" 2>&1 < /dev/null &\n")
+            append("chmod 644 ").append(log).append('\n')
             append("echo \"started ").append(nonce).append("\" > \"${'$'}MARK\"\n")
             append("chmod 666 \"${'$'}MARK\"\n")
             append("exit 0\n")

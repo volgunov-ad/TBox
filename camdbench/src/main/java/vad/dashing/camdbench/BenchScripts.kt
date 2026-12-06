@@ -54,7 +54,11 @@ object BenchScripts {
         "chmod 755 $SAMPLER",
         "cp $RUN_STAGED $RUN",
         "chmod 755 $RUN",
+        // Create + chmod before redirect so apps can read if the sampler never starts.
+        ": >> $RUN_LOG",
+        "chmod 644 $RUN_LOG",
         "sh $RUN $nonce $maxSec $INTERVAL_MS > $RUN_LOG 2>&1 < /dev/null &",
+        "chmod 644 $RUN_LOG",
         "echo $nonce > $ARM",
         "chmod 644 $ARM",
         "exit 0",

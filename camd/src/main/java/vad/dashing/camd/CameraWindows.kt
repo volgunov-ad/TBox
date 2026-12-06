@@ -734,7 +734,12 @@ class CameraWindows(private val context: Context) {
             if (beat.canRead() && System.currentTimeMillis() - beat.lastModified() < 4_000) return
             Thread.sleep(200)
         }
-        throw IllegalStateException("камера не запустилась, лог ${GrabberScripts.LOG}")
+        // Prefer rootsvc helper log when present; legacy tmp path for mb_daemon fallback.
+        val logHint = when {
+            File(GrabberScripts.HELPER_LOG).isFile -> GrabberScripts.HELPER_LOG
+            else -> GrabberScripts.LOG
+        }
+        throw IllegalStateException("камера не запустилась, лог $logHint")
     }
 
     private fun waitProp(name: String, value: String, present: Boolean) {

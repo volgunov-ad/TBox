@@ -14,6 +14,8 @@ object GrabberScripts {
     /** rootsvc helper.ensure install path (plan W5). */
     const val HELPER_NAME = "camd_grab"
     const val HELPER_VERSION_FILE = "/data/local/vad-rootsvc/helpers/camd_grab.ver"
+    /** rootsvc helper.ensure stdout/stderr (primary when rootsvc path is used). */
+    const val HELPER_LOG = "/data/local/vad-rootsvc/helpers/camd_grab.log"
     const val GRAB_VERSION = "9"
     const val BEAT = "/data/local/tmp/camd-grab.beat"
     const val LOG = "/data/local/tmp/camd-grab.log"
