@@ -95,13 +95,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import vad.dashing.tbox.TboxViewModel
 import vad.dashing.tbox.adb.HuAdbControl
-import vad.dashing.tbox.adb.HuRebootAdb
+import vad.dashing.tbox.adb.HuReboot
 import vad.dashing.tbox.adb.HuRebootResult
 import vad.dashing.tbox.update.UpdateChannel
 import vad.dashing.tbox.update.UpdateViewModel
 import vad.dashing.tbox.mbcan.MbCanAvailability
 import vad.dashing.tbox.mbcan.MbCanDiagnostics
-import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.valueToString
@@ -1802,30 +1801,28 @@ fun SettingsTabContent(
                 onClick = rememberWrappedOnClick {
                     if (huRebootButtonEnabled) {
                         huRebootButtonEnabled = false
-                        when (headUnitCanMode) {
-                            HeadUnitCanMode.Android9MbCan -> sendSetMbCanProperty(
-                                context,
-                                MbCanKnownVehiclePropertyId.SYSTEM_REBOOT,
-                                MbCanKnownVehiclePropertyId.SYSTEM_REBOOT_VALUE,
-                            )
-                            HeadUnitCanMode.Android10Vhal -> coroutineScope.launch {
-                                val message = when (val result = HuRebootAdb.reboot(context)) {
-                                    HuRebootResult.Sent -> null
-                                    HuRebootResult.NoSu -> huRebootErrorNoSu
-                                    is HuRebootResult.Failed -> huRebootErrorFailed.format(result.detail)
-                                }
-                                if (message != null) {
-                                    huRebootButtonEnabled = true
-                                    showAlertDialog(huRebootErrorTitle, message, context)
-                                }
+                        coroutineScope.launch {
+                            val result = when (headUnitCanMode) {
+                                HeadUnitCanMode.Android9MbCan ->
+                                    HuReboot.rebootAndroid9(context, mbCanAvailable)
+                                HeadUnitCanMode.Android10Vhal ->
+                                    HuReboot.rebootAndroid10(context)
+                            }
+                            val message = when (result) {
+                                HuRebootResult.Sent -> null
+                                HuRebootResult.NoSu -> huRebootErrorNoSu
+                                is HuRebootResult.Failed ->
+                                    huRebootErrorFailed.format(result.detail)
+                            }
+                            if (message != null) {
+                                huRebootButtonEnabled = true
+                                showAlertDialog(huRebootErrorTitle, message, context)
                             }
                         }
                     }
                 },
-                enabled = huRebootButtonEnabled && when (headUnitCanMode) {
-                    HeadUnitCanMode.Android9MbCan -> mbCanAvailable
-                    HeadUnitCanMode.Android10Vhal -> true
-                },
+                // A9: soft path via rootsvc does not need mbCAN; mbCAN is fallback only.
+                enabled = huRebootButtonEnabled,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
