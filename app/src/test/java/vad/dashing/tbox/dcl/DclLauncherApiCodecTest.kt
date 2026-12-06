@@ -45,7 +45,7 @@ class DclLauncherApiCodecTest {
         assertEquals("344,51,1920,998", state.appAreaBounds)
         assertEquals(1920, state.displayWidthPx)
         assertEquals(1080, state.displayHeightPx)
-        assertTrue(state.overlayOpen)
+        assertEquals(true, state.overlayOpen)
         assertEquals(42L, state.revision)
         assertEquals(true, state.topBarVisible)
         assertEquals(true, state.bottomBarVisible)
@@ -58,6 +58,32 @@ class DclLauncherApiCodecTest {
         assertNull(state.effectiveSpeedLimit)
         assertEquals(DclBounds(344, 51, 1920, 998), state.appArea())
         assertEquals(DclBounds(0, 51, 344, 998), state.adasBounds())
+    }
+
+    @Test
+    fun parseUiState_overlayOpen_optionalBoolean() {
+        val absent = Bundle().apply {
+            putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_OK)
+            putLong(DclLauncherApiContract.KEY_REVISION, 1L)
+        }
+        val absentState = (DclLauncherApiCodec.parseUiState(absent) as DclCallResult.Ok).value
+        assertNull(absentState.overlayOpen)
+
+        val closed = Bundle().apply {
+            putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_OK)
+            putLong(DclLauncherApiContract.KEY_REVISION, 2L)
+            putBoolean(DclLauncherApiContract.KEY_OVERLAY_OPEN, false)
+        }
+        val closedState = (DclLauncherApiCodec.parseUiState(closed) as DclCallResult.Ok).value
+        assertEquals(false, closedState.overlayOpen)
+
+        val open = Bundle().apply {
+            putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_OK)
+            putLong(DclLauncherApiContract.KEY_REVISION, 3L)
+            putBoolean(DclLauncherApiContract.KEY_OVERLAY_OPEN, true)
+        }
+        val openState = (DclLauncherApiCodec.parseUiState(open) as DclCallResult.Ok).value
+        assertEquals(true, openState.overlayOpen)
     }
 
     @Test
@@ -380,6 +406,29 @@ class DclLauncherApiCodecTest {
         assertNull(result.error)
         assertEquals(DclLauncherApiContract.REASON_ALREADY_IN_SPLIT, result.reason)
         assertEquals(DclLauncherApiContract.SCREEN_MODE_SPLIT, result.screenMode)
+    }
+
+    @Test
+    fun parseLaunchResult_alreadyInSplit_withoutOkStatus_stillSuccess() {
+        // Defensive: contract says status=ok, but treat keep-split flags as success
+        // so launch helpers do not fall back to raw startActivity.
+        val result = DclLauncherApiCodec.parseLaunchResult(
+            Bundle().apply {
+                putString(DclLauncherApiContract.KEY_STATUS, "kept")
+                putBoolean(DclLauncherApiContract.KEY_IGNORED, true)
+                putString(
+                    DclLauncherApiContract.KEY_REASON,
+                    DclLauncherApiContract.REASON_ALREADY_IN_SPLIT,
+                )
+                putString(
+                    DclLauncherApiContract.KEY_SCREEN_MODE,
+                    DclLauncherApiContract.SCREEN_MODE_SPLIT,
+                )
+            },
+        )
+        assertTrue(result.alreadyInSplit)
+        assertTrue(result.success)
+        assertFalse(dclLaunchShouldUseRawFallback(DclCallResult.Ok(result)))
     }
 
     @Test

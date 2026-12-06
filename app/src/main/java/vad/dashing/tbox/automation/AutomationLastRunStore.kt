@@ -14,6 +14,12 @@ import vad.dashing.tbox.AppContextHolder
 object AutomationLastRunStore {
     const val PREFS = "tbox_automation_last_runs"
 
+    private val QUIET_OUTCOMES: Set<AutomationLastRunOutcome> = setOf(
+        AutomationLastRunOutcome.COOLDOWN,
+        AutomationLastRunOutcome.SKIP,
+        AutomationLastRunOutcome.LOOP_GUARD,
+    )
+
     private val _traces = MutableStateFlow<Map<String, AutomationLastRunTrace>>(emptyMap())
     val traces: StateFlow<Map<String, AutomationLastRunTrace>> = _traces.asStateFlow()
 
@@ -30,9 +36,30 @@ object AutomationLastRunStore {
         context: Context? = AppContextHolder.appContextOrNull,
     ) {
         ensureLoaded(context)
+        val previous = _traces.value[trace.automationId]
+        if (!shouldPersistLastRun(previous?.outcome, trace.outcome)) {
+            return
+        }
         val encoded = AutomationLastRunTraceCodec.encode(trace)
         writeRaw(context, trace.automationId, encoded)
         _traces.update { it + (trace.automationId to trace) }
+    }
+
+    /**
+     * Hot triggers on cooldown / run-mode SKIP / loop-guard rewrite the same quiet
+     * outcome often. Skip prefs + in-memory overwrite when the new outcome is quiet
+     * and either matches the previous quiet outcome or would erase a useful prior
+     * success/error/reject from the last-run dialog.
+     */
+    internal fun shouldPersistLastRun(
+        previous: AutomationLastRunOutcome?,
+        next: AutomationLastRunOutcome,
+    ): Boolean {
+        if (next !in QUIET_OUTCOMES) return true
+        if (previous == null) return true
+        if (previous == next) return false
+        if (previous !in QUIET_OUTCOMES) return false
+        return true
     }
 
     fun get(

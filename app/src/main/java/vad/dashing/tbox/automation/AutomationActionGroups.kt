@@ -53,9 +53,12 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.ESP_RELAY_SET -> emptyList()
     AutomationBuiltinActionType.ESP_RELAY_TOGGLE -> listOf("реле", "канал", "эсп")
     AutomationBuiltinActionType.ESP_RELAY_PULSE -> listOf("реле", "канал", "импульс", "эсп")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_SET -> listOf("реле", "ble", "бле", "замкнуть", "эсп")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_TOGGLE -> listOf("реле", "ble", "бле", "эсп")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_PULSE -> listOf("реле", "ble", "бле", "импульс", "эсп")
+    AutomationBuiltinActionType.ESP_BLE_RELAY_SET ->
+        listOf("реле", "ble", "бле", "замкнуть", "эсп", "espBleRelay", "плитка")
+    AutomationBuiltinActionType.ESP_BLE_RELAY_TOGGLE ->
+        listOf("реле", "ble", "бле", "эсп", "espBleRelay", "плитка")
+    AutomationBuiltinActionType.ESP_BLE_RELAY_PULSE ->
+        listOf("реле", "ble", "бле", "импульс", "эсп", "espBleRelay", "плитка")
     AutomationBuiltinActionType.MEDIA_PREVIOUS -> listOf("трек", "музыка", "назад")
     AutomationBuiltinActionType.MEDIA_PLAY_PAUSE -> listOf("трек", "музыка", "пауза", "старт")
     AutomationBuiltinActionType.MEDIA_PLAY -> listOf("трек", "музыка", "старт", "играть")

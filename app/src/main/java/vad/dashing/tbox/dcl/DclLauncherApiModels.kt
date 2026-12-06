@@ -72,7 +72,11 @@ data class DclUiState(
     val appAreaBounds: String,
     val displayWidthPx: Int,
     val displayHeightPx: Int,
-    val overlayOpen: Boolean,
+    /**
+     * DCL settings / Vehicle Settings overlay open; absent on older launchers
+     * (missing key → null → automation Unavailable, not coerced off).
+     */
+    val overlayOpen: Boolean?,
     val revision: Long,
     val updatedAtEpochMs: Long?,
     val adasPanelVisible: Boolean?,
@@ -134,7 +138,8 @@ data class DclLaunchResult(
     val error: DclApiError?,
     /**
      * DCL kept the current VD split and did not re-launch (gist v1.3).
-     * Still a [success] when [status] is ok/accepted.
+     * Still a [success] when [status] is ok/accepted, and also when [alreadyInSplit]
+     * even if a future DCL omits ok/accepted (defensive — contract still says ok).
      */
     val ignored: Boolean = false,
     /** e.g. [DclLauncherApiContract.REASON_ALREADY_IN_SPLIT]. */
@@ -142,14 +147,15 @@ data class DclLaunchResult(
     /** Echo / actual screen mode after launch (often `split` when [ignored]). */
     val screenMode: String? = null,
 ) {
-    val success: Boolean
-        get() = status == DclLauncherApiContract.STATUS_OK ||
-            status == DclLauncherApiContract.STATUS_ACCEPTED
-
     /** True when DCL reported a no-op keep-split for an already-visible pane package. */
     val alreadyInSplit: Boolean
         get() = ignored &&
             reason == DclLauncherApiContract.REASON_ALREADY_IN_SPLIT
+
+    val success: Boolean
+        get() = status == DclLauncherApiContract.STATUS_OK ||
+            status == DclLauncherApiContract.STATUS_ACCEPTED ||
+            alreadyInSplit
 }
 
 /** Pure Bundle/Intent parsing for the DCL Launcher API (unit-testable). */
@@ -446,7 +452,7 @@ object DclLauncherApiCodec {
                 DclLauncherApiContract.KEY_DISPLAY_HEIGHT_PX,
                 DclLauncherApiContract.DEFAULT_DISPLAY_HEIGHT_PX,
             ),
-            overlayOpen = safeBoolean(bundle, DclLauncherApiContract.KEY_OVERLAY_OPEN, false),
+            overlayOpen = optionalBoolean(bundle, DclLauncherApiContract.KEY_OVERLAY_OPEN),
             revision = safeLong(bundle, DclLauncherApiContract.KEY_REVISION, 0L),
             updatedAtEpochMs = if (extrasContains(bundle, DclLauncherApiContract.KEY_UPDATED_AT_EPOCH_MS)) {
                 safeLong(bundle, DclLauncherApiContract.KEY_UPDATED_AT_EPOCH_MS, 0L)
