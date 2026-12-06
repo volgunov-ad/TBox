@@ -7,12 +7,21 @@ import org.junit.Test
 
 class BackgroundServiceStartupGateTest {
     @Test
-    fun doesNotRelaunchWhileStartingOrStopping() {
+    fun doesNotRelaunchWhileFreshStartingOrStopping() {
         assertEquals(
             StuckStartupRelaunchMode.None,
             BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
                 phase = ServiceLifecyclePhase.Starting,
                 hasAutomationEngine = false,
+                startingElapsedMs = 0L,
+            ),
+        )
+        assertEquals(
+            StuckStartupRelaunchMode.None,
+            BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
+                phase = ServiceLifecyclePhase.Starting,
+                hasAutomationEngine = false,
+                startingElapsedMs = BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS - 1L,
             ),
         )
         assertEquals(
@@ -20,12 +29,59 @@ class BackgroundServiceStartupGateTest {
             BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
                 phase = ServiceLifecyclePhase.Stopping,
                 hasAutomationEngine = true,
+                startingElapsedMs = BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS * 2L,
             ),
         )
         assertFalse(
             BackgroundServiceStartupGate.shouldRelaunchStuckStartup(
                 phase = ServiceLifecyclePhase.Starting,
                 hasAutomationEngine = false,
+            ),
+        )
+    }
+
+    @Test
+    fun stuckStartingUsesFullPipeline() {
+        assertEquals(
+            StuckStartupRelaunchMode.FullPipeline,
+            BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
+                phase = ServiceLifecyclePhase.Starting,
+                hasAutomationEngine = false,
+                startingElapsedMs = BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS,
+            ),
+        )
+        assertEquals(
+            StuckStartupRelaunchMode.FullPipeline,
+            BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
+                phase = ServiceLifecyclePhase.Starting,
+                hasAutomationEngine = true,
+                startingElapsedMs = BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS + 5_000L,
+            ),
+        )
+        assertTrue(
+            BackgroundServiceStartupGate.shouldRelaunchStuckStartup(
+                phase = ServiceLifecyclePhase.Starting,
+                hasAutomationEngine = false,
+                startingElapsedMs = BackgroundServiceStartupGate.STUCK_STARTING_TIMEOUT_MS,
+            ),
+        )
+        // Custom timeout for tests / tuning: exactly at boundary forces FullPipeline.
+        assertEquals(
+            StuckStartupRelaunchMode.FullPipeline,
+            BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
+                phase = ServiceLifecyclePhase.Starting,
+                hasAutomationEngine = false,
+                startingElapsedMs = 1_000L,
+                stuckStartingTimeoutMs = 1_000L,
+            ),
+        )
+        assertEquals(
+            StuckStartupRelaunchMode.None,
+            BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
+                phase = ServiceLifecyclePhase.Starting,
+                hasAutomationEngine = false,
+                startingElapsedMs = 999L,
+                stuckStartingTimeoutMs = 1_000L,
             ),
         )
     }
