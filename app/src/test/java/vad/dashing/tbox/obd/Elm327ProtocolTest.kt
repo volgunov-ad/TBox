@@ -118,6 +118,14 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun formatUdsNegativeResponseCode_compactAndSpaced() {
+        assertEquals("7F2222", Elm327Protocol.formatUdsNegativeResponseCode("7F2222"))
+        assertEquals("7F2222", Elm327Protocol.formatUdsNegativeResponseCode("7F 22 22"))
+        assertEquals("7F2231", Elm327Protocol.formatUdsNegativeResponseCode("0:7F2231"))
+        assertNull(Elm327Protocol.formatUdsNegativeResponseCode("023 0:62D009FFFFFFF"))
+    }
+
+    @Test
     fun parseIsoTp_negativeResponseIsNull() {
         // `7F 22 31` is a UDS negative response, not ISO-TP framing.
         assertNull(Elm327Protocol.parseIsoTpMultiframe("0: 7F 22 31"))

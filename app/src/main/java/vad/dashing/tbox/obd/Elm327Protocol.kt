@@ -106,6 +106,21 @@ object Elm327Protocol {
             .trim()
 
     /**
+     * Compact UDS negative response `7FSIDNRC` (e.g. `7F2222`) when [raw] carries
+     * one, else null. Accepts spaced/`0:`-prefixed clone forms. Callers can pass
+     * the string straight to UI error mapping (`7F..22` → conditions not correct).
+     */
+    fun formatUdsNegativeResponseCode(raw: String): String? {
+        val compact = raw.uppercase()
+            .replace(Regex("""[^0-9A-F]"""), "")
+        // Prefer SID 0x22 (RDBI) when several 7F blobs appear; otherwise first hit.
+        val matches = Regex("""7F([0-9A-F]{2})([0-9A-F]{2})""").findAll(compact).toList()
+        if (matches.isEmpty()) return null
+        val preferred = matches.firstOrNull { it.groupValues[1] == "22" } ?: matches.first()
+        return "7F" + preferred.groupValues[1] + preferred.groupValues[2]
+    }
+
+    /**
      * OBD payload bytes with ELM CAN framing removed.
      *
      * Drops a standalone length-marker line (`014`, `00A`) after using it to
