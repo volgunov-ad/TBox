@@ -173,7 +173,7 @@ object ObdRepository {
         _rawLog.value = emptyList()
     }
 
-    /** Full MCU software configuration (`22 DE AD` payload after `62 DE AD`), 38 bytes. */
+    /** Full MCU SoftwareConfiguration (`22 D0 09` payload after `62 D0 09`), 32 bytes. */
     private val _mcuConfigBytes = MutableStateFlow<ByteArray?>(null)
     val mcuConfigBytes: StateFlow<ByteArray?> = _mcuConfigBytes.asStateFlow()
 

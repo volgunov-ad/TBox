@@ -49,8 +49,9 @@ class Elm327Manager(
         private const val RAW_AT_TIMEOUT_MS = 4_000L
         private const val RAW_OBD_TIMEOUT_MS = 10_000L
 
-        /** Full UDS payload: `62 DE AD` header + 38 config bytes. */
-        private const val MCU_CONFIG_PAYLOAD_BYTES = 41
+        /** Full UDS payload: `62 D0 09` header + 32 SoftwareConfiguration bytes. */
+        private const val MCU_CONFIG_DATA_BYTES = 32
+        private const val MCU_CONFIG_PAYLOAD_BYTES = 3 + MCU_CONFIG_DATA_BYTES
     }
 
     /** Transact timed out / got no prompt repeatedly — the RFCOMM link is silently dead. */
@@ -255,17 +256,16 @@ class Elm327Manager(
     }
 
     /**
-     * Full read of the MCU software configuration (UDS `22 DE AD` on the
-     * functional address). Mirrors the proven manual sequence: configure the
-     * clone ELM flow control first (`ATFC SH 74A` / `ATFC SD 300000` /
-     * `ATFC SM 1` — the clone ships in `ATFC SM 0` and never sends flow
-     * control, so ISO-TP multiframes are cut off after the first frame
-     * regardless of the request header), physically open the diagnostic
-     * session on the tester ID pair (`ATSH 74A` → `ATCRA 75A` → `10 03`),
-     * switch to the functional `ATSH 7DF` and run the functional `22 DE AD`
-     * read. Tight chain without UI-paced gaps: the MCU S3 session times out
-     * in ~5 s. Assembles the ISO-TP multiframe (`62 DE AD` + 38 bytes) and
-     * stores the result.
+     * Full read of the MCU SoftwareConfiguration (UDS `22 D0 09`). Mirrors the
+     * proven manual sequence: configure the clone ELM flow control first
+     * (`ATFC SH 74A` / `ATFC SD 300000` / `ATFC SM 1` — the clone ships in
+     * `ATFC SM 0` and never sends flow control, so ISO-TP multiframes are cut
+     * off after the first frame regardless of the request header), physically
+     * open the diagnostic session on the tester ID pair (`ATSH 74A` →
+     * `ATCRA 75A` → `10 03`), switch to the functional `ATSH 7DF` and run
+     * `22 D0 09`. Tight chain without UI-paced gaps: the MCU S3 session times
+     * out in ~5 s. Assembles the ISO-TP multiframe (`62 D0 09` + 32 bytes) and
+     * stores the result. (`22 DE AD` is MCU_Error_Record_1, not the config.)
      */
     fun requestMcuConfig() {
         if (!ObdRepository.connected.value) {
@@ -994,17 +994,17 @@ class Elm327Manager(
     }
 
     /**
-     * MCU software configuration read: configure the clone ELM ISO-TP flow
+     * MCU SoftwareConfiguration read: configure the clone ELM ISO-TP flow
      * control (`ATFC SH 74A` — FC frames from the physical tester ID; `ATFC SD
      * 300000` — BS 0 / ST 0; `ATFC SM 1` — auto-FC on First Frame; the clone
      * ships in SM 0 and never sends FC, so multiframe answers are cut off
      * after the first frame regardless of the request header), then open the
      * UDS session physically (`ATSP6` → `ATSH 74A` → `ATCRA 75A` → `10 03`),
-     * switch to the functional `ATSH 7DF` and send `22 DE AD` (S3 timeout ~5 s
+     * switch to the functional `ATSH 7DF` and send `22 D0 09` (S3 timeout ~5 s
      * forbids UI-paced gaps), ISO-TP multiframe assembly, per-line raw log into
      * the terminal. `ATSP6` is required: the app init leaves `ATSP0` (auto
      * search) and the clone ELM answers UNABLE TO CONNECT on the quiet bus
-     * without the explicit protocol. UDS payload: `62 DE AD` + 38 bytes;
+     * without the explicit protocol. UDS payload: `62 D0 09` + 32 bytes;
      * anything shorter is a truncated transfer, not a success.
      * Every exit, including errors, restores OBD defaults (`ATCRA`, `ATFC SM 0`,
      * `ATSH 7DF`, `ATSP0`) so Mode 01/09 polling is not left on the MCU filter.
@@ -1058,9 +1058,9 @@ class Elm327Manager(
             ObdRepository.appendRawLog("> ATSH 7DF")
             ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(switchHeader).ifBlank { "(no response)" })
             val rawLines = withContext(Dispatchers.IO) {
-                sess.transactLines("22 DE AD", timeoutMs = RAW_OBD_TIMEOUT_MS)
+                sess.transactLines("22 D0 09", timeoutMs = RAW_OBD_TIMEOUT_MS)
             }
-            ObdRepository.appendRawLog("> 22 DE AD")
+            ObdRepository.appendRawLog("> 22 D0 09")
             for (line in rawLines) ObdRepository.appendRawLog(line)
             val joined = rawLines.joinToString("\n")
             if (Elm327Protocol.isElmError(joined)) {
@@ -1068,7 +1068,7 @@ class Elm327Manager(
                 return
             }
             val payload = Elm327Protocol.parseIsoTpMultiframe(joined)
-            if (payload == null || payload.size < 3 || payload[0] != 0x62 || payload[1] != 0xDE || payload[2] != 0xAD) {
+            if (payload == null || payload.size < 3 || payload[0] != 0x62 || payload[1] != 0xD0 || payload[2] != 0x09) {
                 ObdRepository.setMcuConfigError("unexpected_response")
                 return
             }
@@ -1077,7 +1077,7 @@ class Elm327Manager(
                 ObdRepository.setMcuConfigError("truncated_response")
                 return
             }
-            val configBytes = payload.drop(3)
+            val configBytes = payload.drop(3).take(MCU_CONFIG_DATA_BYTES)
             ObdRepository.setMcuConfigSuccess(configBytes.map { it.toByte() }.toByteArray())
         } catch (e: CancellationException) {
             throw e

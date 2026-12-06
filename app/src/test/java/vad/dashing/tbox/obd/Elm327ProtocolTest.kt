@@ -15,8 +15,8 @@ class Elm327ProtocolTest {
 
     @Test
     fun parseIsoTp_multiframe_ats0_linesWithLengthMarker() {
-        // Real ELM327 v1.4 + ATS0 shape (live `22 DE AD` response): `026` marker
-        // (38 data bytes), then indexed payload lines of 7 bytes each.
+        // Real ELM327 v1.4 + ATS0 shape (historical live `22 DE AD` Error Record):
+        // `026` marker (38 UDS bytes after PCI accounting), indexed 7-byte lines.
         val raw = "026\r\n" +
             "0: 62 DE AD 00 00 00 00\r\n" +
             "1: 00 00 00 00 00 11 22\r\n" +
@@ -30,6 +30,23 @@ class Elm327ProtocolTest {
         assertEquals(0xDE, payload[1])
         assertEquals(0xAD, payload[2])
         assertEquals(41, payload.size) // 3 header + 38 data bytes
+    }
+
+    @Test
+    fun parseIsoTp_multiframe_softwareConfiguration_d009() {
+        // SoftwareConfiguration DID D0 09: ISO-TP length 0x23 (35) = 62 D0 09 + 32.
+        val raw = "023\r\n" +
+            "0: 62 D0 09 00 00 00 00\r\n" +
+            "1: 00 00 00 A2 00 00 00\r\n" +
+            "2: 00 00 03 00 00 00 00\r\n" +
+            "3: 00 00 00 00 00 00 00\r\n" +
+            "4: 00 00 00 00 00 FF DF\r\n" +
+            ">"
+        val payload = Elm327Protocol.parseIsoTpMultiframe(raw)!!
+        assertEquals(0x62, payload[0])
+        assertEquals(0xD0, payload[1])
+        assertEquals(0x09, payload[2])
+        assertEquals(35, payload.size) // 3 header + 32 config bytes
     }
 
     @Test
@@ -298,7 +315,7 @@ class Elm327ProtocolTest {
         for (cmd in listOf("04", "14", "27 01", "27 03", "2E D0 09", "31 01", "11 01", "28 00", "85 02")) {
             assertTrue(cmd, Elm327Protocol.isDangerousTerminalCommand(cmd))
         }
-        for (cmd in listOf("ATZ", "ATSH 74A", "atdp", "010C", "22 DE AD", "10 03", "", "   ")) {
+        for (cmd in listOf("ATZ", "ATSH 74A", "atdp", "010C", "22 D0 09", "22 DE AD", "10 03", "", "   ")) {
             assertTrue(cmd, !Elm327Protocol.isDangerousTerminalCommand(cmd))
         }
     }
