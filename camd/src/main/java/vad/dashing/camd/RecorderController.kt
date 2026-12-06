@@ -34,10 +34,19 @@ class RecorderController(
         val fpsDivisor: Int = 1,
         val sosRunning: Boolean = false,
         val repairRunning: Boolean = false,
+        val osd: RecorderOsdSettings = RecorderOsdSettings(),
+        val osdAccessMessage: String = "",
+        val osdAccessOk: Boolean = false,
     )
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("camd", Context.MODE_PRIVATE)
+    private val osdHub = RecorderOsdHub()
+    private val osdPoller = RecorderOsdPoller(context, prefs, osdHub) { live ->
+        _state.update {
+            it.copy(osdAccessMessage = live.statusMessage, osdAccessOk = live.accessOk)
+        }
+    }
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
     private val engines = HashMap<Int, RecorderEngine>()
@@ -55,6 +64,8 @@ class RecorderController(
     private var repairRunning = false
 
     init {
+        val osd = RecorderOsdPrefs.load(prefs)
+        osdHub.publishSettings(osd)
         _state.value = UiState(
             enabled = prefs.getBoolean(PREF_ENABLED, false),
             folder = prefs.getString(PREF_FOLDER, "").orEmpty(),
@@ -64,6 +75,7 @@ class RecorderController(
             sosPrevious = prefs.getInt(PREF_SOS_PREVIOUS, DEFAULT_SOS_PREVIOUS),
             segmentSec = prefs.getInt(PREF_SEGMENT_SEC, DEFAULT_SEGMENT_SEC),
             fpsDivisor = RecorderFps.normalize(prefs.getInt(RecorderFps.PREF_DIVISOR, 1)),
+            osd = osd,
             message = if (prefs.getBoolean(PREF_ENABLED, false)) {
                 "Регистратор включён — начнёт запись автоматически"
             } else {
@@ -111,6 +123,39 @@ class RecorderController(
         prefs.edit().putInt(RecorderFps.PREF_DIVISOR, normalized).apply()
         _state.update { it.copy(fpsDivisor = normalized) }
     }
+
+    /** OSD prefs apply immediately to the next cached overlay rebuild (~1 s). */
+    fun setOsd(settings: RecorderOsdSettings) {
+        val normalized = settings.copy(
+            speedPollSec = RecorderOsdPrefs.clampPollSec(
+                settings.speedPollSec,
+                RecorderOsdPrefs.DEFAULT_SPEED_POLL_SEC,
+            ),
+            coordsPollSec = RecorderOsdPrefs.clampPollSec(
+                settings.coordsPollSec,
+                RecorderOsdPrefs.DEFAULT_COORDS_POLL_SEC,
+            ),
+            textScale = RecorderOsdPrefs.clampScale(settings.textScale),
+            colorIndex = RecorderOsdColors.normalizeIndex(settings.colorIndex),
+        )
+        RecorderOsdPrefs.save(prefs, normalized)
+        osdHub.publishSettings(normalized)
+        _state.update { it.copy(osd = normalized) }
+        syncOsdPoller()
+    }
+
+    fun requestOsdMonitorAccess() {
+        osdPoller.requestAccessInteractive { message ->
+            _state.update {
+                it.copy(
+                    osdAccessMessage = message,
+                    osdAccessOk = hubAccessOk(),
+                )
+            }
+        }
+    }
+
+    private fun hubAccessOk(): Boolean = osdHub.live.accessOk
 
     /** Emergency-save destination; can be changed anytime, even while recording. */
     fun setSosFolder(path: String) {
@@ -408,6 +453,7 @@ class RecorderController(
             enabledNow = false
             watcher?.interrupt()
             watcher = null
+            osdPoller.stop()
             stopEngines()
             windows.setRecorderActive(false)
             Log.i(LOG_TAG, "выключение ГУ: сегменты завершены, переключатель сохранён")
@@ -509,6 +555,7 @@ class RecorderController(
                 return false
             }
             startEngines(inputs)
+            syncOsdPoller()
             Log.i(
                 LOG_TAG,
                 "запись стартовала: ${inputs.sorted().joinToString(" ") { "cam$it" }}",
@@ -555,6 +602,7 @@ class RecorderController(
                     },
                     segmentMs = ::segmentLengthMs,
                     fpsDivisor = _state.value.fpsDivisor,
+                    osdHub = osdHub,
                 )
                 engines[inputId] = engine
                 engine.start()
@@ -568,6 +616,7 @@ class RecorderController(
             enabledNow = false
             watcher?.interrupt()
             watcher = null
+            osdPoller.stop()
             stopEngines()
             windows.setRecorderActive(false)
             windows.releaseRecorderInputs()
@@ -689,6 +738,21 @@ class RecorderController(
             } else {
                 current.copy(runState = runState, message = message)
             }
+        }
+    }
+
+    private fun syncOsdPoller() {
+        if (enabledNow && osdHub.settings.needsMonitor) {
+            osdPoller.start()
+        } else {
+            osdPoller.stop()
+        }
+        val live = osdHub.live
+        _state.update {
+            it.copy(
+                osdAccessMessage = live.statusMessage,
+                osdAccessOk = live.accessOk,
+            )
         }
     }
 

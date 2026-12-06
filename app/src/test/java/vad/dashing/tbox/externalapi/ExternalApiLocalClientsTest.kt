@@ -12,6 +12,7 @@ class ExternalApiLocalClientsTest {
     fun nameOf_knownCompanions() {
         assertEquals("TBox MQTT", ExternalApiLocalClients.nameOf("vad.dashing.mqtt"))
         assertEquals("VAD Voice", ExternalApiLocalClients.nameOf("vad.dashing.voice"))
+        assertEquals("Камеры ГУ", ExternalApiLocalClients.nameOf("vad.dashing.camd"))
         assertEquals(
             "Dashing Club Launcher",
             ExternalApiLocalClients.nameOf(DclLauncherApiContract.LAUNCHER_PACKAGE),
@@ -36,6 +37,7 @@ class ExternalApiLocalClientsTest {
         )
         assertFalse(ExternalApiLocalClients.shouldEnableDclEnvironmentOnApprove("vad.dashing.mqtt"))
         assertFalse(ExternalApiLocalClients.shouldEnableDclEnvironmentOnApprove("vad.dashing.voice"))
+        assertFalse(ExternalApiLocalClients.shouldEnableDclEnvironmentOnApprove("vad.dashing.camd"))
         assertFalse(
             ExternalApiLocalClients.shouldEnableDclEnvironmentOnApprove("com.example.unknown"),
         )

@@ -44,7 +44,7 @@ catalog/signals/invoke/run, ручной токен, `voiceAliasesRu`, клие�
 
 | Клиент | Типичный доступ |
 |--------|-----------------|
-| TBox MQTT / VAD Voice / Dashing Club Launcher на том же ГУ | `http://127.0.0.1:<port>` + токен/порт через локальный провайдер `content://vad.dashing.tbox.localaccess` |
+| TBox MQTT / VAD Voice / Камеры ГУ / Dashing Club Launcher на том же ГУ | `http://127.0.0.1:<port>` + токен/порт через локальный провайдер `content://vad.dashing.tbox.localaccess` |
 | Веб-панель / внешний клиент в LAN | `http://<ip_гу>:<port>` в той же Wi‑Fi / hotspot |
 
 Типичный голосовой цикл (без подписки на поток):
@@ -149,6 +149,7 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
    - Разрешены только известные пакеты из `ExternalApiLocalClients`:
      - `vad.dashing.mqtt` → имя `"TBox MQTT"`, `clientId = "local:vad.dashing.mqtt"`;
      - `vad.dashing.voice` → имя `"VAD Voice"`, `clientId = "local:vad.dashing.voice"`;
+     - `vad.dashing.camd` → имя `"Камеры ГУ"`, `clientId = "local:vad.dashing.camd"`;
      - `ras.dashing.tbox.launcher` → имя `"Dashing Club Launcher"`, `clientId = "local:ras.dashing.tbox.launcher"`.
    - Для пакета вычисляется SHA-256 сертификата подписи APK (`PackageManager.GET_SIGNING_CERTIFICATES` → `certSha256`, lowercase hex без двоеточий). Сертификат в `ExternalApiLocalClients` не прошивается: при первом «Разрешить» Monitor запоминает digest вызвавшего APK. Эталонный digest релизной подписи DCL (`launcher-ru-release.apk`, apksigner): `c78bcd6ff57fa4ea119cae592e145c0ec6b8bc2222b36ec7320972a40544a512` (ранее фигурировал `55c85c…` от другого артефакта/ключа — в allowlist не используется).
 2. **Однократное подтверждение пользователем (`getAccess`, `interactive = true`):**
@@ -242,7 +243,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   телеметрия и команды недоступны.
 - Локальный провайдер (`content://vad.dashing.tbox.localaccess`) проверяет вызывающий пакет через
   `Binder.getCallingUid()`, разрешает только пакеты из `ExternalApiLocalClients`
-  (`vad.dashing.mqtt`, `vad.dashing.voice`, `ras.dashing.tbox.launcher`), требует
+  (`vad.dashing.mqtt`, `vad.dashing.voice`, `vad.dashing.camd`, `ras.dashing.tbox.launcher`), требует
   однократного подтверждения пользователем на ГУ и фиксирует SHA-256 сертификата подписи (`certSha256`).
 - Лимиты HTTP-сервера (`ExternalApiConstants` / `ExternalApiHttpServer`): пул до `8` параллельных
   клиентов (`MAX_CONCURRENT_CLIENTS = 8`), сокет-таймаут `30 с`, стартовая строка до `8 КБ`
@@ -634,7 +635,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | 5 | Pairing + token store + revoke **в разделе API** | Чужой без pairing не читает сигналы | **сделано** (код) |
 | 5a | Ручная генерация токена в UI | Телефон/Tasker без pair/request | **сделано** |
 | 5b | Пользовательская инструкция | `docs/EXTERNAL_API_USER_GUIDE_RU.md` | **сделано** |
-| 5c | Локальный провайдер `content://vad.dashing.tbox.localaccess` | Автоподключение `:mqtt`, `:voice` и DCL (`ras.dashing.tbox.launcher`) на ГУ с 1 окном подтверждения и автообновлением токена/порта | **сделано** |
+| 5c | Локальный провайдер `content://vad.dashing.tbox.localaccess` | Автоподключение `:mqtt`, `:voice`, `:camd` и DCL (`ras.dashing.tbox.launcher`) на ГУ с 1 окном подтверждения и автообновлением токена/порта | **сделано** |
 | 6 | `GET /catalog`, `GET /signals` | Snapshot совпадает с каталогом автоматизаций | **сделано** (код) |
 | 7 | `POST /actions/invoke` → validator + executor; тумблер dangerous в разделе API | Safe-команды работают; dangerous закрыты | **сделано** (код) |
 | 8 | `GET /automations`, `POST .../run` → `requestRunNow` | Паритет с кнопкой UI | **сделано** (код) |

@@ -21,6 +21,7 @@
 
     <queries>
         <package android:name="vad.dashing.rootsvc" />
+        <provider android:authorities="vad.dashing.tbox.localaccess" />
     </queries>
 
     <application
