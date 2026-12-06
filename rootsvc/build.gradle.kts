@@ -8,7 +8,11 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.process.ExecOperations
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.util.jar.JarEntry
+import java.util.jar.JarOutputStream
 import javax.inject.Inject
 
 plugins {
@@ -77,19 +81,59 @@ abstract class BuildDaemonDexTask : DefaultTask() {
         val dest = outputDir.get().asFile
         dest.mkdirs()
         dest.listFiles()?.forEach { it.delete() }
-        val classes = classesDir.get().asFile.walkTopDown()
+        val classesRoot = classesDir.get().asFile
+        val classFiles = classesRoot.walkTopDown()
             .filter { it.isFile && it.extension == "class" }
-            .map { it.absolutePath }
+            .sortedBy { it.absolutePath }
             .toList()
-        require(classes.isNotEmpty()) { "No daemon classes compiled" }
-        execOps.exec {
+        require(classFiles.isNotEmpty()) { "No daemon classes compiled" }
+
+        // Pack into one jar so d8 gets a short argv. Listing every .class path
+        // exceeds Windows cmd.exe / CreateProcess ~8191-char limit after the
+        // dclwm port (~76 classes; typical absolute paths push past 9k chars).
+        val jarFile = dest.resolve("daemon-classes.jar")
+        JarOutputStream(FileOutputStream(jarFile)).use { jos ->
+            for (file in classFiles) {
+                val entryName = file.relativeTo(classesRoot).invariantSeparatorsPath
+                jos.putNextEntry(JarEntry(entryName))
+                file.inputStream().use { it.copyTo(jos) }
+                jos.closeEntry()
+            }
+        }
+
+        val stdout = ByteArrayOutputStream()
+        val stderr = ByteArrayOutputStream()
+        val result = execOps.exec {
             commandLine(
-                listOf(
-                    d8Executable.get(),
-                    "--min-api", "28",
-                    "--lib", androidJarPath.get(),
-                    "--output", dest.absolutePath,
-                ) + classes,
+                d8Executable.get(),
+                "--min-api", "28",
+                "--lib", androidJarPath.get(),
+                "--output", dest.absolutePath,
+                jarFile.absolutePath,
+            )
+            standardOutput = stdout
+            errorOutput = stderr
+            isIgnoreExitValue = true
+        }
+        jarFile.delete()
+        if (result.exitValue != 0) {
+            val outText = stdout.toString(Charsets.UTF_8).trim()
+            val errText = stderr.toString(Charsets.UTF_8).trim()
+            throw GradleException(
+                buildString {
+                    append("d8 failed (exit ").append(result.exitValue).append(')')
+                    append(" for ").append(classFiles.size).append(" class files")
+                    append(" via ").append(d8Executable.get())
+                    if (errText.isNotEmpty()) {
+                        append("\n--- d8 stderr ---\n").append(errText)
+                    }
+                    if (outText.isNotEmpty()) {
+                        append("\n--- d8 stdout ---\n").append(outText)
+                    }
+                    if (errText.isEmpty() && outText.isEmpty()) {
+                        append("\n(no d8 stdout/stderr; check Windows command-line length / launcher)")
+                    }
+                },
             )
         }
     }
@@ -108,9 +152,13 @@ val d8: File = run {
         ?: error("No stable build-tools under ${android.sdkDirectory}/build-tools")
     val bat = dir.resolve("d8.bat")
     val bin = dir.resolve("d8")
+    val windows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
     when {
-        bat.isFile -> bat
+        // Prefer the native launcher: d8.bat on Windows, shell script elsewhere.
+        // Do not pick d8.bat first on every OS — a copied tree can contain both.
+        windows && bat.isFile -> bat
         bin.isFile -> bin
+        bat.isFile -> bat
         else -> error("d8 not found in $dir")
     }
 }
