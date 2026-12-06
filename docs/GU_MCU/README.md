@@ -17,6 +17,7 @@
 
 Связанный обзор без побитовой карты: [HEAD_UNITS_CAN_COMPATIBILITY_RU.md](../HEAD_UNITS_CAN_COMPATIBILITY_RU.md).
 Сравнение 97/101: [MCU_OTA_FLASH_97_101_RU.md](../MCU_OTA_FLASH_97_101_RU.md).
+Разбор прошивки приборки (другой SoC, AC7811): [ICM/](../ICM/README.md).
 
 ## Соглашения
 
