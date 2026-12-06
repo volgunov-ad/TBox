@@ -411,7 +411,8 @@ class DclLauncherApiCodecTest {
     @Test
     fun parseLaunchResult_alreadyInSplit_withoutOkStatus_stillSuccess() {
         // Defensive: contract says status=ok, but treat keep-split flags as success
-        // so launch helpers do not fall back to raw startActivity.
+        // when status is a weird non-error string so launch helpers do not fall back
+        // to raw startActivity.
         val result = DclLauncherApiCodec.parseLaunchResult(
             Bundle().apply {
                 putString(DclLauncherApiContract.KEY_STATUS, "kept")
@@ -428,6 +429,31 @@ class DclLauncherApiCodecTest {
         )
         assertTrue(result.alreadyInSplit)
         assertTrue(result.success)
+        assertFalse(dclLaunchShouldUseRawFallback(DclCallResult.Ok(result)))
+    }
+
+    @Test
+    fun parseLaunchResult_alreadyInSplit_withErrorStatus_isNotSuccess() {
+        // Explicit status=error must not be masked by keep-split flags.
+        val result = DclLauncherApiCodec.parseLaunchResult(
+            Bundle().apply {
+                putString(DclLauncherApiContract.KEY_STATUS, DclLauncherApiContract.STATUS_ERROR)
+                putString(DclLauncherApiContract.KEY_ERROR_CODE, DclLauncherApiContract.ERROR_BUSY)
+                putString(DclLauncherApiContract.KEY_MESSAGE, "busy")
+                putBoolean(DclLauncherApiContract.KEY_IGNORED, true)
+                putString(
+                    DclLauncherApiContract.KEY_REASON,
+                    DclLauncherApiContract.REASON_ALREADY_IN_SPLIT,
+                )
+                putString(
+                    DclLauncherApiContract.KEY_SCREEN_MODE,
+                    DclLauncherApiContract.SCREEN_MODE_SPLIT,
+                )
+            },
+        )
+        assertTrue(result.alreadyInSplit)
+        assertFalse(result.success)
+        assertEquals(DclLauncherApiContract.ERROR_BUSY, result.error?.errorCode)
         assertFalse(dclLaunchShouldUseRawFallback(DclCallResult.Ok(result)))
     }
 

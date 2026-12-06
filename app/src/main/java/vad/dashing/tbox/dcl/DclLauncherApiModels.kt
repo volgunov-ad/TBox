@@ -139,7 +139,9 @@ data class DclLaunchResult(
     /**
      * DCL kept the current VD split and did not re-launch (gist v1.3).
      * Still a [success] when [status] is ok/accepted, and also when [alreadyInSplit]
-     * even if a future DCL omits ok/accepted (defensive — contract still says ok).
+     * with a non-error status if a future DCL omits ok/accepted (defensive —
+     * contract still says ok). Explicit [DclLauncherApiContract.STATUS_ERROR]
+     * is never masked by keep-split flags.
      */
     val ignored: Boolean = false,
     /** e.g. [DclLauncherApiContract.REASON_ALREADY_IN_SPLIT]. */
@@ -155,7 +157,7 @@ data class DclLaunchResult(
     val success: Boolean
         get() = status == DclLauncherApiContract.STATUS_OK ||
             status == DclLauncherApiContract.STATUS_ACCEPTED ||
-            alreadyInSplit
+            (alreadyInSplit && status != DclLauncherApiContract.STATUS_ERROR)
 }
 
 /** Pure Bundle/Intent parsing for the DCL Launcher API (unit-testable). */
