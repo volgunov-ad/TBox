@@ -5,7 +5,7 @@ package vad.dashing.rootsvc.client;
  */
 public final class RootSvcProtocol {
     public static final int PROTO = 1;
-    public static final String SERVER_VERSION = "1.0.6";
+    public static final String SERVER_VERSION = "1.1.0";
     /** Supervisor: refresh dex and restart immediately (not a crash). */
     public static final int EXIT_UPGRADE = 42;
     /** Supervisor: deliberate {@code admin.restart} — reset fail counter, no backoff. */
@@ -88,8 +88,25 @@ public final class RootSvcProtocol {
     public static final String CMD_WM_MOVE_TO_BACK = "wm.move_to_back";
     public static final String CMD_WM_SET_WINDOWING_MODE = "wm.set_windowing_mode";
     public static final String CMD_WM_RESTORE_FREEFORM = "wm.restore_freeform";
+    public static final String CMD_WM_FORCE_STOP = "wm.force_stop";
+    public static final String CMD_VD_ENSURE_AGENT = "vd.ensure_agent";
+    public static final String CMD_VD_LAUNCH = "vd.launch";
+    public static final String CMD_VD_LAUNCH_SPLIT = "vd.launch_split";
+    public static final String CMD_VD_MOVE_PACKAGE = "vd.move_package";
+    public static final String CMD_VD_SEND_KEY = "vd.send_key";
+    public static final String CMD_VD_FOCUS = "vd.focus";
+    public static final String CMD_VD_USE = "vd.use";
+    public static final String CMD_VD_INPUT = "vd.input";
+    public static final String CMD_VD_ADMIN = "vd.admin";
     public static final String CMD_POWER_REBOOT = "power.reboot";
     public static final String CMD_SCRIPT_RUN = "script.run";
+
+    /** Diagnostic hello fields (not caps). */
+    public static final String HELLO_DCLWM_PROTOCOL_VERSION = "dclwmProtocolVersion";
+    public static final String HELLO_VD_BINDER_VERSION = "vdBinderVersion";
+    public static final String HELLO_VD_MULTI_CLIENT = "vdMultiClient";
+
+    public static final String PROVIDER_AUTHORITY = "vad.dashing.rootsvc.api";
 
     private RootSvcProtocol() {
     }
