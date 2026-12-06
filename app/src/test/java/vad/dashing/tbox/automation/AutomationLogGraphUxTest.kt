@@ -38,6 +38,31 @@ class AutomationLogGraphUxTest {
     }
 
     @Test
+    fun displayFormat_canCommandSetSummaryIncludesDriveModeValue() {
+        val eco6dct = AutomationAction.CanCommand(
+            bus = AutomationCanBus.VEHICLE,
+            propertyId = vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId.VEHICLE_DRIVEMODE_6DCT_WET,
+            operation = AutomationCanOperation.SET,
+            value = 1,
+        )
+        val summary = AutomationDisplayFormat.actionSummary(eco6dct)
+        assertTrue(summary.contains("ECO"))
+        assertTrue(summary.contains("установить") || summary.contains("set"))
+        assertFalse(
+            summary.trimEnd().endsWith("установить") || summary.trimEnd().endsWith("set"),
+        )
+
+        val toggle = AutomationAction.CanCommand(
+            bus = AutomationCanBus.VEHICLE,
+            propertyId = vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId.ESP_OFF_SWITCH,
+            operation = AutomationCanOperation.TOGGLE,
+        )
+        val toggleSummary = AutomationDisplayFormat.actionSummary(toggle)
+        assertTrue(toggleSummary.contains("переключить") || toggleSummary.contains("toggle"))
+        assertFalse(toggleSummary.contains(" · установить · ") || toggleSummary.contains(" · set · "))
+    }
+
+    @Test
     fun displayFormat_numericConditionUsesSignalAndComparatorSymbols() {
         val condition = AutomationCondition.Numeric(
             signal = AutomationSignalId.ENGINE_RPM,

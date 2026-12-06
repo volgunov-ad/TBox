@@ -813,6 +813,8 @@ private fun AutomationDefinitionEditor(
                 .padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Selected = filled Button; unselected = OutlinedButton (both enabled so
+            // the active mode is not washed out like a disabled control).
             if (editorModeGraph) {
                 OutlinedButton(
                     onClick = rememberWrappedOnClick { editorModeGraph = false },
@@ -821,16 +823,14 @@ private fun AutomationDefinitionEditor(
                     AutomationButtonLabel(ruEn("Форма", "Form"))
                 }
                 Button(
-                    onClick = {},
-                    enabled = false,
+                    onClick = rememberWrappedOnClick { editorModeGraph = true },
                     modifier = Modifier.weight(1f),
                 ) {
                     AutomationButtonLabel(ruEn("Граф", "Graph"))
                 }
             } else {
                 Button(
-                    onClick = {},
-                    enabled = false,
+                    onClick = rememberWrappedOnClick { editorModeGraph = false },
                     modifier = Modifier.weight(1f),
                 ) {
                     AutomationButtonLabel(ruEn("Форма", "Form"))
