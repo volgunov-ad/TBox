@@ -951,8 +951,34 @@ object AutomationSignalCatalog {
         state(AutomationSignalId.ESP_GPIO_IN_3, ruEn("ESP-вход 3", "ESP input 3"), appOnly, binaryStates),
         state(AutomationSignalId.ESP_RELAY_0, ruEn("ESP-реле 0", "ESP relay 0"), appOnly, binaryStates),
         state(AutomationSignalId.ESP_RELAY_1, ruEn("ESP-реле 1", "ESP relay 1"), appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_RELAY_0, ruEn("BLE-реле 0", "BLE relay 0"), appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_RELAY_1, ruEn("BLE-реле 1", "BLE relay 1"), appOnly, binaryStates),
+        state(
+            AutomationSignalId.ESP_BLE_RELAY_0,
+            ruEn("BLE-реле 0", "BLE relay 0"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on/off слота 0 (ключ `esp_ble_relay_0`). Плитка панели — `espBleRelay` (плата+канал); ",
+                "on/off for slot 0 (key `esp_ble_relay_0`). Panel tile is `espBleRelay` (board+channel); ",
+            ) + ruEn(
+                "имена разные намеренно, чтобы не ломать сохранённые правила.",
+                "names differ on purpose so saved rules keep working.",
+            ),
+            keywords = signalKeywords(AutomationSignalId.ESP_BLE_RELAY_0),
+        ),
+        state(
+            AutomationSignalId.ESP_BLE_RELAY_1,
+            ruEn("BLE-реле 1", "BLE relay 1"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on/off слота 1 (ключ `esp_ble_relay_1`). Плитка панели — `espBleRelay` (плата+канал); ",
+                "on/off for slot 1 (key `esp_ble_relay_1`). Panel tile is `espBleRelay` (board+channel); ",
+            ) + ruEn(
+                "имена разные намеренно, чтобы не ломать сохранённые правила.",
+                "names differ on purpose so saved rules keep working.",
+            ),
+            keywords = signalKeywords(AutomationSignalId.ESP_BLE_RELAY_1),
+        ),
         state(AutomationSignalId.ESP_BLE_BOUND, ruEn("ESP BLE пульт привязан", "ESP BLE remote paired"), appOnly, binaryStates),
         number(
             AutomationSignalId.ESP_BLE_BATTERY,
@@ -1100,7 +1126,14 @@ object AutomationSignalCatalog {
             appOnly,
             binaryStates,
             typicalRange = ruEn("on/off из DCL UI state (overlayOpen) — настройки DCL / Vehicle Settings. ", "on/off from DCL UI state (overlayOpen) — DCL / Vehicle Settings. ") +
-                ruEn("Отличает «хром скрыт оверлеем» от fullscreen. Нет значения, пока нет снимка.", "Distinguishes chrome hidden by overlay from fullscreen. No value until a snapshot arrives."),
+                ruEn(
+                    "Отличает «хром скрыт оверлеем» от fullscreen. Нет значения, пока нет снимка ",
+                    "Distinguishes chrome hidden by overlay from fullscreen. No value until a snapshot arrives ",
+                ) +
+                ruEn(
+                    "или пока старый DCL не отдаёт ключ overlayOpen (не «off»).",
+                    "or while an older DCL omits the overlayOpen key (not coerced to off).",
+                ),
         ),
         state(
             AutomationSignalId.DCL_SCREEN_MODE,
@@ -2249,6 +2282,10 @@ object AutomationSignalCatalog {
         AutomationSignalId.ESP_GPIO_IN_3 -> listOf("компаньон", "вход", "датчик")
         AutomationSignalId.ESP_RELAY_0 -> listOf("компаньон", "реле")
         AutomationSignalId.ESP_RELAY_1 -> listOf("компаньон", "реле")
+        AutomationSignalId.ESP_BLE_RELAY_0 ->
+            listOf("компаньон", "реле", "ble", "бле", "espBleRelay", "espBleRelay0", "плитка")
+        AutomationSignalId.ESP_BLE_RELAY_1 ->
+            listOf("компаньон", "реле", "ble", "бле", "espBleRelay", "espBleRelay1", "плитка")
         AutomationSignalId.ESP_BLE_BOUND -> listOf("компаньон", "пульт", "shelly")
         AutomationSignalId.ESP_BLE_BATTERY -> listOf("компаньон", "пульт", "shelly", "заряд")
         AutomationSignalId.MODEM_NET_TYPE -> listOf("модем", "сеть", "2g", "3g", "4g")

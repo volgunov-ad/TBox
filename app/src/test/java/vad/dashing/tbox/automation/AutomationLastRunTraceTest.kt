@@ -56,6 +56,54 @@ class AutomationLastRunTraceTest {
     }
 
     @Test
+    fun store_skipsRedundantQuietOutcomes() {
+        assertFalse(
+            AutomationLastRunStore.shouldPersistLastRun(
+                AutomationLastRunOutcome.COOLDOWN,
+                AutomationLastRunOutcome.COOLDOWN,
+            ),
+        )
+        assertFalse(
+            AutomationLastRunStore.shouldPersistLastRun(
+                AutomationLastRunOutcome.SUCCESS,
+                AutomationLastRunOutcome.COOLDOWN,
+            ),
+        )
+        assertFalse(
+            AutomationLastRunStore.shouldPersistLastRun(
+                AutomationLastRunOutcome.ERROR,
+                AutomationLastRunOutcome.SKIP,
+            ),
+        )
+        assertTrue(
+            AutomationLastRunStore.shouldPersistLastRun(
+                null,
+                AutomationLastRunOutcome.COOLDOWN,
+            ),
+        )
+        assertTrue(
+            AutomationLastRunStore.shouldPersistLastRun(
+                AutomationLastRunOutcome.COOLDOWN,
+                AutomationLastRunOutcome.SUCCESS,
+            ),
+        )
+
+        val success = sampleTrace(runId = "ok", outcome = AutomationLastRunOutcome.SUCCESS, message = "ok")
+        AutomationLastRunStore.record(success)
+        AutomationLastRunStore.record(
+            sampleTrace(runId = "cd1", outcome = AutomationLastRunOutcome.COOLDOWN, message = "cooldown"),
+        )
+        assertEquals("ok", AutomationLastRunStore.get("auto-1")?.runId)
+
+        AutomationLastRunStore.record(
+            sampleTrace(runId = "cd2", outcome = AutomationLastRunOutcome.COOLDOWN, message = "again"),
+        )
+        // Still the useful success — quiet spam must not land.
+        assertEquals("ok", AutomationLastRunStore.get("auto-1")?.runId)
+        assertEquals(AutomationLastRunOutcome.SUCCESS, AutomationLastRunStore.get("auto-1")?.outcome)
+    }
+
+    @Test
     fun store_retainDropsRemovedIds() {
         AutomationLastRunStore.record(sampleTrace(automationId = "keep"))
         AutomationLastRunStore.record(sampleTrace(automationId = "drop", runId = "x"))

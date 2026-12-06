@@ -994,7 +994,7 @@ TCP :5555 включают только если порт ещё не слуша
 | `dcl_top_bar_visible` | `app` | `on` / `off` — верхний бар DCL |
 | `dcl_bottom_bar_visible` | `app` | `on` / `off` — нижний бар DCL |
 | `dcl_notification_shade_expanded` | `app` | `on` / `off` — шторка уведомлений / control center DCL |
-| `dcl_overlay_open` | `app` | `on` / `off` — оверлей настроек DCL / Vehicle Settings |
+| `dcl_overlay_open` | `app` | `on` / `off` — оверлей настроек DCL / Vehicle Settings; нет ключа / нет снимка — значения нет (не `off`) |
 | `dcl_smart_acc_active` | `app` | `on` / `off` — Умный ACC DCL активен |
 | `dcl_smart_acc_config_enabled` | `app` | `on` / `off` — опция «Скорость АСС по ограничению» |
 | `dcl_smart_acc_cruise_state` | `app` | `Off` / `Standby` / `Active` / `Override` / `Fault` (не CAN `acc_cruise_state`) |

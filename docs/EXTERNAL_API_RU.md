@@ -338,7 +338,8 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
 - `catalogVersion` (сейчас **20** — DCL UI: `dcl_overlay_open`,
   `dcl_left_package` / `dcl_right_package` / `dcl_foreground_package`
-  (`app`, снимок лаунчера);
+  (`app`, снимок лаунчера; у `dcl_overlay_open` нет ключа → значения нет);
+  Monitor **1.2.10** публикует этот каталог одной APK (прыжок **17→20** для клиентов, если пропускали mid-day сборки);
   **19** — предыдущий запуск службы
   `minutes_since_previous_background_service_start` /
   `previous_background_service_start_epoch_s` (`app`, опрос 5 с; минуты — elapsed на same-boot,
@@ -532,7 +533,7 @@ UI правил и HTTP API получали их одновременно. Су
 | ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU (два снимка `/proc/stat` внутри замера, разовый запрос получает число), свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; дальше опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
 | ГУ | `background_service_uptime_s`, `android_uptime_s` | аптайм фоновой службы (с успешного Running / pipeline ready) и Android (`SystemClock.elapsedRealtime`), целые секунды, `app`; пока служба не запущена — у первого значения нет; опрос 1 с | **в каталоге** (`catalogVersion` **18**) |
 | ГУ | `minutes_since_previous_background_service_start`, `previous_background_service_start_epoch_s` | возраст предыдущего успешного Running службы (якорь — старт до первого Ready в процессе; целые минуты: same-boot `elapsedRealtime`, иначе wall-clock) и его Unix epoch (с), `app`; до первого сохранённого старта — значения нет; опрос 5 с | **в каталоге** (`catalogVersion` **19**) |
-| DCL | `dcl_overlay_open`, `dcl_left_package`, `dcl_right_package`, `dcl_foreground_package` | оверлей настроек on/off; пакеты left/right split и foreground из снимка DCL (не UsageStats); пустой пакет / нет снимка — значения нет; `app` | **в каталоге** (`catalogVersion` **20**) |
+| DCL | `dcl_overlay_open`, `dcl_left_package`, `dcl_right_package`, `dcl_foreground_package` | оверлей настроек on/off (нет ключа `overlayOpen` у старого DCL / нет снимка — значения нет, не «off»); пакеты left/right split и foreground из снимка DCL (не UsageStats); пустой пакет / нет снимка — значения нет; `app` | **в каталоге** (`catalogVersion` **20**; Monitor **1.2.10** / `versionCode` 10040 — один Disk-блок с прыжком каталога **17→20**, MQTT/API клиенты обновляют каталог после установки) |
 | Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` | служба слушает, удержание AVM, `running`/`stopped`, список окон (`none` или `4,8`; условие — вхождение id) и `on`/`off` на каждый вход 8/9/4/5/0/1/3; опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **15**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4

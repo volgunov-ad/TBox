@@ -661,7 +661,8 @@ private fun AutomationDefinitionEditor(
     onRunNow: (AutomationDefinition) -> Unit,
 ) {
     val issues = remember(definition) { AutomationValidator.validate(definition) }
-    var editorModeGraph by remember { mutableStateOf(false) }
+    // Reset Form/Graph when switching rules so Graph does not stick across drafts.
+    var editorModeGraph by remember(definition.id) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier

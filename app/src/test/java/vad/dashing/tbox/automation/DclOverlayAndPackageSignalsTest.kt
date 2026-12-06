@@ -81,6 +81,10 @@ class DclOverlayAndPackageSignalsTest {
             DclLauncherApiRepository.publishUiStateForTests(null)
             assertEquals(AutomationSignalValue.Unavailable, flow!!.first())
 
+            // Missing overlayOpen on a live snapshot (older DCL) → Unavailable, not off.
+            DclLauncherApiRepository.publishUiStateForTests(uiState(overlayOpen = null))
+            assertEquals(AutomationSignalValue.Unavailable, flow.first())
+
             DclLauncherApiRepository.publishUiStateForTests(uiState(overlayOpen = true))
             assertEquals(AutomationSignalValue.State("on"), flow.first())
 
@@ -147,7 +151,7 @@ class DclOverlayAndPackageSignalsTest {
     }
 
     private fun uiState(
-        overlayOpen: Boolean,
+        overlayOpen: Boolean?,
         leftPackage: String = "",
         rightPackage: String = "",
         foregroundPackage: String = "",

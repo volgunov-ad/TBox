@@ -276,6 +276,7 @@ enum class AutomationSignalId(
     /**
      * DCL settings / Vehicle Settings overlay open (`on`/`off`).
      * Distinguishes chrome hidden by overlay from fullscreen layout.
+     * Missing `overlayOpen` on older DCL (or no snapshot) → Unavailable, not off.
      */
     DCL_OVERLAY_OPEN("dcl_overlay_open", AutomationSignalValueType.STATE),
     /** DCL screen mode: `home` / `single` / `full_width` / `fullscreen` / `split`. */

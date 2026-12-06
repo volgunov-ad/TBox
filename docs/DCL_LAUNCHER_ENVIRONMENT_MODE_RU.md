@@ -50,7 +50,7 @@ Bulk-convert в Settings: freeform/VD/stock на ярлыках (legacy dashboar
 | `dcl_top_bar_visible` | STATE on/off | `topBarVisible` |
 | `dcl_bottom_bar_visible` | STATE on/off | `bottomBarVisible` |
 | `dcl_notification_shade_expanded` | STATE on/off | `notificationShadeExpanded` |
-| `dcl_overlay_open` | STATE on/off | `overlayOpen` (настройки DCL / Vehicle Settings) |
+| `dcl_overlay_open` | STATE on/off | `overlayOpen` (настройки DCL / Vehicle Settings); нет ключа / нет снимка → Unavailable (не off) |
 | `dcl_screen_mode` | STATE home/single/full_width/fullscreen/split | `screenMode` |
 | `dcl_left_package` | STATE package | `leftPackage` (split; пустой → нет значения) |
 | `dcl_right_package` | STATE package | `rightPackage` (split; пустой → нет значения) |
