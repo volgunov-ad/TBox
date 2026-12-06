@@ -1477,8 +1477,11 @@ object AutomationSignalCatalog {
                 "(pipeline / ServiceReady). В той же загрузке Android — по SystemClock.elapsedRealtime ",
                 "service (pipeline / ServiceReady). On the same Android boot — SystemClock.elapsedRealtime ",
             ) + ruEn(
-                "(сдвиг NTP/часов не меняет возраст); после ребута — wall-clock. ",
-                "(NTP/clock jumps do not change age); after reboot — wall-clock. ",
+                "(сдвиг NTP/часов не меняет возраст; same-boot без BOOT_COUNT — по kernel boot_id); ",
+                "(NTP/clock jumps do not change age; same-boot without BOOT_COUNT uses kernel boot_id); ",
+            ) + ruEn(
+                "после ребута — wall-clock. ",
+                "after reboot — wall-clock. ",
             ) + ruEn(
                 "Первый запуск — значения нет. Опрос раз в 5 с.",
                 "First-ever start — no value. Polled every 5 s.",

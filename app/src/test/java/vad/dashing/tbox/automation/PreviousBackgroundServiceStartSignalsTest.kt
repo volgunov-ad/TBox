@@ -72,7 +72,26 @@ class PreviousBackgroundServiceStartSignalsTest {
             AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
         ).typicalRange
         assertTrue(minutesHint.contains("elapsedRealtime"))
+        assertTrue(minutesHint.contains("boot_id"))
         assertFalse(minutesHint.contains("Сдвиг системных часов влияет на возраст"))
+    }
+
+    @Test
+    fun readKernelBootUuid_readsTrimmedFileOrEmpty() {
+        val file = java.io.File.createTempFile("tbox-boot-id-", ".txt")
+        try {
+            file.writeText("  abcd-ef01-2345  \n")
+            assertEquals(
+                "abcd-ef01-2345",
+                BackgroundServiceStartHistory.readKernelBootUuid(file.absolutePath),
+            )
+            assertEquals(
+                "",
+                BackgroundServiceStartHistory.readKernelBootUuid("/no/such/boot_id"),
+            )
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
@@ -168,6 +187,72 @@ class PreviousBackgroundServiceStartSignalsTest {
         val mark = BackgroundServiceStartHistory.bootMark(2_000_000_000L, 60_000L)
         assertTrue(BackgroundServiceStartHistory.sameBoot(mark, mark + 5_000L))
         assertFalse(BackgroundServiceStartHistory.sameBoot(mark, mark + 20_000L))
+    }
+
+    @Test
+    fun sameBoot_kernelUuidWinsOverNtpShiftedWallMark() {
+        val uuid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        val mark = BackgroundServiceStartHistory.bootMark(2_000_000_000L, 60_000L)
+        // A9-scale SNTP jump (~+4911 s) moves wall-minus-elapsed far past ±15 s slop.
+        val afterNtp = mark + 4_911_000L
+        assertFalse(BackgroundServiceStartHistory.sameBoot(mark, afterNtp))
+        assertTrue(
+            BackgroundServiceStartHistory.sameBoot(
+                savedBootId = mark,
+                nowBootId = afterNtp,
+                savedBootUuid = uuid,
+                nowBootUuid = uuid,
+            ),
+        )
+        assertFalse(
+            BackgroundServiceStartHistory.sameBoot(
+                savedBootId = mark,
+                nowBootId = afterNtp,
+                savedBootUuid = uuid,
+                nowBootUuid = "ffffffff-0000-1111-2222-333333333333",
+            ),
+        )
+    }
+
+    @Test
+    fun sameBoot_withoutBootCount_uuidKeepsElapsedAfterNtpJump() {
+        val uuid = "11111111-2222-3333-4444-555555555555"
+        val previous = BackgroundServiceStartHistory.StartMark(
+            epochMs = 1_700_000_000_000L,
+            elapsedMs = 10L * 60_000L,
+            bootId = BackgroundServiceStartHistory.bootMark(1_700_000_000_000L, 10L * 60_000L),
+            bootUuid = uuid,
+        )
+        val elapsedAgeMs = 15L * 60_000L
+        val ntpJumpMs = 4_911_000L
+        val nowElapsed = previous.elapsedMs + elapsedAgeMs
+        val nowEpoch = previous.epochMs + elapsedAgeMs + ntpJumpMs
+        val nowBootId = BackgroundServiceStartHistory.bootMark(nowEpoch, nowElapsed)
+        // Wall-mark alone would disagree; uuid keeps same-boot → elapsed minutes.
+        assertFalse(BackgroundServiceStartHistory.sameBoot(previous.bootId, nowBootId))
+        assertEquals(
+            15.0,
+            BackgroundServiceStartHistory.minutesSince(
+                previous = previous,
+                nowEpochMs = nowEpoch,
+                nowElapsedMs = nowElapsed,
+                nowBootId = nowBootId,
+                nowBootUuid = uuid,
+            )!!,
+            0.0,
+        )
+        // Reboot: new uuid → wall-clock age (includes the NTP-shaped wall gap).
+        assertEquals(
+            ((elapsedAgeMs + ntpJumpMs) / 60_000L).toDouble(),
+            BackgroundServiceStartHistory.minutesSince(
+                previous = previous,
+                nowEpochMs = nowEpoch,
+                nowElapsedMs = nowElapsed,
+                nowBootId = nowBootId,
+                nowBootUuid = "99999999-8888-7777-6666-555555555555",
+            )!!,
+            0.0,
+        )
     }
 
     @Test

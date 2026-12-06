@@ -416,7 +416,8 @@ enum class AutomationSignalId(
     /**
      * Whole minutes since the **previous** successful background-service start
      * (Running / pipeline ready). Prefers [android.os.SystemClock.elapsedRealtime] on the same
-     * boot; after reboot (or legacy epoch-only prefs) falls back to wall-clock delta.
+     * boot ([Settings.Global.BOOT_COUNT], else kernel `boot_id`, else wall-minus-elapsed);
+     * after reboot (or legacy epoch-only prefs) falls back to wall-clock delta.
      * Unavailable until at least one prior successful start was persisted. Polled every 5 s.
      * See [BackgroundServiceStartHistory].
      */

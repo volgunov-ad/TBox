@@ -451,7 +451,8 @@ internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
 
 /**
  * Age / epoch of the previous successful background-service start.
- * Minutes prefer elapsedRealtime on the same boot; epoch stays wall-clock.
+ * Minutes prefer elapsedRealtime on the same boot (BOOT_COUNT / boot_id / wall mark);
+ * epoch stays wall-clock.
  * First emission is immediate so a one-shot `GET /v1/signals` already gets a number or Unavailable.
  */
 internal fun previousBackgroundServiceStartValue(number: Double?): AutomationSignalValue =
