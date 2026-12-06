@@ -14,6 +14,9 @@ import vad.dashing.tbox.automation.AutomationTriggerEspGpioBtnEventBus
 /** Two relay keepalives (12 s). A quieter board is offline. */
 const val BLE_RELAY_ONLINE_MS = 24_000L
 
+/** After hello advertises BLE, wait this long for bleStatus before asking hello again. */
+const val BLE_STATUS_REFRESH_AFTER_MS = 1_500L
+
 data class EspDeviceInfo(
     val firmwareVersion: String = "",
     val gpioInCount: Int = 0,
@@ -272,13 +275,25 @@ object EspCompanionRepository {
     private var lastUm980GeoLogAtMs = 0L
     @Volatile
     private var lastMagLogAtMs = 0L
+    /** After hello with ble=true, firmware should send bleStatus; track for UI refresh. */
+    @Volatile
+    private var bleStatusNeededForLink = false
+    @Volatile
+    private var bleStatusReceivedForLink = false
+    @Volatile
+    private var bleHelloAtMs = 0L
 
     fun isUm980Online(nowMs: Long = System.currentTimeMillis()): Boolean {
         val last = _lastGpsAtMs.value
         return last > 0L && nowMs - last <= EspCompanionProtocol.UM980_ONLINE_TIMEOUT_MS
     }
 
-    fun updateConnected(value: Boolean) {
+    /**
+     * @param clearBleRoster when false (watchdog force-reopen), keep BLE/phone/relay UI
+     * state across a brief USB reopen so Settings does not flash empty until the next
+     * `bleStatus`. Full disconnect / [stop] still clears.
+     */
+    fun updateConnected(value: Boolean, clearBleRoster: Boolean = true) {
         val was = synchronized(gpioLevelLock) {
             val previous = _connected.value
             // A new link has no snapshot yet. Repeated hello on the same link must not clear it.
@@ -292,7 +307,6 @@ object EspCompanionRepository {
             _connectedAtMs.value = System.currentTimeMillis()
         }
         if (!value && was) {
-            _deviceInfo.value = EspDeviceInfo()
             _lastHeartbeatAtMs.value = 0L
             _lastGpsAtMs.value = 0L
             _lastMag.value = EspMagSample()
@@ -301,24 +315,63 @@ object EspCompanionRepository {
             _lastMessageAtMs.value = 0L
             _connectedAtMs.value = 0L
             _canLightActive.value = false
-            _bleOn.value = false
             _apStatus.value = EspApStatus()
             _routerBusy.value = false
-            _bleLearnActive.value = false
-            _bleMacs.value = emptyList()
-            _bleKeyedMacs.value = emptySet()
-            _phones.value = emptyList()
-            _phoneLearnActive.value = false
-            _pendingPhone.value = null
-            _bleRelays.value = emptyList()
-            _bleRelayMasks.value = emptyMap()
-            _bleRelayOnline.value = emptyMap()
-            _bleDevices.value = emptyMap()
-            _lastBleBtn.value = null
+            if (clearBleRoster) {
+                _deviceInfo.value = EspDeviceInfo()
+                _bleOn.value = false
+                _bleLearnActive.value = false
+                _bleMacs.value = emptyList()
+                _bleKeyedMacs.value = emptySet()
+                _phones.value = emptyList()
+                _phoneLearnActive.value = false
+                _pendingPhone.value = null
+                _bleRelays.value = emptyList()
+                _bleRelayMasks.value = emptyMap()
+                _bleRelayOnline.value = emptyMap()
+                _bleDevices.value = emptyMap()
+                _lastBleBtn.value = null
+                clearBleStatusWait()
+            } else {
+                // Keep roster on screen, but require a fresh bleStatus after the next hello.
+                bleStatusReceivedForLink = false
+                bleStatusNeededForLink = false
+                bleHelloAtMs = 0L
+            }
             if (!_otaBusy.value) {
                 clearOtaUiState()
             }
         }
+    }
+
+    /**
+     * Hello advertised BLE: expect a follow-up `bleStatus` on this USB link.
+     * Repeated hello on a link that already applied bleStatus does not re-arm the wait.
+     */
+    fun markBleStatusNeeded() {
+        if (bleStatusReceivedForLink) return
+        bleStatusNeededForLink = true
+        bleHelloAtMs = System.currentTimeMillis()
+    }
+
+    fun markBleStatusReceived() {
+        bleStatusNeededForLink = false
+        bleStatusReceivedForLink = true
+    }
+
+    private fun clearBleStatusWait() {
+        bleStatusNeededForLink = false
+        bleStatusReceivedForLink = false
+        bleHelloAtMs = 0L
+    }
+
+    /** True when hello promised BLE but this link has not applied `bleStatus` yet. */
+    fun needsBleStatusRefresh(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!bleStatusNeededForLink || bleStatusReceivedForLink) return false
+        if (!_connected.value) return false
+        if (!_deviceInfo.value.ble) return false
+        val helloAt = bleHelloAtMs
+        return helloAt > 0L && nowMs - helloAt >= BLE_STATUS_REFRESH_AFTER_MS
     }
 
     fun updateDeviceInfo(info: EspDeviceInfo) {
@@ -354,6 +407,7 @@ object EspCompanionRepository {
         keyed: List<String> = emptyList(),
         relays: List<EspRelayDevice> = emptyList(),
     ) {
+        markBleStatusReceived()
         _bleKeyedMacs.value = keyed.map(::normalizeEspBleMac).filter { it.isNotEmpty() }.toSet()
         _bleOn.value = on
         _bleLearnActive.value = learn
