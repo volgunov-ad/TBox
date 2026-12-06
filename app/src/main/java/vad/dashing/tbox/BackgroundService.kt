@@ -2711,32 +2711,143 @@ class BackgroundService : Service() {
 
     /**
      * Late [ACTION_START] while companion [isRunning] is true normally skips the pipeline.
-     * If a previous attempt left Idle / no engine, relaunch so automations get ServiceReady.
+     * Idle-after-failure gets a full pipeline relaunch; Running without an engine gets a
+     * light ensure-engine path so trips / TBox / overlays are not mid-session reset.
      */
     private fun maybeRelaunchStuckStartup(reason: String) {
         val hasEngine = automationEngine != null
-        if (
-            !BackgroundServiceStartupGate.shouldRelaunchStuckStartup(
-                phase = servicePhase,
-                hasAutomationEngine = hasEngine,
-            )
-        ) {
-            TboxRepository.addLog(
-                "INFO",
-                "Service",
-                "Kickoff skipped ($reason): phase=$servicePhase engine=$hasEngine",
-            )
-            return
-        }
-        TboxRepository.addLog(
-            "INFO",
-            "Service",
-            "Relaunch stuck startup ($reason): phase=$servicePhase engine=$hasEngine",
+        val mode = BackgroundServiceStartupGate.resolveStuckStartupRelaunch(
+            phase = servicePhase,
+            hasAutomationEngine = hasEngine,
         )
-        if (!isRunning) {
-            isRunning = true
+        when (mode) {
+            StuckStartupRelaunchMode.None -> {
+                TboxRepository.addLog(
+                    "INFO",
+                    "Service",
+                    "Kickoff skipped ($reason): phase=$servicePhase engine=$hasEngine",
+                )
+            }
+            StuckStartupRelaunchMode.FullPipeline -> {
+                TboxRepository.addLog(
+                    "INFO",
+                    "Service",
+                    "Relaunch stuck startup full ($reason): phase=$servicePhase engine=$hasEngine",
+                )
+                if (!isRunning) {
+                    isRunning = true
+                }
+                launchServiceStartupPipeline()
+            }
+            StuckStartupRelaunchMode.EnsureEngineOnly -> {
+                TboxRepository.addLog(
+                    "INFO",
+                    "Service",
+                    "Relaunch stuck startup ensure-engine ($reason): " +
+                        "phase=$servicePhase engine=$hasEngine",
+                )
+                if (!isRunning) {
+                    isRunning = true
+                }
+                launchEnsureAutomationEngine()
+            }
         }
-        launchServiceStartupPipeline()
+    }
+
+    /**
+     * Running without [automationEngine]: spin up the engine and emit ServiceReady without
+     * resetting trip state, reconnecting TBox, or rebuilding overlays.
+     */
+    private fun launchEnsureAutomationEngine() {
+        val previousStartup = serviceStartupJob
+        val generation = serviceStartupGeneration + 1L
+        serviceStartupGeneration = generation
+        val nextStartup = scope.launch(
+            context = exceptionHandler,
+            start = CoroutineStart.LAZY,
+        ) {
+            previousStartup?.cancelAndJoin()
+            if (generation != serviceStartupGeneration || !isRunning) return@launch
+            if (automationEngine != null) {
+                TboxRepository.addLog(
+                    "INFO",
+                    "Service",
+                    "Ensure-engine skipped: engine already present",
+                )
+                return@launch
+            }
+            if (servicePhase != ServiceLifecyclePhase.Running) {
+                // Do not nest a full pipeline from this job (generation/cancel races).
+                // Idle after failure is recovered by the next ACTION_START via FullPipeline.
+                TboxRepository.addLog(
+                    "INFO",
+                    "Service",
+                    "Ensure-engine aborted: phase=$servicePhase " +
+                        "(next start may full-relaunch)",
+                )
+                return@launch
+            }
+            var candidateEngine: AutomationEngine? = null
+            try {
+                val systemEventBaseline = AutomationSystemEventBus.currentSequence()
+                val newEngine = AutomationEngine(
+                    context = this@BackgroundService,
+                    settingsManager = settingsManager,
+                    appDataManager = appDataManager,
+                    parentCoroutineContext = scope.coroutineContext,
+                    systemEventBaselineSequence = systemEventBaseline,
+                    serviceActions = automationServiceActions(),
+                )
+                candidateEngine = newEngine
+                newEngine.start()
+                if (generation != serviceStartupGeneration || !isActive || !isRunning) {
+                    newEngine.stop()
+                    candidateEngine = null
+                    return@launch
+                }
+                if (servicePhase != ServiceLifecyclePhase.Running) {
+                    newEngine.stop()
+                    candidateEngine = null
+                    TboxRepository.addLog(
+                        "INFO",
+                        "Service",
+                        "Ensure-engine aborted: phase became $servicePhase",
+                    )
+                    return@launch
+                }
+                automationEngine = newEngine
+                if (widgetButtonBindingCoordinator == null) {
+                    widgetButtonBindingCoordinator =
+                        WidgetButtonBindingCoordinator(scope).also { it.start() }
+                }
+                newEngine.notifyBackgroundServiceStarted()
+                candidateEngine = null
+                TboxRepository.addLog(
+                    "INFO",
+                    "Service",
+                    "Ensured automation engine + ServiceReady without full pipeline",
+                )
+            } catch (e: CancellationException) {
+                candidateEngine?.stop()
+                if (generation == serviceStartupGeneration && automationEngine === candidateEngine) {
+                    automationEngine = null
+                }
+                throw e
+            } catch (e: Exception) {
+                candidateEngine?.stop()
+                if (generation == serviceStartupGeneration && automationEngine === candidateEngine) {
+                    automationEngine = null
+                }
+                Log.e("Background Service", "Ensure automation engine failed", e)
+                TboxRepository.addLog(
+                    "ERROR",
+                    "Service",
+                    "Ensure-engine failed: ${e.message}",
+                )
+            }
+        }
+        serviceStartupJob = nextStartup
+        nextStartup.start()
     }
 
     private fun createNotificationChannel() {
