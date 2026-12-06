@@ -20,6 +20,7 @@
 |---|---|
 | [FIRMWARE_TEARDOWN_RU.md](FIRMWARE_TEARDOWN_RU.md) | Формат S19/SREC, карта памяти UpdateApp, BL vs app, версии, UI-строки, UDS/DID (что есть / чего нет), метод |
 | [CAN_MAILBOX_UPDATEAPP_RU.md](CAN_MAILBOX_UPDATEAPP_RU.md) | 62 CAN ID из mailbox-таблицы UpdateApp + имена по доке ГУ V097, где совпали |
+| [FUEL_LEVEL_SIGNAL_RU.md](FUEL_LEVEL_SIGNAL_RU.md) | Уровень топлива: `0x301`/`ICM_1_FuelLevel` на шине; ADC в UpdateApp без доказанной связи; LUT/фильтр % не восстановлены |
 
 Связанный обзор шины: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](../VEHICLE_CAN_TOPOLOGY_DASHING_RU.md) (ICM на Body CAN).  
 Карты MCU ГУ (другой SoC, S32K144): [GU_MCU/](../GU_MCU/README.md).  
