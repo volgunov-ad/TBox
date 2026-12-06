@@ -12,7 +12,7 @@ class SupervisorExitCodesTest {
     fun upgradeAndRestartCodesAreDistinctFromCrash() {
         assertEquals(42, RootSvcProtocol.EXIT_UPGRADE)
         assertEquals(43, RootSvcProtocol.EXIT_RESTART)
-        assertEquals("1.0.6", RootSvcProtocol.SERVER_VERSION)
+        assertEquals("1.1.0", RootSvcProtocol.SERVER_VERSION)
     }
 
     @Test

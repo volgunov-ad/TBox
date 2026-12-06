@@ -209,6 +209,11 @@ public final class VdAgent {
         FileOutputStream out = null;
         try {
             File f = new File(Protocol.VD_PID_FILE);
+            File parent = f.getParentFile();
+            if (parent != null && !parent.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                parent.mkdirs();
+            }
             out = new FileOutputStream(f);
             out.write(Integer.toString(Process.myPid()).getBytes(UTF8));
             out.write('\n');

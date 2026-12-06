@@ -19,6 +19,7 @@ import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -32,6 +33,11 @@ public final class Helper {
     private static final long UID_REFRESH_INTERVAL_MS = 5000L;
     private static final long VD_AGENT_START_TIMEOUT_MS = 4000L;
     private static final Object UID_LOCK = new Object();
+    /** Cap long-lived INPUT_STREAM workers so a misbehaving client cannot exhaust threads. */
+    private static final int MAX_INPUT_STREAMS = 8;
+    private static final AtomicInteger INPUT_STREAMS = new AtomicInteger();
+    private static final AtomicBoolean LEGACY_SOCKET_STARTED = new AtomicBoolean(false);
+    private static final long MAX_VD_LOG_BYTES = 1L * 1024L * 1024L;
 
     private static final class ClientTask implements Runnable {
         final LocalSocket client;
@@ -101,6 +107,10 @@ public final class Helper {
      * shared Session (rootsvc JSON API and legacy socket must not run two supervisors).
      */
     public static void startEmbedded(final Session session, final Am am, final InputBridge inputBridge) {
+        if (!LEGACY_SOCKET_STARTED.compareAndSet(false, true)) {
+            System.err.println("dclwm legacy socket already started — skip duplicate");
+            return;
+        }
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -202,7 +212,17 @@ public final class Helper {
         }
         String line = readLine(new BufferedInputStream(client.getInputStream()));
         if (Protocol.INPUT_STREAM_CMD.equals(line.trim())) {
-            System.err.println("peer=" + peer + " opened INPUT_STREAM");
+            if (INPUT_STREAMS.incrementAndGet() > MAX_INPUT_STREAMS) {
+                INPUT_STREAMS.decrementAndGet();
+                OutputStream busy = client.getOutputStream();
+                busy.write("ERR busy\n".getBytes(UTF8));
+                try {
+                    client.shutdownOutput();
+                } catch (Exception ignored) {
+                }
+                return false;
+            }
+            System.err.println("peer=" + peer + " opened INPUT_STREAM active=" + INPUT_STREAMS.get());
             OutputStream out = client.getOutputStream();
             out.write("OK\n".getBytes(UTF8));
             client.setSoTimeout(0);
@@ -210,7 +230,11 @@ public final class Helper {
             Thread inputThread = new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    inputBridge.serveStream(streamClient);
+                    try {
+                        inputBridge.serveStream(streamClient);
+                    } finally {
+                        INPUT_STREAMS.decrementAndGet();
+                    }
                 }
             }, "dclwm-input");
             inputThread.setDaemon(true);
@@ -311,9 +335,16 @@ public final class Helper {
     private static void writePid() {
         FileOutputStream out = null;
         try {
-            out = new FileOutputStream(Protocol.PID_FILE);
+            File pid = new File(Protocol.PID_FILE);
+            File parent = pid.getParentFile();
+            if (parent != null && !parent.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                parent.mkdirs();
+            }
+            out = new FileOutputStream(pid);
             out.write(Integer.toString(android.os.Process.myPid()).getBytes(UTF8));
             out.write('\n');
+            out.flush();
         } catch (Exception error) {
             System.err.println("pid " + error.getMessage());
         } finally {
@@ -365,6 +396,18 @@ public final class Helper {
             }
             try {
                 File logFile = new File(Protocol.VD_LOG_FILE);
+                File logParent = logFile.getParentFile();
+                if (logParent != null && !logParent.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    logParent.mkdirs();
+                }
+                if (logFile.exists() && logFile.length() > MAX_VD_LOG_BYTES) {
+                    File bak = new File(Protocol.VD_LOG_FILE + ".1");
+                    //noinspection ResultOfMethodCallIgnored
+                    bak.delete();
+                    //noinspection ResultOfMethodCallIgnored
+                    logFile.renameTo(bak);
+                }
                 if (!logFile.exists()) {
                     logFile.createNewFile();
                 }

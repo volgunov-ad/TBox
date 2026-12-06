@@ -70,7 +70,9 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 
 ## Команды v1
 
-`ping`, `hello`, `admin.upgrade`, `pkg.*`, `settings.*` (в т.ч. `a11y.add/remove`), `svc.ctl` (`AVMapp`), `usb.unlock`, `wallpaper.set`, `helper.ensure`, `wm.list/resize/minimize/dismiss/move_to_back/set_windowing_mode/restore_freeform`, `power.reboot`, `script.run`.
+`ping`, `hello`, `admin.upgrade`, `pkg.*`, `settings.*` (в т.ч. `a11y.add/remove`), `svc.ctl` (`AVMapp`), `usb.unlock`, `wallpaper.set`, `helper.ensure`, `wm.list/resize/minimize/dismiss/move_to_back/set_windowing_mode/restore_freeform/force_stop`, `vd.ensure_agent/launch/launch_split/move_package/send_key/focus` (+ caps `vd.use`/`vd.input`/`vd.admin`), `power.reboot`, `script.run`.
+
+С 1.1.0 демон поднимает legacy abstract socket `dclwm` (protocol v16) и system `VdAgent` (uid 1000); Binder выдаётся через ContentProvider `content://vad.dashing.rootsvc.api` (`getVdAgent` / внутренний `registerVdAgent`). Миграция DCL: [DCL_DCLWM_ROOTSVC_MIGRATION_RU.md](DCL_DCLWM_ROOTSVC_MIGRATION_RU.md).
 
 Авторизация: **только имя пакета** (uid → `pm list packages -U`, кэш 60 с; для `ping` lookup не делается). uid 0 — всегда. `script.run` — у всех пакетов из allowlist, включая DCL (`ras.dashing.tbox.launcher`); на службе сериализован (один одновременно). `stdout`/`stderr` в ответе обрезаются до 4 КиБ с хвоста.
 

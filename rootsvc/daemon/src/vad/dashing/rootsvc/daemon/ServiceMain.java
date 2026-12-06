@@ -77,6 +77,14 @@ public final class ServiceMain {
                 + " ver=" + RootSvcProtocol.SERVER_VERSION);
         HelperRegistry helpers = new HelperRegistry();
         CommandDispatcher dispatcher = new CommandDispatcher(helpers);
+        try {
+            // Warm shared Session/VdAgent supervisor and open legacy abstract socket "dclwm".
+            DclwmSessionHost.get();
+            ServiceLog.info("dclwm legacy socket starting protocol="
+                    + vad.dashing.dclwm.Protocol.VERSION);
+        } catch (Throwable error) {
+            ServiceLog.warn("dclwm start " + error.getMessage());
+        }
         long lastWatchdogCheck = 0L;
         while (true) {
             long now = System.currentTimeMillis();

@@ -24,6 +24,7 @@ public final class CommandDispatcher {
 
     private final HelperRegistry helpers;
     private final WmCommands wm = new WmCommands();
+    private final VdCommands vd = new VdCommands();
 
     public CommandDispatcher(HelperRegistry helpers) {
         this.helpers = helpers;
@@ -57,6 +58,13 @@ public final class CommandDispatcher {
                 }
             }
             o.put("caps", arr);
+            JSONObject helloExtra = SessionJsonBridge.helloExtras();
+            o.put(RootSvcProtocol.HELLO_DCLWM_PROTOCOL_VERSION,
+                    helloExtra.optInt(RootSvcProtocol.HELLO_DCLWM_PROTOCOL_VERSION));
+            o.put(RootSvcProtocol.HELLO_VD_BINDER_VERSION,
+                    helloExtra.optInt(RootSvcProtocol.HELLO_VD_BINDER_VERSION));
+            o.put(RootSvcProtocol.HELLO_VD_MULTI_CLIENT,
+                    helloExtra.optBoolean(RootSvcProtocol.HELLO_VD_MULTI_CLIENT));
             return o;
         }
         if (RootSvcProtocol.CMD_STATUS.equals(cmd)) {
@@ -97,7 +105,10 @@ public final class CommandDispatcher {
             return settings(id, cmd, args, packages, start);
         }
         if (cmd.startsWith("wm.")) {
-            return wm.handle(id, cmd, args);
+            return wm.handle(id, cmd, args, uid, caps);
+        }
+        if (cmd.startsWith("vd.")) {
+            return vd.handle(id, cmd, args, uid, caps);
         }
         if (RootSvcProtocol.CMD_POWER_REBOOT.equals(cmd)) {
             // Delay so the ACK/result can leave the socket first.

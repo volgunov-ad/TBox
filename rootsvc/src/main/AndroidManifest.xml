@@ -62,5 +62,11 @@
                 <action android:name="vad.dashing.rootsvc.ENSURE" />
             </intent-filter>
         </receiver>
+
+        <provider
+            android:name=".RootSvcApiProvider"
+            android:authorities="vad.dashing.rootsvc.api"
+            android:exported="true"
+            android:grantUriPermissions="false" />
     </application>
 </manifest>

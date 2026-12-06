@@ -4,6 +4,11 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `rootsvc-<versionName>-<debug|release>.apk`.
 
+1.1.0
+1. Интеграция DCL `dclwm` protocol v16 в демон: Session/Helper/VdAgent в `rootsvc.dex`, legacy abstract socket `dclwm`, JSON `wm.*` на общем Session, команды `vd.*`, multi-client VD `(uid, slot)`, ContentProvider `vad.dashing.rootsvc.api` (`registerVdAgent` / `getVdAgent`).
+2. PID/log VdAgent и helper — в `/data/local/vad-rootsvc/` (не private files DCL); CLASSPATH агента — `rootsvc.dex`.
+3. В `hello`: `dclwmProtocolVersion` / `vdBinderVersion` / `vdMultiClient`; caps `vd.use`/`vd.launch`/`vd.input`/… для DCL, у остальных клиентов — `vd.use`+`vd.ensure_agent` без admin.
+
 1.0.6
 1. Своя иконка (шестерня с `#`, adaptive icon с монохромным слоем) вместо системного замка; `ic_launcher-playstore.png` 512 px для карточки магазина.
 

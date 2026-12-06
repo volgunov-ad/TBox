@@ -289,6 +289,11 @@ public final class Session {
         return true;
     }
 
+    /** Full task model for JSON API (includes stack bounds not present in legacy LIST lines). */
+    public List<WindowTask> listTasks() throws AmFailure {
+        return read();
+    }
+
     private String list() throws AmFailure {
         List<WindowTask> tasks = read();
         StringBuilder out = new StringBuilder("OK\n");
