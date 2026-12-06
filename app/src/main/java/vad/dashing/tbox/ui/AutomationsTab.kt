@@ -66,8 +66,10 @@ import vad.dashing.tbox.automation.AutomationLastRunTrace
 import vad.dashing.tbox.automation.AutomationPickerSearch
 import vad.dashing.tbox.automation.AutomationRunMode
 import vad.dashing.tbox.automation.AutomationRuntimeStatus
+import vad.dashing.tbox.automation.AutomationServiceReadyCatchUp
 import vad.dashing.tbox.automation.AutomationSystemEvent
 import vad.dashing.tbox.automation.AutomationTrigger
+import vad.dashing.tbox.automation.AutomationUiSnapshot
 import vad.dashing.tbox.automation.AutomationValidator
 import vad.dashing.tbox.automation.AutomationViewModel
 import vad.dashing.tbox.automation.formatAutomationLastRunTrace
@@ -94,6 +96,8 @@ fun AutomationsTab(
     var pendingLastRun by remember { mutableStateOf<AutomationLastRunTrace?>(null) }
     var showEmptyLastRun by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var pendingCatchUpEnable by remember { mutableStateOf<AutomationDefinition?>(null) }
+    var pendingCatchUpSave by remember { mutableStateOf<AutomationDefinition?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val importReadErrorToast = stringResource(R.string.toast_automations_import_read_error)
@@ -167,7 +171,30 @@ fun AutomationsTab(
                 },
                 onEdit = automationViewModel::edit,
                 onDuplicate = automationViewModel::duplicate,
-                onEnabledChange = automationViewModel::setEnabled,
+                onEnabledChange = { automationId, enabled ->
+                    if (!enabled) {
+                        automationViewModel.setEnabled(automationId, false)
+                        return@AutomationsList
+                    }
+                    val current = snapshot.document.automations.firstOrNull { it.id == automationId }
+                    if (current == null) {
+                        automationViewModel.setEnabled(automationId, true)
+                        return@AutomationsList
+                    }
+                    val enabling = current.copy(enabled = true)
+                    val serviceReady = AutomationUiSnapshot.serviceReadyElapsedMsOrNull() != null
+                    if (
+                        AutomationServiceReadyCatchUp.wouldCatchUpAfterUpdate(
+                            serviceReady = serviceReady,
+                            definition = enabling,
+                            previousDefinition = current,
+                        )
+                    ) {
+                        pendingCatchUpEnable = current
+                    } else {
+                        automationViewModel.setEnabled(automationId, true)
+                    }
+                },
                 onDelete = { pendingDelete = it },
                 onExport = { pendingExport = it },
                 onShowLastRun = { definition ->
@@ -199,7 +226,19 @@ fun AutomationsTab(
             onChange = automationViewModel::updateDraft,
             onCancel = automationViewModel::closeEditor,
             onSave = { definition ->
-                automationViewModel.save(definition)
+                val previous = snapshot.document.automations.firstOrNull { it.id == definition.id }
+                val serviceReady = AutomationUiSnapshot.serviceReadyElapsedMsOrNull() != null
+                if (
+                    AutomationServiceReadyCatchUp.wouldCatchUpAfterUpdate(
+                        serviceReady = serviceReady,
+                        definition = definition,
+                        previousDefinition = previous,
+                    )
+                ) {
+                    pendingCatchUpSave = definition
+                } else {
+                    automationViewModel.save(definition)
+                }
             },
             onRunNow = { definition ->
                 onServiceCommand(
@@ -207,6 +246,72 @@ fun AutomationsTab(
                     BackgroundService.EXTRA_AUTOMATION_ID,
                     definition.id,
                 )
+            },
+        )
+    }
+
+    pendingCatchUpEnable?.let { definition ->
+        AlertDialog(
+            onDismissRequest = { pendingCatchUpEnable = null },
+            title = {
+                AppAlertDialogTitle(
+                    ruEn(
+                        "Догон «служба запущена»",
+                        "Catch-up “service started”",
+                    ),
+                )
+            },
+            text = {
+                AppAlertDialogText(serviceReadyCatchUpWarningText(definition.name))
+            },
+            confirmButton = {
+                Button(
+                    onClick = rememberWrappedOnClick {
+                        val toEnable = definition
+                        pendingCatchUpEnable = null
+                        automationViewModel.setEnabled(toEnable.id, true)
+                    },
+                ) {
+                    AppAlertDialogButtonLabel(ruEn("Включить", "Enable"))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = rememberWrappedOnClick { pendingCatchUpEnable = null }) {
+                    AppAlertDialogButtonLabel(ruEn("Отмена", "Cancel"))
+                }
+            },
+        )
+    }
+
+    pendingCatchUpSave?.let { definition ->
+        AlertDialog(
+            onDismissRequest = { pendingCatchUpSave = null },
+            title = {
+                AppAlertDialogTitle(
+                    ruEn(
+                        "Догон «служба запущена»",
+                        "Catch-up “service started”",
+                    ),
+                )
+            },
+            text = {
+                AppAlertDialogText(serviceReadyCatchUpWarningText(definition.name))
+            },
+            confirmButton = {
+                Button(
+                    onClick = rememberWrappedOnClick {
+                        val toSave = definition
+                        pendingCatchUpSave = null
+                        automationViewModel.save(toSave)
+                    },
+                ) {
+                    AppAlertDialogButtonLabel(ruEn("Сохранить", "Save"))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = rememberWrappedOnClick { pendingCatchUpSave = null }) {
+                    AppAlertDialogButtonLabel(ruEn("Отмена", "Cancel"))
+                }
             },
         )
     }
@@ -965,6 +1070,16 @@ private fun AutomationDefinitionEditor(
         }
     }
 }
+
+private fun serviceReadyCatchUpWarningText(ruleName: String): String =
+    ruEn(
+        "Служба уже запущена. «$ruleName» с триггером «Фоновая служба полностью запущена» " +
+            "может сразу выполнить действия (догон). Во время движения (скорость > 0 и не P) " +
+            "догон пропускается.",
+        "The service is already running. “$ruleName” with the “Background service fully started” " +
+            "trigger may run its actions right away (catch-up). While moving (speed > 0 and not in P) " +
+            "catch-up is skipped.",
+    )
 
 private fun automationSummary(definition: AutomationDefinition): String =
     ruEn("${definition.triggers.size} триггер(а) → ${definition.actions.size} действие(я)", "${definition.triggers.size} trigger(s) → ${definition.actions.size} action(s)")

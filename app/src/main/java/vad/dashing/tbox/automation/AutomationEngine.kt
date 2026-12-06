@@ -581,15 +581,31 @@ class AutomationEngine(
      * One-shot ServiceReady already passed; deliver [BACKGROUND_SERVICE_STARTED] to rules that
      * newly became runnable or newly gained this trigger (including holdMillis) so
      * enable-after-boot still works. Rewrites of an already-on rule do not re-fire.
+     * Skipped while the vehicle is clearly moving (speed gate) to avoid mid-drive side effects.
      */
     private suspend fun synthesizeBackgroundServiceStartedCatchUp(
         automationIds: List<String>,
     ) {
         val now = SystemClock.elapsedRealtime()
         val event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED
+        val speedKmh = AutomationServiceReadyCatchUpVehicle.speedKmh()
+        val gearMode = AutomationServiceReadyCatchUpVehicle.gearMode()
+        val vehicleAllows = AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+            speedKmh = speedKmh,
+            gearMode = gearMode,
+        )
         automationIds.forEach { automationId ->
             val definition = definitions[automationId] ?: return@forEach
             val evaluator = evaluators[automationId] ?: return@forEach
+            if (!vehicleAllows) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: skipping ${event.storageKey} catch-up while moving " +
+                        "(speedKmh=${speedKmh ?: "n/a"} gear=${gearMode ?: "n/a"})",
+                )
+                return@forEach
+            }
             TboxRepository.addLog(
                 "INFO",
                 LOG_TAG,
