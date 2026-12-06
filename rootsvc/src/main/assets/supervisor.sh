@@ -12,6 +12,9 @@ MAIN=vad.dashing.rootsvc.daemon.ServiceMain
 mkdir -p "$DIR" "$HELPERS"
 # 0711 so non-root clients (watchdog, Monitor, camd) can traverse and read state/.ver
 chmod 711 "$DIR" "$HELPERS"
+# World-readable log: same pattern as state/pid (shell redirect alone leaves 0600).
+: >> "$LOG"
+chmod 644 "$LOG"
 echo $$ > "$PIDFILE"
 chmod 644 "$PIDFILE"
 
@@ -68,5 +71,6 @@ while true; do
     [ "$i" -ge "$FAILS" ] && break
   done
   echo "restart code=$code fail=$FAILS sleep=$delay" >> "$LOG"
+  chmod 644 "$LOG"
   sleep "$delay"
 done

@@ -46,4 +46,16 @@ class SupervisorExitCodesTest {
         assertTrue(script.contains("chmod 644 \"\$STATE\""))
         assertTrue(script.contains("write_state"))
     }
+
+    @Test
+    fun supervisorMakesLogWorldReadable() {
+        val script = File("src/main/assets/supervisor.sh").readText()
+            .replace("\r\n", "\n")
+        assertTrue(script.contains(": >> \"\$LOG\""))
+        assertTrue(script.contains("chmod 644 \"\$LOG\""))
+        // After each restart-line append as well (umask may recreate mode).
+        val restartIdx = script.indexOf("echo \"restart code=")
+        assertTrue(restartIdx >= 0)
+        assertTrue(script.indexOf("chmod 644 \"\$LOG\"", restartIdx) > restartIdx)
+    }
 }
