@@ -260,12 +260,13 @@ class Elm327Manager(
      * proven manual sequence: configure the clone ELM flow control first
      * (`ATFC SH 74A` / `ATFC SD 300000` / `ATFC SM 1` — the clone ships in
      * `ATFC SM 0` and never sends flow control, so ISO-TP multiframes are cut
-     * off after the first frame regardless of the request header), physically
-     * open the diagnostic session on the tester ID pair (`ATSH 74A` →
-     * `ATCRA 75A` → `10 03`), switch to the functional `ATSH 7DF` and run
-     * `22 D0 09`. Tight chain without UI-paced gaps: the MCU S3 session times
-     * out in ~5 s. Assembles the ISO-TP multiframe (`62 D0 09` + 32 bytes) and
-     * stores the result. (`22 DE AD` is MCU_Error_Record_1, not the config.)
+     * off after the first frame), open the diagnostic session on the physical
+     * tester ID (`ATSH 74A` → `ATCRA 75A` → `10 03`) and keep `ATSH 74A` for
+     * `22 D0 09`. A live button dump that switched to functional `ATSH 7DF`
+     * before the read got UDS `7F 22 22` (conditionsNotCorrect); the earlier
+     * positive first-frame dump stayed physical (`22 DE AD` → `7F 22 31`).
+     * Tight chain without UI-paced gaps: MCU S3 ~5 s. Assembles the ISO-TP
+     * multiframe (`62 D0 09` + 32 bytes). (`22 DE AD` is MCU_Error_Record_1.)
      */
     fun requestMcuConfig() {
         if (!ObdRepository.connected.value) {
@@ -998,16 +999,14 @@ class Elm327Manager(
      * control (`ATFC SH 74A` — FC frames from the physical tester ID; `ATFC SD
      * 300000` — BS 0 / ST 0; `ATFC SM 1` — auto-FC on First Frame; the clone
      * ships in SM 0 and never sends FC, so multiframe answers are cut off
-     * after the first frame regardless of the request header), then open the
-     * UDS session physically (`ATSP6` → `ATSH 74A` → `ATCRA 75A` → `10 03`),
-     * switch to the functional `ATSH 7DF` and send `22 D0 09` (S3 timeout ~5 s
-     * forbids UI-paced gaps), ISO-TP multiframe assembly, per-line raw log into
-     * the terminal. `ATSP6` is required: the app init leaves `ATSP0` (auto
-     * search) and the clone ELM answers UNABLE TO CONNECT on the quiet bus
-     * without the explicit protocol. UDS payload: `62 D0 09` + 32 bytes;
-     * anything shorter is a truncated transfer, not a success.
-     * Every exit, including errors, restores OBD defaults (`ATCRA`, `ATFC SM 0`,
-     * `ATSH 7DF`, `ATSP0`) so Mode 01/09 polling is not left on the MCU filter.
+     * after the first frame), open the UDS session physically
+     * (`ATSP6` → `ATSH 74A` → `ATCRA 75A` → `10 03`) and keep `ATSH 74A` for
+     * `22 D0 09`. Live dumps: physical read returns `023 0:62D009…`; switching
+     * to functional `ATSH 7DF` before the DID got `7F 22 22`. S3 ~5 s forbids
+     * UI-paced gaps. UDS payload `62 D0 09` + 32 bytes; shorter = truncated.
+     * `ATSP6` is required (init leaves `ATSP0`). Every exit restores OBD
+     * defaults (`ATAR`, `ATFC SM 0`, `ATSH 7DF`, `ATSP0`) — bare `ATCRA` is
+     * `?` on this clone and left the 75A filter stuck.
      */
     private suspend fun runReadMcuConfig(sess: Elm327BluetoothSession) {
         ObdRepository.setMcuConfigReading(true)
@@ -1050,13 +1049,7 @@ class Elm327Manager(
                     return
                 }
             }
-            // Functional read: the MCU replies on 75A regardless of the request
-            // header, but flow control must come from the physical tester ID.
-            val switchHeader = withContext(Dispatchers.IO) {
-                timedTransact(sess, "ATSH 7DF", timeoutMs = RAW_AT_TIMEOUT_MS)
-            }
-            ObdRepository.appendRawLog("> ATSH 7DF")
-            ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(switchHeader).ifBlank { "(no response)" })
+            // Stay on physical ATSH 74A (set in setup). Functional 7DF → NRC 0x22.
             val rawLines = withContext(Dispatchers.IO) {
                 sess.transactLines("22 D0 09", timeoutMs = RAW_OBD_TIMEOUT_MS)
             }
@@ -1065,6 +1058,11 @@ class Elm327Manager(
             val joined = rawLines.joinToString("\n")
             if (Elm327Protocol.isElmError(joined)) {
                 ObdRepository.setMcuConfigError("read_failed")
+                return
+            }
+            val nrc = Elm327Protocol.formatUdsNegativeResponseCode(joined)
+            if (nrc != null) {
+                ObdRepository.setMcuConfigError(nrc)
                 return
             }
             val payload = Elm327Protocol.parseIsoTpMultiframe(joined)
@@ -1096,7 +1094,8 @@ class Elm327Manager(
 
     /** Clear the MCU receive filter and flow-control header left by [runReadMcuConfig]. */
     private suspend fun restoreObdAdapterDefaults(sess: Elm327BluetoothSession) {
-        val steps = listOf("ATCRA", "ATFC SM 0", "ATSH 7DF", "ATSP0")
+        // ATAR: this clone rejects bare ATCRA with `?` and leaves CRA 75A stuck.
+        val steps = listOf("ATAR", "ATFC SM 0", "ATSH 7DF", "ATSP0")
         for (cmd in steps) {
             if (!running) return
             val raw = withContext(Dispatchers.IO) {
