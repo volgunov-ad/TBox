@@ -245,9 +245,15 @@ object Elm327Protocol {
         for (line in lines) {
             // Standalone total-length marker (`026` = 38 bytes) some clones print.
             if (Regex("^\\d{3}$").matches(line)) continue
+            // Some clones glue the length marker onto the first indexed line:
+            // `023 0:62D009FFFFFFF` (live D0 09 dump). Peel the marker and keep
+            // the indexed payload — otherwise the ATH1 branch misreads `023` as
+            // a CAN ID and drops the line → unexpected_response.
+            val gluedMarker = Regex("^([0-9A-F]{3})\\s+([0-9A-F]:.+)$").find(line)
+            val effectiveLine = if (gluedMarker != null) gluedMarker.groupValues[2] else line
             // `0:62DEAD…` / `1:0000…` — indexed lines without spaces after the
             // index (real clone shape); same payload-only semantics as spaced form.
-            val nospace = Regex("^([0-9A-F]):(.+)$").find(line)
+            val nospace = Regex("^([0-9A-F]):(.+)$").find(effectiveLine)
             if (nospace != null) {
                 val data = nospace.groupValues[2]
                     .replace(" ", "")
@@ -258,7 +264,7 @@ object Elm327Protocol {
                 if (data.isNotEmpty()) lines2 += Line(null, data)
                 continue
             }
-            val tokens = line.split(" ", "\t").filter { it.isNotEmpty() }
+            val tokens = effectiveLine.split(" ", "\t").filter { it.isNotEmpty() }
             if (tokens.isEmpty()) continue
             val first = tokens.first()
             if (first.length == 2 && first.endsWith(":") && first[0] in '0'..'F') {

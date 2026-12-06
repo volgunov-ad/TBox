@@ -90,6 +90,29 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun parseIsoTp_gluedLengthMarkerAndIndexedFirstFrame() {
+        // Live clone dump (D0 09): length marker and first indexed line on one
+        // physical line. Without peeling the marker the ATH1 branch drops it.
+        val payload = Elm327Protocol.parseIsoTpMultiframe("023 0:62D009FFFFFFF")!!
+        assertEquals(listOf(0x62, 0xD0, 0x09, 0xFF, 0xFF, 0xFF), payload)
+    }
+
+    @Test
+    fun parseIsoTp_gluedLengthMarker_fullMultiframeNospace() {
+        val raw = "023 0:62D00900000000\r\n" +
+            "1:000000A2000000\r\n" +
+            "2:00000300000000\r\n" +
+            "3:00000000000000\r\n" +
+            "4:0000000000FFDF\r\n" +
+            ">"
+        val payload = Elm327Protocol.parseIsoTpMultiframe(raw)!!
+        assertEquals(0x62, payload[0])
+        assertEquals(0xD0, payload[1])
+        assertEquals(0x09, payload[2])
+        assertEquals(35, payload.size)
+    }
+
+    @Test
     fun parseIsoTp_negativeResponseNospaceIndexedIsNull() {
         assertNull(Elm327Protocol.parseIsoTpMultiframe("0:7F2231"))
     }
