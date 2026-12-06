@@ -798,7 +798,17 @@ class AutomationEngine(
                     val readyEvaluator = requireNotNull(evaluator) {
                         "Automation evaluator required unless skipConditions"
                     }
-                    val waitSamples = mutableListOf<AutomationLastRunWaitSample>()
+                    // Bound in RAM during wait: first + last only (UX #685 ellipsis).
+                    // Do not append every 250 ms tick — waits may last up to 24 h.
+                    val waitSamples = AutomationWaitSampleBuffer()
+                    fun captureWaitSummary(): String {
+                        val conditions = AutomationRunTraceCapture.captureConditions(
+                            definition = definition,
+                            context = context,
+                            snapshot = latestSamples.toMap(),
+                        )
+                        return AutomationRunTraceCapture.waitSampleSummary(conditions)
+                    }
                     val ready = awaitAutomationConditionWindow(
                         waitMillis = definition.conditionWaitMillis,
                         isReady = { readyEvaluator.isReadyToRun(context) },
@@ -807,15 +817,10 @@ class AutomationEngine(
                         pollMillis = TICK_MS,
                         onSample = { elapsed, sampleReady ->
                             if (definition.conditionWaitMillis > 0L) {
-                                val conditions = AutomationRunTraceCapture.captureConditions(
-                                    definition = definition,
-                                    context = context,
-                                    snapshot = latestSamples.toMap(),
-                                )
-                                waitSamples += AutomationLastRunWaitSample(
+                                waitSamples.record(
                                     elapsedFromWaitStartMs = elapsed,
-                                    summary = AutomationRunTraceCapture.waitSampleSummary(conditions),
                                     ready = sampleReady,
+                                    firstSummary = ::captureWaitSummary,
                                 )
                             }
                         },
@@ -824,7 +829,7 @@ class AutomationEngine(
                         waitTrace = AutomationLastRunConditionWaitTrace(
                             waitMillis = definition.conditionWaitMillis,
                             timedOut = !ready,
-                            samples = filterAutomationWaitSamples(waitSamples),
+                            samples = waitSamples.snapshots(lastSummary = ::captureWaitSummary),
                         )
                     }
                     ready
