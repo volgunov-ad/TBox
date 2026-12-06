@@ -5,8 +5,8 @@ package vad.dashing.tbox
  * [BackgroundService.isRunning] is already true (kickoff was skipped).
  *
  * Healthy mid-start / mid-stop must not be cancelled. Idle-after-failure needs the full
- * startup pipeline; Running without an engine only needs engine + ServiceReady (no trip /
- * TBox / overlay mid-session reset).
+ * startup pipeline; Running without an engine only needs engine restore with sticky Ready
+ * (no live ServiceReady edge, no trip / TBox / overlay mid-session reset).
  */
 enum class StuckStartupRelaunchMode {
     /** Do not relaunch (Starting / Stopping / healthy Running with engine). */
@@ -15,7 +15,10 @@ enum class StuckStartupRelaunchMode {
     /** Full [BackgroundService] startup pipeline (Idle after failure / cancel). */
     FullPipeline,
 
-    /** Create [vad.dashing.tbox.automation.AutomationEngine] and emit ServiceReady only. */
+    /**
+     * Create [vad.dashing.tbox.automation.AutomationEngine] and sticky-restore Ready
+     * without a BACKGROUND_SERVICE_STARTED system-event edge.
+     */
     EnsureEngineOnly,
 }
 

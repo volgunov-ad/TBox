@@ -30,12 +30,20 @@ object AutomationUiSnapshot {
     fun isServiceRunning(): Boolean = serviceRunning
 
     /**
+     * [android.os.SystemClock.elapsedRealtime] when [setServiceReady] last ran, or null when
+     * the service is not marked ready. Used by ensure-engine restore to keep the uptime anchor.
+     */
+    fun serviceReadyElapsedMsOrNull(): Long? {
+        if (!serviceRunning) return null
+        val ready = serviceReadyElapsedMs
+        return ready.takeIf { it >= 0L }
+    }
+
+    /**
      * Whole seconds since [setServiceReady], or null when the service is not running / not ready.
      */
     fun serviceUptimeSeconds(nowElapsedMs: Long): Double? {
-        if (!serviceRunning) return null
-        val ready = serviceReadyElapsedMs
-        if (ready < 0L) return null
+        val ready = serviceReadyElapsedMsOrNull() ?: return null
         return ((nowElapsedMs - ready).coerceAtLeast(0L) / 1000L).toDouble()
     }
 

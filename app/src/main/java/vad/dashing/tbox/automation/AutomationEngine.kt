@@ -52,7 +52,10 @@ class AutomationEngine(
         data class Definitions(val snapshot: AutomationStoreSnapshot) : EngineEvent
         data class RunFinished(val automationId: String, val runId: String) : EngineEvent
         data class RunNow(val automationId: String) : EngineEvent
-        data class ServiceReady(val elapsedMillis: Long) : EngineEvent
+        data class ServiceReady(
+            val elapsedMillis: Long,
+            val kind: AutomationServiceReadyKind,
+        ) : EngineEvent
         data object Tick : EngineEvent
     }
 
@@ -186,6 +189,18 @@ class AutomationEngine(
     }
 
     suspend fun notifyBackgroundServiceStarted() {
+        queueServiceReady(AutomationServiceReadyKind.Full)
+    }
+
+    /**
+     * Mid-session ensure-engine: sticky Ready for catch-up / intervals without a live
+     * [AutomationSystemEvent.BACKGROUND_SERVICE_STARTED] edge (boot rules must not re-storm).
+     */
+    suspend fun notifyEngineRestoredAfterEnsure() {
+        queueServiceReady(AutomationServiceReadyKind.StickyRestore)
+    }
+
+    private suspend fun queueServiceReady(kind: AutomationServiceReadyKind) {
         if (!started) {
             TboxRepository.addLog("WARN", LOG_TAG, "ServiceReady ignored: engine not started")
             return
@@ -195,8 +210,17 @@ class AutomationEngine(
             return
         }
         serviceReadyNotificationQueued = true
-        TboxRepository.addLog("INFO", LOG_TAG, "ServiceReady queued")
-        events.send(EngineEvent.ServiceReady(SystemClock.elapsedRealtime()))
+        when (kind) {
+            AutomationServiceReadyKind.Full ->
+                TboxRepository.addLog("INFO", LOG_TAG, "ServiceReady queued")
+            AutomationServiceReadyKind.StickyRestore ->
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "ServiceRestored queued (sticky Ready, no BACKGROUND_SERVICE_STARTED edge)",
+                )
+        }
+        events.send(EngineEvent.ServiceReady(SystemClock.elapsedRealtime(), kind))
     }
 
     /** Execute saved actions now: skip trigger matching and top-level conditions. */
@@ -306,7 +330,8 @@ class AutomationEngine(
                     is EngineEvent.Definitions -> handleDefinitionUpdate(event.snapshot)
                     is EngineEvent.RunFinished -> handleRunFinished(event.automationId, event.runId)
                     is EngineEvent.RunNow -> handleRunNow(event.automationId)
-                    is EngineEvent.ServiceReady -> handleServiceReady(event.elapsedMillis)
+                    is EngineEvent.ServiceReady ->
+                        handleServiceReady(event.elapsedMillis, event.kind)
                     EngineEvent.Tick -> handleTick()
                 }
             } catch (cancelled: CancellationException) {
@@ -395,27 +420,55 @@ class AutomationEngine(
         }
     }
 
-    private suspend fun handleServiceReady(elapsedMillis: Long) {
+    private suspend fun handleServiceReady(
+        elapsedMillis: Long,
+        kind: AutomationServiceReadyKind,
+    ) {
+        val existingUiReady = AutomationUiSnapshot.serviceReadyElapsedMsOrNull()
+        val uiAlreadyReady = existingUiReady != null
+        val plan = AutomationServiceReadyEffects.plan(kind, uiAlreadyReady = uiAlreadyReady)
+        val anchorElapsed = when (kind) {
+            AutomationServiceReadyKind.Full -> elapsedMillis
+            AutomationServiceReadyKind.StickyRestore -> existingUiReady ?: elapsedMillis
+        }
         serviceReady = true
-        serviceReadyElapsedMillis = elapsedMillis
-        AutomationUiSnapshot.setServiceReady(elapsedMillis)
-        // Persist start mark (wall epoch + elapsed + boot id) for "previous launch age".
-        BackgroundServiceStartHistory.recordSuccessfulStart(appContext)
-        vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(elapsedMillis)
-        TboxRepository.addLog(
-            "INFO",
-            LOG_TAG,
-            "ServiceReady handled elapsed=$elapsedMillis evaluators=${evaluators.size}",
-        )
+        serviceReadyElapsedMillis = anchorElapsed
+        if (plan.overwriteUiReadyAnchor) {
+            AutomationUiSnapshot.setServiceReady(anchorElapsed)
+        }
+        if (plan.recordStartHistory) {
+            // Persist start mark (wall epoch + elapsed + boot id) for "previous launch age".
+            BackgroundServiceStartHistory.recordSuccessfulStart(appContext)
+        }
+        if (plan.markAdbBootReady) {
+            vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(anchorElapsed)
+        }
+        when (kind) {
+            AutomationServiceReadyKind.Full ->
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "ServiceReady handled elapsed=$anchorElapsed evaluators=${evaluators.size}",
+                )
+            AutomationServiceReadyKind.StickyRestore ->
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "ServiceRestored sticky Ready elapsed=$anchorElapsed " +
+                        "evaluators=${evaluators.size} (no BACKGROUND_SERVICE_STARTED edge)",
+                )
+        }
         val now = SystemClock.elapsedRealtime()
         evaluators.values.forEach { evaluator ->
             evaluator.initializeIntervals(
-                anchorElapsedMillis = elapsedMillis,
+                anchorElapsedMillis = anchorElapsed,
                 nowElapsedMillis = now,
-                skipElapsedBoundaries = false,
+                skipElapsedBoundaries = plan.skipIntervalElapsedBoundaries,
             )
         }
-        handleSystemEvent(AutomationSystemEvent.BACKGROUND_SERVICE_STARTED)
+        if (plan.emitBackgroundServiceStartedEdge) {
+            handleSystemEvent(AutomationSystemEvent.BACKGROUND_SERVICE_STARTED)
+        }
         signalProvider.replaceInterests(collectSignalInterests(definitions.values))
     }
 
