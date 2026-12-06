@@ -1011,12 +1011,16 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = emptyMap(),
         )
 
-    val leftMenuLayout = settingsManager.leftMenuLayoutJsonFlow
+    /**
+     * `null` until the first DataStore emission. Do not treat [LeftMenuLayout.default] as
+     * loaded — that default has logs off and would race a persisted `selected_tab=logs`.
+     */
+    val leftMenuLayout: StateFlow<LeftMenuLayout?> = settingsManager.leftMenuLayoutJsonFlow
         .map { LeftMenuLayout.parse(it) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = LeftMenuLayout.default(),
+            initialValue = null,
         )
 
     val mainScreenSettingsButtonPosition = settingsManager.mainScreenSettingsButtonFlow
