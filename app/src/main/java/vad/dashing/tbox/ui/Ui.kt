@@ -230,7 +230,9 @@ fun TboxScreen(
     val cycleViewModel: CycleDataViewModel = viewModel()
 
     val selectedTab by settingsViewModel.selectedTab.collectAsStateWithLifecycle()
-    val leftMenuLayout by settingsViewModel.leftMenuLayout.collectAsStateWithLifecycle()
+    val leftMenuLayoutLoaded by settingsViewModel.leftMenuLayout.collectAsStateWithLifecycle()
+    // Until DataStore emits, paint default chrome only — never use it to rewrite selected_tab.
+    val leftMenuLayout = leftMenuLayoutLoaded ?: LeftMenuLayout.default()
 
     val tboxConnected by viewModel.tboxConnected.collectAsStateWithLifecycle()
     val noTboxConnect by settingsViewModel.noTboxConnect.collectAsStateWithLifecycle()
@@ -263,11 +265,9 @@ fun TboxScreen(
     val menuIconSize = 28.dp
     val menuButtonSize = 64.dp
 
-    LaunchedEffect(selectedTab, leftMenuLayout) {
-        if (selectedTab != SettingsManager.MAIN_SCREEN_TAB_KEY &&
-            !LeftMenuLayout.isSidebarTabEnabled(selectedTab, leftMenuLayout)
-        ) {
-            settingsViewModel.saveSelectedTab(LeftMenuLayout.firstVisibleTabKey(leftMenuLayout))
+    LaunchedEffect(selectedTab, leftMenuLayoutLoaded) {
+        LeftMenuLayout.disabledSelectedTabFallback(selectedTab, leftMenuLayoutLoaded)?.let { fallback ->
+            settingsViewModel.saveSelectedTab(fallback)
             return@LaunchedEffect
         }
         when (selectedTab) {

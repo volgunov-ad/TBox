@@ -122,6 +122,55 @@ class LeftMenuLayoutTest {
     }
 
     @Test
+    fun disabledSelectedTabFallback_nullLayout_doesNotRewrite() {
+        // Race window: selected_tab already loaded as logs, layout still unknown.
+        assertEquals(
+            null,
+            LeftMenuLayout.disabledSelectedTabFallback(LeftMenuTabField.LOGS.id, layout = null),
+        )
+    }
+
+    @Test
+    fun disabledSelectedTabFallback_defaultLayout_wouldClobberLogs() {
+        // Documents why null-layout must short-circuit: default has logs off.
+        assertEquals(
+            LeftMenuTabField.SETTINGS.id,
+            LeftMenuLayout.disabledSelectedTabFallback(
+                LeftMenuTabField.LOGS.id,
+                LeftMenuLayout.default(),
+            ),
+        )
+    }
+
+    @Test
+    fun disabledSelectedTabFallback_logsEnabled_keepsLogs() {
+        val layout = LeftMenuLayout(
+            LeftMenuTabField.defaultOrder().map { field ->
+                LeftMenuLayout.Row(
+                    field,
+                    enabled = LeftMenuLayout.defaultEnabled(field) ||
+                        field == LeftMenuTabField.LOGS,
+                )
+            },
+        )
+        assertEquals(
+            null,
+            LeftMenuLayout.disabledSelectedTabFallback(LeftMenuTabField.LOGS.id, layout),
+        )
+    }
+
+    @Test
+    fun disabledSelectedTabFallback_mainScreen_unchanged() {
+        assertEquals(
+            null,
+            LeftMenuLayout.disabledSelectedTabFallback(
+                SettingsManager.MAIN_SCREEN_TAB_KEY,
+                LeftMenuLayout.default(),
+            ),
+        )
+    }
+
+    @Test
     fun resolveOpenConsoleTab_restoresEnabledLastMenuTab() {
         val layout = LeftMenuLayout(
             LeftMenuTabField.defaultOrder().map { field ->

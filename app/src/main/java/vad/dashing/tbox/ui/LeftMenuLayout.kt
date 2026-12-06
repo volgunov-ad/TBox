@@ -199,6 +199,21 @@ data class LeftMenuLayout(
                 (tabKey != SettingsManager.MAIN_SCREEN_TAB_KEY && tabKey in enabledTabKeys(layout))
 
         /**
+         * Fallback tab when [selectedTab] is a sidebar entry disabled in [layout].
+         *
+         * Returns `null` when [layout] is still unknown (DataStore not emitted yet) so callers
+         * must not rewrite [selectedTab] against [LeftMenuLayout.default] — that default has
+         * [LeftMenuTabField.LOGS] off and would clobber a persisted «Журнал» selection on a fresh
+         * ViewModel before the real layout arrives.
+         */
+        fun disabledSelectedTabFallback(selectedTab: String, layout: LeftMenuLayout?): String? {
+            if (layout == null) return null
+            if (selectedTab == SettingsManager.MAIN_SCREEN_TAB_KEY) return null
+            if (isSidebarTabEnabled(selectedTab, layout)) return null
+            return firstVisibleTabKey(layout)
+        }
+
+        /**
          * Tab to open when leaving Main Screen for the left-menu console.
          * Prefers [lastMenuTabKey] when that sidebar tab is still enabled/visible;
          * otherwise [firstVisibleTabKey].
