@@ -234,6 +234,7 @@ object AutomationValidator {
                     issues,
                 )
                 validateEspBleBatteryMac(trigger.signal, trigger.mac, "$path.mac", issues)
+                validateElmPidId(trigger.signal, trigger.elmPidId, "$path.elmPidId", issues)
                 if (!trigger.threshold.isFinite()) {
                     issues += AutomationValidationIssue("$path.threshold", ruEn("Порог должен быть числом", "The threshold must be a number"))
                 }
@@ -398,6 +399,24 @@ object AutomationValidator {
         }
     }
 
+    private fun validateElmPidId(
+        signal: AutomationSignalId,
+        elmPidId: String,
+        path: String,
+        issues: MutableList<AutomationValidationIssue>,
+    ) {
+        if (signal != AutomationSignalId.ELM327_METRIC) return
+        if (automationElmPidIdOrNull(signal, elmPidId) == null) {
+            issues += AutomationValidationIssue(
+                path,
+                ruEn(
+                    "Выберите параметр ELM327 (Mode 01 / Jetour UDS)",
+                    "Choose an ELM327 metric (Mode 01 / Jetour UDS)",
+                ),
+            )
+        }
+    }
+
     private fun validateCondition(
         condition: AutomationCondition,
         triggerIds: Set<String>,
@@ -420,6 +439,7 @@ object AutomationValidator {
                     issues,
                 )
                 validateEspBleBatteryMac(condition.signal, condition.mac, "$path.mac", issues)
+                validateElmPidId(condition.signal, condition.elmPidId, "$path.elmPidId", issues)
                 if (!condition.expectedValue.isFinite()) {
                     issues += AutomationValidationIssue("$path.expectedValue", ruEn("Ожидается число", "A number is expected"))
                 }

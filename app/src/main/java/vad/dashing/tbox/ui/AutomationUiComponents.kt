@@ -78,6 +78,9 @@ import vad.dashing.tbox.esp.EspBleDeviceNamesCodec
 import vad.dashing.tbox.esp.EspCompanionRepository
 import vad.dashing.tbox.esp.normalizeEspBleMac
 import vad.dashing.tbox.location.GeoDisplayRepository
+import vad.dashing.tbox.obd.ElmMetric
+import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.ObdPid
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
@@ -484,6 +487,11 @@ private fun NumericConditionFields(
                     } else {
                         ""
                     },
+                    elmPidId = if (signal == AutomationSignalId.ELM327_METRIC) {
+                        condition.elmPidId.ifBlank { ObdPid.RPM.id }
+                    } else {
+                        ""
+                    },
                 ),
             )
         },
@@ -494,6 +502,13 @@ private fun NumericConditionFields(
             label = ruEn("Устройство", "Device"),
             mac = condition.mac,
             onValueChange = { onChange(condition.copy(mac = it)) },
+        )
+    }
+    if (condition.signal == AutomationSignalId.ELM327_METRIC) {
+        AutomationElmMetricPicker(
+            label = ruEn("Параметр ELM", "ELM metric"),
+            elmPidId = condition.elmPidId,
+            onValueChange = { onChange(condition.copy(elmPidId = it)) },
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1352,6 +1367,49 @@ internal fun AutomationPackagePicker(
         onValueChange = onValueChange,
         label = ruEn("Пакет приложения", "App package"),
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+internal fun AutomationElmMetricPicker(
+    label: String,
+    elmPidId: String,
+    onValueChange: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var catalogReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
+        catalogReady = true
+    }
+    val metrics = remember(catalogReady) { ElmMetricCatalog.all() }
+    val options = remember(metrics) {
+        metrics.map { metric ->
+            val display = when (metric) {
+                is ElmMetric.Mode01 -> context.getString(metric.labelRes)
+                is ElmMetric.JetourUds -> metric.pid.name
+            }
+            AutomationPickerOption(
+                value = metric.id,
+                label = display,
+                supportingText = metric.id,
+                group = when (metric) {
+                    is ElmMetric.Mode01 -> ruEn("Mode 01 / ATRV", "Mode 01 / ATRV")
+                    is ElmMetric.JetourUds -> ruEn("Jetour UDS", "Jetour UDS")
+                },
+                keywords = listOf(metric.id, metric.displayNameFallback),
+                key = metric.id,
+            )
+        }.sortedGroupedConsecutive()
+    }
+    val selected = ElmMetricCatalog.fromId(elmPidId)?.id
+        ?: options.firstOrNull()?.value.orEmpty()
+    AutomationSearchablePickerField(
+        label = label,
+        value = selected,
+        options = options,
+        optionLabel = { id -> options.firstOrNull { it.value == id }?.label ?: id },
+        onValueChange = onValueChange,
     )
 }
 

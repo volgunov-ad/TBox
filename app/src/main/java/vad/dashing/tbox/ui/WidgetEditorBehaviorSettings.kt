@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -718,21 +719,31 @@ internal fun TileBehaviorSettings(
                 val discoveryDone = discoveryAtMs > 0L
                 val unsupportedHint =
                     stringResource(R.string.obd_metric_pid_unsupported_hint)
-                val pidOptions = ObdPid.entries.map { pid ->
-                    val base = stringResource(pid.labelRes)
-                    val mark = when {
-                        pid.mode01Pid == null -> ""
-                        !discoveryDone -> ""
-                        pid.mode01Pid in supportedMode01 -> ""
-                        else -> " — $unsupportedHint"
+                val context = LocalContext.current
+                LaunchedEffect(Unit) {
+                    runCatching { vad.dashing.tbox.obd.ElmMetricCatalog.ensureLoaded(context) }
+                }
+                val pidOptions = vad.dashing.tbox.obd.ElmMetricCatalog.all().map { metric ->
+                    when (metric) {
+                        is vad.dashing.tbox.obd.ElmMetric.Mode01 -> {
+                            val base = stringResource(metric.labelRes)
+                            val mark = when {
+                                metric.pid.mode01Pid == null -> ""
+                                !discoveryDone -> ""
+                                metric.pid.mode01Pid in supportedMode01 -> ""
+                                else -> " — $unsupportedHint"
+                            }
+                            ObdPidDropdownEntry(pidId = metric.id, display = base + mark)
+                        }
+                        is vad.dashing.tbox.obd.ElmMetric.JetourUds ->
+                            ObdPidDropdownEntry(
+                                pidId = metric.id,
+                                display = metric.pid.name,
+                            )
                     }
-                    ObdPidDropdownEntry(
-                        pidId = pid.id,
-                        display = base + mark,
-                    )
                 }
                 val selectedPid = pidOptions.firstOrNull {
-                    it.pidId == ObdPid.normalizeId(state.obdPidId)
+                    it.pidId == vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(state.obdPidId)
                 } ?: pidOptions.first()
                 SettingDropdownGeneric(
                     selectedValue = selectedPid,

@@ -55,6 +55,10 @@
     <string name="unit_percent" formatted="false">%</string>
     <string name="unit_liter">л</string>
     <string name="unit_l_h">л/ч</string>
+    <string name="unit_nm">Н·м</string>
+    <string name="unit_mps2">м/с²</string>
+    <string name="unit_ms_time">мс</string>
+    <string name="unit_hpa">гПа</string>
     <string name="unit_lambda">λ</string>
     <string name="unit_meter">м</string>
     <string name="unit_ruble">руб.</string>

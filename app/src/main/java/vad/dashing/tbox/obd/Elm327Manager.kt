@@ -28,8 +28,8 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /**
- * Owns ELM327 Bluetooth lifecycle, Mode 01 polling for interested PIDs,
- * and on-demand Mode 02 / 03 / 04 / 07 / 09 / 0A requests.
+ * Owns ELM327 Bluetooth lifecycle, Mode 01 + selective Jetour UDS polling for
+ * interested metric ids, and on-demand Mode 02 / 03 / 04 / 07 / 09 / 0A requests.
  */
 class Elm327Manager(
     private val context: Context,
@@ -134,6 +134,7 @@ class Elm327Manager(
         running = true
         ObdRepository.setLastError(null)
         ObdRepository.setStatus("starting")
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
         loopJob = scope.launch(Dispatchers.IO + ElmLoopGen(generation)) {
             runLoop(generation)
         }
@@ -176,7 +177,8 @@ class Elm327Manager(
     }
 
     fun setInterestedPids(pidIds: Set<String>) {
-        interestedPidIds.set(pidIds.map { ObdPid.normalizeId(it) }.toSet())
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
+        interestedPidIds.set(pidIds.map { ElmMetricCatalog.normalizeId(it) }.toSet())
     }
 
     fun requestStoredDtcs() {
@@ -600,7 +602,11 @@ class Elm327Manager(
             if (interestedPidIds.get().isEmpty()) noDataStreak = 0
             return
         }
-        for (id in ids) {
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
+        val metrics = ids.mapNotNull { ElmMetricCatalog.fromId(it) }
+        val mode01 = metrics.filterIsInstance<ElmMetric.Mode01>()
+        val uds = metrics.filterIsInstance<ElmMetric.JetourUds>()
+        for (metric in mode01) {
             if (!running || hasHighPriorityRequest()) {
                 return
             }
@@ -608,7 +614,7 @@ class Elm327Manager(
                 noDataStreak = 0
                 return
             }
-            val pid = ObdPid.fromId(id) ?: continue
+            val pid = metric.pid
             withContext(Dispatchers.IO) {
                 when (pid) {
                     ObdPid.ADAPTER_VOLTAGE -> {
@@ -642,7 +648,125 @@ class Elm327Manager(
             }
             delay(BETWEEN_PIDS_MS)
         }
+        if (uds.isNotEmpty()) {
+            pollJetourUds(sess, uds.map { it.pid })
+            if (running && coroutineContext.isActive) {
+                restoreObdAdapterDefaults(sess)
+            }
+        }
     }
+
+    /**
+     * Selective Jetour UDS reads for widget/automation interest. Groups by HDR,
+     * applies BCM once per group, then ACM / [restoreObdAdapterDefaults] after.
+     */
+    private suspend fun pollJetourUds(
+        sess: Elm327BluetoothSession,
+        pids: List<JetourUdsPid>,
+    ) {
+        if (pids.isEmpty()) return
+        val byHdr = pids.groupBy { it.hdr }
+        withContext(Dispatchers.IO) {
+            val sp6 = timedTransact(sess, "ATSP6", timeoutMs = RAW_AT_TIMEOUT_MS)
+            if (Elm327Protocol.isElmError(sp6)) return@withContext
+        }
+        for ((hdr, group) in byHdr) {
+            if (!running || hasHighPriorityRequest()) return
+            val sample = group.first()
+            val resp = jetourResponseId(sample)
+            suspend fun atOk(cmd: String): Boolean {
+                val raw = timedTransact(sess, cmd, timeoutMs = RAW_AT_TIMEOUT_MS)
+                return !Elm327Protocol.isElmError(raw)
+            }
+            if (!atOk("ATSH $hdr")) continue
+            if (!atOk("ATCRA $resp")) continue
+            for (step in sample.bcmSteps()) {
+                if (step.equals("1001", ignoreCase = true) ||
+                    step.equals("10 01", ignoreCase = true)
+                ) {
+                    timedTransact(sess, "10 01", timeoutMs = RAW_OBD_TIMEOUT_MS)
+                } else if (step.startsWith("AT", ignoreCase = true)) {
+                    // Catalog uses ATFCSH720 / ATFCSD300000 / ATFCSM1 compact forms.
+                    timedTransact(sess, normalizeAtCommand(step), timeoutMs = RAW_AT_TIMEOUT_MS)
+                } else {
+                    timedTransact(sess, step, timeoutMs = RAW_OBD_TIMEOUT_MS)
+                }
+            }
+            for (pid in group) {
+                if (!running || hasHighPriorityRequest()) return
+                if (pid.id !in interestedPidIds.get()) continue
+                val req = spacedHex(pid.udsRequestHex())
+                val raw = timedTransact(sess, req, timeoutMs = RAW_OBD_TIMEOUT_MS)
+                val joined = Elm327Protocol.normalizeResponse(raw)
+                val nrc = Elm327Protocol.formatUdsNegativeResponseCode(joined)
+                val payload = if (nrc == null) {
+                    Elm327Protocol.parseIsoTpMultiframe(raw)
+                } else {
+                    null
+                }
+                // Positive RDBI: 62 + DID(2) + data…
+                val didHi = pid.cmd.substring(2, 4).toIntOrNull(16)
+                val didLo = pid.cmd.substring(4, 6).toIntOrNull(16)
+                val data = if (
+                    payload != null &&
+                    payload.size >= 3 &&
+                    payload[0] == 0x62 &&
+                    didHi != null &&
+                    didLo != null &&
+                    payload[1] == didHi &&
+                    payload[2] == didLo
+                ) {
+                    payload.drop(3)
+                } else {
+                    null
+                }
+                val value = data?.let { JetourUdsPidCodec.decodeValue(pid, it) }
+                if (value != null) {
+                    ObdRepository.putValue(pid.id, value)
+                }
+                noDataStreak = ObdPollBackoff.nextStreak(
+                    noDataStreak,
+                    noDataOrUnable = value == null && ObdPollBackoff.isNoDataOrUnable(raw),
+                    goodData = value != null,
+                )
+                delay(BETWEEN_PIDS_MS)
+            }
+            for (step in sample.acmSteps()) {
+                timedTransact(sess, normalizeAtCommand(step), timeoutMs = RAW_AT_TIMEOUT_MS)
+            }
+        }
+    }
+
+    private fun jetourResponseId(pid: JetourUdsPid): String {
+        val cra = pid.bcmSteps().firstOrNull {
+            it.startsWith("ATCRA", ignoreCase = true)
+        }?.removePrefix("ATCRA")?.removePrefix("atcra")?.trim()?.uppercase()
+        if (!cra.isNullOrEmpty()) return cra
+        val hdr = pid.hdr.toIntOrNull(16) ?: return pid.hdr
+        val delta = when (pid.hdr) {
+            "7E0", "7E1" -> 0x08
+            else -> 0x10
+        }
+        return "%03X".format(hdr + delta)
+    }
+
+    private fun normalizeAtCommand(cmd: String): String {
+        val u = cmd.trim().uppercase()
+        return when {
+            u.startsWith("ATFCSH") -> "ATFC SH " + u.removePrefix("ATFCSH")
+            u.startsWith("ATFCSD") -> "ATFC SD " + u.removePrefix("ATFCSD")
+            u.startsWith("ATFCSM") -> "ATFC SM " + u.removePrefix("ATFCSM")
+            u.startsWith("ATCRA") && u.length > 5 && u[5] != ' ' ->
+                "ATCRA " + u.removePrefix("ATCRA")
+            u.startsWith("ATSH") && u.length > 4 && u[4] != ' ' ->
+                "ATSH " + u.removePrefix("ATSH")
+            else -> cmd.trim()
+        }
+    }
+
+    private fun spacedHex(compact: String): String =
+        compact.chunked(2).joinToString(" ")
+
 
     /**
      * [ObdPollBackoff.BACKOFF_MS] in [ObdPollBackoff.LOOP_IDLE_MS] slices.

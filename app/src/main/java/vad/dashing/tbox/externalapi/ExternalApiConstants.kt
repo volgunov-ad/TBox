@@ -24,7 +24,7 @@ object ExternalApiConstants {
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 20
+    const val CATALOG_VERSION = 21
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

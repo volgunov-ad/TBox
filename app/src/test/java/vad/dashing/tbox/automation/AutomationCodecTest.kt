@@ -843,4 +843,37 @@ class AutomationCodecTest {
         assertEquals(definition, decoded.automations.single())
         assertTrue(AutomationValidator.validate(decoded).isEmpty())
     }
+
+    @Test
+    fun roundTrip_preservesElm327MetricPidId() {
+        val definition = AutomationDefinition.newDraft().copy(
+            id = "elm-metric",
+            name = "ELM RPM",
+            triggers = listOf(
+                AutomationTrigger.NumericThreshold(
+                    id = "elm-rpm",
+                    signal = AutomationSignalId.ELM327_METRIC,
+                    source = AutomationSignalSource.APP,
+                    direction = AutomationThresholdDirection.ABOVE,
+                    threshold = 2_500.0,
+                    elmPidId = "rpm",
+                ),
+            ),
+            conditions = listOf(
+                AutomationCondition.Numeric(
+                    signal = AutomationSignalId.ELM327_METRIC,
+                    source = AutomationSignalSource.APP,
+                    comparison = AutomationComparison.AT_LEAST,
+                    expectedValue = 80.0,
+                    elmPidId = "coolant_temp",
+                ),
+            ),
+            actions = listOf(AutomationAction.Delay(500L)),
+        )
+        val decoded = AutomationCodec.decode(
+            AutomationCodec.encode(AutomationDocument(automations = listOf(definition))),
+        ).getOrThrow()
+        assertEquals(definition, decoded.automations.single())
+        assertTrue(AutomationValidator.validate(decoded).isEmpty())
+    }
 }
