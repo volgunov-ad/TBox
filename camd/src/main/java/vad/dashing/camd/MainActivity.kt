@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,8 +24,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -46,8 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.text.SimpleDateFormat
@@ -240,6 +247,8 @@ class MainActivity : ComponentActivity() {
                         onRecorderSosPrevious = recorder::setSosPrevious,
                         onRecorderSegmentSec = recorder::setSegmentSec,
                         onRecorderFpsDivisor = recorder::setFpsDivisor,
+                        onRecorderOsd = recorder::setOsd,
+                        onRecorderOsdAccess = recorder::requestOsdMonitorAccess,
                         onRecorderEmergencySave = { recorder.requestEmergencySave() },
                         onRecorderRepair = { recorder.requestSegmentRepair() },
                         onInput = controller::setInput,
@@ -952,6 +961,8 @@ private fun CamdScreen(
     onRecorderSosPrevious: (Int) -> Unit,
     onRecorderSegmentSec: (Int) -> Unit,
     onRecorderFpsDivisor: (Int) -> Unit,
+    onRecorderOsd: (RecorderOsdSettings) -> Unit,
+    onRecorderOsdAccess: () -> Unit,
     onRecorderEmergencySave: () -> Unit,
     onRecorderRepair: () -> Unit,
     onInput: (Int) -> Unit,
@@ -1069,6 +1080,8 @@ private fun CamdScreen(
                 onSosPrevious = onRecorderSosPrevious,
                 onSegmentSec = onRecorderSegmentSec,
                 onFpsDivisor = onRecorderFpsDivisor,
+                onOsd = onRecorderOsd,
+                onOsdAccess = onRecorderOsdAccess,
                 onEmergencySave = onRecorderEmergencySave,
                 onRepair = onRecorderRepair,
             )
@@ -1345,6 +1358,8 @@ private fun RecorderTab(
     onSosPrevious: (Int) -> Unit,
     onSegmentSec: (Int) -> Unit,
     onFpsDivisor: (Int) -> Unit,
+    onOsd: (RecorderOsdSettings) -> Unit,
+    onOsdAccess: () -> Unit,
     onEmergencySave: () -> Unit,
     onRepair: () -> Unit,
 ) {
@@ -1539,6 +1554,14 @@ private fun RecorderTab(
             "Изменение применяется с нового сегмента и только при выключенной записи.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    RecorderOsdSection(
+        osd = recorderState.osd,
+        accessMessage = recorderState.osdAccessMessage,
+        accessOk = recorderState.osdAccessOk,
+        onOsd = onOsd,
+        onOsdAccess = onOsdAccess,
     )
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
     Text(
@@ -2131,6 +2154,213 @@ private fun BackupTab(
         }
         Button(onClick = onImport) {
             Text("Импорт всего", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun RecorderOsdSection(
+    osd: RecorderOsdSettings,
+    accessMessage: String,
+    accessOk: Boolean,
+    onOsd: (RecorderOsdSettings) -> Unit,
+    onOsdAccess: () -> Unit,
+) {
+    Text(
+        "Наложение на запись (OSD)",
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Text(
+        "Текст вшивается только в ролик, не в живое окно. Угол — один из четырёх; " +
+            "в одном углу сверху вниз: дата → скорость → координаты.",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OsdToggleCorner(
+        title = "Дата и время",
+        description = "Часы ГУ, формат локали устройства",
+        enabled = osd.dateEnabled,
+        corner = osd.dateCorner,
+        onEnabled = { onOsd(osd.copy(dateEnabled = it)) },
+        onCorner = { onOsd(osd.copy(dateCorner = it)) },
+    )
+    OsdToggleCorner(
+        title = "Скорость",
+        description = "км/ч с TBox Monitor (сигнал car_speed)",
+        enabled = osd.speedEnabled,
+        corner = osd.speedCorner,
+        onEnabled = { onOsd(osd.copy(speedEnabled = it)) },
+        onCorner = { onOsd(osd.copy(speedCorner = it)) },
+    )
+    if (osd.speedEnabled) {
+        OsdPollChips(
+            label = "Опрос скорости, с",
+            selected = osd.speedPollSec,
+            onSelect = { onOsd(osd.copy(speedPollSec = it)) },
+        )
+    }
+    OsdToggleCorner(
+        title = "Координаты",
+        description = "широта/долгота с TBox Monitor (geo_position)",
+        enabled = osd.coordsEnabled,
+        corner = osd.coordsCorner,
+        onEnabled = { onOsd(osd.copy(coordsEnabled = it)) },
+        onCorner = { onOsd(osd.copy(coordsCorner = it)) },
+    )
+    if (osd.coordsEnabled) {
+        OsdPollChips(
+            label = "Опрос координат, с",
+            selected = osd.coordsPollSec,
+            onSelect = { onOsd(osd.copy(coordsPollSec = it)) },
+        )
+    }
+    if (osd.needsMonitor) {
+        Text(
+            accessMessage.ifBlank {
+                if (accessOk) "TBox Monitor подключён" else "Нужен доступ к TBox Monitor"
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (accessOk) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Button(onClick = onOsdAccess) {
+            Text("Подключить TBox Monitor", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    Text(
+        "Масштаб текста  ${String.format(Locale.US, "%.2f", osd.textScale)}",
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Slider(
+        value = osd.textScale,
+        onValueChange = { onOsd(osd.copy(textScale = it)) },
+        valueRange = RecorderOsdPrefs.MIN_TEXT_SCALE..RecorderOsdPrefs.MAX_TEXT_SCALE,
+    )
+    Text(
+        "Цвет текста",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RecorderOsdColors.PRESETS.forEachIndexed { index, argb ->
+            val selected = osd.colorIndex == index
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(argb))
+                    .border(
+                        width = if (selected) 3.dp else 1.dp,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
+                        shape = CircleShape,
+                    )
+                    .clickable { onOsd(osd.copy(colorIndex = index)) },
+            )
+        }
+    }
+    Text(
+        "Предпросмотр (чёрный фон, как в ролике)",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .background(Color.Black)
+            .padding(12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = RecorderOsdFormat.previewSample(),
+            color = Color(RecorderOsdColors.colorAt(osd.colorIndex)),
+            fontSize = (18f * osd.textScale).sp,
+            lineHeight = (22f * osd.textScale).sp,
+        )
+    }
+}
+
+@Composable
+private fun OsdToggleCorner(
+    title: String,
+    description: String,
+    enabled: Boolean,
+    corner: RecorderOsdCorner,
+    onEnabled: (Boolean) -> Unit,
+    onCorner: (RecorderOsdCorner) -> Unit,
+) {
+    SettingSwitch(
+        checked = enabled,
+        enabled = true,
+        title = title,
+        description = description,
+        onCheckedChange = onEnabled,
+    )
+    if (enabled) {
+        Text(
+            "Угол",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RecorderOsdCorner.entries.forEach { item ->
+                FilterChip(
+                    selected = corner == item,
+                    onClick = { onCorner(item) },
+                    label = {
+                        Text(
+                            when (item) {
+                                RecorderOsdCorner.NW -> "↖"
+                                RecorderOsdCorner.NE -> "↗"
+                                RecorderOsdCorner.SW -> "↙"
+                                RecorderOsdCorner.SE -> "↘"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OsdPollChips(
+    label: String,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Text(
+        label,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(1, 2, 3, 5, 10, 15, 30).forEach { sec ->
+            FilterChip(
+                selected = selected == sec,
+                onClick = { onSelect(sec) },
+                label = { Text("$sec", style = MaterialTheme.typography.labelLarge) },
+            )
         }
     }
 }
