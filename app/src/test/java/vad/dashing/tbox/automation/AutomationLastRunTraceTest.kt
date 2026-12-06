@@ -87,6 +87,25 @@ class AutomationLastRunTraceTest {
                 AutomationLastRunOutcome.SUCCESS,
             ),
         )
+        // First condition reject always lands (incl. after success); repeats do not.
+        assertTrue(
+            AutomationLastRunStore.shouldPersistLastRun(
+                null,
+                AutomationLastRunOutcome.CONDITION_REJECTED,
+            ),
+        )
+        assertTrue(
+            AutomationLastRunStore.shouldPersistLastRun(
+                AutomationLastRunOutcome.SUCCESS,
+                AutomationLastRunOutcome.CONDITION_REJECTED,
+            ),
+        )
+        assertFalse(
+            AutomationLastRunStore.shouldPersistLastRun(
+                AutomationLastRunOutcome.CONDITION_REJECTED,
+                AutomationLastRunOutcome.CONDITION_REJECTED,
+            ),
+        )
 
         val success = sampleTrace(runId = "ok", outcome = AutomationLastRunOutcome.SUCCESS, message = "ok")
         AutomationLastRunStore.record(success)
@@ -101,6 +120,21 @@ class AutomationLastRunTraceTest {
         // Still the useful success — quiet spam must not land.
         assertEquals("ok", AutomationLastRunStore.get("auto-1")?.runId)
         assertEquals(AutomationLastRunOutcome.SUCCESS, AutomationLastRunStore.get("auto-1")?.outcome)
+
+        AutomationLastRunStore.record(
+            sampleTrace(runId = "rej1", outcome = AutomationLastRunOutcome.CONDITION_REJECTED, message = "no"),
+        )
+        assertEquals("rej1", AutomationLastRunStore.get("auto-1")?.runId)
+        assertEquals(
+            AutomationLastRunOutcome.CONDITION_REJECTED,
+            AutomationLastRunStore.get("auto-1")?.outcome,
+        )
+        AutomationLastRunStore.record(
+            sampleTrace(runId = "rej2", outcome = AutomationLastRunOutcome.CONDITION_REJECTED, message = "still no"),
+        )
+        // First reject stays; repeated reject must not churn prefs / UI.
+        assertEquals("rej1", AutomationLastRunStore.get("auto-1")?.runId)
+        assertEquals("no", AutomationLastRunStore.get("auto-1")?.message)
     }
 
     @Test

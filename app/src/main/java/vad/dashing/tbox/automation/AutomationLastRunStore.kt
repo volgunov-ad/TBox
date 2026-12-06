@@ -50,11 +50,20 @@ object AutomationLastRunStore {
      * outcome often. Skip prefs + in-memory overwrite when the new outcome is quiet
      * and either matches the previous quiet outcome or would erase a useful prior
      * success/error/reject from the last-run dialog.
+     *
+     * Repeated [AutomationLastRunOutcome.CONDITION_REJECTED] is also quiet: keep the
+     * first reject visible (including after a useful success/error), but do not churn
+     * SharedPreferences / StateFlow on every false condition poll.
      */
     internal fun shouldPersistLastRun(
         previous: AutomationLastRunOutcome?,
         next: AutomationLastRunOutcome,
     ): Boolean {
+        if (next == AutomationLastRunOutcome.CONDITION_REJECTED &&
+            previous == AutomationLastRunOutcome.CONDITION_REJECTED
+        ) {
+            return false
+        }
         if (next !in QUIET_OUTCOMES) return true
         if (previous == null) return true
         if (previous == next) return false
