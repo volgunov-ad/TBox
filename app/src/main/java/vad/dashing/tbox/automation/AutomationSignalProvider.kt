@@ -450,7 +450,8 @@ internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
         ?: AutomationSignalValue.Unavailable
 
 /**
- * Age / epoch of the previous successful background-service start (wall-clock).
+ * Age / epoch of the previous successful background-service start.
+ * Minutes prefer elapsedRealtime on the same boot; epoch stays wall-clock.
  * First emission is immediate so a one-shot `GET /v1/signals` already gets a number or Unavailable.
  */
 internal fun previousBackgroundServiceStartValue(number: Double?): AutomationSignalValue =
@@ -460,8 +461,12 @@ internal fun previousBackgroundServiceStartValue(number: Double?): AutomationSig
 internal fun previousBackgroundServiceStartFlow(
     signal: AutomationSignalId,
     nowEpochMs: () -> Long = { System.currentTimeMillis() },
-    minutesSincePrevious: (Long) -> Double? = { now ->
-        BackgroundServiceStartHistory.minutesSincePreviousStart(nowEpochMs = now)
+    nowElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
+    minutesSincePrevious: (epochMs: Long, elapsedMs: Long) -> Double? = { epoch, elapsed ->
+        BackgroundServiceStartHistory.minutesSincePreviousStart(
+            nowEpochMs = epoch,
+            nowElapsedMs = elapsed,
+        )
     },
     previousEpochSeconds: () -> Double? = {
         BackgroundServiceStartHistory.previousStartEpochSeconds()
@@ -471,7 +476,9 @@ internal fun previousBackgroundServiceStartFlow(
     while (true) {
         val value = when (signal) {
             AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
-                previousBackgroundServiceStartValue(minutesSincePrevious(nowEpochMs()))
+                previousBackgroundServiceStartValue(
+                    minutesSincePrevious(nowEpochMs(), nowElapsedMs()),
+                )
             AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
                 previousBackgroundServiceStartValue(previousEpochSeconds())
             else -> AutomationSignalValue.Unavailable

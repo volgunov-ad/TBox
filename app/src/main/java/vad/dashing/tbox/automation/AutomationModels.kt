@@ -413,8 +413,9 @@ enum class AutomationSignalId(
      */
     ANDROID_UPTIME_S("android_uptime_s"),
     /**
-     * Whole minutes of wall-clock age of the **previous** successful background-service start
-     * (Running / pipeline ready), relative to now ([System.currentTimeMillis]).
+     * Whole minutes since the **previous** successful background-service start
+     * (Running / pipeline ready). Prefers [android.os.SystemClock.elapsedRealtime] on the same
+     * boot; after reboot (or legacy epoch-only prefs) falls back to wall-clock delta.
      * Unavailable until at least one prior successful start was persisted. Polled every 5 s.
      * See [BackgroundServiceStartHistory].
      */

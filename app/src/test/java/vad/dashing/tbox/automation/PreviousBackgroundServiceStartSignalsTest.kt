@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -67,16 +68,31 @@ class PreviousBackgroundServiceStartSignalsTest {
                 AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
             ).contains("предыдущий"),
         )
+        val minutesHint = AutomationSignalCatalog.get(
+            AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+        ).typicalRange
+        assertTrue(minutesHint.contains("elapsedRealtime"))
+        assertFalse(minutesHint.contains("Сдвиг системных часов влияет на возраст"))
     }
 
     @Test
     fun pureAge_minutesAndEpoch() {
-        assertNull(BackgroundServiceStartHistory.minutesSince(null, 1_000L))
-        assertNull(BackgroundServiceStartHistory.minutesSince(-1L, 1_000L))
+        assertNull(
+            BackgroundServiceStartHistory.minutesSince(
+                previous = null,
+                nowEpochMs = 1_000L,
+            ),
+        )
+        assertNull(
+            BackgroundServiceStartHistory.minutesSince(
+                previous = BackgroundServiceStartHistory.StartMark(epochMs = -1L),
+                nowEpochMs = 1_000L,
+            ),
+        )
         assertEquals(
             20.0,
             BackgroundServiceStartHistory.minutesSince(
-                previousEpochMs = 1_000_000L,
+                previous = BackgroundServiceStartHistory.StartMark(epochMs = 1_000_000L),
                 nowEpochMs = 1_000_000L + 20L * 60_000L + 30_000L,
             )!!,
             0.0,
@@ -89,34 +105,123 @@ class PreviousBackgroundServiceStartSignalsTest {
     }
 
     @Test
+    fun sameBoot_usesElapsedEvenWhenWallClockJumps() {
+        val previous = BackgroundServiceStartHistory.StartMark(
+            epochMs = 1_700_000_000_000L,
+            elapsedMs = 10L * 60_000L,
+            bootId = 42L,
+        )
+        // Wall clock jumped +2h; elapsed advanced only 15 minutes.
+        assertEquals(
+            15.0,
+            BackgroundServiceStartHistory.minutesSince(
+                previous = previous,
+                nowEpochMs = previous.epochMs + 2L * 60L * 60_000L + 15L * 60_000L,
+                nowElapsedMs = previous.elapsedMs + 15L * 60_000L,
+                nowBootId = 42L,
+            )!!,
+            0.0,
+        )
+    }
+
+    @Test
+    fun crossBoot_fallsBackToWallClock() {
+        val previous = BackgroundServiceStartHistory.StartMark(
+            epochMs = 1_700_000_000_000L,
+            elapsedMs = 10L * 60_000L,
+            bootId = 42L,
+        )
+        assertEquals(
+            90.0,
+            BackgroundServiceStartHistory.minutesSince(
+                previous = previous,
+                nowEpochMs = previous.epochMs + 90L * 60_000L,
+                nowElapsedMs = 5L * 60_000L,
+                nowBootId = 43L,
+            )!!,
+            0.0,
+        )
+    }
+
+    @Test
+    fun legacyEpochOnly_fallsBackToWallClock() {
+        val previous = BackgroundServiceStartHistory.StartMark(
+            epochMs = 1_700_000_000_000L,
+        )
+        assertEquals(
+            20.0,
+            BackgroundServiceStartHistory.minutesSince(
+                previous = previous,
+                nowEpochMs = previous.epochMs + 20L * 60_000L,
+                nowElapsedMs = 999L * 60_000L,
+                nowBootId = 7L,
+            )!!,
+            0.0,
+        )
+    }
+
+    @Test
+    fun sameBoot_helperMatchesBootCountAndWallMarkSlop() {
+        assertTrue(BackgroundServiceStartHistory.sameBoot(7L, 7L))
+        assertFalse(BackgroundServiceStartHistory.sameBoot(7L, 8L))
+        assertFalse(BackgroundServiceStartHistory.sameBoot(0L, 7L))
+        val mark = BackgroundServiceStartHistory.bootMark(2_000_000_000L, 60_000L)
+        assertTrue(BackgroundServiceStartHistory.sameBoot(mark, mark + 5_000L))
+        assertFalse(BackgroundServiceStartHistory.sameBoot(mark, mark + 20_000L))
+    }
+
+    @Test
     fun recordSuccessfulStart_keepsPreviousAnchoredAcrossReady() {
         val t0 = 1_700_000_000_000L
-        BackgroundServiceStartHistory.useInMemoryStoreForTests()
+        val e0 = 5L * 60_000L
+        BackgroundServiceStartHistory.useInMemoryStoreForTests(bootId = 3L)
         assertNull(BackgroundServiceStartHistory.previousStartEpochMs())
 
-        BackgroundServiceStartHistory.recordSuccessfulStart(context = null, nowEpochMs = t0)
+        BackgroundServiceStartHistory.recordSuccessfulStart(
+            context = null,
+            nowEpochMs = t0,
+            nowElapsedMs = e0,
+            bootId = 3L,
+        )
         // First-ever Ready: no previous session yet.
         assertNull(BackgroundServiceStartHistory.previousStartEpochMs())
 
         BackgroundServiceStartHistory.resetForTests()
-        BackgroundServiceStartHistory.useInMemoryStoreForTests(storedEpochMs = t0)
+        BackgroundServiceStartHistory.useInMemoryStoreForTests(
+            storedEpochMs = t0,
+            storedElapsedMs = e0,
+            storedBootId = 3L,
+            bootId = 3L,
+        )
         // New process: peek shows last start as previous before Ready.
         assertEquals(t0, BackgroundServiceStartHistory.previousStartEpochMs())
         assertEquals(
             15.0,
             BackgroundServiceStartHistory.minutesSincePreviousStart(
                 nowEpochMs = t0 + 15L * 60_000L,
+                nowElapsedMs = e0 + 15L * 60_000L,
+                bootId = 3L,
             )!!,
             0.0,
         )
 
         val t1 = t0 + 30L * 60_000L
-        BackgroundServiceStartHistory.recordSuccessfulStart(context = null, nowEpochMs = t1)
+        val e1 = e0 + 30L * 60_000L
+        BackgroundServiceStartHistory.recordSuccessfulStart(
+            context = null,
+            nowEpochMs = t1,
+            nowElapsedMs = e1,
+            bootId = 3L,
+        )
         // After Ready, previous stays t0 (not t1).
         assertEquals(t0, BackgroundServiceStartHistory.previousStartEpochMs())
         assertEquals(
             30.0,
-            BackgroundServiceStartHistory.minutesSincePreviousStart(nowEpochMs = t1)!!,
+            BackgroundServiceStartHistory.minutesSincePreviousStart(
+                nowEpochMs = t1 + 2L * 60L * 60_000L, // wall jump must not matter
+                nowElapsedMs = e1,
+                bootId = 3L,
+            )!!,
             0.0,
         )
         assertEquals(
@@ -130,10 +235,14 @@ class PreviousBackgroundServiceStartSignalsTest {
     fun minutesFlow_emitsAgeWhenPreviousKnown() = runBlocking {
         BackgroundServiceStartHistory.useInMemoryStoreForTests(
             storedEpochMs = 1_000_000L,
+            storedElapsedMs = 1_000L,
+            storedBootId = 9L,
+            bootId = 9L,
         )
         val value = previousBackgroundServiceStartFlow(
             AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
             nowEpochMs = { 1_000_000L + 45L * 60_000L },
+            nowElapsedMs = { 1_000L + 45L * 60_000L },
             periodMs = 60_000L,
         ).first()
         assertEquals(45.0, (value as AutomationSignalValue.Number).value, 0.0)
@@ -141,10 +250,11 @@ class PreviousBackgroundServiceStartSignalsTest {
 
     @Test
     fun minutesFlow_unavailableWithoutPrevious() = runBlocking {
-        BackgroundServiceStartHistory.useInMemoryStoreForTests()
+        BackgroundServiceStartHistory.useInMemoryStoreForTests(bootId = 1L)
         val value = previousBackgroundServiceStartFlow(
             AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
             nowEpochMs = { 9_000_000L },
+            nowElapsedMs = { 9_000L },
             periodMs = 60_000L,
         ).first()
         assertEquals(AutomationSignalValue.Unavailable, value)
@@ -154,6 +264,9 @@ class PreviousBackgroundServiceStartSignalsTest {
     fun epochFlow_emitsWholeSeconds() = runBlocking {
         BackgroundServiceStartHistory.useInMemoryStoreForTests(
             storedEpochMs = 1_700_000_123_456L,
+            storedElapsedMs = 12_000L,
+            storedBootId = 2L,
+            bootId = 2L,
         )
         val value = previousBackgroundServiceStartFlow(
             AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,

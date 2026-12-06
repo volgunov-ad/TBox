@@ -1438,14 +1438,17 @@ object AutomationSignalCatalog {
             ruEn("мин", "min"),
             appOnly,
             typicalRange = ruEn(
-                "Только приложение. Целые минуты wall-clock с предыдущего успешного Running ",
-                "App only. Whole wall-clock minutes since the previous successful Running ",
+                "Только приложение. Целые минуты с предыдущего успешного Running фоновой службы ",
+                "App only. Whole minutes since the previous successful Running of the background ",
             ) + ruEn(
-                "фоновой службы (pipeline / ServiceReady), сохранённого как epoch. ",
-                "of the background service (pipeline / ServiceReady), persisted as epoch. ",
+                "(pipeline / ServiceReady). В той же загрузке Android — по SystemClock.elapsedRealtime ",
+                "service (pipeline / ServiceReady). On the same Android boot — SystemClock.elapsedRealtime ",
             ) + ruEn(
-                "Первый запуск — значения нет. Опрос раз в 5 с. Сдвиг системных часов влияет на возраст.",
-                "First-ever start — no value. Polled every 5 s. System clock jumps affect age.",
+                "(сдвиг NTP/часов не меняет возраст); после ребута — wall-clock. ",
+                "(NTP/clock jumps do not change age); after reboot — wall-clock. ",
+            ) + ruEn(
+                "Первый запуск — значения нет. Опрос раз в 5 с.",
+                "First-ever start — no value. Polled every 5 s.",
             ),
         ),
         number(

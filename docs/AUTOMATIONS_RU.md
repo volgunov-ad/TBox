@@ -291,12 +291,15 @@ CPU и GPU — `Unavailable`. Нет зоны или нечитаемый фай
 **Предыдущий запуск службы** (`minutes_since_previous_background_service_start`,
 `previous_background_service_start_epoch_s`) — только источник «Приложение», опрос раз в 5 с.
 «Запуск» = успешный Running фоновой службы после startup pipeline / ServiceReady.
-В prefs сохраняется wall-clock epoch последнего такого старта; в текущей сессии «предыдущий»
-— это старт до текущего Ready (после Ready якорь не сдвигается на текущий).
-`minutes_since_previous_background_service_start` — целые минуты от того epoch до сейчас
-(`System.currentTimeMillis`); условие вроде «≤ 20» / «> 60» сравнивает этот возраст.
-`previous_background_service_start_epoch_s` — тот же момент как Unix epoch в секундах.
-До первого сохранённого старта оба — `Unavailable`. Сдвиг системных часов влияет на возраст.
+В prefs сохраняются wall-clock epoch, `elapsedRealtime` и id загрузки (`BOOT_COUNT` или
+wall-minus-elapsed); в текущей сессии «предыдущий» — это старт до текущего Ready (после Ready
+якорь не сдвигается на текущий).
+`minutes_since_previous_background_service_start` — целые минуты возраста: в **той же** загрузке
+Android по `SystemClock.elapsedRealtime` (сдвиг NTP/пользовательских часов не меняет значение);
+после ребута (или у старых prefs только с epoch) — wall-clock дельта
+(`System.currentTimeMillis`). Условие вроде «≤ 20» / «> 60» сравнивает этот возраст.
+`previous_background_service_start_epoch_s` — тот же момент как Unix epoch в секундах (всегда
+wall-clock). До первого сохранённого старта оба — `Unavailable`.
 Отдельный триггер не нужен: используйте существующий `background_service_started` плюс условие
 по минутам.
 
