@@ -7,8 +7,8 @@ object ExternalApiConstants {
      * `dcl_left_package` / `dcl_right_package` / `dcl_foreground_package` (package state),
      * source `app` from `DclLauncherApiRepository.uiState`.
      * 19 — previous background-service start: `minutes_since_previous_background_service_start`
-     * (wall-clock minutes) and `previous_background_service_start_epoch_s` (Unix epoch seconds),
-     * source `app`, polled every 5 s.
+     * (same-boot elapsedRealtime minutes, else wall-clock) and
+     * `previous_background_service_start_epoch_s` (Unix epoch seconds), source `app`, polled every 5 s.
      * 18 — uptime signals `background_service_uptime_s` / `android_uptime_s` (whole seconds,
      * source `app`, polled every 1 s).
      * 17 — ambient-light write actions (`atmo_light_*` can_command) and signal scale
