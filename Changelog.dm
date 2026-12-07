@@ -4,6 +4,11 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.12
+1. ELM327: виджет «Параметр OBD» и автоматизации (`elm327_metric` + `elmPidId`) читают Mode 01 / ATRV и Jetour UDS из `assets/obd/jetour_dashing_pids.json` (id `uds:HDR:CMD`); опрос только interested метрик с BCM/ACM и возвратом адаптера.
+2. External API: `catalogVersion` **21** (новый сигнал `elm327_metric`).
+3. `versionCode` **10048**.
+
 1.2.11
 1. Автоматизации: в сводке/графе у CAN-действий «установить» (и импульс багажника) видно целевое значение — например «Режим движения 6DCT · установить · ECO», а не только «установить».
 2. Автоматизации: переключатель «Форма»/«Граф» подсвечивает активный режим заполненной кнопкой (раньше выбранный выглядел как disabled).

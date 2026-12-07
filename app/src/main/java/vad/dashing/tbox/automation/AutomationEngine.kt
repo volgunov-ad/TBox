@@ -20,6 +20,8 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.TboxRepository
+import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.ObdInterestAggregator
 
 class AutomationEngine(
     context: Context,
@@ -254,6 +256,7 @@ class AutomationEngine(
             widgetPressGestures.clear()
             AutomationHardKeyTracking.setInterestRequired(false)
             AutomationRoadMatchTracking.setInterestRequired(false)
+            publishObdAutomationInterest(emptySet())
             AutomationUiSnapshot.setServiceRunning(false)
             dispatchGuard.retain(emptySet())
             loopGuard.clear()
@@ -275,6 +278,7 @@ class AutomationEngine(
         signalProvider.stop()
         AutomationHardKeyTracking.setInterestRequired(false)
         AutomationRoadMatchTracking.setInterestRequired(false)
+        publishObdAutomationInterest(emptySet())
     }
 
     private fun refreshPeriodicTickNeeded() {
@@ -297,6 +301,11 @@ class AutomationEngine(
         AutomationRoadMatchTracking.setInterestRequired(required)
     }
 
+    private fun refreshObdInterest() {
+        runCatching { ElmMetricCatalog.ensureLoaded(appContext) }
+        publishObdAutomationInterest(collectSignalInterests(definitions.values))
+    }
+
     private fun installInitialDefinitions(snapshot: AutomationStoreSnapshot) {
         definitions.clear()
         evaluators.clear()
@@ -315,6 +324,7 @@ class AutomationEngine(
         refreshPeriodicTickNeeded()
         refreshHardKeyInterest()
         refreshRoadMatchInterest()
+        refreshObdInterest()
     }
 
     private suspend fun eventLoop() {
@@ -469,7 +479,9 @@ class AutomationEngine(
         if (plan.emitBackgroundServiceStartedEdge) {
             handleSystemEvent(AutomationSystemEvent.BACKGROUND_SERVICE_STARTED)
         }
-        signalProvider.replaceInterests(collectSignalInterests(definitions.values))
+        val interests = collectSignalInterests(definitions.values)
+        signalProvider.replaceInterests(interests)
+        publishObdAutomationInterest(interests)
     }
 
     private suspend fun handleTick() {
@@ -571,6 +583,7 @@ class AutomationEngine(
         }
         refreshHardKeyInterest()
         refreshRoadMatchInterest()
+        refreshObdInterest()
 
         if (catchUpAutomationIds.isNotEmpty()) {
             synthesizeBackgroundServiceStartedCatchUp(catchUpAutomationIds)
@@ -1107,6 +1120,14 @@ class AutomationEngine(
     }
 }
 
+private fun publishObdAutomationInterest(interests: Set<AutomationSignalKey>) {
+    val pids = interests.asSequence()
+        .filter { it.signal == AutomationSignalId.ELM327_METRIC }
+        .mapNotNull { it.elmPidId }
+        .toSet()
+    ObdInterestAggregator.setSourcePids("automations", pids)
+}
+
 private fun AutomationDefinition.signalInterests(): Set<AutomationSignalKey> = buildSet {
     triggers.forEach { trigger ->
         when (trigger) {
@@ -1122,6 +1143,7 @@ private fun AutomationDefinition.signalInterests(): Set<AutomationSignalKey> = b
                         trigger.signal,
                         trigger.source,
                         mac = automationSignalMacOrNull(trigger.signal, trigger.mac),
+                        elmPidId = automationElmPidIdOrNull(trigger.signal, trigger.elmPidId),
                     ),
                 )
 
@@ -1167,6 +1189,7 @@ private fun MutableSet<AutomationSignalKey>.addConditionInterests(
                     condition.signal,
                     condition.source,
                     mac = automationSignalMacOrNull(condition.signal, condition.mac),
+                    elmPidId = automationElmPidIdOrNull(condition.signal, condition.elmPidId),
                 ),
             )
 

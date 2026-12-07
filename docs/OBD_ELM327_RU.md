@@ -16,7 +16,8 @@
 - **Экспорт DTC**: кнопка / полный снимок → `Downloads/tbox_obd_dtc_*.txt`. Значения freeze frame пишутся с точностью PID и единицей измерения (`rpm=1726 об/мин`), не сырым `Double`.
 - **Конфигурация MCU** (терминал): `ATSP6` → `ATSH 74A` → `ATCRA 75A` → `ATFC SH 74A` → `ATFC SD 300000` → `ATFC SM 1` → `10 03` → `22 D0 09` на физическом `74A` (SoftwareConfiguration, 32 байта; `22 DE AD` — MCU Error Record 1, не конфиг; функциональный `7DF` перед D009 даёт `7F 22 22`). На любом выходе, в том числе при ошибке, адаптер возвращается к опросу OBD: `ATAR` (снять CRA-фильтр; голый `ATCRA` на клоне — `?`), `ATFC SM 0`, `ATSH 7DF`, `ATSP0`. Кнопка «Сбросить адаптер (ATZ + init)» гоняет `Elm327Protocol.INIT_COMMANDS` (список начинается с `ATZ`).
 - **Терминал**: команды `04`, `14`, `27`, `2E`, `31`, `11`, `28`, `85` (первый hex-байт, не AT) спрашивают подтверждение, в том числе быстрые `27 01` / `27 03`. «Настроить шину 74A» оставляет фильтр MCU (`ATCRA 75A`); после отправки статус напоминает нажать «Сбросить адаптер», иначе живые виджеты OBD остаются без данных.
-- Виджет **«Параметр OBD»** (`obdMetricWidget`): полный список Mode 01 PID + ATRV. Значение старше 5 с показывается прочерком. После пяти ответов `NO DATA` / `UNABLE TO CONNECT` подряд опрос замедляется до одного круга раз в 5 с (ожидание режется по 250 мс и прерывается запросом DTC/VIN/терминала или сменой набора PID) и снова идёт обычно после первого ответа с данными. Между кругами цикла всегда пауза 250 мс. Когда виджеты и вкладка ничего не опрашивают, счётчик NO DATA сбрасывается, а раз в 30 с уходит `ATRV`: три тихих ответа без `>` переподключают мёртвую сессию, не дожидаясь нажатия.
+- Виджет **«Параметр OBD»** (`obdMetricWidget`): Mode 01 / ATRV **и** Jetour UDS из `assets/obd/jetour_dashing_pids.json` (id `uds:HDR:CMD`). Значение старше 5 с — прочерк. После пяти `NO DATA` / `UNABLE TO CONNECT` подряд опрос замедляется до одного круга раз в 5 с (ожидание режется по 250 мс и прерывается запросом DTC/VIN/терминала или сменой набора PID) и снова идёт обычно после первого ответа с данными. Между кругами цикла всегда пауза 250 мс. Когда виджеты, вкладка и автоматизации ничего не опрашивают, счётчик NO DATA сбрасывается, а раз в 30 с уходит `ATRV`: три тихих ответа без `>` переподключают мёртвую сессию, не дожидаясь нажатия.
+- **Автоматизации**: сигнал `elm327_metric` (APP) + поле `elmPidId` (те же id, что у виджета). Опрос UDS — только для interested метрик: BCM по HDR, затем ACM / возврат адаптера к OBD defaults.
 - Ошибки в UI (`not_connected`, `not_elm327`, `7F xx 22` и остальные коды менеджера) показываются строками ресурсов; неизвестный текст остаётся как есть. На API 31+ без `BLUETOOTH_CONNECT` статус `no_permission` (текст про разрешение) и цикл ждёт, а не падает с `SecurityException`. После `ATZ` сессия принимается только если в ответе или в дополнительном `ATI` есть `ELM327`. `ATDP`/`ATDPN` читаются ещё раз после первого успешного ответа Mode 01, поэтому строка протокола не остаётся на `AUTO`/`A0`. Включение и MAC читаются одной парой, менеджер на старте службы запускается один раз.
 
 ## Ограничения
@@ -47,12 +48,13 @@
 | `obd/Elm327BluetoothSession` | RFCOMM сокет, line IO, connect timeout/fallback |
 | `obd/Elm327BtPairing` | createBond + PIN |
 | `obd/Elm327Protocol` | AT-init, parse Mode 01 / 02 / 09 VIN / ATRV / DTC / monitor status |
-| `obd/Elm327Manager` | reconnect, poll interested PIDs, Mode 01 monitors / 02 / 03 / 04 / 07 / 09 / 0A, diag pack, чтение MCU и возврат настроек адаптера |
+| `obd/Elm327Manager` | reconnect, poll interested Mode 01 + Jetour UDS, Mode 01 monitors / 02 / 03 / 04 / 07 / 09 / 0A, diag pack, чтение MCU и возврат настроек адаптера |
+| `obd/ElmMetricCatalog` / `JetourUdsPid` | единый id-space Mode 01 + `uds:HDR:CMD` из JSON |
 | `ui/Elm327TabContent` | четыре раздела вкладки, тексты ошибок |
 | `ui/DashboardObdMetricWidget` | плитка параметра; прочерк, если значение старше 5 с |
 | `obd/ObdDtcCatalog` | TSV lookup for DTC descriptions (`assets/obd/dtc_{ru,en}.tsv`) |
-| `obd/ObdRepository` | StateFlow для UI / виджетов |
-| `obd/ObdInterestAggregator` | объединяет PID с панелей |
+| `obd/ObdRepository` | StateFlow для UI / виджетов / автоматизаций |
+| `obd/ObdInterestAggregator` | объединяет PID с панелей и источника `automations` |
 
 Служба: `BackgroundService` стартует manager при `elm327Enabled` + непустом MAC.
 
@@ -64,11 +66,12 @@
 - `elm327_supported_pids` (CSV hex Mode 01, пусто = нет discovery)
 - `elm327_discovery_at_ms` (0 = сброшено / не выполнялось)
 
-## Виджет
+## Виджет и автоматизации
 
 - `dataKey`: `obdMetricWidget`
-- конфиг: `obdPidId` (например `rpm`, `coolant_temp`)
-- панели публикуют interest через `publishObdInterest` → опрашиваются только видимые PID
+- конфиг: `obdPidId` — Mode 01 (`rpm`, `coolant_temp`, …) или Jetour UDS (`uds:7E0:220108`)
+- панели публикуют interest через `publishObdInterest`; runnable-правила — через `ObdInterestAggregator` source `automations`
+- автоматизации: сигнал `elm327_metric`, JSON-поле `elmPidId`
 
 ## Разрешения
 

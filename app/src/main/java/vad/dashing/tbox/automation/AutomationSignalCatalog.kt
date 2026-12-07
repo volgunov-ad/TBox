@@ -1716,6 +1716,17 @@ object AutomationSignalCatalog {
                 AutomationSignalNamedValue("on", ruEn("В НП", "Inside")),
             ),
         ),
+        number(
+            AutomationSignalId.ELM327_METRIC,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ELM327_METRIC),
+            unit = "",
+            sources = appOnly,
+            typicalRange = ruEn(
+                "Метрика ELM327: Mode 01 / напряжение адаптера / Jetour UDS. Выберите PID в поле ниже.",
+                "ELM327 metric: Mode 01 / adapter voltage / Jetour UDS. Pick a PID below.",
+            ),
+            keywords = listOf("obd", "elm", "uds", "jetour", "pid"),
+        ),
     )
 
     private val byId = entries.associateBy { it.id }
@@ -2079,6 +2090,7 @@ object AutomationSignalCatalog {
         AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
         AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
         AutomationSignalId.TBOX_CONNECTED,
+        AutomationSignalId.ELM327_METRIC,
         -> AutomationSignalGroup.APP
 
         AutomationSignalId.DCL_ADAS_PANEL_VISIBLE,

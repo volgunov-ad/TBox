@@ -370,5 +370,6 @@ object AutomationParameterLabels {
         AutomationSignalId.ROAD_SPEED_LIMIT_KMH -> ruEn("Дорога: лимит по карте (OSM), км/ч", "Road: map limit (OSM), km/h")
         AutomationSignalId.ROAD_TUNNEL -> ruEn("Дорога: тоннель", "Road: tunnel")
         AutomationSignalId.ROAD_SETTLEMENT -> ruEn("Дорога: населённый пункт", "Road: settlement")
+        AutomationSignalId.ELM327_METRIC -> ruEn("ELM327: метрика OBD/UDS", "ELM327: OBD/UDS metric")
     }
 }

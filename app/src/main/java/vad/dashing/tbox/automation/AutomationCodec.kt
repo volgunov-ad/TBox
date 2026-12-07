@@ -190,6 +190,11 @@ object AutomationCodec {
                     ) {
                         obj.put("mac", trigger.mac)
                     }
+                    if (trigger.signal == AutomationSignalId.ELM327_METRIC &&
+                        trigger.elmPidId.isNotBlank()
+                    ) {
+                        obj.put("elmPidId", trigger.elmPidId)
+                    }
                 }
 
             is AutomationTrigger.StateEquals -> JSONObject()
@@ -319,6 +324,7 @@ object AutomationCodec {
                     holdMillis = holdMillis,
                     startupBehavior = startupBehavior,
                     mac = json.optBleMac(signal),
+                    elmPidId = json.optElmPidId(signal),
                 )
             }
 
@@ -409,6 +415,11 @@ object AutomationCodec {
                         condition.mac.isNotBlank()
                     ) {
                         obj.put("mac", condition.mac)
+                    }
+                    if (condition.signal == AutomationSignalId.ELM327_METRIC &&
+                        condition.elmPidId.isNotBlank()
+                    ) {
+                        obj.put("elmPidId", condition.elmPidId)
                     }
                 }
 
@@ -518,6 +529,7 @@ object AutomationCodec {
                     comparison = comparison,
                     expectedValue = expectedValue,
                     mac = json.optBleMac(signal),
+                    elmPidId = json.optElmPidId(signal),
                 )
             }
 
@@ -814,6 +826,11 @@ object AutomationCodec {
     private fun JSONObject.optBleMac(signal: AutomationSignalId): String {
         if (signal != AutomationSignalId.ESP_BLE_BATTERY) return ""
         return optString("mac", "").trim().lowercase()
+    }
+
+    private fun JSONObject.optElmPidId(signal: AutomationSignalId): String {
+        if (signal != AutomationSignalId.ELM327_METRIC) return ""
+        return optString("elmPidId", "").trim()
     }
 
     private fun JSONObject.putNullable(key: String, value: Any?): JSONObject =

@@ -2,7 +2,9 @@ package vad.dashing.tbox.automation
 
 import android.os.SystemClock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.CarDataRepository
@@ -21,6 +23,8 @@ import vad.dashing.tbox.location.GeoDisplayRepository
 import vad.dashing.tbox.location.LocIndicatorState
 import vad.dashing.tbox.mbcan.MbCanAvailability
 import vad.dashing.tbox.mbcan.UniversalCanRepository
+import vad.dashing.tbox.obd.ObdRepository
+import vad.dashing.tbox.obd.ObdValueStaleness
 import vad.dashing.tbox.trip.TripRepository
 import vad.dashing.tbox.ui.estimatePlaybackPositionMs
 
@@ -261,6 +265,7 @@ internal object AutomationSignalReads {
                     TboxRepository.tboxConnected.map { connected ->
                         AutomationSignalValue.State(if (connected) "on" else "off")
                     }.distinctUntilChanged()
+                AutomationSignalId.ELM327_METRIC -> elmMetricFlow(key.elmPidId)
                 AutomationSignalId.MODEM_SIGNAL_LEVEL ->
                     TboxRepository.netState.map { net ->
                         AutomationSignalValue.Number(net.signalLevel.toDouble())
@@ -505,5 +510,22 @@ internal object AutomationSignalReads {
         }
 
         else -> null
+    }
+
+    private fun elmMetricFlow(elmPidId: String?): Flow<AutomationSignalValue> {
+        val id = automationElmPidIdOrNull(AutomationSignalId.ELM327_METRIC, elmPidId.orEmpty())
+            ?: return flowOf(AutomationSignalValue.Unavailable)
+        return combine(
+            ObdRepository.connected,
+            ObdRepository.values,
+            ObdRepository.valueAtMs,
+        ) { connected, values, atMs ->
+            if (!connected) return@combine AutomationSignalValue.Unavailable
+            val raw = values[id] ?: return@combine AutomationSignalValue.Unavailable
+            if (!ObdValueStaleness.isFresh(atMs[id], System.currentTimeMillis())) {
+                return@combine AutomationSignalValue.Unavailable
+            }
+            AutomationSignalValue.Number(raw)
+        }.distinctUntilChanged()
     }
 }

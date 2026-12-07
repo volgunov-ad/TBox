@@ -78,9 +78,13 @@ object AutomationDisplayFormat {
                 "каждые ${formatDurationMillis(trigger.intervalMillis)}",
                 "every ${formatDurationMillis(trigger.intervalMillis)}",
             )
-        is AutomationTrigger.NumericThreshold ->
-            "${signalLabel(trigger.signal)} ${thresholdDirectionLabel(trigger.direction)} " +
+        is AutomationTrigger.NumericThreshold -> {
+            val elm = trigger.elmPidId.takeIf {
+                trigger.signal == AutomationSignalId.ELM327_METRIC && it.isNotBlank()
+            }?.let { " · $it" }.orEmpty()
+            "${signalLabel(trigger.signal)}$elm ${thresholdDirectionLabel(trigger.direction)} " +
                 "${formatNumber(trigger.threshold)} (${sourceLabel(trigger.source)})"
+        }
         is AutomationTrigger.StateEquals ->
             "${signalLabel(trigger.signal)} = ${stateValueLabel(trigger.signal, trigger.expectedState)}" +
                 " (${sourceLabel(trigger.source)})"
@@ -98,9 +102,13 @@ object AutomationDisplayFormat {
 
     fun conditionSummary(condition: AutomationCondition): String = when (condition) {
         AutomationCondition.Always -> ruEn("Всегда", "Always")
-        is AutomationCondition.Numeric ->
-            "${signalLabel(condition.signal)} ${comparisonLabel(condition.comparison)} " +
+        is AutomationCondition.Numeric -> {
+            val elm = condition.elmPidId.takeIf {
+                condition.signal == AutomationSignalId.ELM327_METRIC && it.isNotBlank()
+            }?.let { " · $it" }.orEmpty()
+            "${signalLabel(condition.signal)}$elm ${comparisonLabel(condition.comparison)} " +
                 formatNumber(condition.expectedValue)
+        }
         is AutomationCondition.State ->
             "${signalLabel(condition.signal)} = ${stateValueLabel(condition.signal, condition.expectedState)}"
         is AutomationCondition.TriggeredBy ->
