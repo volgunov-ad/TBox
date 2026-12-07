@@ -2231,10 +2231,11 @@ private fun RecorderOsdSection(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
-        if (!accessOk) {
-            Button(onClick = onOsdAccess) {
-                Text("Повторить подключение", style = MaterialTheme.typography.labelLarge)
-            }
+        Button(
+            onClick = onOsdAccess,
+            enabled = !accessOk,
+        ) {
+            Text("Подключить TBox Monitor", style = MaterialTheme.typography.labelLarge)
         }
     }
     Text(
