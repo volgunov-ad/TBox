@@ -16,9 +16,9 @@ android {
         applicationId = "vad.dashing.camd"
         minSdk = 28
         targetSdk = 36
-        versionCode = 35
+        versionCode = 36
 
-        versionName = "0.9.17"
+        versionName = "0.9.18"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
