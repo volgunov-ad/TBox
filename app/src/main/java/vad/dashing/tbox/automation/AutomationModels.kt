@@ -514,7 +514,12 @@ enum class AutomationSignalId(
      * STATE `on` = inside settlement, `off` = outside. Enter/leave = on/off edge,
      * same as [ROAD_TUNNEL]. Raises road-match demand without pose correction.
      */
-    ROAD_SETTLEMENT("road_settlement", AutomationSignalValueType.STATE);
+    ROAD_SETTLEMENT("road_settlement", AutomationSignalValueType.STATE),
+    /**
+     * ELM327 metric (Mode 01 / ATRV / Jetour UDS). Pid id in [AutomationTrigger.NumericThreshold.elmPidId]
+     * / condition field — same ids as OBD widget `obdPidId` (`rpm`, `uds:7E0:220108`, …).
+     */
+    ELM327_METRIC("elm327_metric");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationSignalId? =
@@ -791,6 +796,10 @@ sealed interface AutomationTrigger {
          * (required for that signal). Ignored for other signals.
          */
         val mac: String = "",
+        /**
+         * [AutomationSignalId.ELM327_METRIC] pid id (Mode 01 / Jetour UDS). Ignored otherwise.
+         */
+        val elmPidId: String = "",
     ) : AutomationTrigger
 
     data class StateEquals(
@@ -853,6 +862,8 @@ sealed interface AutomationCondition {
          * (required for that signal). Ignored for other signals.
          */
         val mac: String = "",
+        /** [AutomationSignalId.ELM327_METRIC] pid id. Ignored otherwise. */
+        val elmPidId: String = "",
     ) : AutomationCondition
 
     data class State(
@@ -1266,7 +1277,31 @@ data class AutomationSignalKey(
     val relayId: String? = null,
     /** 0-based mask bit for that board. Ignored for every other signal. */
     val relayChannel: Int = 0,
+    /** [AutomationSignalId.ELM327_METRIC] pid id; null for other signals. */
+    val elmPidId: String? = null,
 )
+
+fun automationElmPidIdOrNull(signal: AutomationSignalId, elmPidId: String): String? {
+    if (signal != AutomationSignalId.ELM327_METRIC) return null
+    val key = elmPidId.trim()
+    if (key.isEmpty()) return null
+    return vad.dashing.tbox.obd.ElmMetricCatalog.fromId(key)?.id
+}
+
+fun elmMetricSignalKey(
+    signal: AutomationSignalId,
+    source: AutomationSignalSource,
+    elmPidId: String,
+): AutomationSignalKey {
+    if (signal != AutomationSignalId.ELM327_METRIC) {
+        return AutomationSignalKey(signal, source)
+    }
+    return AutomationSignalKey(
+        signal = signal,
+        source = source,
+        elmPidId = automationElmPidIdOrNull(signal, elmPidId),
+    )
+}
 
 internal fun bleRelaySignalKey(
     signal: AutomationSignalId,

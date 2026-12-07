@@ -5,9 +5,10 @@
 Артефакты в репозитории:
 
 - [jetour/jetour_dashing_pids.json](jetour/jetour_dashing_pids.json) — PID-профиль Dashing (122 записи, 96 уникальных по HDR+CMD+SBI);
+- runtime-копия в APK: `app/src/main/assets/obd/jetour_dashing_pids.json` (виджет OBD + автоматизации `elm327_metric` / `uds:HDR:CMD`);
 - [jetour/chery_cvt25.db](jetour/chery_cvt25.db) — база из 39 кодов DTC вариатора CVT25 (BSON: `02` + код ASCII + NUL + u32-длина текста LE + текст; полный список — §5).
 
-Ср. [docs/OBD_ELM327_RU.md](OBD_ELM327_RU.md) — существующий ELM-стек TBox Monitor.
+Ср. [docs/OBD_ELM327_RU.md](OBD_ELM327_RU.md) — ELM-стек TBox Monitor (Mode 01 + selective Jetour UDS).
 
 ## 1. Адресация ECU (CAN 11 bit)
 

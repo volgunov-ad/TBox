@@ -403,7 +403,7 @@ fun serializeWidgetConfigsToJsonArray(
             }
         }
         if (isObdMetricWidgetDataKey(config.dataKey)) {
-            val pidId = vad.dashing.tbox.obd.ObdPid.normalizeId(config.obdPidId)
+            val pidId = vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(config.obdPidId)
             if (pidId != vad.dashing.tbox.obd.ObdPid.RPM.id) {
                 obj.put("obdPidId", pidId)
             }
@@ -975,7 +975,7 @@ private fun parseWidgetConfigsFromJsonArray(
                             "distance"
                         },
                         obdPidId = if (isObdMetricWidgetDataKey(dataKey)) {
-                            vad.dashing.tbox.obd.ObdPid.normalizeId(
+                            vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(
                                 item.optString("obdPidId", vad.dashing.tbox.obd.ObdPid.RPM.id),
                             )
                         } else {
