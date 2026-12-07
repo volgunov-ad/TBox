@@ -126,6 +126,8 @@ class RecorderController(
 
     /** OSD prefs apply immediately to the next cached overlay rebuild (~1 s). */
     fun setOsd(settings: RecorderOsdSettings) {
+        val previous = _state.value.osd
+        val accessAlreadyOk = _state.value.osdAccessOk
         val normalized = settings.copy(
             speedPollSec = RecorderOsdPrefs.clampPollSec(
                 settings.speedPollSec,
@@ -142,6 +144,13 @@ class RecorderController(
         osdHub.publishSettings(normalized)
         _state.update { it.copy(osd = normalized) }
         syncOsdPoller()
+        val monitorToggleOn =
+            (normalized.speedEnabled && !previous.speedEnabled) ||
+                (normalized.coordsEnabled && !previous.coordsEnabled)
+        // Speed/coords need Monitor; ask for localaccess as soon as either is enabled.
+        if (monitorToggleOn && !accessAlreadyOk) {
+            requestOsdMonitorAccess()
+        }
     }
 
     fun requestOsdMonitorAccess() {

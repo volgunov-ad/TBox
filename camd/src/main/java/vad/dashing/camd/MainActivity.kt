@@ -2218,7 +2218,11 @@ private fun RecorderOsdSection(
     if (osd.needsMonitor) {
         Text(
             accessMessage.ifBlank {
-                if (accessOk) "TBox Monitor подключён" else "Нужен доступ к TBox Monitor"
+                if (accessOk) {
+                    "TBox Monitor подключён"
+                } else {
+                    "Запрос доступа к TBox Monitor…"
+                }
             },
             style = MaterialTheme.typography.bodyLarge,
             color = if (accessOk) {
@@ -2227,8 +2231,10 @@ private fun RecorderOsdSection(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
-        Button(onClick = onOsdAccess) {
-            Text("Подключить TBox Monitor", style = MaterialTheme.typography.labelLarge)
+        if (!accessOk) {
+            Button(onClick = onOsdAccess) {
+                Text("Повторить подключение", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
     Text(

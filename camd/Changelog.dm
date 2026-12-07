@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `camd-<versionName>-<debug|release>.apk`.
 
+0.9.19
+1. Включение «Скорость» или «Координаты» в OSD само запрашивает доступ к External API TBox Monitor (окно «Разрешить»); кнопка «Повторить подключение» — если доступ ещё не выдан.
+2. `versionCode` **37**.
+
 0.9.18
 1. Опрос External API TBox Monitor на `http://127.0.0.1` больше не падает с `Cleartext HTTP traffic to 127.0.0.1 not permitted`: cleartext разрешён только для `localhost` / `127.0.0.1` (`networkSecurityConfig`, как у `:voice`).
 2. `versionCode` **36**.

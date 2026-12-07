@@ -19,6 +19,8 @@ class RecorderOsdPoller(
 ) {
     @Volatile
     private var running = false
+    @Volatile
+    private var pairBusy = false
     private var thread: Thread? = null
     private var lastSpeedPollMs = 0L
     private var lastCoordsPollMs = 0L
@@ -49,26 +51,35 @@ class RecorderOsdPoller(
         lastCoordsPollMs = 0L
     }
 
-    /** Interactive consent (UI button), same flow as mqtt «Отправить запрос». */
+    /**
+     * Interactive consent (toggle Speed/Coords or the «Подключить» button),
+     * same flow as mqtt «Отправить запрос». Concurrent calls are ignored.
+     */
     fun requestAccessInteractive(onStatus: (String) -> Unit) {
+        if (pairBusy) return
+        pairBusy = true
         Thread({
-            onStatus("Запрос доступа у TBox Monitor…")
-            val result = LocalAccessClient.awaitAccess(context) {
-                onStatus("Подтвердите доступ в окне TBox Monitor")
-            }
-            if (result.granted) {
-                RecorderOsdPrefs.saveAccess(prefs, result.accessToken, result.port)
-                val message = if (result.serverEnabled == false) {
-                    "Доступ разрешён. Включите API в TBox Monitor: Настройки → API"
-                } else {
-                    "Доступ разрешён"
+            try {
+                onStatus("Запрос доступа у TBox Monitor…")
+                val result = LocalAccessClient.awaitAccess(context) {
+                    onStatus("Подтвердите доступ в окне TBox Monitor")
                 }
-                publish(hub.live.copy(accessOk = true, statusMessage = message))
-                onStatus(message)
-            } else {
-                val message = localAccessMessage(result.status)
-                publish(hub.live.copy(accessOk = false, statusMessage = message))
-                onStatus(message)
+                if (result.granted) {
+                    RecorderOsdPrefs.saveAccess(prefs, result.accessToken, result.port)
+                    val message = if (result.serverEnabled == false) {
+                        "Доступ разрешён. Включите API в TBox Monitor: Настройки → API"
+                    } else {
+                        "Доступ разрешён"
+                    }
+                    publish(hub.live.copy(accessOk = true, statusMessage = message))
+                    onStatus(message)
+                } else {
+                    val message = localAccessMessage(result.status)
+                    publish(hub.live.copy(accessOk = false, statusMessage = message))
+                    onStatus(message)
+                }
+            } finally {
+                pairBusy = false
             }
         }, "camd-osd-pair").apply { isDaemon = true; start() }
     }
