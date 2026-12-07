@@ -21,14 +21,16 @@
 666→676  Around view system 66C→67C  Power rear gate    682→692  Rain light sensor
 701→711  Fuel pump          705→715  EVCC               724→734  Power steering
 72B→73B  EGS/CSA            72E→73E  FCM                745→765  BCM
-747→757  ICM                74A→75A  Infotainment HU    74B→75B  HVAC
+747→757  ICM                74A→75A  IHU (MCU ГУ)       74B→75B  HVAC
 74C→75C  T-BOX/ECall        760→770  BDM                763→773  RADAR/PDC
 768→788  ERA                76C→77C  Power lift gate    782→792  Seat heat L1
 783→793  Wireless charger   788→798  DMC-IHU            789→799  CCP
 7C3→7D3  Radar RL           7C7→7D7  Seat heat L2       7C9→7D9  Seat heat R2
 7C4→7D4  Radar RR           7A6→7B6  Seat heat R1       7AF→7BF  CIR
-7E3→7EB  MCU                7E5→7ED  BMS                7E6→7EE  Charger
+7E3→7EB  MCU (не IHU)       7E5→7ED  BMS                7E6→7EE  Charger
 ```
+
+**Именование IHU:** в каталоге платформы пара `74A→75A` часто подписана Infotainment / HU. В TBox это **IHU** — MCU головного устройства (S32K144, UDS SoftwareConfiguration `22 D0 09`, см. [MCU_SOFTWARE_CONFIG_RU.md](MCU_SOFTWARE_CONFIG_RU.md)). Историческое «MCU ГУ» = IHU. Строка `7E3→7EB MCU` в таблице — **другой** блок (не IHU); не путать с MCU/IHU ГУ.
 
 Правило ответов: двигатель 7E0→7E8 и КПП 7E1→7E9 — обычный **+8**; нестандартные блоки отвечают **+0x10** (подтверждено PID-профилем Dashing: ABS 720→730, TPMS#2 728→738, TPMS#1 740→750, HVAC 74B→75B; Engine#2 700→710 задаётся в таблице явно). В адресах заметьте также пары 745→765, 74A→75A — +0x20 у пары блоков.
 
@@ -303,7 +305,7 @@ ATFCSM0
 1. Jetour Dashing — CAN 11 bit 500k (протокол 6), обычный OBD-II: `0100` отвечает от `7E8`; двигатель = 7E0/7E8. Функциональный `ATSH7DF` + `0100` достаточно для Mode 01.
 2. Для диагностики без запросов к конкретным ECU manual flow control не нужен (мультифреймы DTC — это и есть manual FC по 7E8).
 3. DTC: стандартизованный UDS поверх CAN11: `1001` → `1902AF`/`1902AC` → `14FFFFFF` на `7E0/7E8`; на других блоках — пары из таблицы §1. Описания CVT25 — §5.
-4. «Расширенные» блоки (HVAC 74B, BCM 640/745, T-BOX 74C и т.д.) — формат запроса из §3 (ATSH/ATCRA/ATFC + `1001` + `22xxxx`), адаптируется в существующий MCU-терминал [docs/OBD_ELM327_RU.md](OBD_ELM327_RU.md).
+4. IHU (`74A→75A`) — конфиг/терминал TBox: [OBD_ELM327_RU.md](OBD_ELM327_RU.md), [MCU_SOFTWARE_CONFIG_RU.md](MCU_SOFTWARE_CONFIG_RU.md). Прочие «расширенные» блоки (HVAC 74B, BCM 640/745, T-BOX 74C и т.д.) — тот же формат §3 (`ATSH`/`ATCRA`/`ATFC` + сессия + `22xxxx`).
 5. Не забывать `ATCRA` (фильтр ответов) — на насыщенной шине без него ответы чужих ECU попадают в ReadData.
 6. **PID-каталог (§6) — готовая таблица 96 UDS-запросов** с формулами и before/after-последовательностями: ECM 7E0 (35 PID: температура ДВС/масла/EGT, давление наддува, расход топлива, пропуски зажигания, детонация), КПП 7E1 (31 PID: давления/температуры/моменты сцеплений 7DCT и 6DCT, передаточные валы, odometer), ABS 720 (скорости колёс ×0.0563, угол руля), TPMS 740/728 (давление/температура/ID датчиков), HVAC 74B (испаритель). Для TBox-виджетов это даёт точные данные, которых нет в штатном CAN-стеке (ср. `docs/MBCAN_VHAL_PARAMETERS_RU.md`).
 7. Правило ответов нестандартных блоков подтверждено профилем: ABS 720→**730**, TPMS#2 728→**738**, TPMS#1 740→**750**, HVAC 74B→**75B** — везде +0x10, как Engine#2 700→710 в §1. Двигатель 7E0→7E8 и КПП 7E1→7E9 — обычный +8.

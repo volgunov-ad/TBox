@@ -1,10 +1,12 @@
-# MCU: UDS-диагностика, код конфигурации (SoftwareConfiguration) и security access
+# IHU (MCU ГУ): UDS-диагностика, код конфигурации (SoftwareConfiguration) и security access
 
-Дата: 28.11.2026. Прошивка: V101.21.009 (ELF `IVI_Chery_JX65-Intel_S32K144_20240911_V120.21.008.elf` = текущая на ГУ). Анализ статический (ELF с символами), на автомобиле UDS-сессии не проверялись.
+**IHU** = Infotainment Head Unit = MCU головного устройства (S32K144). В ELM-таблице платформы это пара **`74A→75A`** (иногда «Infotainment HU»); не путать со строкой `7E3→7EB MCU` в [JETOUR_ELM327_RU.md](JETOUR_ELM327_RU.md) §1 — там другой блок. В коде/UI пока часто ещё «MCU» / «конфигурация MCU» — то же устройство.
 
-Вопрос: можно ли сменить код конфигурации MCU (кодировку автомобиля) прямо из Android? Короткий ответ: **прямого пути из Android нет** (нет ни транспорта, ни mbCAN-propertyId), но механизм в прошивке есть и полностью разобран ниже — вход через UDS `WriteDataByIdentifier` на DID SoftwareConfiguration с security access level 2.
+Дата: 28.11.2026. Прошивка: V101.21.009 (ELF `IVI_Chery_JX65-Intel_S32K144_20240911_V120.21.008.elf` = текущая на ГУ). Анализ статический (ELF с символами); живые UDS-сессии по `74A` подтверждены позже (ELM, см. §8–9).
 
-Связанные документы: [прошивка MCU 97/101](MCU_OTA_FLASH_97_101_RU.md), [разбор MCU V101.21.009](../../../D:/Dashing/Android9-mbCan/mcu_analysis/SUMMARY.md) (`D:\Dashing\Android9-mbCan\mcu_analysis\`).
+Вопрос: можно ли сменить код конфигурации IHU (кодировку автомобиля) прямо из Android? Короткий ответ: **прямого пути из Android нет** (нет ни транспорта, ни mbCAN-propertyId), но механизм в прошивке есть и полностью разобран ниже — вход через UDS `WriteDataByIdentifier` на DID SoftwareConfiguration с security access level 2.
+
+Связанные документы: [прошивка MCU/IHU 97/101](MCU_OTA_FLASH_97_101_RU.md), [JETOUR_ELM327_RU.md](JETOUR_ELM327_RU.md) (адресация), [разбор MCU V101.21.009](../../../D:/Dashing/Android9-mbCan/mcu_analysis/SUMMARY.md) (`D:\Dashing\Android9-mbCan\mcu_analysis\`).
 
 ## 1. Где живёт конфиг и как он используется
 

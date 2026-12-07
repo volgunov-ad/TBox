@@ -1,4 +1,7 @@
-# GU MCU (A9 S32K144) — карты CAN из прошивки
+# IHU / GU MCU (A9 S32K144) — карты CAN из прошивки
+
+**IHU** (Infotainment Head Unit) — то же, что MCU ГУ: SoC S32K144 на головном устройстве.
+UDS diag-пара `74A→75A` (см. [JETOUR_ELM327_RU.md](../JETOUR_ELM327_RU.md) §1, [MCU_SOFTWARE_CONFIG_RU.md](../MCU_SOFTWARE_CONFIG_RU.md)).
 
 Источник: **только** ELF MCU A9
 
