@@ -23,11 +23,11 @@
 - GT911: адрес 0x5D выбирается низким уровнем GPIO4 (TP_IRQ) на время сброса EXIO1.
   После сброса GPIO4 отпускается во вход: это линия прерывания, её нельзя держать выходом.
 - **CAN** платы: TX=GPIO20, RX=GPIO19, 500 кбит/с, режим NORMAL.
-  При потоке кадров на шине картинка могла «съезжать»: TWAI принимает всё
-  (`ACCEPT_ALL`), а каждый знакомый ID дергал `climate_model_edit` → LVGL redraw
-  и `esp_cache_msync` поверх bounce-buffer DMA. Исправление: в очередь UI
-  попадают только known ID; redraw только если снимок состояния реально
-  изменился; bounce buffer 40 строк.
+  При приёме CAN картинка могла «съезжать» даже на 1 Гц (стенд `climate_can_sim`
+  шлёт `0x470` раз в секунду): LVGL flush делал один большой `esp_cache_msync`
+  и starve’ил bounce-buffer DMA. Исправление: msync кусками по 4 строки с
+  `taskYIELD`; UI notify только для `0x470`/`0x52F`; бейдж без счётчика кадров;
+  bounce 48 строк.
   Команда климата — `IHU_5` (`0x52F`), статус — `CGW_CEM_IPM` (`0x470`), те же битовые
   поля, что в MCU ГУ (`IlPutTxIHU_5_*` / DWARF `_c_CGW_CEM_IPM_msgTypeTag`).
   Vehicle-сигналы: DWARF-контейнеры **little-endian** (ARM S32K144), `CanRxId0` = id<<2;

@@ -88,7 +88,7 @@ void climate_model_set(const climate_state_t *state)
     }
 }
 
-void climate_model_edit(climate_edit_fn fn, void *user)
+void climate_model_edit(climate_edit_fn fn, void *user, bool notify)
 {
     if (fn == NULL || s_lock == NULL) {
         return;
@@ -106,7 +106,7 @@ void climate_model_edit(climate_edit_fn fn, void *user)
         s_state = before;
     }
     xSemaphoreGive(s_lock);
-    if (changed) {
+    if (changed && notify) {
         emit_change();
     }
 }

@@ -42,15 +42,26 @@ static void flush_ready_only(lv_display_t *drv, const lv_area_t *area, uint8_t *
 }
 
 /* Direct mode draws into a PSRAM framebuffer. Write the dirty rows back
- * before scanout reads them. A full-buffer sync on every label would
- * fight the bounce-buffer copy. */
+ * before scanout reads them. One large msync stalls the PSRAM bus long
+ * enough for the RGB bounce DMA to underrun (picture shifts) — even on a
+ * single 1 Hz climate update — so sync a few lines at a time and yield. */
 static void flush_writeback(lv_display_t *drv, const lv_area_t *area, uint8_t *px_map)
 {
     if (px_map != NULL && area != NULL && area->y2 >= area->y1) {
         const size_t stride = (size_t)BOARD_LCD_H_RES * (BOARD_LCD_RGB_BITS_PER_PIXEL / 8);
         uint8_t *start = px_map + (size_t)area->y1 * stride;
-        const size_t bytes = (size_t)(area->y2 - area->y1 + 1) * stride;
-        (void)board_bsp_sync_memory(start, bytes);
+        const size_t rows = (size_t)(area->y2 - area->y1 + 1);
+        const size_t chunk_rows = 4;
+        for (size_t row = 0; row < rows; row += chunk_rows) {
+            size_t n = rows - row;
+            if (n > chunk_rows) {
+                n = chunk_rows;
+            }
+            (void)board_bsp_sync_memory(start + row * stride, n * stride);
+            if (row + chunk_rows < rows) {
+                taskYIELD();
+            }
+        }
     }
     if (s_panel_flush != NULL) {
         s_panel_flush(drv, area, px_map);
@@ -91,7 +102,9 @@ static void ui_task(void *arg)
     (void)arg;
     TickType_t last = 0;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(400));
+        /* Climate model notify wakes us immediately. A 1 s idle poll picks up
+         * quiet vehicle telemetry and online/offline — not every CAN RX. */
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         while (ulTaskNotifyTake(pdTRUE, 0) > 0) {
         }
         TickType_t now = xTaskGetTickCount();

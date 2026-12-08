@@ -12,6 +12,7 @@
 
 #if defined(ESP_PLATFORM)
 #include "can_log.h"
+#include "esp_timer.h"
 #endif
 
 #define CAR_COUNT 24
@@ -555,9 +556,35 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
         line(CAR_BUS, "кадр --");
         line(CAR_IDS, "ид --");
     } else {
+        /* Throttle the rising frame counter so a 1 Hz bus does not redraw
+         * the Vehicle page (and msync PSRAM) on every received frame. */
+        static uint32_t bus_frames_shown = 0;
+        static uint32_t bus_dropped_shown = 0;
+        static uint32_t bus_errors_shown = 0;
+        static uint32_t bus_seen_shown = 0;
+        static int64_t bus_shown_us = 0;
+        int64_t now_us = 0;
+#if defined(ESP_PLATFORM)
+        now_us = esp_timer_get_time();
+#else
+        now_us = (int64_t)link->frames * 1000000LL;
+#endif
+        bool bus_due = bus_shown_us == 0 || (now_us - bus_shown_us) >= 2000000;
+        bool bus_changed = link->dropped != bus_dropped_shown
+            || link->errors != bus_errors_shown
+            || link->seen != bus_seen_shown;
+        if (bus_due || bus_changed) {
+            bus_frames_shown = link->frames;
+            bus_dropped_shown = link->dropped;
+            bus_errors_shown = link->errors;
+            bus_seen_shown = link->seen;
+            bus_shown_us = now_us;
+        }
         line(CAR_BUS, "кадр %lu пот %lu ош %lu",
-             (unsigned long)link->frames, (unsigned long)link->dropped, (unsigned long)link->errors);
-        line(CAR_IDS, "ид %u", (unsigned)link->seen);
+             (unsigned long)bus_frames_shown,
+             (unsigned long)bus_dropped_shown,
+             (unsigned long)bus_errors_shown);
+        line(CAR_IDS, "ид %u", (unsigned)bus_seen_shown);
     }
 
 #if defined(ESP_PLATFORM)
@@ -657,12 +684,15 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
 
     bool online = link != NULL && link->online;
     char badge[48];
+    /* No frame counter here: it changes on every RX and forces an LVGL
+     * invalidate → cache msync → RGB bounce underrun (picture shifts),
+     * even when climate values are unchanged and the bus is only 1 Hz. */
     if (link == NULL || !link->can_mode) {
         snprintf(badge, sizeof(badge), "CAN выкл");
     } else if (online) {
-        snprintf(badge, sizeof(badge), "CAN приём %lu", (unsigned long)link->frames);
+        snprintf(badge, sizeof(badge), "CAN приём");
     } else if (link->frames > 0) {
-        snprintf(badge, sizeof(badge), "CAN пауза %lu", (unsigned long)link->frames);
+        snprintf(badge, sizeof(badge), "CAN пауза");
     } else {
         snprintf(badge, sizeof(badge), "CAN ждёт");
     }
