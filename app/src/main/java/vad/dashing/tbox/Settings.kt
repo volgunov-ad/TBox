@@ -990,6 +990,20 @@ class SettingsManager(private val context: Context) {
             longPreferencesKey("${KEY_PREFIX}wheel_heading_calib_at_ms")
         private val WHEEL_HEADING_ARC_COUNT_KEY =
             intPreferencesKey("${KEY_PREFIX}wheel_heading_arc_count")
+        private val COMPANION_COMPASS_CX_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_cx_ut")
+        private val COMPANION_COMPASS_CY_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_cy_ut")
+        private val COMPANION_COMPASS_FIELD_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_field_ut")
+        private val COMPANION_COMPASS_HARD_IRON_KEY =
+            booleanPreferencesKey("${KEY_PREFIX}companion_compass_hard_iron")
+        private val COMPANION_COMPASS_YAW_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_yaw_deg")
+        private val COMPANION_COMPASS_YAW_READY_KEY =
+            booleanPreferencesKey("${KEY_PREFIX}companion_compass_yaw_ready")
+        private val COMPANION_COMPASS_AT_MS_KEY =
+            longPreferencesKey("${KEY_PREFIX}companion_compass_at_ms")
         private val PHONE_GYRO_BIAS_KEY =
             floatPreferencesKey("${KEY_PREFIX}phone_gyro_bias_deg_s")
         private val PHONE_GYRO_SCALE_L_KEY =
@@ -1519,8 +1533,12 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[CONSTANT_AUTO_CALIB_ENABLED_KEY] ?: false }
         .distinctUntilChanged()
 
+    /**
+     * Online arc yaw scale is removed from the UI. The flow stays so
+     * [vad.dashing.tbox.location.MockLocationJob] compiles, but it is forced off.
+     */
     val onlineYawCalibEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[ONLINE_YAW_CALIB_ENABLED_KEY] ?: false }
+        .map { false }
         .distinctUntilChanged()
 
     val idleYawBiasCalibEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
@@ -2636,7 +2654,12 @@ class SettingsManager(private val context: Context) {
         context.settingsDataStore.edit { preferences ->
             writeMockPowerState(preferences, power)
             if (mode != null && power == vad.dashing.tbox.location.MockPowerState.ALWAYS_ON) {
-                preferences[MOCK_CAN_SPEED_MODE_KEY] = mode.name
+                val stored = if (mode == vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS) {
+                    vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT
+                } else {
+                    mode
+                }
+                preferences[MOCK_CAN_SPEED_MODE_KEY] = stored.name
             }
         }
     }
@@ -2655,8 +2678,29 @@ class SettingsManager(private val context: Context) {
     }
 
     suspend fun saveMockCanSpeedModeSetting(mode: vad.dashing.tbox.location.MockCanSpeedMode) {
+        val stored = if (mode == vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS) {
+            vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT
+        } else {
+            mode
+        }
         context.settingsDataStore.edit { preferences ->
-            preferences[MOCK_CAN_SPEED_MODE_KEY] = mode.name
+            preferences[MOCK_CAN_SPEED_MODE_KEY] = stored.name
+        }
+    }
+
+    /**
+     * One-shot: old «Всегда» becomes continuous inertial; online arc-yaw toggle is cleared.
+     */
+    suspend fun migrateGeoMenuSettings() {
+        context.settingsDataStore.edit { preferences ->
+            val rawMode = preferences[MOCK_CAN_SPEED_MODE_KEY]
+            if (rawMode.equals("ALWAYS", ignoreCase = true)) {
+                preferences[MOCK_CAN_SPEED_MODE_KEY] =
+                    vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT.name
+            }
+            if (preferences[ONLINE_YAW_CALIB_ENABLED_KEY] == true) {
+                preferences[ONLINE_YAW_CALIB_ENABLED_KEY] = false
+            }
         }
     }
 
@@ -2678,9 +2722,11 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    /** Online arc yaw stays forced off; writes always clear the preference. */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun saveOnlineYawCalibEnabledSetting(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
-            preferences[ONLINE_YAW_CALIB_ENABLED_KEY] = enabled
+            preferences[ONLINE_YAW_CALIB_ENABLED_KEY] = false
         }
     }
 
@@ -3001,6 +3047,38 @@ class SettingsManager(private val context: Context) {
             preferences[WHEEL_HEADING_ARC_COUNT_KEY] = calibration.arcCount
         }
         vad.dashing.tbox.location.WheelHeadingCalibrationStore.update(calibration)
+    }
+
+    suspend fun loadCompanionCompassCalibration(): vad.dashing.tbox.location.CompanionCompassCalibration {
+        val prefs = context.settingsDataStore.data.first()
+        return vad.dashing.tbox.location.CompanionCompassCalibration(
+            hardIronCxUt = prefs[COMPANION_COMPASS_CX_KEY] ?: 0f,
+            hardIronCyUt = prefs[COMPANION_COMPASS_CY_KEY] ?: 0f,
+            fieldRefUt = prefs[COMPANION_COMPASS_FIELD_KEY] ?: 0f,
+            hardIronReady = prefs[COMPANION_COMPASS_HARD_IRON_KEY] ?: false,
+            yawOffsetDeg = prefs[COMPANION_COMPASS_YAW_KEY] ?: 0f,
+            yawOffsetReady = prefs[COMPANION_COMPASS_YAW_READY_KEY] ?: false,
+            calibratedAtEpochMs = prefs[COMPANION_COMPASS_AT_MS_KEY] ?: 0L,
+        )
+    }
+
+    suspend fun saveCompanionCompassCalibration(
+        calibration: vad.dashing.tbox.location.CompanionCompassCalibration,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[COMPANION_COMPASS_CX_KEY] = calibration.hardIronCxUt
+            preferences[COMPANION_COMPASS_CY_KEY] = calibration.hardIronCyUt
+            preferences[COMPANION_COMPASS_FIELD_KEY] = calibration.fieldRefUt
+            preferences[COMPANION_COMPASS_HARD_IRON_KEY] = calibration.hardIronReady
+            preferences[COMPANION_COMPASS_YAW_KEY] = calibration.yawOffsetDeg
+            preferences[COMPANION_COMPASS_YAW_READY_KEY] = calibration.yawOffsetReady
+            preferences[COMPANION_COMPASS_AT_MS_KEY] = calibration.calibratedAtEpochMs
+        }
+        vad.dashing.tbox.location.CompanionCompassCalibrationStore.update(calibration)
+    }
+
+    suspend fun resetCompanionCompassCalibration() {
+        saveCompanionCompassCalibration(vad.dashing.tbox.location.CompanionCompassCalibration())
     }
 
     suspend fun resetWheelHeadingCalibration() {

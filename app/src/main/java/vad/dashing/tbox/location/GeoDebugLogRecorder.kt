@@ -403,6 +403,22 @@ object GeoDebugLogRecorder {
             .append(" simulatedLoss=").append(SimulatedLocationSourceLoss.enabled.value)
             .append(" bitrate_bps=").append(bps ?: "-")
             .append('\n')
+        val mag = vad.dashing.tbox.esp.EspCompanionRepository.lastMag.value
+        val magAt = vad.dashing.tbox.esp.EspCompanionRepository.lastMagAtMs.value
+        val magAge = if (magAt <= 0L) -1L else (nowElapsed - magAt).coerceAtLeast(0L)
+        val companionCal = CompanionCompassCalibrationStore.calibration.value
+        sb.append("companionMag.chip=").append(mag.chip.ifBlank { "-" })
+            .append(" hx=").append(mag.hx)
+            .append(" hy=").append(mag.hy)
+            .append(" hz=").append(mag.hz)
+            .append(" heading=").append(mag.headingDeg)
+            .append(" fs=").append(mag.fs)
+            .append(" ok=").append(mag.ok)
+            .append(" ageMs=").append(magAge)
+            .append(" true=").append(CompanionCompassHeading.calibratedHeadingDeg(nowElapsed) ?: "-")
+            .append(" yawOff=").append(companionCal.yawOffsetDeg)
+            .append(" ready=").append(companionCal.readyForDr)
+            .append('\n')
         sb.append("gnss.fix=").append(live.locateStatus)
             .append(" truth=").append(TboxRepository.isLocValuesTrue.value)
             .append(" displayTruth=").append(geo.isTruthful)

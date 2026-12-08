@@ -56,10 +56,9 @@ fun DashboardMockLocationModeWidgetItem(
                 stringResource(R.string.settings_mock_can_speed_direct_short)
             vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST ->
                 stringResource(R.string.settings_mock_can_speed_when_fix_lost_short)
-            vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS ->
-                stringResource(R.string.settings_mock_can_speed_always_short)
-            vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT ->
-                stringResource(R.string.settings_mock_can_speed_constant_short)
+            vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
+            vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
+            -> stringResource(R.string.settings_mock_can_speed_constant_short)
         }
     }
 

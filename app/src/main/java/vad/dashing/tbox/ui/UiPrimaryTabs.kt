@@ -2644,7 +2644,6 @@ fun LocationTabContent(
     val mockHeadingSource by settingsViewModel.mockHeadingSource.collectAsStateWithLifecycle()
     val mockJunkFixFilter by settingsViewModel.mockJunkFixFilter.collectAsStateWithLifecycle()
     val constantAutoCalibEnabled by settingsViewModel.constantAutoCalibEnabled.collectAsStateWithLifecycle()
-    val onlineYawCalibEnabled by settingsViewModel.onlineYawCalibEnabled.collectAsStateWithLifecycle()
     val idleYawBiasCalibEnabled by settingsViewModel.idleYawBiasCalibEnabled.collectAsStateWithLifecycle()
     val mockConsiderReverse by settingsViewModel.mockConsiderReverse.collectAsStateWithLifecycle()
     val drSensor by DrSensorRepository.snapshot.collectAsStateWithLifecycle()
@@ -3415,13 +3414,11 @@ fun LocationTabContent(
                     val modes = listOf(
                         vad.dashing.tbox.location.MockCanSpeedMode.NONE,
                         vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST,
-                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
                         vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
                     )
                     val modeLabels = listOf(
                         stringResource(R.string.settings_mock_can_speed_direct_short),
                         stringResource(R.string.settings_mock_can_speed_when_fix_lost_short),
-                        stringResource(R.string.settings_mock_can_speed_always_short),
                         stringResource(R.string.settings_mock_can_speed_constant_short),
                     )
                     Text(
@@ -3438,16 +3435,30 @@ fun LocationTabContent(
                             settingsViewModel.saveMockCanSpeedModeSetting(modes[index])
                         },
                     )
+                    val modeTitle = when (mockCanSpeedMode) {
+                        vad.dashing.tbox.location.MockCanSpeedMode.NONE ->
+                            stringResource(R.string.settings_mock_can_speed_direct_full)
+                        vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST ->
+                            stringResource(R.string.settings_mock_can_speed_when_fix_lost_full)
+                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
+                        vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
+                        -> stringResource(R.string.settings_mock_can_speed_constant_full)
+                    }
                     val modeDesc = when (mockCanSpeedMode) {
                         vad.dashing.tbox.location.MockCanSpeedMode.NONE ->
                             stringResource(R.string.settings_mock_can_speed_direct_desc)
-                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS ->
-                            stringResource(R.string.settings_mock_can_speed_always_desc)
                         vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST ->
                             stringResource(R.string.settings_mock_can_speed_when_fix_lost_desc)
-                        vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT ->
-                            stringResource(R.string.settings_mock_can_speed_constant_desc)
+                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
+                        vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
+                        -> stringResource(R.string.settings_mock_can_speed_constant_desc)
                     }
+                    Text(
+                        text = modeTitle,
+                        style = MaterialTheme.typography.tboxBody,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Text(
                         text = modeDesc,
                         style = MaterialTheme.typography.tboxBody,
@@ -3465,6 +3476,16 @@ fun LocationTabContent(
                 val huGyroOk = DrSensorRepository.isHuGyroAvailable(huCanMode, drSensor)
                 val unavailHalSuffix = if (!huGyroOk) {
                     " (${stringResource(R.string.settings_mock_heading_source_unavailable_hal)})"
+                } else {
+                    ""
+                }
+                val companionInfo by vad.dashing.tbox.esp.EspCompanionRepository.deviceInfo
+                    .collectAsStateWithLifecycle()
+                val companionConnected by vad.dashing.tbox.esp.EspCompanionRepository.connected
+                    .collectAsStateWithLifecycle()
+                val companionMagOk = companionConnected && companionInfo.mag
+                val companionCompassSuffix = if (!companionMagOk) {
+                    " (${stringResource(R.string.settings_mock_heading_source_companion_unavailable)})"
                 } else {
                     ""
                 }
@@ -3500,6 +3521,11 @@ fun LocationTabContent(
                     HeadingSourceOption(
                         vad.dashing.tbox.location.MockHeadingSource.PHONE_GYRO_COMPASS,
                         stringResource(R.string.settings_mock_heading_source_phone_gyro_compass),
+                    ),
+                    HeadingSourceOption(
+                        vad.dashing.tbox.location.MockHeadingSource.COMPANION_COMPASS,
+                        stringResource(R.string.settings_mock_heading_source_companion_compass) +
+                            companionCompassSuffix,
                     ),
                 )
                 val selectedHeading = headingOptions.firstOrNull { it.source == mockHeadingSource }
@@ -3648,15 +3674,6 @@ fun LocationTabContent(
                         text = stringResource(R.string.settings_mock_idle_yaw_bias_calib_title),
                         description = stringResource(R.string.settings_mock_idle_yaw_bias_calib_desc),
                         enabled = effectiveMockCanSpeedMode.isConstantCalc,
-                    )
-                    SettingSwitch(
-                        isChecked = onlineYawCalibEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsViewModel.saveOnlineYawCalibEnabledSetting(enabled)
-                        },
-                        text = stringResource(R.string.settings_mock_online_yaw_calib_title),
-                        description = stringResource(R.string.settings_mock_online_yaw_calib_desc),
-                        enabled = headingEnabled,
                     )
                     SettingSwitch(
                         isChecked = mockRoadMatchEnabled && roadMatchToggleEnabled,

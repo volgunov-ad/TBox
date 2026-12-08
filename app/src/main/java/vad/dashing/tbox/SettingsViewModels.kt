@@ -1979,6 +1979,20 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
+    fun saveCompanionCompassCalibration(
+        calibration: vad.dashing.tbox.location.CompanionCompassCalibration,
+    ) {
+        viewModelScope.launch {
+            settingsManager.saveCompanionCompassCalibration(calibration)
+        }
+    }
+
+    fun resetCompanionCompassCalibration() {
+        viewModelScope.launch {
+            settingsManager.resetCompanionCompassCalibration()
+        }
+    }
+
     fun savePreferredPhoneTelemetryId(idHex: String?) {
         viewModelScope.launch {
             settingsManager.savePreferredPhoneTelemetryId(idHex)
