@@ -37,14 +37,17 @@ enum class MockPowerState {
 
 /**
  * Dashboard widget cycle for mock power+mode (does **not** include [MockPowerState.WHEN_NO_FIX]):
- * 0 Off → 1 Direct → 2 On-loss → 3 Always → 4 Advanced → 0 …
+ * 0 Off → 1 Direct → 2 On-loss → 3 Inertial (CONSTANT) → 0 …
+ * Legacy index 4 (old Advanced) and stored mode ALWAYS both land on CONSTANT.
  */
 object MockLocationWidgetCycle {
     const val INDEX_OFF = 0
     const val INDEX_DIRECT = 1
     const val INDEX_WHEN_FIX_LOST = 2
-    const val INDEX_ALWAYS = 3
-    const val INDEX_ADVANCED = 4
+    const val INDEX_INERTIAL = 3
+    /** @deprecated Old cycle slot; same selection as [INDEX_INERTIAL]. */
+    const val INDEX_ADVANCED = INDEX_INERTIAL
+    const val INDEX_LAST = INDEX_INERTIAL
 
     data class Selection(
         val power: MockPowerState,
@@ -52,7 +55,7 @@ object MockLocationWidgetCycle {
     )
 
     /**
-     * Widget digit 0…4, or null when power is [MockPowerState.WHEN_NO_FIX]
+     * Widget digit 0…3, or null when power is [MockPowerState.WHEN_NO_FIX]
      * (menu-only — not part of this cycle).
      */
     fun indexOf(power: MockPowerState, mode: MockCanSpeedMode): Int? {
@@ -62,18 +65,16 @@ object MockLocationWidgetCycle {
             MockPowerState.ALWAYS_ON -> when (mode) {
                 MockCanSpeedMode.NONE -> INDEX_DIRECT
                 MockCanSpeedMode.WHEN_FIX_LOST -> INDEX_WHEN_FIX_LOST
-                MockCanSpeedMode.ALWAYS -> INDEX_ALWAYS
-                MockCanSpeedMode.CONSTANT -> INDEX_ADVANCED
+                MockCanSpeedMode.ALWAYS, MockCanSpeedMode.CONSTANT -> INDEX_INERTIAL
             }
         }
     }
 
     fun selectionForIndex(index: Int): Selection {
-        return when (index.coerceIn(INDEX_OFF, INDEX_ADVANCED)) {
+        return when (index.coerceIn(INDEX_OFF, INDEX_LAST)) {
             INDEX_DIRECT -> Selection(MockPowerState.ALWAYS_ON, MockCanSpeedMode.NONE)
             INDEX_WHEN_FIX_LOST -> Selection(MockPowerState.ALWAYS_ON, MockCanSpeedMode.WHEN_FIX_LOST)
-            INDEX_ALWAYS -> Selection(MockPowerState.ALWAYS_ON, MockCanSpeedMode.ALWAYS)
-            INDEX_ADVANCED -> Selection(MockPowerState.ALWAYS_ON, MockCanSpeedMode.CONSTANT)
+            INDEX_INERTIAL -> Selection(MockPowerState.ALWAYS_ON, MockCanSpeedMode.CONSTANT)
             else -> Selection(MockPowerState.OFF, MockCanSpeedMode.NONE)
         }
     }
@@ -82,7 +83,7 @@ object MockLocationWidgetCycle {
         val cur = indexOf(power, mode)
         // Menu-only WHEN_NO_FIX: first tap enters the widget cycle at Off.
         if (cur == null) return selectionForIndex(INDEX_OFF)
-        val nextIndex = if (cur >= INDEX_ADVANCED) INDEX_OFF else cur + 1
+        val nextIndex = if (cur >= INDEX_LAST) INDEX_OFF else cur + 1
         return selectionForIndex(nextIndex)
     }
 }

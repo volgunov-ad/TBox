@@ -33,6 +33,12 @@ enum class MockHeadingSource {
 
     /** Phone gyroscope for turns + phone compass for slow absolute heading anchor. */
     PHONE_GYRO_COMPASS,
+
+    /**
+     * Absolute heading from the ESP32 companion magnetometer (`t:mag`) after
+     * hard-iron and yaw-offset calibration on the head unit.
+     */
+    COMPANION_COMPASS,
     ;
 
     /** Needs CAN steering interest / sample collection as primary/hybrid channel. */
@@ -59,6 +65,10 @@ enum class MockHeadingSource {
     val usesPhone: Boolean
         get() = usesPhoneGyro || usesPhoneCompass
 
+    /** Uses the companion magnetometer. */
+    val usesCompanionCompass: Boolean
+        get() = this == COMPANION_COMPASS
+
     fun labelResId(): Int = when (this) {
         GYRO -> vad.dashing.tbox.R.string.settings_mock_heading_source_gyro
         STEER -> vad.dashing.tbox.R.string.settings_mock_heading_source_steer
@@ -68,6 +78,7 @@ enum class MockHeadingSource {
         PHONE_GYRO -> vad.dashing.tbox.R.string.settings_mock_heading_source_phone_gyro
         PHONE_COMPASS -> vad.dashing.tbox.R.string.settings_mock_heading_source_phone_compass
         PHONE_GYRO_COMPASS -> vad.dashing.tbox.R.string.settings_mock_heading_source_phone_gyro_compass
+        COMPANION_COMPASS -> vad.dashing.tbox.R.string.settings_mock_heading_source_companion_compass
     }
 
     companion object {

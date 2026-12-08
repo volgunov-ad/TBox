@@ -30,7 +30,8 @@ enum class MockCanSpeedMode {
     companion object {
         fun fromStorage(raw: String?): MockCanSpeedMode {
             return when (raw?.trim()?.uppercase()) {
-                "ALWAYS" -> ALWAYS
+                // Deprecated read alias: old «Всегда» opens as continuous inertial mode.
+                "ALWAYS" -> CONSTANT
                 "WHEN_FIX_LOST", "HOLDOVER_ONLY" -> WHEN_FIX_LOST
                 "CONSTANT", "CONTINUOUS", "CONSTANT_DR" -> CONSTANT
                 else -> NONE

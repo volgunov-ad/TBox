@@ -12,9 +12,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,8 +26,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
+import vad.dashing.tbox.TboxRepository
+import vad.dashing.tbox.esp.EspCompanionRepository
+import vad.dashing.tbox.location.CompanionCompassCalibrationStore
+import vad.dashing.tbox.location.CompanionCompassHeading
+import vad.dashing.tbox.location.CompanionCompassMath
+import vad.dashing.tbox.location.DriveCalibrationMath
 import vad.dashing.tbox.location.DriveCalibrationRepository
 import vad.dashing.tbox.location.DriveCalibrationSession
 import vad.dashing.tbox.location.DriveCalibrationStore
@@ -42,7 +52,9 @@ fun LocationCalibrationEntryButtons(
 ) {
     var showGyroHub by remember { mutableStateOf(false) }
     var showSteerHub by remember { mutableStateOf(false) }
-    var showWheelsPhoneHub by remember { mutableStateOf(false) }
+    var showWheelsHub by remember { mutableStateOf(false) }
+    var showPhoneHub by remember { mutableStateOf(false) }
+    var showCompanionCompassHub by remember { mutableStateOf(false) }
     val mockPowerState by settingsViewModel.mockPowerState.collectAsStateWithLifecycle()
     val mockCanSpeedMode by settingsViewModel.mockCanSpeedMode.collectAsStateWithLifecycle()
     val constantAutoCalibEnabled by settingsViewModel.constantAutoCalibEnabled.collectAsStateWithLifecycle()
@@ -101,13 +113,35 @@ fun LocationCalibrationEntryButtons(
             )
         }
         OutlinedButton(
-            onClick = rememberWrappedOnClick { showWheelsPhoneHub = true },
+            onClick = rememberWrappedOnClick { showWheelsHub = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
         ) {
             Text(
-                text = stringResource(R.string.location_calib_wheels_phone_btn),
+                text = stringResource(R.string.location_calib_wheels_btn),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+        OutlinedButton(
+            onClick = rememberWrappedOnClick { showPhoneHub = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.location_calib_phone_btn),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+        OutlinedButton(
+            onClick = rememberWrappedOnClick { showCompanionCompassHub = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.location_calib_companion_compass_btn),
                 style = MaterialTheme.typography.tboxButton,
             )
         }
@@ -125,26 +159,35 @@ fun LocationCalibrationEntryButtons(
             onDismiss = { showSteerHub = false },
         )
     }
-    if (showWheelsPhoneHub) {
-        WheelsAndPhoneCalibrationHubDialog(
+    if (showWheelsHub) {
+        WheelsCalibrationHubDialog(
             settingsViewModel = settingsViewModel,
-            onDismiss = { showWheelsPhoneHub = false },
+            onDismiss = { showWheelsHub = false },
+        )
+    }
+    if (showPhoneHub) {
+        PhoneCalibrationHubDialog(
+            settingsViewModel = settingsViewModel,
+            onDismiss = { showPhoneHub = false },
+        )
+    }
+    if (showCompanionCompassHub) {
+        CompanionCompassCalibrationHubDialog(
+            settingsViewModel = settingsViewModel,
+            onDismiss = { showCompanionCompassHub = false },
         )
     }
 }
 
 @Composable
-private fun WheelsAndPhoneCalibrationHubDialog(
+private fun WheelsCalibrationHubDialog(
     settingsViewModel: SettingsViewModel,
     onDismiss: () -> Unit,
 ) {
-    val wheelCalib by vad.dashing.tbox.location.WheelHeadingCalibrationStore.calibration.collectAsStateWithLifecycle()
-    val phoneGyroCalib by vad.dashing.tbox.location.PhoneGyroCalibrationStore.calibration.collectAsStateWithLifecycle()
-    val phoneCompassCalib by vad.dashing.tbox.location.PhoneCompassCalibrationStore.calibration.collectAsStateWithLifecycle()
-    val phoneUi by vad.dashing.tbox.location.PhoneTelemetryRepository.uiState.collectAsStateWithLifecycle()
-
+    val wheelCalib by vad.dashing.tbox.location.WheelHeadingCalibrationStore.calibration
+        .collectAsStateWithLifecycle()
     CalibrationHubDialog(
-        title = stringResource(R.string.location_calib_wheels_phone_btn),
+        title = stringResource(R.string.location_calib_wheels_btn),
         onDismiss = onDismiss,
     ) {
         Text(
@@ -166,7 +209,24 @@ private fun WheelsAndPhoneCalibrationHubDialog(
                 style = MaterialTheme.typography.tboxButton,
             )
         }
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    }
+}
+
+@Composable
+private fun PhoneCalibrationHubDialog(
+    settingsViewModel: SettingsViewModel,
+    onDismiss: () -> Unit,
+) {
+    val phoneGyroCalib by vad.dashing.tbox.location.PhoneGyroCalibrationStore.calibration
+        .collectAsStateWithLifecycle()
+    val phoneCompassCalib by vad.dashing.tbox.location.PhoneCompassCalibrationStore.calibration
+        .collectAsStateWithLifecycle()
+    val phoneUi by vad.dashing.tbox.location.PhoneTelemetryRepository.uiState
+        .collectAsStateWithLifecycle()
+    CalibrationHubDialog(
+        title = stringResource(R.string.location_calib_phone_btn),
+        onDismiss = onDismiss,
+    ) {
         Text(
             text = stringResource(
                 R.string.location_calib_phone_gyro_label,
@@ -211,6 +271,192 @@ private fun WheelsAndPhoneCalibrationHubDialog(
         ) {
             Text(
                 text = stringResource(R.string.location_calib_phone_compass_reset_btn),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompanionCompassCalibrationHubDialog(
+    settingsViewModel: SettingsViewModel,
+    onDismiss: () -> Unit,
+) {
+    val calib by CompanionCompassCalibrationStore.calibration.collectAsStateWithLifecycle()
+    val lastMag by EspCompanionRepository.lastMag.collectAsStateWithLifecycle()
+    var collecting by remember { mutableStateOf(false) }
+    var samples by remember { mutableStateOf(listOf<Pair<Float, Float>>()) }
+    var noseDeg by remember { mutableIntStateOf(0) }
+    val live = TboxRepository.locValues.collectAsStateWithLifecycle().value
+
+    LaunchedEffect(collecting) {
+        if (!collecting) return@LaunchedEffect
+        samples = emptyList()
+        while (collecting) {
+            val sample = EspCompanionRepository.lastMag.value
+            val at = EspCompanionRepository.lastMagAtMs.value
+            if (sample.ok && at > 0L) {
+                samples = samples + (sample.hx to sample.hy)
+            }
+            delay(100)
+        }
+    }
+
+    CalibrationHubDialog(
+        title = stringResource(R.string.location_calib_companion_compass_btn),
+        onDismiss = onDismiss,
+    ) {
+        Text(
+            text = stringResource(R.string.location_calib_companion_compass_desc),
+            style = MaterialTheme.typography.tboxBody,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        val hardIronLabel = if (calib.hardIronReady) {
+            String.format(
+                java.util.Locale.US,
+                "%.1f / %.1f µT",
+                calib.hardIronCxUt,
+                calib.hardIronCyUt,
+            )
+        } else {
+            stringResource(R.string.location_calib_not_set)
+        }
+        Text(
+            text = stringResource(R.string.location_calib_companion_hard_iron, hardIronLabel),
+            style = MaterialTheme.typography.tboxBody,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+        OutlinedButton(
+            onClick = rememberWrappedOnClick {
+                if (collecting) {
+                    CompanionCompassMath.fitHardIron(samples)?.let { fit ->
+                        settingsViewModel.saveCompanionCompassCalibration(
+                            calib.copy(
+                                hardIronCxUt = fit.cxUt,
+                                hardIronCyUt = fit.cyUt,
+                                fieldRefUt = fit.fieldRefUt,
+                                hardIronReady = true,
+                                calibratedAtEpochMs = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                    collecting = false
+                } else {
+                    collecting = true
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = if (collecting) {
+                    stringResource(R.string.location_calib_companion_collecting) + " (${samples.size})"
+                } else {
+                    stringResource(R.string.location_calib_companion_collect)
+                },
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        OutlinedButton(
+            onClick = rememberWrappedOnClick {
+                if (!calib.hardIronReady || !lastMag.ok) return@rememberWrappedOnClick
+                val course = live.trueDirection
+                if (!live.locateStatus || course == 0f || !course.isFinite()) return@rememberWrappedOnClick
+                val mag = CompanionCompassMath.magneticHeadingDeg(
+                    lastMag.hx,
+                    lastMag.hy,
+                    calib.copy(yawOffsetDeg = 0f, yawOffsetReady = false),
+                )
+                val offset = DriveCalibrationMath.wrapDeltaDeg(mag, course)
+                settingsViewModel.saveCompanionCompassCalibration(
+                    calib.copy(
+                        yawOffsetDeg = offset,
+                        yawOffsetReady = true,
+                        calibratedAtEpochMs = System.currentTimeMillis(),
+                    ),
+                )
+                CompanionCompassHeading.resetFilter()
+            },
+            enabled = calib.hardIronReady && lastMag.ok && live.locateStatus,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.location_calib_companion_yaw_gps),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+        Text(
+            text = stringResource(R.string.location_calib_companion_yaw_manual, noseDeg),
+            style = MaterialTheme.typography.tboxBody,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Slider(
+            value = noseDeg.toFloat(),
+            onValueChange = { noseDeg = it.toInt() },
+            valueRange = 0f..359f,
+            steps = 358,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(
+            onClick = rememberWrappedOnClick {
+                if (!calib.hardIronReady || !lastMag.ok) return@rememberWrappedOnClick
+                val mag = CompanionCompassMath.magneticHeadingDeg(
+                    lastMag.hx,
+                    lastMag.hy,
+                    calib.copy(yawOffsetDeg = 0f, yawOffsetReady = false),
+                )
+                val offset = DriveCalibrationMath.wrapDeltaDeg(mag, noseDeg.toFloat())
+                settingsViewModel.saveCompanionCompassCalibration(
+                    calib.copy(
+                        yawOffsetDeg = offset,
+                        yawOffsetReady = true,
+                        calibratedAtEpochMs = System.currentTimeMillis(),
+                    ),
+                )
+                CompanionCompassHeading.resetFilter()
+            },
+            enabled = calib.hardIronReady && lastMag.ok,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.location_calib_companion_yaw_manual, noseDeg),
+                style = MaterialTheme.typography.tboxButton,
+            )
+        }
+        val headingStr = CompanionCompassHeading.calibratedHeadingDeg()?.let {
+            String.format(java.util.Locale.US, "%.1f°", it)
+        } ?: "—"
+        val yawStr = if (calib.yawOffsetReady) {
+            String.format(java.util.Locale.US, "%.1f°", calib.yawOffsetDeg)
+        } else {
+            stringResource(R.string.location_calib_not_set)
+        }
+        Text(
+            text = stringResource(R.string.location_calib_companion_status, headingStr, yawStr),
+            style = MaterialTheme.typography.tboxBody,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (!lastMag.ok) {
+            Text(
+                text = stringResource(R.string.location_calib_companion_need_mag),
+                style = MaterialTheme.typography.tboxBody,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        OutlinedButton(
+            onClick = rememberWrappedOnClick {
+                collecting = false
+                settingsViewModel.resetCompanionCompassCalibration()
+            },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.location_calib_companion_reset),
                 style = MaterialTheme.typography.tboxButton,
             )
         }
