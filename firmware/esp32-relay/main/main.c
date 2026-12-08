@@ -18,6 +18,7 @@
 #include "relay_led.h"
 #include "relay_logic.h"
 #include "relay_store.h"
+#include "relay_version.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "relay";
@@ -98,6 +99,7 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
+    ESP_LOGI(TAG, "ESP32 relay %s starting", RELAY_FW_VERSION);
     relay_store_init();
 
     if (CONFIG_RELAY_GPIO < 0) {
