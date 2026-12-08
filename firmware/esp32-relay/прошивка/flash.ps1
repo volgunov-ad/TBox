@@ -3,8 +3,13 @@
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 
-$tool = Join-Path $PSScriptRoot "esptool.exe"
-foreach ($name in @("esptool.exe", "bootloader.bin", "partition-table.bin", "relay.bin")) {
+# Shared Windows esptool: firmware/esptool.exe (not duplicated next to the bins).
+$tool = Join-Path $PSScriptRoot "..\..\esptool.exe"
+if (-not (Test-Path -LiteralPath $tool)) {
+    Write-Host "Нет файла esptool.exe в firmware\ (ожидался $tool)."
+    exit 1
+}
+foreach ($name in @("bootloader.bin", "partition-table.bin", "relay.bin")) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $name))) {
         Write-Host "Нет файла $name в этой папке."
         exit 1
