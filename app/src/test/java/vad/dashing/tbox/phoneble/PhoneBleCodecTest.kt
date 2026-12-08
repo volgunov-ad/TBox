@@ -74,6 +74,8 @@ class PhoneBleCodecTest {
             front = 1,
             ac = 0,
             climateLayout = PhoneBleCodec.CLIMATE_LAYOUT_DUAL,
+            frontWindscreenHeat = 1,
+            rearDefroster = 0,
             seats = listOf(2, 1, 1, 1),
             volume = 10,
             gen = 4,
@@ -93,9 +95,34 @@ class PhoneBleCodecTest {
         assertEquals(1, merged.front)
         assertEquals(0, merged.ac)
         assertEquals(PhoneBleCodec.CLIMATE_LAYOUT_DUAL, merged.climateLayout)
+        assertEquals(1, merged.frontWindscreenHeat)
+        assertEquals(0, merged.rearDefroster)
         assertEquals(listOf(2, 1, 1, 1), merged.seats)
         assertEquals(10, merged.volume)
         assertEquals(4, merged.gen)
+    }
+
+    @Test
+    fun page1_glassHeat_packAndMissing() {
+        val both = PhoneBleCodec.Snapshot(frontWindscreenHeat = 1, rearDefroster = 0, gen = 1)
+        val page1 = PhoneBleCodec.snapshotBodies(1, both).first { it[0].toInt() == 1 }
+        assertEquals(0x01, page1[10].toInt() and 0xFF)
+        val merged = PhoneBleCodec.overlaySnapshot(PhoneBleCodec.Snapshot(), page1)
+        assertEquals(1, merged.frontWindscreenHeat)
+        assertEquals(0, merged.rearDefroster)
+
+        val frontOnly = PhoneBleCodec.Snapshot(frontWindscreenHeat = 0, gen = 2)
+        val frontBody = PhoneBleCodec.snapshotBodies(2, frontOnly).first { it[0].toInt() == 1 }
+        assertEquals(0xF0, frontBody[10].toInt() and 0xFF)
+        val frontMerged = PhoneBleCodec.overlaySnapshot(PhoneBleCodec.Snapshot(), frontBody)
+        assertEquals(0, frontMerged.frontWindscreenHeat)
+        assertNull(frontMerged.rearDefroster)
+
+        val missingBody = page1.copyOf()
+        missingBody[10] = PhoneBleCodec.MISSING_U8.toByte()
+        val missing = PhoneBleCodec.overlaySnapshot(PhoneBleCodec.Snapshot(), missingBody)
+        assertNull(missing.frontWindscreenHeat)
+        assertNull(missing.rearDefroster)
     }
 
     @Test
@@ -343,6 +370,8 @@ class PhoneBleCodecTest {
               {"id":"hvac_recirculation","available":true,"value":"on"},
               {"id":"hvac_front_off","available":true,"value":"on"},
               {"id":"hvac_power","available":true,"value":"off"},
+              {"id":"front_windscreen_heat","available":true,"value":"on"},
+              {"id":"hvac_rear_defroster","available":true,"value":"off"},
               {"id":"hvac_fan_direction","available":true,"value":"face"},
               {"id":"hvac_custom_mode","available":true,"value":"comfort"},
               {"id":"front_left_seat_mode","available":true,"value":"heat_1"},
@@ -373,6 +402,8 @@ class PhoneBleCodecTest {
         assertEquals(1, snap.recirc)
         assertEquals(0, snap.front)
         assertEquals(0, snap.ac)
+        assertEquals(1, snap.frontWindscreenHeat)
+        assertEquals(0, snap.rearDefroster)
         // Runtime default ClimateControlType.DUAL_ZONE → BLE wire 2.
         assertEquals(PhoneBleCodec.CLIMATE_LAYOUT_DUAL, snap.climateLayout)
         assertEquals(2, snap.seats[0])
@@ -389,12 +420,14 @@ class PhoneBleCodecTest {
         assertTrue(line.contains("\"front\":0"))
         assertTrue(line.contains("\"ac\":0"))
         assertTrue(line.contains("\"layout\":2"))
+        assertTrue(line.contains("\"glass\":1"))
         assertTrue(line.contains("\"play\":1"))
         assertTrue(line.contains("\"pos\":12345"))
         assertTrue(line.contains("\"dur\":200000"))
         assertEquals("Song \"1\"/2", JSONObject(line).getString("title"))
         assertEquals("Band", JSONObject(line).getString("artist"))
         assertEquals(2, JSONObject(line).getInt("layout"))
+        assertEquals(0x01, JSONObject(line).getInt("glass"))
         assertFalse(line.contains("key"))
         val action = PhoneCompanionHost.toAction(PhoneBleCodec.OP_VOLUME, 0, 0)
         val builtin = action as AutomationAction.Builtin
@@ -421,6 +454,22 @@ class PhoneBleCodecTest {
         assertEquals(MbCanKnownVehiclePropertyId.HVAC_POWER, ac.propertyId)
         assertEquals(AutomationCanValueCodec.KEY_OFF, ac.valueKey)
         assertNull(PhoneCompanionHost.toAction(PhoneBleCodec.OP_AC, 0, 2))
+        val frontHeat = PhoneCompanionHost.toAction(
+            PhoneBleCodec.OP_FRONT_WINDSCREEN_HEAT,
+            0,
+            1,
+        ) as AutomationAction.CanCommand
+        assertEquals(MbCanKnownVehiclePropertyId.FRONT_WINDSCREEN_HEAT_SWITCH, frontHeat.propertyId)
+        assertEquals(AutomationCanValueCodec.KEY_ON, frontHeat.valueKey)
+        val rearHeat = PhoneCompanionHost.toAction(
+            PhoneBleCodec.OP_REAR_DEFROSTER,
+            0,
+            0,
+        ) as AutomationAction.CanCommand
+        assertEquals(MbCanKnownVehiclePropertyId.HVAC_DEFROSTER_SWITCH, rearHeat.propertyId)
+        assertEquals(AutomationCanValueCodec.KEY_OFF, rearHeat.valueKey)
+        assertNull(PhoneCompanionHost.toAction(PhoneBleCodec.OP_FRONT_WINDSCREEN_HEAT, 0, 2))
+        assertNull(PhoneCompanionHost.toAction(PhoneBleCodec.OP_REAR_DEFROSTER, 0, 2))
         assertNotNull(PhoneCompanionHost.toAction(PhoneBleCodec.OP_SEAT, 0, 7))
         assertNull(PhoneCompanionHost.toAction(PhoneBleCodec.OP_SEAT, 2, 5))
         assertNull(PhoneCompanionHost.toAction(PhoneBleCodec.OP_SEAT, 4, 1))

@@ -10,6 +10,8 @@
     <string name="climate_recirc">Recirculation</string>
     <string name="climate_power">Climate</string>
     <string name="climate_ac">A/C</string>
+    <string name="climate_front_windscreen_heat">Windshield heat</string>
+    <string name="climate_rear_defroster">Rear window and mirror heat</string>
     <string name="seats">Seats</string>
     <string name="rear_left">Rear left</string>
     <string name="rear_right">Rear right</string>
