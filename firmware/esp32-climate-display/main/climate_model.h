@@ -134,8 +134,9 @@ void climate_model_get(climate_state_t *out_state);
 
 void climate_model_set(const climate_state_t *state);
 
-/* Apply a partial update under the model lock. fn must not call back into the model. */
-void climate_model_edit(climate_edit_fn fn, void *user);
+/* Apply a partial update under the model lock. fn must not call back into the model.
+ * notify=false updates the snapshot without waking the UI (vehicle telemetry). */
+void climate_model_edit(climate_edit_fn fn, void *user, bool notify);
 
 void climate_model_set_change_cb(climate_change_cb_t cb);
 

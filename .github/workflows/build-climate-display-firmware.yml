@@ -1,0 +1,89 @@
+# Build ESP32-S3 climate-display firmware and upload binaries as GitHub Actions artifacts.
+# Download: Actions → workflow run → Artifacts.
+#
+# Triggers:
+# - manual (workflow_dispatch)
+# - push/PR when firmware/esp32-climate-display/** changes
+
+name: Build Climate Display Firmware
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - preRelease
+    paths:
+      - "firmware/esp32-climate-display/**"
+      - ".github/workflows/build-climate-display-firmware.yml"
+  pull_request:
+    paths:
+      - "firmware/esp32-climate-display/**"
+      - ".github/workflows/build-climate-display-firmware.yml"
+
+concurrency:
+  group: build-climate-display-fw-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build esp32_climate_display
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Host decode tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd firmware/esp32-climate-display
+          gcc -Wall -Wextra -Werror -Imain -Isim/stubs \
+            sim/decode_test.c main/can_decode.c \
+            -o /tmp/climate_decode_test
+          /tmp/climate_decode_test
+
+      - name: Build with ESP-IDF
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          # Board README uses 5.5.5 locally; pin a published CI image tag.
+          esp_idf_version: v5.5.1
+          target: esp32s3
+          path: firmware/esp32-climate-display
+
+      - name: Collect firmware binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD="firmware/esp32-climate-display/build"
+          OUT="climate-display-fw-out"
+          mkdir -p "$OUT"
+          test -f "$BUILD/esp32_climate_display.bin"
+          cp -v "$BUILD/esp32_climate_display.bin" "$OUT/climate-display.bin"
+          if [[ -f "$BUILD/bootloader/bootloader.bin" ]]; then
+            cp -v "$BUILD/bootloader/bootloader.bin" "$OUT/bootloader.bin"
+          fi
+          if [[ -f "$BUILD/partition_table/partition-table.bin" ]]; then
+            cp -v "$BUILD/partition_table/partition-table.bin" "$OUT/partition-table.bin"
+          fi
+          if [[ -f "$BUILD/ota_data_initial.bin" ]]; then
+            cp -v "$BUILD/ota_data_initial.bin" "$OUT/ota_data_initial.bin"
+          fi
+          {
+            echo "esp32_climate_display firmware (ESP32-S3)"
+            echo "commit=${GITHUB_SHA}"
+            echo "idf=v5.5.1"
+            echo "target=esp32s3"
+            echo ""
+            echo "Copy into firmware/esp32-climate-display/прошивка/ and run Прошить.cmd"
+          } > "$OUT/README.txt"
+          ls -la "$OUT"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-climate-display-${{ github.sha }}
+          path: climate-display-fw-out/*
+          if-no-files-found: error
+          retention-days: 14
