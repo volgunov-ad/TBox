@@ -4,6 +4,8 @@
 экран климата Jetour Dashing. Отдельный вид компаньона — в hello передаётся `"kind":"display"`.
 **Без реле и без входов** — GPIO платы заняты RGB-панелью и тачем.
 
+Версия: `CLIMATE_FW_VERSION` в `main/companion_link.h`; история — [Changelog.dm](Changelog.dm).
+
 ## Железо
 
 - RGB-панель ST7262: pclk 16 МГц, тайминги hsync 4/8/8, vsync 4/8/8, RGB565, 2 framebuffer в PSRAM.
@@ -77,7 +79,7 @@ Build в Studio пишет C в `main/ui/` и перезаписывает эт�
 ## Прошивка платы
 
 Готовый комплект без ESP-IDF: [прошивка/ИНСТРУКЦИЯ.md](прошивка/ИНСТРУКЦИЯ.md).
-`Прошить.cmd` пишет bootloader, таблицу разделов, `ota_data` и приложение через `esptool.exe` 5.6.0.
+`Прошить.cmd` пишет bootloader, таблицу разделов, `ota_data` и приложение через общий [`firmware/esptool.exe`](../esptool.exe) 5.6.0.
 
 ## Сборка
 

@@ -1,7 +1,7 @@
 # ESP32-S3 companion firmware
 
 Target: **ESP32-S3-DevKitC-1** (N16R8 or N8R8).  
-Firmware version: see `ESP_COMPANION_FW_VERSION` in `main/protocol.h` (**0.14.2+** chunked/retried `bleStatus` after hello for HU reboot CDC; **0.10.0+** phone companion BLE, shared list of 20; **0.9.0+** SoftAP router; **0.8.0+** Shelly Blu / BTHome).  
+Firmware version: `ESP_COMPANION_FW_VERSION` in `main/protocol.h`; история — [Changelog.dm](Changelog.dm). (**0.14.2+** chunked/retried `bleStatus` after hello for HU reboot CDC; **0.10.0+** phone companion BLE, shared list of 20; **0.9.0+** SoftAP router; **0.8.0+** Shelly Blu / BTHome).  
 Stack: ESP-IDF 5.x + TinyUSB CDC (USB Device).
 
 ## Build
@@ -21,7 +21,7 @@ Use the **USB-UART** port for flashing; connect the head unit to the **ESP32-S3 
 
 **PC flash guide (RU):** [docs/ESP32_COMPANION_FLASH_PC_RU.md](../../docs/ESP32_COMPANION_FLASH_PC_RU.md) — first UART install (`idf.py` / `esptool`), CDC OTA via `tools_cdc_ota_flash.py`, artifacts from Actions.
 
-Готовый комплект: [прошивка/ИНСТРУКЦИЯ.md](прошивка/ИНСТРУКЦИЯ.md). `Прошить.cmd` пишет bootloader, таблицу разделов, `ota_data` и приложение через `esptool.exe` 5.6.0 в порт USB-UART.
+Готовый комплект: [прошивка/ИНСТРУКЦИЯ.md](прошивка/ИНСТРУКЦИЯ.md). `Прошить.cmd` пишет bootloader, таблицу разделов, `ota_data` и приложение через общий [`firmware/esptool.exe`](../esptool.exe) 5.6.0 в порт USB-UART.
 
 ## Protocol
 
