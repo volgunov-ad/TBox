@@ -347,14 +347,13 @@ void climate_view_create(lv_obj_t *parent)
 
 void climate_view_warm_screens(lv_display_t *disp)
 {
-    /* The panel is not scanning yet. Draw Vehicle once so its glyphs and
-     * layout exist, then draw Climate into both framebuffers. */
+    /* Panel is not scanning yet; flush_ready_only never swaps buffers, so
+     * every refr hits the same FB. Draw Vehicle once (glyph/layout warm),
+     * then Climate — caller mirrors fb0→fb1 and re-paints after stream start. */
     loadScreen(SCREEN_ID_VEHICLE);
     lv_obj_invalidate(objects.vehicle);
     lv_refr_now(disp);
     loadScreen(SCREEN_ID_CLIMATE);
-    lv_obj_invalidate(objects.climate);
-    lv_refr_now(disp);
     lv_obj_invalidate(objects.climate);
     lv_refr_now(disp);
 }

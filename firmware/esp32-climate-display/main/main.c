@@ -207,13 +207,24 @@ static void start_stream_on_finished_frames(void)
 {
     /* flush_ready_only is still installed, so these refreshes write the
      * framebuffers and return. They must not call the lvgl_port flush: that
-     * waits forever for VSYNC, and VSYNC does not exist until panel init. */
+     * waits forever for VSYNC, and VSYNC does not exist until panel init.
+     * Without a real flush, LVGL never swaps — only fb0/buf1 gets Climate.
+     * That matches the field symptom: open Машина then Климат and the shift
+     * disappears, because live tear-avoid flush finally fills both FBs. */
     climate_view_warm_screens(s_disp);
-    /* One-shot writeback before the stream starts; runtime flush must not msync. */
-    ESP_ERROR_CHECK(board_bsp_sync_framebuffers(s_panel));
+    ESP_ERROR_CHECK(board_bsp_mirror_framebuffers(s_panel));
     ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
     if (s_panel_flush != NULL) {
         lv_display_set_flush_cb(s_disp, s_panel_flush);
+    }
+    /* Two full refreshes with the stock flush so both FBs are painted under
+     * bounce tear-avoid after the stream is actually running. */
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *scr = lv_screen_active();
+        if (scr != NULL) {
+            lv_obj_invalidate(scr);
+        }
+        lv_refr_now(s_disp);
     }
 }
 

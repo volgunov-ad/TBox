@@ -203,6 +203,16 @@ esp_err_t board_bsp_sync_framebuffers(esp_lcd_panel_handle_t panel)
     return ESP_OK;
 }
 
+esp_err_t board_bsp_mirror_framebuffers(esp_lcd_panel_handle_t panel)
+{
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_FALSE(panel != NULL, ESP_ERR_INVALID_ARG, TAG, "panel");
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    memcpy(fb1, fb0, frame_bytes());
+    return board_bsp_sync_framebuffers(panel);
+}
+
 static esp_err_t touch_init(esp_lcd_touch_handle_t *out_touch)
 {
     esp_lcd_panel_io_handle_t tp_io = NULL;

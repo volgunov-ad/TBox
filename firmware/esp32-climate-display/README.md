@@ -12,7 +12,11 @@
   Bounce buffer 20 строк во внутренней RAM (как в демо Waveshare: туда передают размер в байтах, драйвер считает пиксели). Десяти строк не хватает, пока рисуется первый экран.
   Код и константы остаются во flash, не в PSRAM.
   Развёртка стартует после того, как «Климат» и «Машина» уже нарисованы в оба кадра: иначе первый показ климата пишется в буфер, который DMA уже читает, и помехи держатся, пока не открыть второй экран.
-  Оба кадра перед стартом заливаются чёрным и один раз сбрасываются в PSRAM. Runtime LVGL flush — штатный `esp_lvgl_port` без `esp_cache_msync` (bounce копирует FB через DCache; C2M на каждый redraw давал сдвиг картинки). Tear-avoid ждёт `on_bounce_frame_finish` (`bb_mode`). При underrun — `CONFIG_LCD_RGB_RESTART_IN_VSYNC`.
+  Оба кадра перед стартом заливаются чёрным; warm-draw без swap красит только fb0,
+  поэтому fb0 зеркалится в fb1, и после старта потока Климат ещё раз рисуется
+  в оба FB штатным flush. Runtime LVGL flush — `esp_lvgl_port` без `esp_cache_msync`
+  (bounce копирует FB через DCache; C2M на каждый redraw давал сдвиг). Tear-avoid
+  ждёт `on_bounce_frame_finish` (`bb_mode`). При underrun — `CONFIG_LCD_RGB_RESTART_IN_VSYNC`.
   Пины: VSYNC=3, HSYNC=46, DE=5, PCLK=7, DATA0..15 = 14,38,18,17,10,39,0,45,48,47,21,1,2,42,41,40.
 - I2C0: SDA=8, SCL=9, 400 кГц. CH422G: режим выходов `0x01→0x24`, регистр выходов по `0x38`
   (7-bit): reset-танец тача `0x2C` → GPIO4 low → `0x2E`; мультиплексор USB/CAN на EXIO5,
