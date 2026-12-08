@@ -1,5 +1,6 @@
 #include "can_link.h"
 #include "board_pins.h"
+#include "can_decode.h"
 #include "can_log.h"
 
 #include "driver/twai.h"
@@ -52,8 +53,13 @@ static void can_rx_task(void *arg)
             s_frames++;
             s_last_rx_us = esp_timer_get_time();
             can_log_on_frame(&msg);
-            if (s_rx_queue != NULL && xQueueSend(s_rx_queue, &msg, 0) != pdTRUE) {
-                s_dropped++;
+            /* ACCEPT_ALL hits the whole vehicle bus. Only enqueue IDs the
+             * UI knows: otherwise canproc + LVGL redraw flood the bounce
+             * buffer DMA and the RGB picture shifts under load. */
+            if (!msg.extd && can_decode_known(msg.identifier)) {
+                if (s_rx_queue != NULL && xQueueSend(s_rx_queue, &msg, 0) != pdTRUE) {
+                    s_dropped++;
+                }
             }
             if (s_last_rx_us - s_last_log_us >= 5 * 1000 * 1000 && s_frames != s_last_log_frames) {
                 s_last_log_us = s_last_rx_us;
@@ -91,7 +97,7 @@ esp_err_t can_link_start(void)
         return ESP_OK;
     }
     twai_general_config_t general_cfg = TWAI_GENERAL_CONFIG_DEFAULT(BOARD_CAN_TX, BOARD_CAN_RX, TWAI_MODE_NORMAL);
-    general_cfg.rx_queue_len = 32;
+    general_cfg.rx_queue_len = 64;
     const twai_timing_config_t *timing_cfg = timing_by_baud(CONFIG_CLIMATE_CAN_BAUD);
     const twai_filter_config_t filter_cfg = TWAI_FILTER_CONFIG_ACCEPT_ALL();
     ESP_RETURN_ON_ERROR(twai_driver_install(&general_cfg, timing_cfg, &filter_cfg), TAG, "TWAI install failed");
@@ -101,7 +107,7 @@ esp_err_t can_link_start(void)
         TAG, "TWAI alerts failed");
     ESP_LOGI(TAG, "TWAI TX GPIO%d RX GPIO%d %lu bit/s",
              (int)BOARD_CAN_TX, (int)BOARD_CAN_RX, (unsigned long)CONFIG_CLIMATE_CAN_BAUD);
-    s_rx_queue = xQueueCreate(32, sizeof(twai_message_t));
+    s_rx_queue = xQueueCreate(64, sizeof(twai_message_t));
     if (s_rx_queue == NULL) {
         return ESP_ERR_NO_MEM;
     }
