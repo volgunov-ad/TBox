@@ -172,6 +172,15 @@ private fun PhoneScreen() {
     val store = remember { PhoneSessionController.store }
     var snap by remember { mutableStateOf(PhoneSessionController.snapshot) }
     var lastSnapAt by remember { mutableLongStateOf(PhoneSessionController.lastSnapAtElapsedMs) }
+    /**
+     * Last sealed snapshot (or temp-bearing ACK) on the current RFCOMM/BLE link.
+     * Unlike [lastSnapAt], this is not cleared on tab switches or commands: those zeros
+     * only dim values until the next answer. Feeding a cleared [lastSnapAt] into
+     * [PhoneBleLinkPolicy.shouldReopenConnectPage] forced the Connect page on every
+     * tap once the link was older than 10 s — looked like an unbind while the socket
+     * and keys were still fine.
+     */
+    var lastLinkSnapAt by remember { mutableLongStateOf(PhoneSessionController.lastSnapAtElapsedMs) }
     var refreshAt by remember { mutableLongStateOf(0L) }
     var acceptReset by remember { mutableStateOf(true) }
     var linkedAt by remember { mutableLongStateOf(0L) }
@@ -224,6 +233,7 @@ private fun PhoneScreen() {
                 }
                 snap = next
                 lastSnapAt = receivedAtElapsedMs
+                lastLinkSnapAt = receivedAtElapsedMs
                 pagesSinceSwitch++
                 directPaired = store.directPaired
                 if (next.volume != null && next.volume > 0) lastVolume = next.volume
@@ -404,6 +414,7 @@ private fun PhoneScreen() {
             val linkUp = radio.linkUp
             if (linkUp && !linked) {
                 linkedAt = now
+                lastLinkSnapAt = 0L
                 reopened = false
                 refreshAt = 0L
             }
@@ -423,7 +434,7 @@ private fun PhoneScreen() {
             }
             if (PhoneBleLinkPolicy.shouldReopenConnectPage(
                     linkUp = linkUp,
-                    lastSnapAtMs = lastSnapAt,
+                    lastSnapAtMs = lastLinkSnapAt,
                     linkedAtMs = linkedAt,
                     nowMs = now,
                     alreadyReopened = reopened,
@@ -433,7 +444,7 @@ private fun PhoneScreen() {
                 page = Page.CONNECT
             }
             if (pairRequest == PairRequest.SENT &&
-                PhoneBleLinkPolicy.pairTimedOut(pairSentAt, now, lastSnapAt)
+                PhoneBleLinkPolicy.pairTimedOut(pairSentAt, now, lastLinkSnapAt)
             ) {
                 pairRequest = PairRequest.TIMED_OUT
             }
@@ -508,7 +519,9 @@ private fun PhoneScreen() {
 
     val snapAgeMs = if (lastSnapAt == 0L || clock == 0L) Long.MAX_VALUE else (clock - lastSnapAt).coerceAtLeast(0L)
     val snapAgeSec = if (snapAgeMs == Long.MAX_VALUE) 0 else (snapAgeMs / 1000L).toInt()
-    val confirmedNow = radio.confirmed && lastSnapAt != 0L
+    // Peer knows our key once a sealed answer arrived on this link. Clearing [lastSnapAt]
+    // after a command only ages the values (NO_ANSWER); it must not drop [confirmed].
+    val confirmedNow = radio.confirmed
     val statusKind = PhoneBleLinkPolicy.phoneUiStatus(
         permissionsReady = ready,
         bluetoothOn = bluetoothOn,
