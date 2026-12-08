@@ -148,8 +148,10 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
         .num_fbs = 2,
         /* The field is pixels. Waveshare's LVGL 9 demo assigns a byte count
          * (800 * 10 lines * 2), so the driver actually keeps 20 lines in SRAM.
-         * Ten lines underrun while the first screen is painted. */
-        .bounce_buffer_size_px = BOARD_LCD_H_RES * 20,
+         * Ten lines underrun while the first screen is painted. Under a busy
+         * CAN bus the LVGL/cache path still steals cycles from the bounce
+         * refill — keep more lines in internal RAM. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 40,
         .flags.fb_in_psram = 1,
         .flags.bb_invalidate_cache = 1,
     };

@@ -1,6 +1,7 @@
 #include "climate_model.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -70,14 +71,21 @@ void climate_model_set(const climate_state_t *state)
     if (state == NULL || s_lock == NULL) {
         return;
     }
+    climate_state_t next = *state;
+    next.temp_left_c10 = clamp_temp_c10(next.temp_left_c10);
+    next.temp_right_c10 = clamp_temp_c10(next.temp_right_c10);
+    next.fan_speed = clamp_fan(next.fan_speed);
+    next.mode = clamp_mode(next.mode);
+    bool changed = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_state = *state;
-    s_state.temp_left_c10 = clamp_temp_c10(s_state.temp_left_c10);
-    s_state.temp_right_c10 = clamp_temp_c10(s_state.temp_right_c10);
-    s_state.fan_speed = clamp_fan(s_state.fan_speed);
-    s_state.mode = clamp_mode(s_state.mode);
+    if (memcmp(&s_state, &next, sizeof(s_state)) != 0) {
+        s_state = next;
+        changed = true;
+    }
     xSemaphoreGive(s_lock);
-    emit_change();
+    if (changed) {
+        emit_change();
+    }
 }
 
 void climate_model_edit(climate_edit_fn fn, void *user)
@@ -85,10 +93,22 @@ void climate_model_edit(climate_edit_fn fn, void *user)
     if (fn == NULL || s_lock == NULL) {
         return;
     }
+    bool changed = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    climate_state_t before = s_state;
     fn(&s_state, user);
+    s_state.temp_left_c10 = clamp_temp_c10(s_state.temp_left_c10);
+    s_state.temp_right_c10 = clamp_temp_c10(s_state.temp_right_c10);
+    s_state.fan_speed = clamp_fan(s_state.fan_speed);
+    s_state.mode = clamp_mode(s_state.mode);
+    changed = memcmp(&before, &s_state, sizeof(s_state)) != 0;
+    if (!changed) {
+        s_state = before;
+    }
     xSemaphoreGive(s_lock);
-    emit_change();
+    if (changed) {
+        emit_change();
+    }
 }
 
 void climate_model_set_change_cb(climate_change_cb_t cb)
