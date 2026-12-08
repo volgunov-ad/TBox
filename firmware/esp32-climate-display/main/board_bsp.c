@@ -148,12 +148,12 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
         .num_fbs = 2,
         /* The field is pixels. Waveshare's LVGL 9 demo assigns a byte count
          * (800 * 10 lines * 2), so the driver actually keeps 20 lines in SRAM.
-         * Ten lines underrun while the first screen is painted. Any LVGL
-         * flush does esp_cache_msync on PSRAM and starves bounce refill —
-         * keep enough lines in internal RAM to ride out a partial redraw. */
-        .bounce_buffer_size_px = BOARD_LCD_H_RES * 48,
+         * Ten lines underrun while the first screen is painted; 20 matches
+         * Espressif's bounce guidance. Do not invalidate cache here: LVGL
+         * writes the same FBs, and bounce refill already copies via DCache. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 20,
         .flags.fb_in_psram = 1,
-        .flags.bb_invalidate_cache = 1,
+        .flags.bb_invalidate_cache = 0,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_rgb_panel(&panel_cfg, out_panel), TAG, "RGB panel create failed");
     void *fb0 = NULL;

@@ -41,34 +41,10 @@ static void flush_ready_only(lv_display_t *drv, const lv_area_t *area, uint8_t *
     lv_display_flush_ready(drv);
 }
 
-/* Direct mode draws into a PSRAM framebuffer. Write the dirty rows back
- * before scanout reads them. One large msync stalls the PSRAM bus long
- * enough for the RGB bounce DMA to underrun (picture shifts) — even on a
- * single 1 Hz climate update — so sync a few lines at a time and yield. */
-static void flush_writeback(lv_display_t *drv, const lv_area_t *area, uint8_t *px_map)
-{
-    if (px_map != NULL && area != NULL && area->y2 >= area->y1) {
-        const size_t stride = (size_t)BOARD_LCD_H_RES * (BOARD_LCD_RGB_BITS_PER_PIXEL / 8);
-        uint8_t *start = px_map + (size_t)area->y1 * stride;
-        const size_t rows = (size_t)(area->y2 - area->y1 + 1);
-        const size_t chunk_rows = 4;
-        for (size_t row = 0; row < rows; row += chunk_rows) {
-            size_t n = rows - row;
-            if (n > chunk_rows) {
-                n = chunk_rows;
-            }
-            (void)board_bsp_sync_memory(start + row * stride, n * stride);
-            if (row + chunk_rows < rows) {
-                taskYIELD();
-            }
-        }
-    }
-    if (s_panel_flush != NULL) {
-        s_panel_flush(drv, area, px_map);
-    } else {
-        lv_display_flush_ready(drv);
-    }
-}
+/* After the RGB stream is running, restore the stock esp_lvgl_port flush.
+ * Do NOT wrap it with esp_cache_msync: bounce refill copies FB→DRAM through
+ * DCache, so CPU-dirty pixels are already visible, and a flush-time C2M
+ * fights the bounce EOF ISR on the 40 MHz PSRAM bus (screen shift). */
 
 static void on_model_changed(const climate_state_t *state)
 {
@@ -166,7 +142,8 @@ void app_main(void)
     };
     const lvgl_port_display_rgb_cfg_t rgb_cfg = {
         .flags = {
-            .bb_mode = false,
+            /* Panel uses bounce buffers — wait on bounce-frame-finish, not VSYNC. */
+            .bb_mode = true,
             .avoid_tearing = true,
         },
     };
@@ -202,7 +179,9 @@ void app_main(void)
     if (xTaskCreate(boot_draw_task, "bootdraw", BOOT_DRAW_STACK_BYTES, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "boot draw task create failed");
         ESP_ERROR_CHECK(board_bsp_panel_start(panel));
-        lv_display_set_flush_cb(disp, flush_writeback);
+        if (s_panel_flush != NULL) {
+            lv_display_set_flush_cb(disp, s_panel_flush);
+        }
         lvgl_port_unlock();
     } else {
         /* Release the lock only after bootdraw exists, so that task draws
@@ -230,9 +209,12 @@ static void start_stream_on_finished_frames(void)
      * framebuffers and return. They must not call the lvgl_port flush: that
      * waits forever for VSYNC, and VSYNC does not exist until panel init. */
     climate_view_warm_screens(s_disp);
+    /* One-shot writeback before the stream starts; runtime flush must not msync. */
     ESP_ERROR_CHECK(board_bsp_sync_framebuffers(s_panel));
     ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
-    lv_display_set_flush_cb(s_disp, flush_writeback);
+    if (s_panel_flush != NULL) {
+        lv_display_set_flush_cb(s_disp, s_panel_flush);
+    }
 }
 
 static void boot_draw_task(void *arg)
