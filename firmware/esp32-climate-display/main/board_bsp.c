@@ -148,12 +148,12 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
         .num_fbs = 2,
         /* The field is pixels. Waveshare's LVGL 9 demo assigns a byte count
          * (800 * 10 lines * 2), so the driver actually keeps 20 lines in SRAM.
-         * Ten lines underrun while the first screen is painted. Any LVGL
-         * flush does esp_cache_msync on PSRAM and starves bounce refill —
-         * keep enough lines in internal RAM to ride out a partial redraw. */
-        .bounce_buffer_size_px = BOARD_LCD_H_RES * 48,
+         * Ten lines underrun while the first screen is painted; 20 matches
+         * Espressif's bounce guidance. Do not invalidate cache here: LVGL
+         * writes the same FBs, and bounce refill already copies via DCache. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 20,
         .flags.fb_in_psram = 1,
-        .flags.bb_invalidate_cache = 1,
+        .flags.bb_invalidate_cache = 0,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_rgb_panel(&panel_cfg, out_panel), TAG, "RGB panel create failed");
     void *fb0 = NULL;
@@ -201,6 +201,16 @@ esp_err_t board_bsp_sync_framebuffers(esp_lcd_panel_handle_t panel)
     ESP_RETURN_ON_ERROR(board_bsp_sync_framebuffer(fb0), TAG, "fb0 sync");
     ESP_RETURN_ON_ERROR(board_bsp_sync_framebuffer(fb1), TAG, "fb1 sync");
     return ESP_OK;
+}
+
+esp_err_t board_bsp_mirror_framebuffers(esp_lcd_panel_handle_t panel)
+{
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_FALSE(panel != NULL, ESP_ERR_INVALID_ARG, TAG, "panel");
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    memcpy(fb1, fb0, frame_bytes());
+    return board_bsp_sync_framebuffers(panel);
 }
 
 static esp_err_t touch_init(esp_lcd_touch_handle_t *out_touch)
