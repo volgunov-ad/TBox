@@ -334,6 +334,8 @@ object EspCompanionProtocol {
         snap.front?.let { extras["front"] = it }
         snap.ac?.let { extras["ac"] = it }
         snap.climateLayout?.let { extras["layout"] = it }
+        val glass = PhoneBleCodec.packGlassHeat(snap.frontWindscreenHeat, snap.rearDefroster)
+        if (glass != PhoneBleCodec.MISSING_U8) extras["glass"] = glass
         snap.seats.forEachIndexed { index, value ->
             if (value != null) extras["s$index"] = value
         }

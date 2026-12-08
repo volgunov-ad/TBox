@@ -1120,6 +1120,34 @@ private fun ClimatePage(snap: PhoneBleCodec.Snapshot, send: (Int, Int, Int) -> U
             columns = 3,
         )
         Divider()
+        ButtonRows(
+            options = listOf(
+                Option(
+                    stringResource(R.string.climate_front_windscreen_heat),
+                    snap.frontWindscreenHeat == 1,
+                    Accent.HEAT,
+                ) {
+                    send(
+                        PhoneBleCodec.OP_FRONT_WINDSCREEN_HEAT,
+                        0,
+                        if (snap.frontWindscreenHeat == 1) 0 else 1,
+                    )
+                },
+                Option(
+                    stringResource(R.string.climate_rear_defroster),
+                    snap.rearDefroster == 1,
+                    Accent.HEAT,
+                ) {
+                    send(
+                        PhoneBleCodec.OP_REAR_DEFROSTER,
+                        0,
+                        if (snap.rearDefroster == 1) 0 else 1,
+                    )
+                },
+            ),
+            columns = 2,
+        )
+        Divider()
         Label(stringResource(R.string.mode))
         ButtonRows(
             options = listOf(
@@ -1671,6 +1699,8 @@ private fun applyLocally(snap: PhoneBleCodec.Snapshot, op: Int, seat: Int, arg: 
         PhoneBleCodec.OP_RECIRC -> snap.copy(recirc = arg)
         PhoneBleCodec.OP_FRONT -> snap.copy(front = arg)
         PhoneBleCodec.OP_AC -> snap.copy(ac = arg)
+        PhoneBleCodec.OP_FRONT_WINDSCREEN_HEAT -> snap.copy(frontWindscreenHeat = arg)
+        PhoneBleCodec.OP_REAR_DEFROSTER -> snap.copy(rearDefroster = arg)
         PhoneBleCodec.OP_SEAT -> if (seat in snap.seats.indices) {
             snap.copy(seats = snap.seats.toMutableList().also { it[seat] = arg })
         } else {

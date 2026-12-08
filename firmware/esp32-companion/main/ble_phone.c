@@ -85,6 +85,7 @@ static const char *TAG = "ble_phone";
 #define SNAP_FRONT  (1u << 22)
 #define SNAP_AC     (1u << 23)
 #define SNAP_LAYOUT (1u << 24)
+#define SNAP_GLASS  (1u << 25)
 
 /* REFRESH body[2]: what the phone screen shows. 0 (older apps) = everything. */
 #define GROUP_CLIMATE 0x01u
@@ -767,6 +768,8 @@ static void enqueue_snap(int phone_index, uint32_t counter, uint16_t phone_text_
             body[8] = (uint8_t)((s_cache_mask & SNAP_AC) ? s_cache_vals[23] : 0xFF);
             /* 0 ordinary / 1 single / 2 dual; missing 0xFF (phone defaults to dual). */
             body[9] = (uint8_t)((s_cache_mask & SNAP_LAYOUT) ? s_cache_vals[24] : 0xFF);
+            /* Packed glass heat; missing 0xFF. */
+            body[10] = (uint8_t)((s_cache_mask & SNAP_GLASS) ? s_cache_vals[25] : 0xFF);
         } else if (page == 2) {
             for (int s = 0; s < 4; s++) {
                 uint16_t bit = (uint16_t)(SNAP_S0 << s);

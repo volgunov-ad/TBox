@@ -40,6 +40,8 @@ object PhoneCompanionHost {
         "hvac_recirculation",
         "hvac_front_off",
         "hvac_power",
+        "front_windscreen_heat",
+        "hvac_rear_defroster",
         "front_left_seat_mode",
         "front_right_seat_mode",
         "rear_left_seat_mode",
@@ -95,6 +97,12 @@ object PhoneCompanionHost {
         }
         PhoneBleCodec.OP_AC -> arg.takeIf { it in 0..1 }?.let {
             binarySet(MbCanKnownVehiclePropertyId.HVAC_POWER, it)
+        }
+        PhoneBleCodec.OP_FRONT_WINDSCREEN_HEAT -> arg.takeIf { it in 0..1 }?.let {
+            binarySet(MbCanKnownVehiclePropertyId.FRONT_WINDSCREEN_HEAT_SWITCH, it)
+        }
+        PhoneBleCodec.OP_REAR_DEFROSTER -> arg.takeIf { it in 0..1 }?.let {
+            binarySet(MbCanKnownVehiclePropertyId.HVAC_DEFROSTER_SWITCH, it)
         }
         PhoneBleCodec.OP_SEAT -> {
             val (propertyId, maxMode) = when (seat) {
@@ -165,6 +173,8 @@ object PhoneCompanionHost {
             front = onOff(hu["hvac_front_off"])?.let { if (it == 1) 0 else 1 },
             ac = onOff(hu["hvac_power"]),
             climateLayout = VehicleFeatureSettings.climateControlType.toBleWire(),
+            frontWindscreenHeat = onOff(hu["front_windscreen_heat"]),
+            rearDefroster = onOff(hu["hvac_rear_defroster"]),
             seats = listOf(
                 seatValue(hu["front_left_seat_mode"]),
                 seatValue(hu["front_right_seat_mode"]),
