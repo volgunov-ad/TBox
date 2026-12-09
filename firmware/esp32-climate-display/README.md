@@ -5,6 +5,8 @@
 **Без реле и без входов** — GPIO платы заняты RGB-панелью и тачем.
 
 Версия: `CLIMATE_FW_VERSION` в `main/companion_link.h`; история — [Changelog.dm](Changelog.dm).
+Отпечатки TX штатного ГУ (какие кадры слать с панели) —
+[docs/HU_CAN_TX_COMMAND_FINGERPRINTS_RU.md](../../docs/HU_CAN_TX_COMMAND_FINGERPRINTS_RU.md).
 
 ## Железо
 
