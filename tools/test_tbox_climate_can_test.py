@@ -29,7 +29,38 @@ SAMPLE_CATALOG = {
             "propertyId": 38,
             "label": "HVAC_FAN_SPEED",
             "operations": ["set"],
-            "write": {"kind": "number", "min": 0, "max": 7, "step": 1, "unit": "", "options": []},
+            # Real catalog always fills options; min/max match raw for fan.
+            "write": {
+                "kind": "number",
+                "min": 0,
+                "max": 7,
+                "step": 1,
+                "unit": "",
+                "options": [{"state": str(level), "value": level} for level in range(0, 8)],
+            },
+            "safety": "confirm",
+        },
+        {
+            "type": "can_command",
+            "bus": "vehicle",
+            "propertyId": 37,
+            "label": "HVAC_TEMPERATURE_LEFT",
+            "operations": ["set"],
+            # min/max are °C; options[].value is mbCAN raw (°C×10). Using min would
+            # send 16/23/30 and fail “not in the safe catalog”.
+            "write": {
+                "kind": "number",
+                "min": 16.0,
+                "max": 30.0,
+                "step": 0.5,
+                "unit": "°C",
+                "options": [
+                    {"state": "16", "value": 160},
+                    {"state": "22", "value": 220},
+                    {"state": "22.5", "value": 225},
+                    {"state": "30", "value": 300},
+                ],
+            },
             "safety": "confirm",
         },
         {
@@ -78,7 +109,14 @@ SAMPLE_CATALOG = {
             "propertyId": 1,
             "label": "VOLUME",
             "operations": ["set"],
-            "write": {"kind": "number", "min": 0, "max": 31, "step": 1, "unit": "", "options": []},
+            "write": {
+                "kind": "number",
+                "min": 0,
+                "max": 31,
+                "step": 1,
+                "unit": "",
+                "options": [{"state": str(level), "value": level} for level in (0, 15, 31)],
+            },
             "safety": "safe",
         },
         {"type": "delay", "safety": "safe"},
@@ -133,6 +171,15 @@ class ClimateCanTestPresetTest(unittest.TestCase):
         self.assertFalse(any(c["propertyId"] == 999 for c in commands))
         self.assertFalse(any(c["propertyId"] == 55 for c in commands))
 
+    def test_all_can_uses_option_raw_not_display_min_max(self) -> None:
+        commands = sut.build_all_can_commands(SAMPLE_CATALOG, include_pulse=False)
+        temps = [c["value"] for c in commands if c["propertyId"] == 37]
+        self.assertEqual(temps, [160, 220, 225, 300])
+        # Must not invent °C display values from min/max/step.
+        self.assertNotIn(16, temps)
+        self.assertNotIn(23, temps)
+        self.assertNotIn(30, temps)
+
     def test_all_can_include_pulse(self) -> None:
         commands = sut.build_all_can_commands(SAMPLE_CATALOG, include_pulse=True)
         pulse = [c for c in commands if c["propertyId"] == 55]
@@ -146,12 +193,22 @@ class ClimateCanTestPresetTest(unittest.TestCase):
         self.assertEqual(cmd["propertyId"], 1)
         self.assertEqual(cmd["value"], 10)
 
-    def test_number_samples_wide_range(self) -> None:
-        # Wide range → min / mid / max only (not every degree).
+    def test_number_samples_wide_range_fallback(self) -> None:
+        # Fallback only when options are empty (not used for real catalog numbers).
         values = sut._number_sample_values(
             {"kind": "number", "min": 160, "max": 300, "step": 5},
         )
         self.assertEqual(values, [160, 230, 300])
+
+    def test_invoke_values_prefers_options(self) -> None:
+        write = {
+            "kind": "number",
+            "min": 16.0,
+            "max": 30.0,
+            "step": 0.5,
+            "options": [{"state": "22", "value": 220}, {"state": "23", "value": 230}],
+        }
+        self.assertEqual(sut._invoke_values(write, "number"), [220, 230])
 
 
 if __name__ == "__main__":

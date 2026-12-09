@@ -24,8 +24,10 @@ Presets:
   power_on_fan_face — short series matching the original bench script
     (AC on → temp 22.0 → fan 3 → face → recirc off).
   all_can — every catalog can_command with a non-null `write` schema (binary /
-    options / number samples / optional pulse). Built from live /v1/catalog so
-    it tracks Monitor updates. Pulse (trunk) is off unless --include-pulse.
+    options / number / optional pulse). Values come from write.options[].value
+    (raw / portable keys) — not from display min/max (°C, km/h), which would
+    fail AutomationCanCatalog.isAllowed. Pulse (trunk) is off unless
+    --include-pulse.
   dry_run — same actions as full, print only, send nothing.
   none — only --send extras.
 
@@ -272,7 +274,20 @@ def _pick_operation(item: dict[str, Any], write_kind: str) -> str:
     return "set"
 
 
+def _option_values(write: dict[str, Any]) -> list[Any]:
+    options = write.get("options")
+    if not isinstance(options, list):
+        return []
+    values: list[Any] = []
+    for option in options:
+        if isinstance(option, dict) and "value" in option:
+            values.append(option["value"])
+    return values
+
+
 def _number_sample_values(write: dict[str, Any]) -> list[Any]:
+    """Fallback when write.options is empty. Prefer _invoke_values — min/max may be
+    display units (°C, km/h) while invoke needs raw option values."""
     try:
         minimum = float(write["min"])
         maximum = float(write["max"])
@@ -314,6 +329,36 @@ def _number_sample_values(write: dict[str, Any]) -> list[Any]:
     return unique
 
 
+def _invoke_values(write: dict[str, Any], kind: str) -> list[Any]:
+    """Values safe for POST /v1/actions/invoke (must pass AutomationCanCatalog.isAllowed).
+
+    For `number`, catalog min/max/step are often display-scale (HVAC °C, overspeed km/h)
+    while options[].value holds the wire/raw (or portable key) the validator accepts.
+    Always prefer options when present.
+    """
+    if kind in (
+        WRITE_KIND_BINARY,
+        WRITE_KIND_OPTIONS,
+        WRITE_KIND_PULSE,
+        WRITE_KIND_NUMBER,
+    ):
+        from_options = _option_values(write)
+        if from_options:
+            # Keep full discrete ladders; subsample only very wide number lists.
+            if kind == WRITE_KIND_NUMBER and len(from_options) > 32:
+                mid = len(from_options) // 2
+                picked = [from_options[0], from_options[mid], from_options[-1]]
+                unique: list[Any] = []
+                for value in picked:
+                    if value not in unique:
+                        unique.append(value)
+                return unique
+            return from_options
+    if kind == WRITE_KIND_NUMBER:
+        return _number_sample_values(write)
+    return []
+
+
 def build_all_can_commands(
     catalog: dict[str, Any],
     *,
@@ -339,19 +384,11 @@ def build_all_can_commands(
             skipped_pulse += 1
             continue
         operation = _pick_operation(item, kind)
-        if kind in (WRITE_KIND_BINARY, WRITE_KIND_OPTIONS, WRITE_KIND_PULSE):
-            options = write.get("options")
-            if not isinstance(options, list) or not options:
-                continue
-            for option in options:
-                if not isinstance(option, dict) or "value" not in option:
-                    continue
-                commands.append(_cmd(pid, option["value"], bus=bus, operation=operation))
-        elif kind == WRITE_KIND_NUMBER:
-            for value in _number_sample_values(write):
-                commands.append(_cmd(pid, value, bus=bus, operation=operation))
-        else:
+        values = _invoke_values(write, kind)
+        if not values:
             continue
+        for value in values:
+            commands.append(_cmd(pid, value, bus=bus, operation=operation))
     print(
         f"all_can: {len(commands)} commands "
         f"(skipped write=null: {skipped_null}, pulse skipped: {skipped_pulse}"
