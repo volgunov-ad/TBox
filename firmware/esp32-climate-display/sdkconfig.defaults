@@ -11,10 +11,13 @@ CONFIG_SPIRAM_MODE_OCT=y
 # CONFIG_SPIRAM_SPEED_120M is not set
 CONFIG_SPIRAM_SPEED_40M=y
 CONFIG_SPIRAM_SPEED=40
-# Code and constants stay in flash. PSRAM is only the framebuffers, so the
-# RGB DMA is not fighting instruction fetches during the first seconds.
-# CONFIG_SPIRAM_FETCH_INSTRUCTIONS is not set
-# CONFIG_SPIRAM_RODATA is not set
+# XIP (0.2.8): move .text/.rodata into PSRAM so flash/NVS/SD activity does not
+# stall the external-RAM cache while RGB bounce ISR copies FB→DRAM. Espressif
+# FAQ + Waveshare LCD-7 reports recommend this for drift under bus load.
+# Previously left off so PSRAM held only FBs; revisit if link fails (PSRAM tight).
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
+CONFIG_SPIRAM_RODATA=y
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
 # If bounce DMA underruns, restart on VSYNC so the picture does not stay shifted.
