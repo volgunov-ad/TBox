@@ -140,6 +140,9 @@ esp_err_t can_link_send(uint32_t id, const uint8_t *data, uint8_t dlc)
         ESP_LOGW(TAG, "TX 0x%03lX failed", (unsigned long)id);
         return err;
     }
+    /* Own TX is not looped back in NORMAL mode; record it so canlog sees
+     * button pulses (0x52F) the same way as foreign frames on the wire. */
+    can_log_on_frame(&msg);
     ESP_LOGI(TAG, "TX 0x%03lX", (unsigned long)id);
     return ESP_OK;
 }
