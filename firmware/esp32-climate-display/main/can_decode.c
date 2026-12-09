@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 /* Climate (unchanged): IHU_5 TX / CEM_IPM RX — same as HU MCU. */
 #define CAN_ID_CLIMATE_SET        0x52Fu
@@ -312,6 +313,84 @@ void can_decode_pack_ihu5(uint8_t frame[8], const climate_state_t *state)
     set_bits(&frame[5], 0, 1, (uint8_t)((right >> 6) & 1u));
     set_bits(&frame[6], 2, 6, (uint8_t)(right & 0x3Fu));
     set_bits(&frame[6], 0, 2, state->sync_on ? 2u : 1u);
+}
+
+/* Stock HU TX: ModeAdjust=7 and BlowSpeed=0xF mean "leave this nibble alone". */
+#define IHU5_MODE_IDLE   7u
+#define IHU5_BLOW_IDLE   0x0Fu
+
+static void ihu5_delta_idle_b0(uint8_t frame[8])
+{
+    set_bits(&frame[0], 0, 3, IHU5_MODE_IDLE);
+    set_bits(&frame[0], 4, 4, IHU5_BLOW_IDLE);
+}
+
+void can_decode_pack_ihu5_delta(uint8_t frame[8], ihu5_delta_field_t field,
+                                const climate_state_t *state)
+{
+    if (frame == NULL || state == NULL) {
+        return;
+    }
+    memset(frame, 0, 8);
+
+    switch (field) {
+    case IHU5_DELTA_MODE: {
+        uint8_t mode = mode_to_wire(state->mode);
+        if (state->blow_known && state->blow_direction <= 4) {
+            mode = state->blow_direction;
+        }
+        set_bits(&frame[0], 0, 3, mode);
+        set_bits(&frame[0], 4, 4, IHU5_BLOW_IDLE);
+        break;
+    }
+    case IHU5_DELTA_FAN:
+        set_bits(&frame[0], 0, 3, IHU5_MODE_IDLE);
+        set_bits(&frame[0], 4, 4, (uint8_t)(state->fan_speed & 0x0F));
+        break;
+    case IHU5_DELTA_FAN_AUTO:
+        ihu5_delta_idle_b0(frame);
+        set_bits(&frame[4], 3, 2, state->fan_auto ? 2u : 1u);
+        break;
+    case IHU5_DELTA_AC:
+        ihu5_delta_idle_b0(frame);
+        set_bits(&frame[1], 4, 2, state->ac_on ? 2u : 1u);
+        break;
+    case IHU5_DELTA_SYNC:
+        ihu5_delta_idle_b0(frame);
+        set_bits(&frame[6], 0, 2, state->sync_on ? 2u : 1u);
+        break;
+    case IHU5_DELTA_RECIRC:
+        ihu5_delta_idle_b0(frame);
+        set_bits(&frame[1], 0, 2, state->recirc_on ? 1u : 2u);
+        break;
+    case IHU5_DELTA_REAR:
+        ihu5_delta_idle_b0(frame);
+        set_bits(&frame[1], 6, 2, state->rear_defrost ? 2u : 1u);
+        break;
+    case IHU5_DELTA_TEMP_LEFT: {
+        ihu5_delta_idle_b0(frame);
+        uint8_t left = 44;
+        if (state->temp_left_known) {
+            left = temp_c10_to_raw2(state->temp_left_c10);
+        }
+        set_bits(&frame[5], 1, 7, left);
+        break;
+    }
+    case IHU5_DELTA_TEMP_RIGHT: {
+        ihu5_delta_idle_b0(frame);
+        uint8_t right = 44;
+        if (state->temp_right_known) {
+            right = temp_c10_to_raw2(state->temp_right_c10);
+        } else if (state->temp_left_known) {
+            right = temp_c10_to_raw2(state->temp_left_c10);
+        }
+        set_bits(&frame[5], 0, 1, (uint8_t)((right >> 6) & 1u));
+        set_bits(&frame[6], 2, 6, (uint8_t)(right & 0x3Fu));
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 /* CGW_ICM_1 @ 0x301 — DisplayVehicleSpeed / FuelLevel / TotalOdometer_Km. */
