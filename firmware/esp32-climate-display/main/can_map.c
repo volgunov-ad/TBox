@@ -57,7 +57,7 @@ static void edit_frame(climate_state_t *state, void *user)
 
 static esp_err_t tx_once(const uint8_t frame[8])
 {
-    return can_link_send(CAN_MAP_ID_CLIMATE, frame, 8);
+    return can_link_send(CAN_MAP_ID_CLIMATE_SET, frame, 8);
 }
 
 static void tx_timer_cb(void *arg)
