@@ -4,6 +4,9 @@
 При выпуске поднять строку версии и дописать блок с тем же номером сверху.
 Готовый комплект: `прошивка/` (после `idf.py build` обновить `.bin`).
 
+0.2.10
+1. Патч ESP-IDF v5.5.1 `esp_lcd` RGB EOF (IDFGH-18602 / PR #19350): в `try_restart` всегда сбрасывается `bb_eof_count`, сравнение EOF через `!=` вне `RESTART_IN_VSYNC`. CI/локально: `scripts/apply_idf_patches.sh` + `patches/esp-idf-v5.5.1-rgb-eof-count.patch`. Цель — реже залипать bounce после underrun при `CONFIG_LCD_RGB_RESTART_IN_VSYNC`. В `прошивка/` — собранный **0.2.10**.
+
 0.2.9
 1. Откат SPIRAM XIP из 0.2.8: на стенде картинка съезжала и после cold power. Код снова только во flash, как в 0.2.7. В `прошивка/` — бинарник **0.2.7** (прошить сразу); CI-сборка 0.2.9 без XIP — следом.
 

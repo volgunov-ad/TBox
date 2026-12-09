@@ -21,6 +21,9 @@
   «мёртвый» тач — откатан в 0.2.7.
   SPIRAM XIP (0.2.8) на этой плате тоже дал стойкий разъезд после cold power —
   откатан в 0.2.9. Код и константы остаются во flash, PSRAM только под framebuffer.
+  С 0.2.10 перед `idf.py build` применяется патч
+  `patches/esp-idf-v5.5.1-rgb-eof-count.patch` (`scripts/apply_idf_patches.sh`):
+  backport IDFGH-18602 — всегда чистить `bb_eof_count` в `try_restart`.
   Пины: VSYNC=3, HSYNC=46, DE=5, PCLK=7, DATA0..15 = 14,38,18,17,10,39,0,45,48,47,21,1,2,42,41,40.
 - I2C0: SDA=8, SCL=9, 400 кГц. CH422G: режим выходов `0x01→0x24`, регистр выходов по `0x38`
   (7-bit): reset-танец тача `0x2C` → GPIO4 low → `0x2E`; мультиплексор USB/CAN на EXIO5,

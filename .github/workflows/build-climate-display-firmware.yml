@@ -51,6 +51,10 @@ jobs:
           esp_idf_version: v5.5.1
           target: esp32s3
           path: firmware/esp32-climate-display
+          # Fresh IDF image each run — apply RGB EOF count clear (IDFGH-18602 backport).
+          command: >
+            bash scripts/apply_idf_patches.sh &&
+            idf.py build
 
       - name: Collect firmware binaries
         shell: bash

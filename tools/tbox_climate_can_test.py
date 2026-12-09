@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Send a scripted series of climate can_command actions to the TBox Monitor
-External HTTP API, to verify that they reach the head unit CAN bus where the
-ESP32 climate panel logs all frames to SD.
+Send a scripted series of can_command actions to the TBox Monitor External HTTP
+API, to verify that they reach the head unit CAN bus where the ESP32 climate
+panel logs all frames to SD.
 
 Stdlib only. Shares the token file with tbox_external_api_pair.py
 (~/.tbox_external_api_token.json, JSON with accessToken).
 
 Workflow:
   1. Enable CAN log on the ESP32 climate panel (btn_can_log).
-  2. Run this script: it checks /v1/health, validates the climate write schemes
-     from /v1/catalog, then sends the preset series (or a custom list via
-     --send propertyId=value) through POST /v1/actions/invoke (<=20 actions per
-     request, longer series are split automatically).
+  2. Run this script: it checks /v1/health, validates write schemes from
+     /v1/catalog, then sends the preset series (or a custom list via
+     --send) through POST /v1/actions/invoke (<=20 actions per request,
+     longer series are split automatically).
   3. Turn the CAN log off, pull /sdcard/canlog/can_*.txt from the HU, decode
      with tools/can_log_to_xlsx.py and match timestamps with the script output.
 
@@ -20,9 +20,12 @@ Presets:
   full (default) — every HVAC write the API exposes that maps to climate TX
     (IHU_5 0x52F and related): AC, temps L/R, fan 0..7, AUTO, blow modes,
     recirc, SYNC, rear defrost, AC MAX, ECO/Comfort/Strong, Front OFF, blower
-    delay. Use this for a complete canlog fingerprint.
+    delay. Use this for a complete climate canlog fingerprint.
   power_on_fan_face — short series matching the original bench script
     (AC on → temp 22.0 → fan 3 → face → recirc off).
+  all_can — every catalog can_command with a non-null `write` schema (binary /
+    options / number samples / optional pulse). Built from live /v1/catalog so
+    it tracks Monitor updates. Pulse (trunk) is off unless --include-pulse.
   dry_run — same actions as full, print only, send nothing.
   none — only --send extras.
 
@@ -38,12 +41,12 @@ Expected sparse IHU_5 (0x52F) fingerprints for the main fields (3×~100 ms):
 
 Examples:
   python3 tools/tbox_climate_can_test.py --check-only
-  python3 tools/tbox_climate_can_test.py --check-only --host 192.168.1.128
   python3 tools/tbox_climate_can_test.py --preset dry_run
   python3 tools/tbox_climate_can_test.py --preset full
+  python3 tools/tbox_climate_can_test.py --preset all_can --dry-run
+  python3 tools/tbox_climate_can_test.py --preset all_can --include-pulse
   python3 tools/tbox_climate_can_test.py --preset power_on_fan_face
-  python3 tools/tbox_climate_can_test.py --send 36=2 --send 37=220
-  python3 tools/tbox_climate_can_test.py --send 38=off
+  python3 tools/tbox_climate_can_test.py --send 36=2 --send vehicle:188=on
 """
 
 from __future__ import annotations
@@ -51,6 +54,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -108,13 +112,24 @@ VALUE_HINTS: dict[int, str] = {
     228: "1=off, 2=on (AC MAX)",
 }
 
+WRITE_KIND_BINARY = "binary"
+WRITE_KIND_OPTIONS = "options"
+WRITE_KIND_NUMBER = "number"
+WRITE_KIND_PULSE = "pulse"
 
-def _cmd(property_id: int, value: Any) -> dict[str, Any]:
+
+def _cmd(
+    property_id: int,
+    value: Any,
+    *,
+    bus: str = HVAC_BUS,
+    operation: str = "set",
+) -> dict[str, Any]:
     return {
         "type": "can_command",
-        "bus": HVAC_BUS,
+        "bus": bus,
         "propertyId": property_id,
-        "operation": "set",
+        "operation": operation,
         "value": value,
     }
 
@@ -129,14 +144,10 @@ PRESET_POWER_ON_FAN_FACE: list[dict[str, Any]] = [
 ]
 
 # Full series for a complete canlog: every catalog HVAC write + all discrete values.
-# Order: power/AC → temps → fan ladder → AUTO → blow modes → recirc/SYNC/rear →
-# AC MAX / custom / front-off / blower-delay. Pair on→off where the control is binary.
 PRESET_FULL: list[dict[str, Any]] = [
-    # AC (HVAC_POWER)
     _cmd(36, 2),
     _cmd(36, 1),
     _cmd(36, 2),
-    # Left / right setpoints (endpoints + mid)
     _cmd(37, 160),
     _cmd(37, 220),
     _cmd(37, 225),
@@ -144,32 +155,22 @@ PRESET_FULL: list[dict[str, Any]] = [
     _cmd(111, 220),
     _cmd(111, 230),
     _cmd(111, 220),
-    # Fan 0..7
     *[_cmd(38, level) for level in range(0, 8)],
-    # AUTO
     _cmd(110, 2),
     _cmd(110, 1),
-    # Blow direction (wire F0..F4 via mbCAN 1..5)
     *[_cmd(40, mode) for mode in (1, 2, 3, 4, 5)],
     _cmd(40, 1),
-    # Recirc
     _cmd(39, 1),
     _cmd(39, 2),
-    # SYNC
     _cmd(94, 2),
     _cmd(94, 1),
-    # Rear defrost
     _cmd(41, 2),
     _cmd(41, 1),
-    # AC MAX
     _cmd(228, 2),
     _cmd(228, 1),
-    # ECO / Comfort / Strong
     *[_cmd(140, mode) for mode in (1, 2, 3)],
-    # Front OFF zone (climate off → on)
     _cmd(90, 1),
     _cmd(90, 2),
-    # Blower delay / AC clean when locked
     _cmd(52, 2),
     _cmd(52, 1),
 ]
@@ -187,60 +188,208 @@ def _pretty(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2)
 
 
-def describe_action(action: dict[str, Any]) -> str:
+def describe_action(action: dict[str, Any], labels: Optional[dict[tuple[str, int], str]] = None) -> str:
     kind = action.get("type")
     if kind == "delay":
         return f"delay {action.get('durationMillis')} ms"
     if kind == "can_command":
         pid = action.get("propertyId")
-        label = HVAC_LABELS.get(pid, "?")
-        hint = VALUE_HINTS.get(pid, "")
+        bus = str(action.get("bus") or HVAC_BUS)
+        label = None
+        if isinstance(pid, int) and labels is not None:
+            label = labels.get((bus, pid))
+        if label is None and isinstance(pid, int):
+            label = HVAC_LABELS.get(pid)
+        if label is None:
+            label = "?"
+        hint = VALUE_HINTS.get(pid, "") if isinstance(pid, int) else ""
+        suffix = f"  [{hint}]" if hint else ""
         return (
-            f"can_command {label} (propertyId={pid}) "
-            f"{action.get('operation')}={action.get('value')!r}  [{hint}]"
+            f"can_command {bus}/{label} (propertyId={pid}) "
+            f"{action.get('operation')}={action.get('value')!r}{suffix}"
         )
     return _pretty(action)
 
 
-def parse_send(spec: str) -> tuple[int, Any]:
+def parse_send(spec: str) -> dict[str, Any]:
+    """Parse --send as [bus:]propertyId=value (bus defaults to vehicle)."""
     if "=" not in spec:
-        raise ApiError(f"--send expects propertyId=value, got {spec!r}")
+        raise ApiError(f"--send expects [bus:]propertyId=value, got {spec!r}")
     left, right = (part.strip() for part in spec.split("=", 1))
+    bus = HVAC_BUS
+    pid_text = left
+    if ":" in left:
+        bus_part, pid_text = (part.strip() for part in left.split(":", 1))
+        if not bus_part:
+            raise ApiError(f"Empty bus in --send {spec!r}")
+        bus = bus_part
     try:
-        pid = int(left, 0)
+        pid = int(pid_text, 0)
     except ValueError as exc:
-        raise ApiError(f"Bad propertyId in --send {spec!r}: {left!r}") from exc
-    if pid not in HVAC_LABELS:
-        raise ApiError(
-            f"propertyId {pid} is not a known HVAC id "
-            f"(known: {', '.join(f'{k}={v}' for k, v in sorted(HVAC_LABELS.items()))})"
-        )
+        raise ApiError(f"Bad propertyId in --send {spec!r}: {pid_text!r}") from exc
     value: Any
     try:
         value = int(right, 0)
     except ValueError:
-        value = right  # semantic string like "on" / "face" (AutomationCodec.decodeCanCommand)
-    return pid, value
+        value = right
+    return _cmd(pid, value, bus=bus)
 
 
-def resolve_preset_commands(preset: str) -> list[dict[str, Any]]:
+def iter_can_commands(catalog: dict[str, Any]) -> list[dict[str, Any]]:
+    actions = catalog.get("actionTypes")
+    if not isinstance(actions, list):
+        raise ApiError("catalog has no actionTypes list")
+    out: list[dict[str, Any]] = []
+    for item in actions:
+        if isinstance(item, dict) and item.get("type") == "can_command":
+            out.append(item)
+    return out
+
+
+def catalog_labels(catalog: dict[str, Any]) -> dict[tuple[str, int], str]:
+    labels: dict[tuple[str, int], str] = {}
+    for item in iter_can_commands(catalog):
+        pid = item.get("propertyId")
+        bus = item.get("bus")
+        label = item.get("label")
+        if isinstance(pid, int) and isinstance(bus, str) and isinstance(label, str) and label:
+            labels[(bus, pid)] = label
+    return labels
+
+
+def _pick_operation(item: dict[str, Any], write_kind: str) -> str:
+    operations = item.get("operations")
+    ops = [str(op) for op in operations] if isinstance(operations, list) else []
+    if write_kind == WRITE_KIND_PULSE:
+        for candidate in ("trunk_pulse", "pulse"):
+            if candidate in ops:
+                return candidate
+        return "trunk_pulse"
+    if "set" in ops:
+        return "set"
+    if ops:
+        return ops[0]
+    return "set"
+
+
+def _number_sample_values(write: dict[str, Any]) -> list[Any]:
+    try:
+        minimum = float(write["min"])
+        maximum = float(write["max"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ApiError(f"number write schema missing min/max: {write!r}") from exc
+    step_raw = write.get("step")
+    try:
+        step = float(step_raw) if step_raw is not None else 1.0
+    except (TypeError, ValueError):
+        step = 1.0
+    if step <= 0:
+        step = 1.0
+
+    def snap(value: float) -> Any:
+        steps = round((value - minimum) / step)
+        snapped = minimum + steps * step
+        if snapped < minimum:
+            snapped = minimum
+        if snapped > maximum:
+            snapped = maximum
+        if abs(step - round(step)) < 1e-9 and abs(snapped - round(snapped)) < 1e-9:
+            return int(round(snapped))
+        return round(snapped, 6)
+
+    mid = (minimum + maximum) / 2.0
+    samples = [snap(minimum), snap(mid), snap(maximum)]
+    unique: list[Any] = []
+    for value in samples:
+        if value not in unique:
+            unique.append(value)
+    span_steps = int(math.floor((maximum - minimum) / step + 1e-9)) + 1
+    if 2 < span_steps <= 16:
+        ladder: list[Any] = []
+        cursor = minimum
+        for _ in range(span_steps):
+            ladder.append(snap(cursor))
+            cursor += step
+        return ladder
+    return unique
+
+
+def build_all_can_commands(
+    catalog: dict[str, Any],
+    *,
+    include_pulse: bool = False,
+) -> list[dict[str, Any]]:
+    """Every catalog can_command with write!=null → one invoke per discrete value."""
+    commands: list[dict[str, Any]] = []
+    skipped_null = 0
+    skipped_pulse = 0
+    for item in iter_can_commands(catalog):
+        write = item.get("write")
+        if write is None:
+            skipped_null += 1
+            continue
+        if not isinstance(write, dict):
+            continue
+        kind = str(write.get("kind") or "")
+        pid = item.get("propertyId")
+        bus = item.get("bus")
+        if not isinstance(pid, int) or not isinstance(bus, str):
+            continue
+        if kind == WRITE_KIND_PULSE and not include_pulse:
+            skipped_pulse += 1
+            continue
+        operation = _pick_operation(item, kind)
+        if kind in (WRITE_KIND_BINARY, WRITE_KIND_OPTIONS, WRITE_KIND_PULSE):
+            options = write.get("options")
+            if not isinstance(options, list) or not options:
+                continue
+            for option in options:
+                if not isinstance(option, dict) or "value" not in option:
+                    continue
+                commands.append(_cmd(pid, option["value"], bus=bus, operation=operation))
+        elif kind == WRITE_KIND_NUMBER:
+            for value in _number_sample_values(write):
+                commands.append(_cmd(pid, value, bus=bus, operation=operation))
+        else:
+            continue
+    print(
+        f"all_can: {len(commands)} commands "
+        f"(skipped write=null: {skipped_null}, pulse skipped: {skipped_pulse}"
+        f"{'' if include_pulse else '; pass --include-pulse to enable'})",
+        flush=True,
+    )
+    return commands
+
+
+def resolve_preset_commands(
+    preset: str,
+    *,
+    catalog: Optional[dict[str, Any]] = None,
+    include_pulse: bool = False,
+) -> list[dict[str, Any]]:
     if preset == "none":
         return []
     if preset == "dry_run":
         return list(PRESETS[DEFAULT_PRESET])
+    if preset == "all_can":
+        if catalog is None:
+            raise ApiError("preset all_can needs a live /v1/catalog")
+        return build_all_can_commands(catalog, include_pulse=include_pulse)
     if preset not in PRESETS:
-        known = ", ".join([*PRESETS, "dry_run", "none"])
+        known = ", ".join([*PRESETS, "all_can", "dry_run", "none"])
         raise ApiError(f"Unknown --preset {preset!r} (use {known})")
     return list(PRESETS[preset])
 
 
-def build_actions(preset: str, sends: list[tuple[int, Any]], gap_ms: int) -> list[dict[str, Any]]:
-    commands: list[dict[str, Any]] = []
-    commands.extend(resolve_preset_commands(preset))
-    for pid, value in sends:
-        commands.append(_cmd(pid, value))
+def build_actions(
+    commands: list[dict[str, Any]],
+    sends: list[dict[str, Any]],
+    gap_ms: int,
+) -> list[dict[str, Any]]:
+    series = list(commands)
+    series.extend(sends)
     actions: list[dict[str, Any]] = []
-    for index, command in enumerate(commands):
+    for index, command in enumerate(series):
         if index > 0 and gap_ms > 0:
             actions.append({"type": "delay", "durationMillis": gap_ms})
         actions.append(command)
@@ -254,45 +403,69 @@ def check_health(root: str, timeout_s: float) -> dict[str, Any]:
     return data
 
 
-def check_catalog(root: str, token: str, timeout_s: float) -> int:
+def fetch_catalog(root: str, token: str, timeout_s: float) -> dict[str, Any]:
     status, catalog = request_json("GET", f"{root}/v1/catalog", token=token, timeout_s=timeout_s)
     if status != 200 or not isinstance(catalog, dict):
         raise ApiError(f"catalog failed HTTP {status}: {_pretty(catalog)}", status=status, body=catalog)
+    return catalog
+
+
+def summarize_catalog(catalog: dict[str, Any]) -> int:
     version = catalog.get("catalogVersion")
     print(f"catalogVersion={version}", flush=True)
-    actions = catalog.get("actionTypes")
-    if not isinstance(actions, list):
-        raise ApiError("catalog has no actionTypes list")
-    found = 0
-    missing: list[int] = []
-    present: set[int] = set()
-    for item in actions:
-        if not isinstance(item, dict) or item.get("type") != "can_command":
-            continue
+    can_items = iter_can_commands(catalog)
+    if not can_items:
+        raise ApiError("catalog has no can_command actionTypes")
+
+    writable = 0
+    write_null = 0
+    pulse = 0
+    present_hvac: set[int] = set()
+    for item in can_items:
         pid = item.get("propertyId")
-        if pid not in HVAC_LABELS:
-            continue
-        present.add(pid)
-        found += 1
-        operations = item.get("operations")
         write = item.get("write")
-        print(
-            f"  {HVAC_LABELS[pid]}: operations={operations} "
-            f"write={'yes' if write else 'no'} safety={item.get('safety')}",
-            flush=True,
-        )
-    for pid in sorted(HVAC_LABELS):
-        if pid not in present:
-            missing.append(pid)
-    if found == 0:
+        bus = item.get("bus")
+        label = item.get("label") or HVAC_LABELS.get(pid if isinstance(pid, int) else -1, "?")
+        if write is None:
+            write_null += 1
+            write_note = "no"
+        elif isinstance(write, dict):
+            writable += 1
+            kind = write.get("kind")
+            write_note = f"yes/{kind}"
+            if kind == WRITE_KIND_PULSE:
+                pulse += 1
+        else:
+            write_note = "yes/?"
+        if isinstance(pid, int) and pid in HVAC_LABELS and bus == HVAC_BUS:
+            present_hvac.add(pid)
+            print(
+                f"  HVAC {HVAC_LABELS[pid]}: operations={item.get('operations')} "
+                f"write={write_note} safety={item.get('safety')}",
+                flush=True,
+            )
+        elif write is not None:
+            print(
+                f"  {bus}/{label} (propertyId={pid}): operations={item.get('operations')} "
+                f"write={write_note} safety={item.get('safety')}",
+                flush=True,
+            )
+
+    missing = [pid for pid in sorted(HVAC_LABELS) if pid not in present_hvac]
+    if not present_hvac:
         raise ApiError("No HVAC can_command entries in catalog — update the APK on the HU")
     if missing:
         print(
             "  warning: catalog missing HVAC ids "
             f"{', '.join(f'{p}={HVAC_LABELS[p]}' for p in missing)} "
-            "(preset may fail those steps)",
+            "(full preset may fail those steps)",
             flush=True,
         )
+    print(
+        f"  summary: can_command={len(can_items)} writable={writable} "
+        f"write_null={write_null} pulse={pulse}",
+        flush=True,
+    )
     return version if isinstance(version, int) else -1
 
 
@@ -300,7 +473,13 @@ def split_batches(actions: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return [actions[i : i + MAX_ACTIONS_PER_REQUEST] for i in range(0, len(actions), MAX_ACTIONS_PER_REQUEST)]
 
 
-def invoke_actions(root: str, token: str, timeout_s: float, actions: list[dict[str, Any]]) -> bool:
+def invoke_actions(
+    root: str,
+    token: str,
+    timeout_s: float,
+    actions: list[dict[str, Any]],
+    labels: Optional[dict[tuple[str, int], str]] = None,
+) -> bool:
     all_ok = True
     batches = split_batches(actions)
     for batch_index, batch in enumerate(batches):
@@ -328,7 +507,10 @@ def invoke_actions(root: str, token: str, timeout_s: float, actions: list[dict[s
                 continue
             ok = result.get("success")
             message = result.get("message")
-            print(f"  #{index + 1}: success={ok} message={message!r}  <- {describe_action(action)}", flush=True)
+            print(
+                f"  #{index + 1}: success={ok} message={message!r}  <- {describe_action(action, labels)}",
+                flush=True,
+            )
             if ok is not True:
                 all_ok = False
     return all_ok
@@ -337,10 +519,11 @@ def invoke_actions(root: str, token: str, timeout_s: float, actions: list[dict[s
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     preset_help = (
         f"Preset series: {DEFAULT_PRESET!r} (default, complete HVAC), "
-        f"'power_on_fan_face' (short), 'dry_run' (print {DEFAULT_PRESET!r}, send nothing), 'none'"
+        "'power_on_fan_face' (short), 'all_can' (every catalog write), "
+        f"'dry_run' (print {DEFAULT_PRESET!r}, send nothing), 'none'"
     )
     parser = argparse.ArgumentParser(
-        description="Send a climate can_command series via TBox Monitor External API (see module docstring).",
+        description="Send can_command series via TBox Monitor External API (HVAC + full catalog).",
     )
     parser.add_argument("--host", default=DEFAULT_HOST, help=f"HU IP (default {DEFAULT_HOST})")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"API port (default {DEFAULT_PORT})")
@@ -366,14 +549,24 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         "--send",
         action="append",
         default=[],
-        metavar="PROPERTYID=VALUE",
-        help="Extra can_command, e.g. --send 36=2 or --send 38=on; repeatable, appended after the preset",
+        metavar="[BUS:]PROPERTYID=VALUE",
+        help="Extra can_command, e.g. --send 36=2 or --send vehicle:188=on; appended after the preset",
     )
     parser.add_argument(
         "--gap-ms",
         type=int,
         default=1500,
         help="Delay between commands in the series (default 1500)",
+    )
+    parser.add_argument(
+        "--include-pulse",
+        action="store_true",
+        help="For --preset all_can: also send pulse writes (trunk open/close)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the action series and exit without invoking (works with any preset)",
     )
     parser.add_argument(
         "--catalog-only",
@@ -399,6 +592,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.list_presets:
         for name, commands in PRESETS.items():
             print(f"{name}: {len(commands)} commands")
+        print("all_can: built from live /v1/catalog (write!=null; pulse gated)")
         print(f"dry_run: same as {DEFAULT_PRESET!r}, send nothing")
         print("none: only --send extras")
         return 0
@@ -422,7 +616,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             token = str(payload["accessToken"])
             print(f"using token from {args.token_file}", flush=True)
 
-        check_catalog(root, token, args.timeout)
+        catalog = fetch_catalog(root, token, args.timeout)
+        summarize_catalog(catalog)
+        labels = catalog_labels(catalog)
 
         if args.catalog_only or args.check_only:
             print("\ncatalog-only mode: nothing sent", flush=True)
@@ -430,20 +626,25 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 0
 
         sends = [parse_send(spec) for spec in args.send]
-        actions = build_actions(args.preset, sends, args.gap_ms)
+        commands = resolve_preset_commands(
+            args.preset,
+            catalog=catalog,
+            include_pulse=args.include_pulse,
+        )
+        actions = build_actions(commands, sends, args.gap_ms)
         if not actions:
             raise ApiError("Nothing to send: use --preset or --send")
 
         print("\nactions to send:", flush=True)
         for index, action in enumerate(actions):
-            print(f"  {index + 1:2d}. {describe_action(action)}", flush=True)
-        if args.preset == "dry_run":
+            print(f"  {index + 1:2d}. {describe_action(action, labels)}", flush=True)
+        if args.preset == "dry_run" or args.dry_run:
             print("\ndry run: nothing sent", flush=True)
             return 0
 
         print("\nВключите CAN-лог на панели (btn_can_log), если ещё не включён.", flush=True)
         time.sleep(2.0)
-        ok = invoke_actions(root, token, args.timeout, actions)
+        ok = invoke_actions(root, token, args.timeout, actions, labels=labels)
         print("\nТеперь выключите CAN-лог, заберите canlog/can_*.txt с ГУ и разберите:", flush=True)
         print("  python3 tools/can_log_to_xlsx.py <can_XXXXXX.txt> -o climate_test.xlsx", flush=True)
         print("\nOK — series sent" if ok else "\nDONE with errors (see results above)", flush=True)
