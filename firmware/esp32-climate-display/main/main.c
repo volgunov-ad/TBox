@@ -31,6 +31,12 @@ static lv_display_flush_cb_t s_panel_flush;
  * never starts. Draw on this stack instead, then start the stream once. */
 #define BOOT_DRAW_STACK_BYTES 16384
 
+/* After panel_start, bounce refill needs quiet frames before CAN/LVGL fight
+ * the 40 MHz PSRAM bus. Soft-reset after flash is the worst case: bus already
+ * hot, TWAI used to start before the stream. */
+#define RGB_SETTLE_IDLE_MS 150
+#define RGB_SETTLE_POST_MS 50
+
 static void boot_draw_task(void *arg);
 
 /* Used only while the RGB stream is stopped, so a refresh cannot wait for VSYNC. */
@@ -105,6 +111,81 @@ static void can_proc_task(void *arg)
     }
 }
 
+static void start_stream_on_finished_frames(void)
+{
+    /* flush_ready_only is still installed, so these refreshes write the
+     * framebuffers and return. They must not call the lvgl_port flush: that
+     * waits forever for VSYNC, and VSYNC does not exist until panel init.
+     * Without a real flush, LVGL never swaps — only fb0/buf1 gets Climate.
+     * That matches the field symptom: open Машина then Климат and the shift
+     * disappears, because live tear-avoid flush finally fills both FBs. */
+    climate_view_warm_screens(s_disp);
+    ESP_ERROR_CHECK(board_bsp_mirror_framebuffers(s_panel));
+    ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
+    if (s_panel_flush != NULL) {
+        lv_display_set_flush_cb(s_disp, s_panel_flush);
+    }
+    /* Two full refreshes with the stock flush so both FBs are painted under
+     * bounce tear-avoid after the stream is actually running. */
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *scr = lv_screen_active();
+        if (scr != NULL) {
+            lv_obj_invalidate(scr);
+        }
+        lv_refr_now(s_disp);
+    }
+}
+
+/* Quiet bounce refill, then two more tear-avoid paints before CAN RX can
+ * wake LVGL. Call with no LVGL lock held (we delay and re-lock). */
+static void settle_rgb_after_stream(void)
+{
+    if (s_disp == NULL) {
+        return;
+    }
+    vTaskDelay(pdMS_TO_TICKS(RGB_SETTLE_IDLE_MS));
+    lvgl_port_lock(0);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *scr = lv_screen_active();
+        if (scr != NULL) {
+            lv_obj_invalidate(scr);
+        }
+        lv_refr_now(s_disp);
+    }
+    lvgl_port_unlock();
+    vTaskDelay(pdMS_TO_TICKS(RGB_SETTLE_POST_MS));
+    ESP_LOGI(TAG, "RGB settle done, CAN may start");
+}
+
+static void start_can_after_rgb(bool can_mode)
+{
+    if (!can_mode) {
+        return;
+    }
+    esp_err_t err = can_link_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "can_link_start failed: %s", esp_err_to_name(err));
+        return;
+    }
+    err = can_log_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "can_log_init failed: %s", esp_err_to_name(err));
+    }
+    if (xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "canproc task create failed");
+    }
+}
+
+static void boot_draw_task(void *arg)
+{
+    (void)arg;
+    lvgl_port_lock(0);
+    start_stream_on_finished_frames();
+    lvgl_port_unlock();
+    xTaskNotifyGive(s_boot_done);
+    vTaskDelete(NULL);
+}
+
 void app_main(void)
 {
     climate_model_init();
@@ -114,11 +195,8 @@ void app_main(void)
     ESP_ERROR_CHECK(board_bsp_init(&panel, &touch));
 
     bool can_mode = CONFIG_CLIMATE_CAN_MODE;
+    /* Mux only — TWAI stays off until RGB bounce has settled (see below). */
     ESP_ERROR_CHECK(board_bsp_mux_set_can(can_mode));
-    if (can_mode) {
-        ESP_ERROR_CHECK(can_link_start());
-        ESP_ERROR_CHECK(can_log_init());
-    }
 
     const lvgl_port_cfg_t lvgl_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     ESP_ERROR_CHECK(lvgl_port_init(&lvgl_cfg));
@@ -152,6 +230,9 @@ void app_main(void)
         lvgl_port_unlock();
         ESP_LOGE(TAG, "LVGL display registration failed");
         ESP_ERROR_CHECK(board_bsp_panel_start(panel));
+        settle_rgb_after_stream();
+        start_can_after_rgb(can_mode);
+        companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);
         return;
     }
     s_panel_flush = lv_display_get_flush_cb(disp);
@@ -168,6 +249,9 @@ void app_main(void)
         lvgl_port_unlock();
         ESP_LOGE(TAG, "LVGL touch registration failed");
         ESP_ERROR_CHECK(board_bsp_panel_start(panel));
+        settle_rgb_after_stream();
+        start_can_after_rgb(can_mode);
+        companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);
         return;
     }
 
@@ -190,50 +274,14 @@ void app_main(void)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     }
 
+    settle_rgb_after_stream();
+
     if (xTaskCreate(ui_task, "ui", 8192, NULL, 3, &s_ui_task_handle) != pdPASS) {
         ESP_LOGE(TAG, "ui task create failed");
         return;
     }
     climate_model_set_change_cb(on_model_changed);
 
-    if (can_mode && xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "canproc task create failed");
-    }
-
+    start_can_after_rgb(can_mode);
     companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);
-}
-
-static void start_stream_on_finished_frames(void)
-{
-    /* flush_ready_only is still installed, so these refreshes write the
-     * framebuffers and return. They must not call the lvgl_port flush: that
-     * waits forever for VSYNC, and VSYNC does not exist until panel init.
-     * Without a real flush, LVGL never swaps — only fb0/buf1 gets Climate.
-     * That matches the field symptom: open Машина then Климат and the shift
-     * disappears, because live tear-avoid flush finally fills both FBs. */
-    climate_view_warm_screens(s_disp);
-    ESP_ERROR_CHECK(board_bsp_mirror_framebuffers(s_panel));
-    ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
-    if (s_panel_flush != NULL) {
-        lv_display_set_flush_cb(s_disp, s_panel_flush);
-    }
-    /* Two full refreshes with the stock flush so both FBs are painted under
-     * bounce tear-avoid after the stream is actually running. */
-    for (int i = 0; i < 2; i++) {
-        lv_obj_t *scr = lv_screen_active();
-        if (scr != NULL) {
-            lv_obj_invalidate(scr);
-        }
-        lv_refr_now(s_disp);
-    }
-}
-
-static void boot_draw_task(void *arg)
-{
-    (void)arg;
-    lvgl_port_lock(0);
-    start_stream_on_finished_frames();
-    lvgl_port_unlock();
-    xTaskNotifyGive(s_boot_done);
-    vTaskDelete(NULL);
 }
