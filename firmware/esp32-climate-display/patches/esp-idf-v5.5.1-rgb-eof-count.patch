@@ -1,0 +1,28 @@
+--- a/components/esp_lcd/rgb/esp_lcd_panel_rgb.c
++++ b/components/esp_lcd/rgb/esp_lcd_panel_rgb.c
+@@ -1102,20 +1102,22 @@
+ {
+     int bb_size_px = panel->bb_size / (panel->fb_bits_per_pixel / 8);
+     bool do_restart = false;
++    portENTER_CRITICAL_ISR(&panel->spinlock);
+ #if CONFIG_LCD_RGB_RESTART_IN_VSYNC
+     do_restart = true;
+ #else
+-    portENTER_CRITICAL_ISR(&panel->spinlock);
+     if (panel->flags.need_restart) {
+         panel->flags.need_restart = false;
+         do_restart = true;
+     }
+-    if (panel->bb_eof_count < panel->expect_eof_count) {
++    /* IDFGH-18602 / PR #19350: recover from excess EOF counts too. */
++    if (panel->bb_eof_count != panel->expect_eof_count) {
+         do_restart = true;
+     }
++#endif // CONFIG_LCD_RGB_RESTART_IN_VSYNC
++    /* Always clear: DMA restart relaunches from bounce buffer 0 (esp-idf master). */
+     panel->bb_eof_count = 0;
+     portEXIT_CRITICAL_ISR(&panel->spinlock);
+-#endif // CONFIG_LCD_RGB_RESTART_IN_VSYNC
+ 
+     if (!do_restart) {
+         return;
