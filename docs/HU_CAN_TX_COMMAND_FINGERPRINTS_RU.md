@@ -15,169 +15,183 @@
 
 | Файл | Как получен | Что видно |
 |------|-------------|-----------|
-| `can_000012.txt` | External API `--preset full` (весь HVAC) + canlog панели | Полный набор **разреженных** `0x52F` / IHU_5; плюс `0x515` blower delay |
-| `can_000013.txt` | External API `--preset all_can` (каталог write≠null) | HVAC `0x52F` + импульсы `0x515` / `0x517` / `0x51D` / `0x52A` / `0x579` / `0x57D`. Прогон оборвался на number-командах (баг `min/max` °C → raw, см. #743) — часть каталога в этот лог **не попала** |
+| `can_000012.txt` | `--preset full` (HVAC) | Полный sparse `0x52F`; blower delay на `0x515` |
+| `can_000013.txt` | `--preset all_can` (обрыв на number °C→raw, до #743) | HVAC + часть кузова/ADAS/HUD |
+| `can_000014.txt` | Короткий обрывок (~15 строк) | Только периодика — **не использовать** |
+| `can_000015.txt` | `--preset all_can` после #743 | Полный прогон: лестницы temp L/R, **окна на `0x52F`**, шторка, HUD bright/mode, EPS, FCW/LAS, ambient `0x540`, свет `0x578` |
 
-Повторить съёмку: canlog на панели → `tools/tbox_climate_can_test.py --preset full` или `--preset all_can` → выключить лог → файл с TF.
+Повторить: canlog на панели → `tools/tbox_climate_can_test.py --preset all_can` → файл с TF.
 
 ## Общий паттерн TX ГУ
 
-1. **Один кадр = одно меняемое поле** (остальное нули или «idle»/фон).
-2. **Три копии** одного payload с шагом **~100 ms** (типично 100±10).
-3. Климат `IHU_5` (`0x52F`): байт 0 в простое = `F7`  
-   (`BlowSpeed=0xF` + `ModeAdjust=7` = «не трогать» эти нибблы).  
-   Когда меняют вентилятор — ModeAdjust остаётся `7`, BlowSpeed = уровень.  
-   Когда меняют обдув — BlowSpeed = `F`, ModeAdjust = 0…4.
-4. Другие IHU-кадры иногда несут **фон** (поля, которые ГУ держит ненулевыми
-   между импульсами). Целевое поле — то, что **меняется** между соседними
-   тройками; константный фон не копировать вслепую на ESP32 без отдельной
-   проверки (для `0x52F` фон не нужен — чистый sparse).
+1. **Один кадр = одно меняемое поле** (остальное нули или idle/фон).
+2. **Три копии** одного payload с шагом **~100 ms**.
+3. Климат `IHU_5` (`0x52F`): idle байт 0 = `F7` (`BlowSpeed=0xF`, `ModeAdjust=7`).
+4. Другие IHU иногда несут **фон** (например `0x515` `b5=C0`/`b7=FF`, `0x51D` ADAS).
+   Целевое поле — то, что **меняется** между тройками. Для `0x52F` фон не нужен.
 
-Детектор в разборе: одинаковый `(CAN-ID, payload)` ровно 3 раза с интервалом 50…200 ms.
+Детектор: одинаковый `(CAN-ID, payload)` ровно 3 раза с интервалом 50…200 ms.
 
-## `0x52F` — `IHU_5` (климат)
+## `0x52F` — `IHU_5` (климат + окна)
 
-Подтверждено в `can_000012` и `can_000013`. Все payload ниже — ровно **3×** (или 6×, если команда ушла дважды).
+### Климат (подтверждено 012 / 013 / 015)
 
-| Команда (смысл) | Payload (8 байт) | Поле DWARF | Wire value |
-|-----------------|------------------|------------|------------:|
-| AC on | `F7 20 00 00 00 00 00 00` | `ACRequestCommand` b1[4:5] | 2 |
-| AC off | `F7 10 00 00 00 00 00 00` | то же | 1 |
-| Temp L 16.0 °C | `F7 00 00 00 00 40 00 00` | `L_Set_Temperature` b5[1:7] | 32 (= °C×2) |
-| Temp L 22.0 °C | `F7 00 00 00 00 58 00 00` | то же | 44 |
-| Temp L 22.5 °C | `F7 00 00 00 00 5A 00 00` | то же | 45 |
-| Temp L 30.0 °C | `F7 00 00 00 00 78 00 00` | то же | 60 |
-| Temp R 22.0 °C | `F7 00 00 00 00 00 B0 00` | `R_Set_Temperature` b5[0]+b6[2:7] | 44 |
-| Temp R 23.0 °C | `F7 00 00 00 00 00 B8 00` | то же | 46 |
-| Fan 0 | `07 00 00 00 00 00 00 00` | `BlowSpeedLevel` b0[4:7], ModeAdjust=7 | 0 |
-| Fan 1…7 | `17`…`77 00 00 00 00 00 00 00` | то же | 1…7 |
-| Blow face | `F0 00 00 00 00 00 00 00` | `ModeAdjust` b0[0:2], BlowSpeed=F | 0 |
-| Blow foot | `F1 …` | то же | 1 |
-| Blow face+foot | `F2 …` | то же | 2 |
-| Blow defrost | `F3 …` | то же | 3 |
-| Blow defrost+foot | `F4 …` | то же | 4 |
-| AUTO on | `F7 00 00 00 10 00 00 00` | `AutoState` b4[3:4] | 2 |
-| AUTO off | `F7 00 00 00 08 00 00 00` | то же | 1 |
-| Recirc on (внутри) | `F7 01 00 00 00 00 00 00` | `CirculationMode` b1[0:1] | 1 |
-| Recirc off | `F7 02 00 00 00 00 00 00` | то же | 2 |
-| SYNC on | `F7 00 00 00 00 00 02 00` | `SyncSwtich` b6[0:1] | 2 |
-| SYNC off | `F7 00 00 00 00 00 01 00` | то же | 1 |
-| Rear defrost on | `F7 80 00 00 00 00 00 00` | `RearDefrostSwitch` b1[6:7] | 2 |
-| Rear defrost off | `F7 40 00 00 00 00 00 00` | то же | 1 |
-| Front OFF (климат выкл) | `F7 04 00 00 00 00 00 00` | `FrontOFF` b1[2:3] | 1 |
-| Front ON (климат вкл) | `F7 08 00 00 00 00 00 00` | то же | 2 |
-| Anion / AQS off | `F7 00 00 00 20 00 00 00` | `AnionPurify` b4[5:6] | 1 |
-| Anion / AQS on | `F7 00 00 00 40 00 00 00` | то же | 2 |
+| Команда | Payload | Поле DWARF | Wire |
+|---------|---------|------------|-----:|
+| AC on / off | `F7 20 …` / `F7 10 …` | `ACRequestCommand` b1[4:5] | 2 / 1 |
+| Temp L | `F7 00 00 00 00 XX 00 00` | `L_Set_Temperature` b5[1:7] | raw=°C×2 |
+| Temp R | `F7 00 00 00 00 00 YY 00` | `R_Set_Temperature` b5[0]+b6[2:7] | raw=°C×2 |
+| Fan 0…7 | `07`…`77 00 00 00 00 00 00 00` | `BlowSpeedLevel` + ModeAdjust=7 | 0…7 |
+| Blow face…defrost+foot | `F0`…`F4 00 00 00 00 00 00 00` | `ModeAdjust` + BlowSpeed=F | 0…4 |
+| AUTO on / off | `F7 00 00 00 10/08 00 00 00` | `AutoState` b4[3:4] | 2 / 1 |
+| Recirc on / off | `F7 01/02 …` | `CirculationMode` b1[0:1] | 1 / 2 |
+| SYNC on / off | `F7 … 02/01 00` в b6 | `SyncSwtich` b6[0:1] | 2 / 1 |
+| Rear defrost on / off | `F7 80/40 …` | `RearDefrostSwitch` b1[6:7] | 2 / 1 |
+| Front OFF / ON | `F7 04/08 …` | `FrontOFF` b1[2:3] | 1 / 2 |
+| Anion off / on | `F7 00 00 00 20/40 00 00 00` | `AnionPurify` b4[5:6] | 1 / 2 |
 
-Шкала уставки: raw = °C×2 (16.0→32, 22.0→44, 22.5→45, 30.0→60), как в MCU
-`IlPutTxIHU_5_L/R_Set_Temperature` (не путать с TBox-эхом `raw/4` в
-[RAW_VALUE_FORMULAS_RU.md](RAW_VALUE_FORMULAS_RU.md)).
+**Уставки (015):** полный шаг **0.5 °C**, raw **32…60** (16.0…30.0).
 
-### Пока не снято на шине (есть в каталоге / DWARF, в этих логах нет)
+- L: `b5 = raw×2` → `40,42,…78` (чётные).
+- R: `b6 = raw×4` при `b5=00` → `80,84,…F0` (кратность 4); примеры 22.0=`B0`, 22.5=`B4`, 23.0=`B8`.
 
-- `Control_Mode_Req` (ECO / Comfort / Strong, mbCAN **140**)
-- `AC MAX` (**228**) — отдельного sparse `0x52F` в логах нет
-- Окна `*WindowCon_Req` на `0x52F` b3/b4 (A10 пишет окна через IHU_5)
-- Полный перебор аромата / зеркал / follow-me и т.д. — частично в § ниже
+### Окна на `0x52F` (впервые в 015)
 
-## `0x515` — `IHU_1` (кузов / аромат / blower delay)
+A10 пишет стёкла через IHU_5 (`*WindowCon_Req`). Значения **1…4** на шине
+(как ступени команды; соответствие % / open-close — см. MBCAN doc).
 
-Импульсы **не** чисто нулевые: часто фон `b5=C0` (`FraganceSwitchSt=3`, похоже на
-«не трогать») и `b7=FF` (`PLG_SAS`). Ниже — **меняемое** поле (остальное фон).
+| Стекло | Payload (префикс `F7 00 00`) | Поле |
+|--------|------------------------------|------|
+| FL 1…4 | `04` / `08` / `0C` / `10` `00 00 00 00` | `FLWindowCon` b3[2:4] |
+| LR 1…4 | `20` / `40` / `60` / `80` `00 00 00 00` | `LRWindowCon` b3[5:7] |
+| RR 1…4 | `00 01` / `00 02` / `00 03` / `00 04` `00 00 00` | `RRWindowCon` b4[0:2] |
+| FR (split) | `01 00 00 00 00` → FR_1=1; `02 00…` → FR_1=2; `00 80 00 00 00` → FR_0=1; `01 80…` → оба бита | `FRWindowCon` b3[0:1]+b4[7] |
 
-| Смысл | Payload | Поле | Value |
-|-------|---------|------|------:|
-| Blower delay / AC clean off | `00 00 00 20 00 C0 00 FF` | `IPM_Blower_Delay` b3[5:6] | 1 |
-| Blower delay on | `00 00 00 40 00 C0 00 FF` | то же | 2 |
-| Fragrance switch «off-ish» | `00 00 00 00 00 40 00 FF` | `FraganceSwitchSt` b5[6:7] | 1 |
-| Fragrance smell 1…3 | `… D0 / E0 / F0 …` (+ `FragSw=3`) | `FraganceTaste` b5[4:5] | 1…3 |
-| Fragrance conc. 1…3 | `… C4 / C8 / CC …` | `FraganceConcentration` b5[2:3] | 1…3 |
-| First blowing 1/2 | `… C0 01 / C0 02 …` | `IPM_First_Blowing` b6[0:1] | 1 / 2 |
-| Remote lock feedback 1…3 | `00 00 00 0N 00 C0 00 FF` | `RemoteLockFeedback` b3[0:2] | 1…3 |
-| Turn flash / blanking 1…3 | `00 00 0N 00 00 C0 00 FF` | `Blankingnumber` b2[0:1] | 1…3 |
-| Auto lock off/on | `00 01/02 00 00 00 C0 00 FF` | `AutoLockSts` b1[0:1] | 1 / 2 |
-| Auto unlock off/on | `00 04/08 00 00 00 C0 00 FF` | `AutoUnlockSts` b1[2:3] | 1 / 2 |
-| Mirror fold 1/2 | `01/02 00 00 00 00 C0 00 FF` | `Mirror_Fold` b0[0:1] | 1 / 2 |
-| Follow-me-home 1…3 | `04/08/0C 00 00 00 00 C0 00 FF` | `FollowMeHome` b0[2:3] | 1…3 |
+### Пока нет в логах на `0x52F`
 
-`can_000012` (только HVAC full) уже содержит тройки blower delay `20`/`40`.
+- `Control_Mode_Req` (ECO / Comfort / Strong, **140**) — b2 в импульсах всегда 00
+- `AC MAX` (**228**) — отдельного sparse нет
+- Передний heat/vent сидений — не на `0x52F` / `0x52A` в этих прогонах
 
-## `0x517` — `IHU_3` (ADAS / BSD)
+## `0x515` — `IHU_1`
+
+Фон: часто `b5=C0` (`FraganceSwitchSt=3` ≈ idle) и `b7=FF`.
+
+| Смысл | Payload (с фоном) | Поле | Value |
+|-------|-------------------|------|------:|
+| Blower delay off/on | `… 20/40 00 C0 00 FF` | `IPM_Blower_Delay` b3[5:6] | 1 / 2 |
+| BT reduce wind off/on | `… 08/10 00 C0 00 FF` | `BT_Reduce_Wind_Speed` b3[3:4] | 1 / 2 *(015)* |
+| EPS mode 1…3 | `00 00 40/80/C0 00 00 C0 00 FF` | `EPSmode` b2[6:7] | 1…3 *(015)* |
+| Fragrance switch | `… 40 00 FF` (без C0) | `FraganceSwitchSt` | 1 |
+| Fragrance smell 1…3 | `… D0/E0/F0 …` | `FraganceTaste` | 1…3 |
+| Fragrance conc. 1…3 | `… C4/C8/CC …` | `FraganceConcentration` | 1…3 |
+| First blowing 1/2 | `… C0 01/02 …` | `IPM_First_Blowing` | 1 / 2 |
+| Remote lock fb 1…3 | `00 00 00 0N 00 C0 00 FF` | `RemoteLockFeedback` | 1…3 |
+| Turn flash 1…3 | `00 00 0N 00 00 C0 00 FF` | `Blankingnumber` | 1…3 |
+| Auto lock / unlock | `00 01/02 …` / `00 04/08 …` | AutoLock / AutoUnlock | 1 / 2 |
+| Mirror fold 1/2 | `01/02 00 … C0 00 FF` | `Mirror_Fold` | 1 / 2 |
+| Follow-me-home 1…3 | `04/08/0C 00 …` | `FollowMeHome` | 1…3 |
+
+## `0x517` — `IHU_3`
 
 | Смысл | Payload | Поле | Value |
 |-------|---------|------|------:|
-| BSD off | `10 00 00 00 00 00 00 00` | `BSDSwitch` b0[4:5] | 1 |
-| BSD on | `20 00 00 00 00 00 00 00` | то же | 2 |
+| BSD off/on | `10/20 00 00 00 00 00 00 00` | `BSDSwitch` | 1 / 2 |
+| DOW off/on | `00 00 01/02 00 00 00 00 00` | `DVD_Set_DOW` b2[0:1] | 1 / 2 *(015)* |
 
-## `0x51D` — `IHU_8` (ADAS / ESP / радар)
+## `0x51D` — `IHU_8`
 
-Фон во всех импульсах лога: `b4` с `SLA=2`, часто `HMA=2`, `b6=0A`
-(`TimeGapLast=2`, `LDWsens=2`). Ниже — поле, ради которого ушёл импульс
-(по дельте к соседям).
+Фон типичен: `PAS=2`, `SLA=2`, `HMA=2`, `b6=0A`. Ниже — целевое поле по дельте.
 
-| Смысл | Пример payload | Поле | Value |
-|-------|----------------|------|------:|
-| ACC time-gap 1…3 | `02/04/06 00 00 00 08 02 0A 00` | `TimeGapSet1Req` b0[1:3] | 1…3 |
-| TJA/ICA off/on | `00 20/40 00 00 08 02 0A 00` | `TJA_ICA_ON_OFF` b1[5:6] | 1 / 2 |
-| ESP off/on | `00 00 01/02 00 08 02 0A 00` | `ESCOFF_ON_OFF` b2[0:1] | 1 / 2 |
-| PAS / радар off/on | `00 00 40/80 00 08 02 0A 00` | `SET_PAS_Switch` b2[6:7] | 1 / 2 |
-| HDC off/on | `00 00 80 40/80 08 02 0A 00` | `HDC_ON_OFF` b3[6:7] | 1 / 2 |
-| AVH off/on | `00 00 00 00 48/88 02 0A 00` | `AVH_ON_OFF` b4[6:7] | 1 / 2 |
-| HMA off | `00 00 00 00 08 01 0A 00` | `HMAOnOffReq` b5[0:1] | 1 |
+| Смысл | Пример | Поле | Value |
+|-------|--------|------|------:|
+| ACC time-gap 1…3 | `02/04/06 00 80 00 08 02 0A 00` | `TimeGapSet1Req` | 1…3 |
+| FCW off / on+opt | `10 …` / `60/A0/E0 …` | `FCW_ON_OFF` + `FCW_OPTION` | 1; 2+opt1…3 *(015)* |
+| TJA off/on | `00 20/40 80 …` | `TJA_ICA_ON_OFF` | 1 / 2 |
+| ESP off/on | `00 00 81/82 …` | `ESCOFF_ON_OFF` | 1 / 2 |
+| PAS off/on | `… 40/80 …` в b2 | `SET_PAS_Switch` | 1 / 2 |
+| HDC off/on | `… 40/80` в b3 | `HDC_ON_OFF` | 1 / 2 |
+| AVH off/on | `… 48/88 …` в b4 | `AVH_ON_OFF` | 1 / 2 |
+| SLA off | `… 04 …` в b4 (SLA=1) | `SLAOnOffReq` | 1 *(015)* |
+| LAS / LDW type 1…3 | `… 18/28/38 …` в b4 | `LDWLKA_LaneAssit_TypeReq` | 1…3 *(015)* |
+| LDW sens 1 | `… b6=06` | `LDW_LKA_SensitivityReq` | 1 *(015)* |
+| HMA off/on | `… b5=01/02` | `HMAOnOffReq` | 1 / 2 |
 
-Перед копированием на ESP32 уточнить, обязателен ли ADAS-фон или достаточно
-чистого sparse только с целевым полем (отдельный стендовый прогон).
+Перед ESP32-копией — стенд: нужен ли ADAS-фон или хватит чистого sparse.
 
-## `0x52A` — `IHU_RBCM` (задние сиденья / лобовое)
+## `0x52A` — `IHU_RBCM`
 
-Чистый sparse (остальное 00):
+Чистый sparse:
+
+| Смысл | Payload | Value |
+|-------|---------|------:|
+| Rear L seat 1…4 | `01/02/03/04 00 00 00 00 00 00 00` | 1…4 |
+| Rear R seat 1…4 | `08/10/18/20 00 …` | 1…4 |
+| Front WS heat off/on | `00 00 01/02 00 00 00 00 00` | 1 / 2 |
+
+## `0x578` — `IHU_14` (свет / дворники) *(015)*
+
+Фон часто `Tunnel=2`, `RearFog=2`. Меняемые:
 
 | Смысл | Payload | Поле | Value |
 |-------|---------|------|------:|
-| Rear L seat heat 1…4 | `01/02/03/04 00 00 00 00 00 00 00` | `LRSeatHeatVentSwReq` b0[0:2] | 1…4 |
-| Rear R seat heat 1…4 | `08/10/18/20 00 00 00 00 00 00 00` | `RRSeatHeatVentSwReq` b0[3:5] | 1…4 |
-| Front windscreen heat off/on | `00 00 01/02 00 00 00 00 00` | `FrontWindscreenHeatiReq` b2[0:1] | 1 / 2 |
+| Light control 1…4 | `A2/A4/A6/A8 00 …` (при fog/tunnel фоне) | `SET_Lightcontrol` b0[1:3] | 1…4 |
+| Wiper sensitivity 1…4 | `A8 01…04 00 …` | `SET_Wiper_Sensitivity` b1[0:2] | 1…4 |
+| (редкий) | `96 00 …` | LightCtrl=3, RearFog=1, Tunnel=2 | — |
 
-Передние сиденья (heat/vent) в этих логах **не** попали — искать другой IHU-ID
-или повторный `all_can` после #743.
+## `0x579` — `IHU_13`
 
-## `0x579` — `IHU_13` (свет / люк / руль)
-
-| Смысл | Payload | Поле | Value |
-|-------|---------|------|------:|
-| Low beam adjust 1…4 | `01`…`04 00 00 00 00 00 00 00` | `SET_LowBeam_adjust` b0[0:2] | 1…4 |
-| Sunroof / PSRFCMD 1…12 | `00 00 00 00 00 0N 00 00` | `SET_PSRFCMD` b5[0:3] | 1…12 |
-| Rear wiper off/on | `00 00 00 00 00 00 04/08 00` | `SET_RearWiper_Switch` b6[2:3] | 1 / 2 |
-| MFS heat off/on | `00 00 00 00 00 00 40/80 00` | `SET_MFS_Heat` b6[6:7] | 1 / 2 |
+| Смысл | Payload | Value |
+|-------|---------|------:|
+| Low beam adjust 1…4 | `01`…`04 00 00 00 00 00 00 00` | 1…4 |
+| Driver unlock 1/2 | `20/40 00 00 00 00 00 00 00` | 1 / 2 *(015)* |
+| Sunroof PSRFCMD 1…12 | `00 00 00 00 00 0N 00 00` | 1…12 |
+| Sunshade AbatVent 1…11 | `00 00 00 00 00 N0 00 00` (`10`…`B0`) | 1…11 *(015)* |
+| Wiper maintenance off/on | `00 00 00 00 00 00 01/02 00` | 1 / 2 *(015)* |
+| Rear wiper off/on | `… 04/08 00` | 1 / 2 |
+| MFS heat off/on | `… 40/80 00` | 1 / 2 |
 
 ## `0x57D` — `IHU_Set_HUD`
 
-| Смысл | Payload | Поле | Value |
-|-------|---------|------|------:|
-| HUD height 1…10 | `04`…`28 00 00 00 00 00 00 00` (шаг 4 = raw×4 в b0[2:5]) | `HUDHeight` | 1…10 |
-| HUD auto brightness off/on | `00 00 00 00 40/80 00 00 00` | `Auto_HUDBrightness` b4[6:7] | 1 / 2 |
+| Смысл | Payload | Value |
+|-------|---------|------:|
+| HUD mode 1/2 | `01/02 00 00 00 00 00 00 00` | 1 / 2 *(015)* |
+| HUD on/off | `40/80 00 00 00 00 00 00 00` | 1 / 2 *(015)* |
+| HUD height 1…10 | `04`…`28 00 …` (шаг 4 в b0[2:5]) | 1…10 |
+| HUD brightness 1…10 | `00 10`…`00 A0 00 00 00 00 00 00` | 1…10 *(015)* |
+| HUD auto bright off/on | `00 00 00 00 40/80 00 00 00` | 1 / 2 |
 
-## Не командные / шум (не копировать как UX-кнопки)
+## `0x540` — `IHU_6` ambient *(015, осторожно)*
 
-| ID | Имя | В логах |
+Тройки с тяжёлым фоном `FC 7x FF FF 8F FF FF FF`. Меняются в основном:
+
+- `ControlSwitch` b1[0:1] → `7C/7D/7E/7F…`
+- `Apiluminance` b2[0:3] → `F0`…`F7` при `Static_Colour=0xF`
+- `Static_Colour` b2[4:7] → `0F`…`7F`
+
+Похоже на команду яркости/цвета при «залипшем» остальном стейте. Для ESP32 —
+отдельный стенд: минимальный sparse vs копирование фона.
+
+## Не командные / шум
+
+| ID | Имя | Заметка |
 |----|-----|---------|
-| `0x385` | `IHU_19` | Частые нули «тройками» — не UX |
+| `0x385` | `IHU_19` | Нули «тройками» |
 | `0x537` | `IHU_9` | Периодика `00 00 01 02 C0 00 00 00` |
-| `0x540` | `IHU_6` ambient | Много сменяющихся payload; похоже на поток/сцену, не на одиночный sparse UX. Отдельный разбор ambient — позже |
-| `0x578` | `IHU_14` | В `all_can` редкие `96`/`A2` (light control) — уточнить отдельно |
+| `0x57F` | `IHU_15` | Много уникальных — не UX-тройки |
 
 ## Что делать на ESP32 дальше
 
-1. Климат уже совпадает с таблицей `0x52F` — эталон для новых кнопок.
-2. Для новой функции: найти ID+поле в этом файле → `can_decode_pack_*_delta` по
-   образцу IHU_5 → 3×100 ms TX.
-3. Доснять пробелы повторным `--preset all_can` (после фикса options[]) и
-   дописать сюда строки «подтверждено».
-4. Не опираться на периодические IHU без проверки тройки sparse.
+1. Климат + окна: таблица `0x52F` — копировать 1:1 (3×100 ms).
+2. Кузов/HUD/люк: брать payload из таблиц; для `0x515`/`0x51D`/`0x540`/`0x578`
+   сначала проверить, нужен ли фон.
+3. Всё ещё доснять: ECO/AC MAX, передние сиденья heat/vent — если появятся в
+   каталоге/на шине.
+4. Не брать периодику без проверки тройки sparse.
 
-## Связанные файлы в репо
+## Связанные файлы
 
-- `tools/tbox_climate_can_test.py` — пресеты `full` / `all_can`
-- `firmware/esp32-climate-display/main/can_decode.c` — pack/decode IHU_5
-- `docs/GU_MCU/CAN_TX_ENCODE_V097_RU.md` — полная битовая карта TX
-- `docs/MBCAN_VHAL_PARAMETERS_RU.md` — property id ↔ поведение ГУ
+- `tools/tbox_climate_can_test.py` — `full` / `all_can`
+- `firmware/esp32-climate-display/main/can_decode.c` — IHU_5 pack
+- `docs/GU_MCU/CAN_TX_ENCODE_V097_RU.md` — битовая карта
+- `docs/MBCAN_VHAL_PARAMETERS_RU.md` — property id
