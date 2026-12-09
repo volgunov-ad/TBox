@@ -136,11 +136,15 @@ static void set_checked(lv_obj_t *btn, bool checked)
     }
 }
 
-static void push_controls(void)
+static void push_control(ihu5_delta_field_t field)
 {
+#if defined(ESP_PLATFORM)
     climate_state_t state;
     climate_model_get(&state);
-    can_map_send_controls(&state);
+    can_map_send_control(field, &state);
+#else
+    (void)field;
+#endif
 }
 
 void action_show_vehicle(lv_event_t *e)
@@ -159,28 +163,28 @@ void action_temp_left_minus(lv_event_t *e)
 {
     (void)e;
     climate_model_adjust_temp(true, -CLIMATE_TEMP_STEP_C10);
-    push_controls();
+    push_control(IHU5_DELTA_TEMP_LEFT);
 }
 
 void action_temp_left_plus(lv_event_t *e)
 {
     (void)e;
     climate_model_adjust_temp(true, CLIMATE_TEMP_STEP_C10);
-    push_controls();
+    push_control(IHU5_DELTA_TEMP_LEFT);
 }
 
 void action_temp_right_minus(lv_event_t *e)
 {
     (void)e;
     climate_model_adjust_temp(false, -CLIMATE_TEMP_STEP_C10);
-    push_controls();
+    push_control(IHU5_DELTA_TEMP_RIGHT);
 }
 
 void action_temp_right_plus(lv_event_t *e)
 {
     (void)e;
     climate_model_adjust_temp(false, CLIMATE_TEMP_STEP_C10);
-    push_controls();
+    push_control(IHU5_DELTA_TEMP_RIGHT);
 }
 
 void action_fan(lv_event_t *e)
@@ -189,7 +193,7 @@ void action_fan(lv_event_t *e)
     for (uint8_t i = 0; i <= CLIMATE_FAN_MAX; i++) {
         if (btn == s_fan_buttons[i]) {
             climate_model_set_fan(i);
-            push_controls();
+            push_control(IHU5_DELTA_FAN);
             return;
         }
     }
@@ -199,42 +203,42 @@ void action_auto(lv_event_t *e)
 {
     (void)e;
     climate_model_toggle_fan_auto();
-    push_controls();
+    push_control(IHU5_DELTA_FAN_AUTO);
 }
 
 void action_ac(lv_event_t *e)
 {
     (void)e;
     climate_model_toggle_ac();
-    push_controls();
+    push_control(IHU5_DELTA_AC);
 }
 
 void action_sync(lv_event_t *e)
 {
     (void)e;
     climate_model_toggle_sync();
-    push_controls();
+    push_control(IHU5_DELTA_SYNC);
 }
 
 void action_recirc(lv_event_t *e)
 {
     (void)e;
     climate_model_toggle_recirc();
-    push_controls();
+    push_control(IHU5_DELTA_RECIRC);
 }
 
 void action_mode(lv_event_t *e)
 {
     (void)e;
     climate_model_cycle_mode();
-    push_controls();
+    push_control(IHU5_DELTA_MODE);
 }
 
 void action_rear(lv_event_t *e)
 {
     (void)e;
     climate_model_toggle_defrost(false);
-    push_controls();
+    push_control(IHU5_DELTA_REAR);
 }
 
 void action_can_log_toggle(lv_event_t *e)

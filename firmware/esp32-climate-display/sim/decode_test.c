@@ -271,6 +271,54 @@ int main(void)
         expect_i("rt mode", st.mode, CLIMATE_MODE_FEET);
     }
 
+    /* HU-style sparse pulses from bench logs (can_000001 / can_000007, 2026-12-09). */
+    {
+        climate_state_t want;
+        memset(&want, 0, sizeof(want));
+        memset(f, 0xFF, sizeof(f));
+
+        want.ac_on = false;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_AC, &want);
+        expect_i("delta ac off b0", f[0], 0xF7);
+        expect_i("delta ac off b1", f[1], 0x10);
+        expect_i("delta ac off rest", f[2] | f[3] | f[4] | f[5] | f[6] | f[7], 0);
+
+        want.ac_on = true;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_AC, &want);
+        expect_i("delta ac on", f[1], 0x20);
+
+        want.fan_speed = 3;
+        want.fan_known = true;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_FAN, &want);
+        expect_i("delta fan3", f[0], 0x37);
+        expect_i("delta fan3 clear", f[1] | f[5] | f[6], 0);
+
+        want.mode = CLIMATE_MODE_FEET_DEFROST;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_MODE, &want);
+        expect_i("delta feet/defrost", f[0], 0xF3);
+
+        want.mode = CLIMATE_MODE_FACE;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_MODE, &want);
+        expect_i("delta face", f[0], 0xF0);
+
+        want.recirc_on = false;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_RECIRC, &want);
+        expect_i("delta recirc off", f[0], 0xF7);
+        expect_i("delta recirc off b1", f[1], 0x02);
+
+        want.sync_on = true;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_SYNC, &want);
+        expect_i("delta sync on b0", f[0], 0xF7);
+        expect_i("delta sync on b6", f[6], 0x02);
+
+        want.temp_left_c10 = 220;
+        want.temp_left_known = true;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_TEMP_LEFT, &want);
+        expect_i("delta temp22 b0", f[0], 0xF7);
+        expect_i("delta temp22 b5", f[5], 0x58);
+        expect_i("delta temp22 b6", f[6], 0);
+    }
+
     if (g_fail != 0) {
         printf("%d FAILED\n", g_fail);
         return 1;

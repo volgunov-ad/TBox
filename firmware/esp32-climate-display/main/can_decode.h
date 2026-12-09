@@ -20,6 +20,26 @@ bool can_decode_reading_setpoint(void);
  * No TBox CanFramesProcess map. dlc too short → skip field. */
 void can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc);
 
-/* Patch frame[8] in place as IHU_5 (0x52F) from state. Preserves unrelated
- * bits (windows, anion, UVC, FrontOFF, counters) from the input template. */
+/* Patch frame[8] in place as IHU_5 (0x52F) from full state. Preserves unrelated
+ * bits (windows, anion, UVC, FrontOFF, counters) from the input template.
+ * Kept for decode round-trip tests; live TX uses the HU-style delta packer. */
 void can_decode_pack_ihu5(uint8_t frame[8], const climate_state_t *state);
+
+/* One field the head-unit MCU changes per 0x52F pulse (bench logs 2026-12-09). */
+typedef enum {
+    IHU5_DELTA_MODE = 0,
+    IHU5_DELTA_FAN,
+    IHU5_DELTA_FAN_AUTO,
+    IHU5_DELTA_AC,
+    IHU5_DELTA_SYNC,
+    IHU5_DELTA_RECIRC,
+    IHU5_DELTA_REAR,
+    IHU5_DELTA_TEMP_LEFT,
+    IHU5_DELTA_TEMP_RIGHT,
+} ihu5_delta_field_t;
+
+/* Build a sparse IHU_5 request like the stock HU: zeros everywhere except the
+ * field being changed. Idle ModeAdjust=7 / BlowSpeed=0xF when that nibble is
+ * not the subject of the pulse. */
+void can_decode_pack_ihu5_delta(uint8_t frame[8], ihu5_delta_field_t field,
+                                const climate_state_t *state);

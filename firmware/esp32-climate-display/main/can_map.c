@@ -3,8 +3,7 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/portmacro.h"
+#include "esp_timer.h"
 
 #include "can_decode.h"
 #include "can_link.h"
@@ -13,18 +12,17 @@
 #define CAN_MAP_SEEN_MAX 64
 #define CAN_MAP_ID_CLIMATE_SET 0x52Fu
 #define CAN_MAP_ID_CLIMATE_STATUS 0x470u
-#define CAN_MAP_ID_CLIMATE CAN_MAP_ID_CLIMATE_SET
+#define CAN_MAP_TX_REPEAT 3
+#define CAN_MAP_TX_PERIOD_US 100000
 
 static const char *TAG = "can_map";
 
 static uint32_t s_seen_ids[CAN_MAP_SEEN_MAX];
 static size_t s_seen_count = 0;
-static portMUX_TYPE s_raw_mux = portMUX_INITIALIZER_UNLOCKED;
-/* MCU IHU_5IlTxDefaultInitValue-shaped seed: fan 4, face, A/C on, recirc/rear off,
- * AutoState off, L/R 22.0 °C (°C×2 in IHU_5 bitfields). Replaced by the first
- * live 0x52F so unrelated window/UVC bits are preserved. */
-static uint8_t s_climate_raw[8] = {0x40, 0x62, 0x00, 0x00, 0x08, 0x58, 0xB1, 0x00};
-static bool s_climate_raw_valid = true;
+
+static uint8_t s_tx_frame[8];
+static int s_tx_remaining;
+static esp_timer_handle_t s_tx_timer;
 
 typedef struct {
     uint32_t id;
@@ -57,18 +55,48 @@ static void edit_frame(climate_state_t *state, void *user)
     can_decode_apply(state, frame->id, frame->data, frame->dlc);
 }
 
+static esp_err_t tx_once(const uint8_t frame[8])
+{
+    return can_link_send(CAN_MAP_ID_CLIMATE_SET, frame, 8);
+}
+
+static void tx_timer_cb(void *arg)
+{
+    (void)arg;
+    if (s_tx_remaining <= 0) {
+        return;
+    }
+    if (tx_once(s_tx_frame) != ESP_OK) {
+        ESP_LOGW(TAG, "TX repeat failed, remaining=%d", s_tx_remaining);
+    }
+    s_tx_remaining--;
+    if (s_tx_remaining > 0) {
+        esp_timer_start_once(s_tx_timer, CAN_MAP_TX_PERIOD_US);
+    }
+}
+
+static void ensure_tx_timer(void)
+{
+    if (s_tx_timer != NULL) {
+        return;
+    }
+    const esp_timer_create_args_t args = {
+        .callback = &tx_timer_cb,
+        .name = "ihu5_tx",
+    };
+    esp_err_t err = esp_timer_create(&args, &s_tx_timer);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_timer_create failed: %s", esp_err_to_name(err));
+        s_tx_timer = NULL;
+    }
+}
+
 void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
 {
     if (ext || data == NULL) {
         return;
     }
     mark_seen(id);
-    if (id == CAN_MAP_ID_CLIMATE && dlc >= 8) {
-        portENTER_CRITICAL(&s_raw_mux);
-        memcpy(s_climate_raw, data, 8);
-        s_climate_raw_valid = true;
-        portEXIT_CRITICAL(&s_raw_mux);
-    }
     if (!can_decode_known(id) || dlc == 0) {
         return;
     }
@@ -85,28 +113,31 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
     climate_model_edit(edit_frame, &frame, wake_ui);
 }
 
-bool can_map_send_controls(const climate_state_t *state)
+bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state)
 {
-    uint8_t frame[8];
     if (state == NULL) {
         return false;
     }
-    portENTER_CRITICAL(&s_raw_mux);
-    if (!s_climate_raw_valid) {
-        portEXIT_CRITICAL(&s_raw_mux);
-        ESP_LOGW(TAG, "TX skipped, waiting for a real 0x52F");
+
+    uint8_t frame[8];
+    can_decode_pack_ihu5_delta(frame, field, state);
+
+    ensure_tx_timer();
+    if (s_tx_timer != NULL) {
+        esp_timer_stop(s_tx_timer);
+    }
+
+    memcpy(s_tx_frame, frame, 8);
+    /* First copy immediately; two more at +100 ms / +200 ms like the HU. */
+    if (tx_once(frame) != ESP_OK) {
+        s_tx_remaining = 0;
         return false;
     }
-    memcpy(frame, s_climate_raw, 8);
-    portEXIT_CRITICAL(&s_raw_mux);
-
-    can_decode_pack_ihu5(frame, state);
-
-    portENTER_CRITICAL(&s_raw_mux);
-    memcpy(s_climate_raw, frame, 8);
-    portEXIT_CRITICAL(&s_raw_mux);
-
-    return can_link_send(CAN_MAP_ID_CLIMATE, frame, 8) == ESP_OK;
+    s_tx_remaining = CAN_MAP_TX_REPEAT - 1;
+    if (s_tx_remaining > 0 && s_tx_timer != NULL) {
+        esp_timer_start_once(s_tx_timer, CAN_MAP_TX_PERIOD_US);
+    }
+    return true;
 }
 
 size_t can_map_seen_count(void)
