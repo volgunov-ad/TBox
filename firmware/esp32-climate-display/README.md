@@ -19,9 +19,8 @@
   ждёт `on_bounce_frame_finish` (`bb_mode`). При underrun — `CONFIG_LCD_RGB_RESTART_IN_VSYNC`.
   Отложенный старт TWAI после settle (0.2.6) на стенде дал стойкий разъезд и
   «мёртвый» тач — откатан в 0.2.7.
-  С 0.2.8 включён SPIRAM XIP (инструкции и rodata в PSRAM): рекомендация
-  Espressif FAQ / отчёты по Waveshare LCD-7 при нагрузке на flash/шину.
-  Если после прошивки снова разъезд или нехватка PSRAM на линковке — откатить XIP.
+  SPIRAM XIP (0.2.8) на этой плате тоже дал стойкий разъезд после cold power —
+  откатан в 0.2.9. Код и константы остаются во flash, PSRAM только под framebuffer.
   Пины: VSYNC=3, HSYNC=46, DE=5, PCLK=7, DATA0..15 = 14,38,18,17,10,39,0,45,48,47,21,1,2,42,41,40.
 - I2C0: SDA=8, SCL=9, 400 кГц. CH422G: режим выходов `0x01→0x24`, регистр выходов по `0x38`
   (7-bit): reset-танец тача `0x2C` → GPIO4 low → `0x2E`; мультиплексор USB/CAN на EXIO5,
