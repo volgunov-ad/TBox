@@ -673,8 +673,8 @@ class LaunchMainInStockAppWindowDecisionTest {
                 lastReapplyAtMs = 0L,
             ),
         )
-        // Wrong mode (fullscreen while wanting full_width) → re-apply.
-        assertTrue(
+        // Launcher wins: DCL already hosts in a different mode — do not overwrite.
+        assertFalse(
             LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
                 backend = MainAppWindowBackend.DCL_FULL_WIDTH,
                 intentSkipsRedirect = false,
@@ -683,6 +683,31 @@ class LaunchMainInStockAppWindowDecisionTest {
                 selfPackageName = "vad.dashing.tbox",
                 nowMs = 100_000L,
                 lastReapplyAtMs = 0L,
+            ),
+        )
+        // Dock FULL_WIDTH while Monitor default is APP_AREA — keep launcher layout.
+        assertFalse(
+            LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
+                backend = MainAppWindowBackend.DCL_APP_AREA,
+                intentSkipsRedirect = false,
+                dclForegroundPackage = "vad.dashing.tbox",
+                dclScreenMode = DclLauncherApiContract.SCREEN_MODE_FULL_WIDTH,
+                selfPackageName = "vad.dashing.tbox",
+                nowMs = 100_000L,
+                lastReapplyAtMs = 0L,
+            ),
+        )
+        // VD host (uiState may still say home) — DCL placed the task; no re-apply.
+        assertFalse(
+            LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
+                backend = MainAppWindowBackend.DCL_APP_AREA,
+                intentSkipsRedirect = false,
+                dclForegroundPackage = null,
+                dclScreenMode = "home",
+                selfPackageName = "vad.dashing.tbox",
+                nowMs = 100_000L,
+                lastReapplyAtMs = 0L,
+                hostDisplayId = 2,
             ),
         )
         // NONE / Adayo backends have no DCL mode to re-apply.

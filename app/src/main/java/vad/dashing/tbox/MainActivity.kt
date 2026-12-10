@@ -502,6 +502,8 @@ class MainActivity : ComponentActivity() {
         val dclMode = LaunchMainInStockAppWindowDecision.dclModeForBackend(backend) ?: return
         val dclUi = dclRepo.uiState.value
         val now = SystemClock.elapsedRealtime()
+        @Suppress("DEPRECATION")
+        val hostDisplayId = windowManager.defaultDisplay?.displayId ?: Display.DEFAULT_DISPLAY
         val should = LaunchMainInStockAppWindowDecision.shouldReapplyDclLaunchModeOnAliveMain(
             backend = backend,
             intentSkipsRedirect = intentSkips,
@@ -514,6 +516,7 @@ class MainActivity : ComponentActivity() {
             dclRightPackage = dclUi?.rightPackage,
             alreadyInMultiWindow = isInMultiWindowMode,
             launchedByDclReferrer = launchedByDclReferrer,
+            hostDisplayId = hostDisplayId,
         )
         if (!should) return
         lastDclModeReapplyAtMs = now

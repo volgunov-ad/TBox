@@ -408,9 +408,14 @@ internal object LaunchMainInStockAppWindowDecision {
      * should ask DCL to re-host with [desiredBackend]'s mode.
      *
      * Used after the post-update first-open skip left Main in raw fullscreen (`singleTask`):
-     * the second open must land in the chosen DCL mode without [android.app.Activity.finish].
-     * Skip when already hosted in a matching DCL screen mode, when DCL already opened Main
-     * into freeform/split, or when the intent opts out.
+     * the second open must land in the chosen DCL mode without [android.app.Activity.finish]
+     * when DCL is **not** already hosting Main.
+     *
+     * **Launcher wins:** if DCL already hosts this package in any non-home layout
+     * (`single` / `full_width` / `fullscreen` / `split`), or the task is already on a
+     * virtual display ([hostDisplayId] ≠ 0), do **not** overwrite that layout with
+     * Monitor's saved Main mode (e.g. dock `FULL_WIDTH` must not be forced back to
+     * `app_area`). Same for freeform/multi-window, DCL referrer, and intent opt-out.
      */
     fun shouldReapplyDclLaunchModeOnAliveMain(
         backend: MainAppWindowBackend,
@@ -424,6 +429,7 @@ internal object LaunchMainInStockAppWindowDecision {
         dclRightPackage: String? = null,
         alreadyInMultiWindow: Boolean = false,
         launchedByDclReferrer: Boolean = false,
+        hostDisplayId: Int = DEFAULT_DISPLAY_ID,
     ): Boolean {
         if (
             isDclInitiatedOrAlreadyEmbeddedLaunch(
@@ -434,7 +440,11 @@ internal object LaunchMainInStockAppWindowDecision {
         ) {
             return false
         }
-        val dclMode = dclModeForBackend(backend) ?: return false
+        // VD host (dock FULL_WIDTH / launchOnDisplay) — DCL placed this task; uiState may lag.
+        if (hostDisplayId != DEFAULT_DISPLAY_ID) {
+            return false
+        }
+        if (dclModeForBackend(backend) == null) return false
         if (lastReapplyAtMs > 0L && nowMs - lastReapplyAtMs < EXTERNAL_REDIRECT_COOLDOWN_MS) {
             return false
         }
@@ -450,8 +460,7 @@ internal object LaunchMainInStockAppWindowDecision {
         ) {
             return false
         }
-        val screen = dclScreenMode?.trim().orEmpty()
-        // DCL split/freeform layout is intentional — do not expand to Main's saved mode.
+        // Any non-home DCL layout that already hosts Main — trust launcher mode.
         if (
             isAlreadyHostedByDclLayout(
                 dclForegroundPackage = dclForegroundPackage,
@@ -459,33 +468,12 @@ internal object LaunchMainInStockAppWindowDecision {
                 selfPackageName = selfPackageName,
                 dclLeftPackage = dclLeftPackage,
                 dclRightPackage = dclRightPackage,
-            ) &&
-            (
-                screen == DclLauncherApiContract.SCREEN_MODE_SPLIT ||
-                    screenModesMatchDesired(screen, dclMode)
             )
         ) {
             return false
         }
-        // Matching single/full_width/fullscreen without relying on left/right.
-        val fg = dclForegroundPackage?.trim().orEmpty()
-        if (fg == selfPackageName && screenModesMatchDesired(screen, dclMode)) {
-            return false
-        }
         return true
     }
-
-    private fun screenModesMatchDesired(screenMode: String, desiredDclMode: String): Boolean =
-        when (desiredDclMode) {
-            DclLauncherApiContract.MODE_APP_AREA ->
-                screenMode == DclLauncherApiContract.SCREEN_MODE_SINGLE ||
-                    screenMode == DclLauncherApiContract.MODE_APP_AREA
-            DclLauncherApiContract.MODE_FULL_WIDTH ->
-                screenMode == DclLauncherApiContract.SCREEN_MODE_FULL_WIDTH
-            DclLauncherApiContract.MODE_FULLSCREEN ->
-                screenMode == DclLauncherApiContract.SCREEN_MODE_FULLSCREEN
-            else -> false
-        }
 
     /**
      * Show the Main «app window» switch (legacy boolean) on A9 when DCL can host Main,
