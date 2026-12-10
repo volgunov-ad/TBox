@@ -48,4 +48,6 @@
 
 Вне окна reboot: после **2** подряд неудачных опросов обязательных методов (`information`, `monitoring/status`) `WifiModemPoller` обнуляет зеркало net/APN (`clearNetMirror`). После **reboot** poller пересоздаёт HTTP-клиент/сессию и в течение ~2 минут не затирает зеркало на временных ошибках недоступности, чтобы данные снова появились без переключения источника модема.
 
+HiLink E3372 в типичной комплектации **не** логинится паролем админки (SesTokInfo); классификация `auth_failed` и пауза 30 с до следующего опроса относятся к ZTE/Olax LOGIN. Ошибки сессии HiLink (HTTP 401 / code `125xxx`) остаются `error` / `unreachable` с обычным интервалом опроса.
+
 См. также: [WIFI_MODEM_ZTE_MF79U_RU.md](./WIFI_MODEM_ZTE_MF79U_RU.md), [WIFI_MODEM_OLAX_F95_RU.md](./WIFI_MODEM_OLAX_F95_RU.md), [WIFI_MODEM_CANDIDATES_RU.md](./WIFI_MODEM_CANDIDATES_RU.md).
