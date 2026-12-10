@@ -1399,6 +1399,8 @@ fun DashboardWidgetRenderer(
                 defaultTitleRes = R.string.data_title_screensaver_widget,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                // Single or double physical-button binding both show the screensaver.
+                onDoubleClick = onClick,
                 elevation = elevation,
                 shape = shape,
                 textColor = widgetTextColor,

@@ -4,6 +4,13 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.20
+1. Заставка: при смерти a11y-службы / `BackgroundService.onDestroy` сбрасывается состояние overlay (больше нет «залипшего» AlreadyShown); AlreadyShown только если view ещё attached.
+2. Заставка: ошибки выбора картинки фона — те же toast, что у фонов плиток; decode фона через downsample (`decodeFileToOwnedImageBitmap`).
+3. Автоматизации `screensaver_show`: раздельный текст для a11y vs Failed; resolve снимка предпочитает кастомную плитку (не дефолт на «Плитках»).
+4. `buttonBinding` double на заставке тоже show; в Темы — очистка shared `screensaver_backgrounds`.
+5. `versionCode` **10056**.
+
 1.2.19
 1. Модем Wi‑Fi: `stop()` сразу запрещает `publish` (M1); смена только интервала опроса не cold-start’ит клиент (M4).
 2. MDC: ответы-ошибки и короткие кадры сбрасывают miss-счётчик, но не пишут дефолтный «успех» (M3).

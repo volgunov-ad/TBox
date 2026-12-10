@@ -18,6 +18,7 @@ import vad.dashing.tbox.AdayoStockAppWindow
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.androidNavWidgetDataKey
 import vad.dashing.tbox.ScreensaverActions
+import vad.dashing.tbox.ScreensaverShowResult
 import vad.dashing.tbox.resolveScreensaverDisplaySnapshot
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.AppLauncherLaunchMode
@@ -1064,16 +1065,24 @@ class AutomationActionExecutor(
             floatingPanels = settingsManager.floatingDashboardsFlow.first(),
             mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
         )
-        val ok = ScreensaverActions.showAwait(appContext, snapshot)
-        return if (ok) {
-            AutomationActionResult.ok(ruEn("Заставка", "Screensaver"))
-        } else {
-            AutomationActionResult.failure(
-                ruEn(
-                    "Заставка недоступна: служба доступности не подключена",
-                    "Screensaver unavailable: the accessibility service is not connected",
-                ),
-            )
+        return when (ScreensaverActions.showAwaitResult(appContext, snapshot)) {
+            ScreensaverShowResult.Shown,
+            ScreensaverShowResult.AlreadyShown,
+            -> AutomationActionResult.ok(ruEn("Заставка", "Screensaver"))
+            ScreensaverShowResult.AccessibilityUnavailable ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Заставка недоступна: служба доступности не подключена",
+                        "Screensaver unavailable: the accessibility service is not connected",
+                    ),
+                )
+            ScreensaverShowResult.Failed ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Не удалось показать заставку",
+                        "Could not show the screensaver",
+                    ),
+                )
         }
     }
 

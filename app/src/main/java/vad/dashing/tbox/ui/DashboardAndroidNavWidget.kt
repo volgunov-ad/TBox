@@ -29,6 +29,7 @@ fun DashboardAndroidNavWidgetItem(
     showTitle: Boolean = false,
     titleOverride: String = "",
     iconScale: Float = 1f,
+    onDoubleClick: (() -> Unit)? = null,
 ) {
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(defaultTitleRes)
@@ -36,6 +37,7 @@ fun DashboardAndroidNavWidgetItem(
     DashboardWidgetScaffold(
         onClick = onClick,
         onLongClick = onLongClick,
+        onDoubleClick = onDoubleClick,
         elevation = elevation,
         shape = shape,
         textColor = textColor,

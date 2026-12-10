@@ -4633,6 +4633,12 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    suspend fun clearSharedScreensaverBackgroundsFolder() {
+        withContext(Dispatchers.IO) {
+            ScreensaverBackgroundImageStorage.clearSharedDir(context.filesDir)
+        }
+    }
+
     /**
      * Removes on-disk assets that are not part of the JSON backup (main-screen wallpaper copies).
      * Custom launcher icons and per-tile background files under `filesDir` are **not** deleted so
