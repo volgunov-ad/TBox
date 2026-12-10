@@ -24,6 +24,7 @@
 #define CAN_ID_SAS_1_G            0x560u  /* CGW_SAS_1_G */
 #define CAN_ID_BCM_1              0x5C4u  /* CGW_CEM_BCM_1 */
 #define CAN_ID_BCM_2              0x5D4u  /* CGW_CEM_BCM_2 */
+#define CAN_ID_IHU_7              0x453u  /* IHU_7 — HU wall clock (TX) */
 
 /* Boot matches the head unit: draw climate from 0x470, not from our own 0x52F. */
 static bool s_read_setpoint = false;
@@ -57,6 +58,7 @@ bool can_decode_known(uint32_t id)
     case CAN_ID_SAS_1_G:
     case CAN_ID_BCM_1:
     case CAN_ID_BCM_2:
+    case CAN_ID_IHU_7:
         return true;
     default:
         return false;
@@ -656,10 +658,59 @@ static void apply_icm_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     st->epb_act_known = true;
 }
 
-void can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc)
+/* IHU_7 @ 0x453 — CurrentTime* from the head unit.
+ * Split _1/_0: _1 is the high part (field logs 2026-12: month 12, year 2026). */
+bool can_decode_ihu7_clock(const uint8_t *data, uint8_t dlc, can_ihu7_clock_t *out)
+{
+    if (data == NULL || out == NULL || dlc < 8) {
+        return false;
+    }
+    uint8_t hour = data[0];
+    uint8_t minute = data[1];
+    uint8_t sec1 = field_bits(data[2], 0, 2);
+    uint8_t sec0 = field_bits(data[3], 4, 4);
+    uint8_t second = (uint8_t)((sec1 << 4) | sec0);
+    uint8_t month1 = field_bits(data[5], 0, 1);
+    uint8_t day = field_bits(data[5], 1, 5);
+    uint8_t year1 = field_bits(data[6], 0, 5);
+    uint8_t month0 = field_bits(data[6], 5, 3);
+    uint8_t year0 = field_bits(data[7], 6, 2);
+    uint8_t month = (uint8_t)((month1 << 3) | month0);
+    uint16_t year = (uint16_t)(2000u + (uint16_t)((year1 << 2) | year0));
+
+    if (hour > 23 || minute > 59 || second > 59 || month < 1 || month > 12 ||
+        day < 1 || day > 31 || year < 2000 || year > 2099) {
+        return false;
+    }
+    out->hour = hour;
+    out->minute = minute;
+    out->second = second;
+    out->day = day;
+    out->month = month;
+    out->year = year;
+    return true;
+}
+
+static bool apply_ihu_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    can_ihu7_clock_t clock;
+    if (!can_decode_ihu7_clock(d, dlc, &clock)) {
+        return false;
+    }
+    st->clock_hour = clock.hour;
+    st->clock_minute = clock.minute;
+    st->clock_second = clock.second;
+    st->clock_day = clock.day;
+    st->clock_month = clock.month;
+    st->clock_year = clock.year;
+    st->clock_known = true;
+    return true;
+}
+
+bool can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc)
 {
     if (st == NULL || data == NULL || dlc == 0) {
-        return;
+        return false;
     }
     switch (id) {
     case CAN_ID_CLIMATE_SET:
@@ -714,7 +765,10 @@ void can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uin
     case CAN_ID_ICM_7:
         apply_icm_7(st, data, dlc);
         break;
+    case CAN_ID_IHU_7:
+        return apply_ihu_7(st, data, dlc);
     default:
         break;
     }
+    return false;
 }

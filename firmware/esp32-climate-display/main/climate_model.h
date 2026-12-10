@@ -123,6 +123,16 @@ typedef struct {
     uint8_t seat_right;
     bool win_known;
     bool win_locked;
+
+    /* IHU_7 (0x453) wall clock from the head unit. Freshness is tracked
+     * outside the snapshot (can_map); UI hides the label when stale. */
+    bool clock_known;
+    uint8_t clock_hour;
+    uint8_t clock_minute;
+    uint8_t clock_second;
+    uint8_t clock_day;
+    uint8_t clock_month;
+    uint16_t clock_year;
 } climate_state_t;
 
 typedef void (*climate_change_cb_t)(const climate_state_t *state);

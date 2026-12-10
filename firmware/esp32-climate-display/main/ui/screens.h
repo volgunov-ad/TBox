@@ -19,6 +19,7 @@ typedef struct _objects_t {
     lv_obj_t *vehicle;
     lv_obj_t *badge;
     lv_obj_t *fw_version;
+    lv_obj_t *hu_clock;
     lv_obj_t *btn_show_vehicle;
     lv_obj_t *temp_left;
     lv_obj_t *btn_temp_left_minus;
@@ -45,6 +46,7 @@ typedef struct _objects_t {
     lv_obj_t *btn_show_climate;
     lv_obj_t *btn_can_log;
     lv_obj_t *fw_version_v;
+    lv_obj_t *hu_clock_v;
     lv_obj_t *can_log_status;
     lv_obj_t *car_spd;
     lv_obj_t *car_acc;
