@@ -6,6 +6,7 @@
 
 #include "can_decode.h"
 #include "can_map.h"
+#include "companion_link.h"
 #include "ui/actions.h"
 #include "ui/fonts.h"
 #include "ui/ui.h"
@@ -255,6 +256,8 @@ void action_can_log_toggle(lv_event_t *e)
 static void bind_objects(void)
 {
     s_badge = objects.badge;
+    set_label(objects.fw_version, CLIMATE_FW_VERSION);
+    set_label(objects.fw_version_v, CLIMATE_FW_VERSION);
     s_temp_left_label = objects.temp_left;
     s_temp_right_label = objects.temp_right;
     s_info_label = objects.info;

@@ -96,8 +96,9 @@ Build в Studio пишет C в `main/ui/` и перезаписывает эт�
 Нажатия и подстановка значений остаются в `climate_view.c` (`action_*` и
 `climate_view_refresh`): Studio их не генерирует. Имена виджетов, которые
 прошивка читает из `objects` (`temp_left`, `fan_0`…`fan_7`, `mode_label`,
-`car_spd`, `btn_can_log`, `can_log_status`, …), при переименовании нужно
-поправить и в `climate_view.c`. Проект EEZ держать в синхроне с `main/ui/`.
+`car_spd`, `btn_can_log`, `can_log_status`, `fw_version`, `fw_version_v`, …),
+при переименовании нужно поправить и в `climate_view.c`. Проект EEZ держать
+в синхроне с `main/ui/`. Версия на экране — `CLIMATE_FW_VERSION`.
 
 ## Прошивка платы
 
