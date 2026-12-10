@@ -66,7 +66,7 @@ The shared script `gradle/apk-release.gradle` sets that keystore and the APK fil
 
 ### Lint
 
-- `./gradlew lintRuDebug` (or `lintEnDebug`) — must pass with zero errors; warnings (mostly `UnusedResources`) are tolerated. Lint needs the 4 GB Gradle heap from `gradle.properties`; a stale daemon started with less memory fails with `OutOfMemoryError` (run `./gradlew --stop`).
+- `./gradlew lintRuDebug` (or `lintEnDebug`) — must pass with zero errors; warnings (mostly `UnusedResources`) are tolerated. Lint and `:app` Kotlin compile need the 6 GB Gradle / Kotlin daemon heaps from `gradle.properties` (`org.gradle.jvmargs` and `kotlin.daemon.jvmargs` must stay coherent). A stale daemon started with less memory fails with `OutOfMemoryError` / GC overhead (run `./gradlew --stop`, then rebuild). `tools/build_ota_release.py` raises both to 8 GiB and stops daemons before assemble.
 
 ### Tools
 

@@ -17,6 +17,11 @@ class GradleJvmArgsTest(unittest.TestCase):
     def test_release_heap_is_large_enough_for_r8(self) -> None:
         self.assertIn("-Xmx8192m", ota.DEFAULT_GRADLE_JVM_ARGS)
         self.assertNotIn("-Xmx4096m", ota.DEFAULT_GRADLE_JVM_ARGS)
+        self.assertNotIn("-Xmx6144m", ota.DEFAULT_GRADLE_JVM_ARGS)
+
+    def test_kotlin_daemon_heap_matches_ota_gradle_heap(self) -> None:
+        self.assertIn("-Xmx8192m", ota.DEFAULT_KOTLIN_DAEMON_JVM_ARGS)
+        self.assertNotIn("-Xmx4096m", ota.DEFAULT_KOTLIN_DAEMON_JVM_ARGS)
 
     def test_jvm_args_stay_one_gradle_argument(self) -> None:
         with mock.patch("build_ota_release.subprocess.run") as run, mock.patch(
@@ -26,16 +31,34 @@ class GradleJvmArgsTest(unittest.TestCase):
                 Path("."),
                 ("assembleRuRelease", "assembleEnRelease"),
                 ota.DEFAULT_GRADLE_JVM_ARGS,
+                ota.DEFAULT_KOTLIN_DAEMON_JVM_ARGS,
             )
-        command = run.call_args.args[0]
+        # First call is --stop so custom -Xmx values are not ignored by a stale daemon.
+        self.assertEqual(run.call_count, 2)
+        stop_command = run.call_args_list[0].args[0]
+        self.assertEqual(stop_command[1:], ["--stop"])
+        command = run.call_args_list[1].args[0]
         self.assertEqual(
             command[1],
             "-Dorg.gradle.jvmargs=-Xmx8192m -Dfile.encoding=UTF-8",
         )
         self.assertEqual(
-            command[2:],
+            command[2],
+            "-Dkotlin.daemon.jvmargs=-Xmx8192m",
+        )
+        self.assertEqual(
+            command[3:],
             ["assembleRuRelease", "assembleEnRelease"],
         )
+
+    def test_empty_jvm_args_skip_stop_and_overrides(self) -> None:
+        with mock.patch("build_ota_release.subprocess.run") as run, mock.patch(
+            "build_ota_release.gradle_wrapper", return_value=Path("gradlew")
+        ):
+            ota.run_gradle(Path("."), ("assembleRuDebug",), "", "")
+        self.assertEqual(run.call_count, 1)
+        command = run.call_args.args[0]
+        self.assertEqual(command[1:], ["assembleRuDebug"])
 
 
 class FlavorSelectionTest(unittest.TestCase):
