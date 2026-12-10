@@ -426,6 +426,31 @@ data class FloatingDashboardWidgetConfig(
      * Unsupported for multi-zone tiles — see [supportsWidgetButtonBinding].
      */
     val buttonBinding: WidgetButtonBinding? = null,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: solid background ARGB when no image is set.
+     * Default black ([SCREENSAVER_BG_COLOR_DEFAULT]).
+     */
+    val screensaverBgColor: Int = SCREENSAVER_BG_COLOR_DEFAULT,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: optional background image under [ScreensaverBackgroundImageStorage.DIR_NAME].
+     * When null / unresolved, [screensaverBgColor] is used.
+     */
+    val screensaverBgImageRelPath: String? = null,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: clock face — none / digital / analog (XOR).
+     */
+    val screensaverClockMode: ScreensaverClockMode = ScreensaverClockMode.DEFAULT,
+    /** [SCREENSAVER_WIDGET_DATA_KEY]: clock hands / digital text ARGB. */
+    val screensaverClockColor: Int = SCREENSAVER_CLOCK_COLOR_DEFAULT,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: clock size scale (same clamp as [textScale]).
+     */
+    val screensaverClockSizeScale: Float = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: dismiss gesture on the overlay
+     * (single / double / long-press anywhere).
+     */
+    val screensaverDismissMode: ScreensaverDismissMode = ScreensaverDismissMode.DEFAULT,
 )
 
 /** Normalized top-left of the MainScreen settings button: x,y in [0,1] vs usable width/height. */
@@ -4823,6 +4848,84 @@ class SettingsManager(private val context: Context) {
             }
             decoded.recycle()
             bumpTileBackgroundImageRevision()
+            Pair(SetTileBackgroundImageResult.Success, rel)
+        }
+    }
+
+    /**
+     * Copies an image into the active theme cache (when panels are in apply targets)
+     * or shared [ScreensaverBackgroundImageStorage.DIR_NAME]. [sourceUri] `null` removes the file.
+     */
+    suspend fun setScreensaverBackgroundImageFromUri(
+        panelStorageId: String,
+        widgetIndex: Int,
+        sourceUri: Uri?,
+    ): Pair<SetTileBackgroundImageResult, String?> {
+        return withContext(Dispatchers.IO) {
+            val rel = ScreensaverBackgroundImageStorage.relativePathFor(panelStorageId, widgetIndex)
+            val lookup = launcherAppIconLookup()
+            val dest = ScreensaverBackgroundImageStorage.destinationFile(context.filesDir, rel, lookup)
+                ?: return@withContext Pair(SetTileBackgroundImageResult.CopyFailed, null)
+            dest.parentFile?.mkdirs()
+            if (sourceUri == null) {
+                if (ScreensaverBackgroundImageStorage.themeTargetsIncludeScreensaverBackgrounds(lookup) &&
+                    ScreensaverBackgroundImageStorage.deleteThemeCacheFile(
+                        context.filesDir,
+                        rel,
+                        lookup.activeThemeCacheKey,
+                    )
+                ) {
+                    bumpPanelBackgroundImageRevision()
+                    val stillVisible = ScreensaverBackgroundImageStorage.hasResolvableFile(
+                        context.filesDir,
+                        rel,
+                        lookup,
+                    )
+                    return@withContext Pair(
+                        SetTileBackgroundImageResult.Success,
+                        if (stillVisible) rel else null,
+                    )
+                }
+                if (ScreensaverBackgroundImageStorage.deleteSharedFile(context.filesDir, rel)) {
+                    bumpPanelBackgroundImageRevision()
+                }
+                return@withContext Pair(SetTileBackgroundImageResult.Success, null)
+            }
+            val bounds = runCatching {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, opts)
+                }
+                opts
+            }.getOrNull() ?: return@withContext Pair(SetTileBackgroundImageResult.NotImageOrUnreadable, null)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return@withContext Pair(SetTileBackgroundImageResult.NotImageOrUnreadable, null)
+            }
+            if (bounds.outWidth > MAX_TILE_BACKGROUND_EDGE_PX ||
+                bounds.outHeight > MAX_TILE_BACKGROUND_EDGE_PX
+            ) {
+                return@withContext Pair(SetTileBackgroundImageResult.DimensionsTooLarge, null)
+            }
+            val copiedOk = runCatching {
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                dest.exists() && dest.length() > 0L && dest.length() <= MAX_TILE_BACKGROUND_BYTES
+            }.getOrElse {
+                if (dest.exists()) dest.delete()
+                false
+            }
+            if (!copiedOk) {
+                if (dest.exists()) dest.delete()
+                return@withContext Pair(SetTileBackgroundImageResult.CopyFailed, null)
+            }
+            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
+            if (decoded == null) {
+                dest.delete()
+                return@withContext Pair(SetTileBackgroundImageResult.NotImageOrUnreadable, null)
+            }
+            decoded.recycle()
+            bumpPanelBackgroundImageRevision()
             Pair(SetTileBackgroundImageResult.Success, rel)
         }
     }

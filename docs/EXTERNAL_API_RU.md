@@ -279,7 +279,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 20,
+  "catalogVersion": 22,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -337,10 +337,13 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **20** — DCL UI: `dcl_overlay_open`,
+- `catalogVersion` (сейчас **22** — builtin `screensaver_show` / `screensaver_hide`
+  (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»);
+  **21** — ELM327 metric / OBD catalog bump;
+  **20** — DCL UI: `dcl_overlay_open`,
   `dcl_left_package` / `dcl_right_package` / `dcl_foreground_package`
   (`app`, снимок лаунчера; у `dcl_overlay_open` нет ключа → значения нет);
-  Monitor **1.2.10** публикует этот каталог одной APK (прыжок **17→20** для клиентов, если пропускали mid-day сборки);
+  Monitor **1.2.10** публикует каталог **20** одной APK (прыжок **17→20** для клиентов, если пропускали mid-day сборки);
   **19** — предыдущий запуск службы
   `minutes_since_previous_background_service_start` /
   `previous_background_service_start_epoch_s` (`app`, опрос 5 с; минуты — elapsed на same-boot
@@ -568,7 +571,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
 | `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
-| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
+| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
 | `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop` | только если в Monitor включён тумблер опасных команд |
 
 Точная разметка `safety` по каждому builtin/can_command — в `ExternalApiActionSafety.kt` + поле `safety` в `/v1/catalog`.

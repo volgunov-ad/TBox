@@ -145,6 +145,16 @@ object ThemeLayoutExport {
             }
         }
 
+    fun collectScreensaverBackgroundPaths(widgets: List<FloatingDashboardWidgetConfig>): Set<String> =
+        buildSet {
+            widgets.forEach { widget ->
+                widget.screensaverBgImageRelPath
+                    ?.trim()
+                    ?.takeIf { ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it) }
+                    ?.let { add(it) }
+            }
+        }
+
     fun collectPanelBackgroundPathsFromMain(panel: MainScreenPanelConfig): Set<String> =
         panel.collectPanelBackgroundPaths()
 

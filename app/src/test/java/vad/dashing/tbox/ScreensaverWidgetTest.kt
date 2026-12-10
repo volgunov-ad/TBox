@@ -1,0 +1,80 @@
+package vad.dashing.tbox
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import vad.dashing.tbox.ui.ControlAppearanceKind
+import vad.dashing.tbox.ui.UiIconCatalog
+import vad.dashing.tbox.ui.controlAppearanceKindForDataKey
+
+class ScreensaverWidgetTest {
+
+    @Test
+    fun dataKey_andCatalog() {
+        assertTrue(isScreensaverWidgetDataKey(SCREENSAVER_WIDGET_DATA_KEY))
+        assertFalse(isScreensaverWidgetDataKey(ANDROID_NAV_HOME_WIDGET_DATA_KEY))
+        assertEquals(WidgetTypeSectionId.System, WidgetTypeSections.sectionFor(SCREENSAVER_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.isOfferedOnMainDashboardTab(SCREENSAVER_WIDGET_DATA_KEY))
+        assertNotNull(WidgetsRepository.getDescriptionResForDataKey(SCREENSAVER_WIDGET_DATA_KEY))
+        assertNotNull(WidgetsRepository.getActionsDescriptionResForDataKey(SCREENSAVER_WIDGET_DATA_KEY))
+        assertEquals(
+            ControlAppearanceKind.Climate,
+            controlAppearanceKindForDataKey(SCREENSAVER_WIDGET_DATA_KEY),
+        )
+        assertEquals(
+            R.drawable.ic_widget_screensaver,
+            UiIconCatalog.entry("dashboard.system.screensaver")?.drawableRes,
+        )
+        assertEquals(
+            "dashboard.system.screensaver",
+            UiIconCatalog.keyForDrawable(R.drawable.ic_widget_screensaver),
+        )
+    }
+
+    @Test
+    fun snapshot_defaultsAndFromConfig() {
+        val defaults = screensaverDisplaySnapshotDefaults()
+        assertEquals(SCREENSAVER_BG_COLOR_DEFAULT, defaults.bgColor)
+        assertEquals(ScreensaverClockMode.DIGITAL, defaults.clockMode)
+        assertEquals(ScreensaverDismissMode.SINGLE, defaults.dismissMode)
+
+        val cfg = FloatingDashboardWidgetConfig(
+            dataKey = SCREENSAVER_WIDGET_DATA_KEY,
+            screensaverBgColor = 0xFF010203.toInt(),
+            screensaverClockMode = ScreensaverClockMode.NONE,
+            screensaverDismissMode = ScreensaverDismissMode.DOUBLE,
+            screensaverClockSizeScale = 0.5f,
+        )
+        val snap = screensaverDisplaySnapshotOf(cfg)
+        assertEquals(0xFF010203.toInt(), snap.bgColor)
+        assertEquals(ScreensaverClockMode.NONE, snap.clockMode)
+        assertEquals(ScreensaverDismissMode.DOUBLE, snap.dismissMode)
+        assertEquals(0.5f, snap.clockSizeScale, 0.001f)
+    }
+
+    @Test
+    fun resolve_prefersFirstScreensaverTile() {
+        val dash = FloatingDashboardWidgetConfig(
+            dataKey = SCREENSAVER_WIDGET_DATA_KEY,
+            screensaverClockMode = ScreensaverClockMode.ANALOG,
+        )
+        val other = FloatingDashboardWidgetConfig(dataKey = APP_LIST_WIDGET_DATA_KEY)
+        val snap = resolveScreensaverDisplaySnapshot(
+            dashboardWidgets = listOf(other, dash),
+            floatingPanels = emptyList(),
+            mainScreenPanels = emptyList(),
+        )
+        assertEquals(ScreensaverClockMode.ANALOG, snap.clockMode)
+    }
+
+    @Test
+    fun normalize_modesAndScale() {
+        assertEquals(ScreensaverClockMode.DIGITAL, normalizeScreensaverClockMode(""))
+        assertEquals(ScreensaverClockMode.ANALOG, normalizeScreensaverClockMode("analog"))
+        assertEquals(ScreensaverDismissMode.LONG_PRESS, normalizeScreensaverDismissMode("long_press"))
+        assertEquals(2.0f, normalizeScreensaverClockSizeScale(9f), 0.001f)
+        assertEquals(0.1f, normalizeScreensaverClockSizeScale(0.01f), 0.001f)
+    }
+}

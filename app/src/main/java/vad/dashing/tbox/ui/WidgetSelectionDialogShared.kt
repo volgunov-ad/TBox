@@ -105,6 +105,14 @@ import vad.dashing.tbox.CAMD_WINDOW_DEFAULT_W
 import vad.dashing.tbox.CAMD_WINDOW_DEFAULT_X
 import vad.dashing.tbox.CAMD_WINDOW_DEFAULT_Y
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_BG_COLOR_DEFAULT
+import vad.dashing.tbox.SCREENSAVER_CLOCK_COLOR_DEFAULT
+import vad.dashing.tbox.SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
+import vad.dashing.tbox.ScreensaverBackgroundImageStorage
+import vad.dashing.tbox.ScreensaverClockMode
+import vad.dashing.tbox.ScreensaverDismissMode
+import vad.dashing.tbox.normalizeScreensaverClockSizeScale
 import vad.dashing.tbox.HTTP_REQUEST_WIDGET_DATA_KEY
 import vad.dashing.tbox.PHONE_DIAL_WIDGET_DATA_KEY
 import vad.dashing.tbox.normalizeAutomationTriggerId
@@ -927,6 +935,50 @@ internal class WidgetSelectionDialogState(
     var camdWindowCircle by mutableStateOf(
         initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY && initialConfig.camdWindowCircle,
     )
+    var screensaverBgColor by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverBgColor
+        } else {
+            SCREENSAVER_BG_COLOR_DEFAULT
+        },
+    )
+    var screensaverBgImageRelPath by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverBgImageRelPath?.takeIf {
+                ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)
+            }
+        } else {
+            null
+        },
+    )
+    var screensaverClockMode by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverClockMode
+        } else {
+            ScreensaverClockMode.DEFAULT
+        },
+    )
+    var screensaverClockColor by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverClockColor
+        } else {
+            SCREENSAVER_CLOCK_COLOR_DEFAULT
+        },
+    )
+    var screensaverClockSizeScale by mutableFloatStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            normalizeScreensaverClockSizeScale(initialConfig.screensaverClockSizeScale)
+        } else {
+            SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+        },
+    )
+    var screensaverDismissMode by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverDismissMode
+        } else {
+            ScreensaverDismissMode.DEFAULT
+        },
+    )
     var buttonBinding by mutableStateOf(
         if (supportsWidgetButtonBinding(initialConfig.dataKey)) {
             normalizeWidgetButtonBinding(initialConfig.buttonBinding)
@@ -1260,6 +1312,8 @@ internal class WidgetSelectionDialogState(
 
     val isCamdWindowWidgetSelected: Boolean
         get() = selectedDataKey == CAMD_WINDOW_WIDGET_DATA_KEY
+    val isScreensaverWidgetSelected: Boolean
+        get() = selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY
 
     val isExternalAppWidgetSelected: Boolean
         get() = selectedDataKey == WidgetsRepository.EXTERNAL_WIDGET_DATA_KEY
@@ -1726,6 +1780,38 @@ internal class WidgetSelectionDialogState(
             } else {
                 null
             },
+            screensaverBgColor = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverBgColor
+            } else {
+                SCREENSAVER_BG_COLOR_DEFAULT
+            },
+            screensaverBgImageRelPath = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverBgImageRelPath?.takeIf {
+                    ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)
+                }
+            } else {
+                null
+            },
+            screensaverClockMode = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverClockMode
+            } else {
+                ScreensaverClockMode.DEFAULT
+            },
+            screensaverClockColor = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverClockColor
+            } else {
+                SCREENSAVER_CLOCK_COLOR_DEFAULT
+            },
+            screensaverClockSizeScale = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                normalizeScreensaverClockSizeScale(screensaverClockSizeScale)
+            } else {
+                SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+            },
+            screensaverDismissMode = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverDismissMode
+            } else {
+                ScreensaverDismissMode.DEFAULT
+            },
         )
     }
 
@@ -2017,6 +2103,23 @@ internal class WidgetSelectionDialogState(
             camdWindowFrameMode = CAMD_FRAME_MODE_AS_IS
             camdWindowPresetName = ""
             camdWindowCircle = false
+        }
+        if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            screensaverBgColor = cfg.screensaverBgColor
+            screensaverBgImageRelPath = cfg.screensaverBgImageRelPath?.takeIf {
+                ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)
+            }
+            screensaverClockMode = cfg.screensaverClockMode
+            screensaverClockColor = cfg.screensaverClockColor
+            screensaverClockSizeScale = normalizeScreensaverClockSizeScale(cfg.screensaverClockSizeScale)
+            screensaverDismissMode = cfg.screensaverDismissMode
+        } else {
+            screensaverBgColor = SCREENSAVER_BG_COLOR_DEFAULT
+            screensaverBgImageRelPath = null
+            screensaverClockMode = ScreensaverClockMode.DEFAULT
+            screensaverClockColor = SCREENSAVER_CLOCK_COLOR_DEFAULT
+            screensaverClockSizeScale = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+            screensaverDismissMode = ScreensaverDismissMode.DEFAULT
         }
         buttonBinding = if (supportsWidgetButtonBinding(selectedDataKey)) {
             normalizeWidgetButtonBinding(cfg.buttonBinding)

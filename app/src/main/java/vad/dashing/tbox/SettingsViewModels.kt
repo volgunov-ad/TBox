@@ -3166,6 +3166,22 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
+    fun setScreensaverBackgroundImageFromUri(
+        panelStorageId: String,
+        widgetIndex: Int,
+        sourceUri: Uri?,
+        onResult: (SetTileBackgroundImageResult, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val (r, path) = settingsManager.setScreensaverBackgroundImageFromUri(
+                panelStorageId = panelStorageId,
+                widgetIndex = widgetIndex,
+                sourceUri = sourceUri,
+            )
+            onResult(r, path)
+        }
+    }
+
     fun saveMainScreenDashboardWidgets(
         panelId: String,
         config: List<FloatingDashboardWidgetConfig>,

@@ -570,6 +570,7 @@ object WidgetsRepository {
         APP_LIST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_app_list_widget),
         ANDROID_NAV_BACK_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_back_widget),
         ANDROID_NAV_HOME_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_home_widget),
+        SCREENSAVER_WIDGET_DATA_KEY to DataTitle(R.string.data_title_screensaver_widget),
         HTTP_REQUEST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_http_request_widget),
         PHONE_DIAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_phone_dial_widget),
         AUTOMATION_TRIGGER_WIDGET_DATA_KEY to DataTitle(
@@ -1012,6 +1013,10 @@ object WidgetsRepository {
             R.string.widget_desc_android_nav_home,
             R.string.widget_actions_android_nav_home,
         ),
+        SCREENSAVER_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_screensaver,
+            R.string.widget_actions_screensaver,
+        ),
         HTTP_REQUEST_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_http_request,
             R.string.widget_actions_http_request,
@@ -1210,6 +1215,7 @@ object WidgetsRepository {
             APP_LIST_WIDGET_DATA_KEY,
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
+            SCREENSAVER_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,
             MUSIC_WIDGET_DATA_KEY,
             MUSIC_COVER_WIDGET_DATA_KEY,
@@ -1269,6 +1275,7 @@ object WidgetsRepository {
             APP_LIST_WIDGET_DATA_KEY,
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
+            SCREENSAVER_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,

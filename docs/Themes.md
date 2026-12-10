@@ -74,7 +74,8 @@
 │  • theme.json        — снимок при экспорте / первой распаковке   │
 │  • runtime.json      — живое состояние темы (обои, страница)    │
 │  • wallpaper/light|dark/, icons/, ui_icons/,                    │
-│    tile_backgrounds/, panel_backgrounds/                        │
+│    tile_backgrounds/, panel_backgrounds/,                       │
+│    screensaver_backgrounds/                                     │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -134,6 +135,7 @@ assets/icons/
 assets/ui_icons/
 assets/tile_backgrounds/
 assets/panel_backgrounds/
+assets/screensaver_backgrounds/
 ```
 
 ### `theme.json`
@@ -210,9 +212,11 @@ drawable/Material Icons. Дисковый кэш темы при этом не �
 
 **Фоны панелей** (цвет / картинка / скругление всей панели) — JSON-поля в `panels[]`; картинки: `files/themes/{cacheKey}/panel_backgrounds/` → `files/panel_backgrounds/` → только цвет. Едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет).
 
+**Фоны заставки** (`screensaverWidget`) — один слот (цвет или картинка, без light/dark) в JSON плитки; картинки: `files/themes/{cacheKey}/screensaver_backgrounds/` → `files/screensaver_backgrounds/` → только цвет. В `.tboxtheme` — `assets/screensaver_backgrounds/`; едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет).
+
 При активации темы файлы **не копируются** в общие папки — виджеты читают пути из кэша активной темы.
 
-**Запись картинок при активной теме:** если в apply targets темы есть соответствующий раздел, новый выбор файла пишется **в кэш этой темы** (`wallpaper/`, `tile_backgrounds/`, `panel_backgrounds/`, `icons/`, `http_request_icons/`), а не в shared. Без активной темы (или без нужного target) — по-прежнему shared / внешняя папка обоев.
+**Запись картинок при активной теме:** если в apply targets темы есть соответствующий раздел, новый выбор файла пишется **в кэш этой темы** (`wallpaper/`, `tile_backgrounds/`, `panel_backgrounds/`, `screensaver_backgrounds/`, `icons/`, `http_request_icons/`), а не в shared. Без активной темы (или без нужного target) — по-прежнему shared / внешняя папка обоев.
 
 **Лимит размера картинок фона:** при выборе файла в UI и при распаковке темы длинная сторона не должна превышать **1920 px** (`UI_IMAGE_DECODE_MAX_EDGE_PX`). Более крупные файлы из чужой темы ужимаются при materialize / на старте приложения; декод в UI всегда идёт с downsampling — иначе полный кадр с телефона в плавающей панели может уронить ГУ по OOM.
 
@@ -420,6 +424,7 @@ files/themes/{cacheKey}/
   ui_icons/
   tile_backgrounds/
   panel_backgrounds/
+  screensaver_backgrounds/
 ```
 
 ### Ключ кэша (`cacheKey`)

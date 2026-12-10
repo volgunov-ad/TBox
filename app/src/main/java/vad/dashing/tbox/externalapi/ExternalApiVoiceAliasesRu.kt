@@ -725,6 +725,8 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC to "Переключить Умный ACC DCL",
         AutomationBuiltinActionType.NAV_HOME to "Домой",
         AutomationBuiltinActionType.NAV_BACK to "Назад",
+        AutomationBuiltinActionType.SCREENSAVER_SHOW to "Заставка — показать",
+        AutomationBuiltinActionType.SCREENSAVER_HIDE to "Заставка — скрыть",
     )
 
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
@@ -737,6 +739,16 @@ object ExternalApiVoiceAliasesRu {
             "назад",
             "кнопка назад",
             "вернись назад",
+        ),
+        AutomationBuiltinActionType.SCREENSAVER_SHOW to listOf(
+            "заставка",
+            "покажи заставку",
+            "включи заставку",
+        ),
+        AutomationBuiltinActionType.SCREENSAVER_HIDE to listOf(
+            "убери заставку",
+            "скрой заставку",
+            "выключи заставку",
         ),
         AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
         AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),

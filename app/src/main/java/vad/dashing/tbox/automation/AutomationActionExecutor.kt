@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AdayoStockAppWindow
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.androidNavWidgetDataKey
+import vad.dashing.tbox.ScreensaverActions
+import vad.dashing.tbox.resolveScreensaverDisplaySnapshot
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.AppLauncherLaunchMode
 import vad.dashing.tbox.CAMD_ACTION_CLOSE
@@ -1028,6 +1030,9 @@ class AutomationActionExecutor(
         AutomationBuiltinActionType.NAV_HOME,
         AutomationBuiltinActionType.NAV_BACK,
         -> executeAndroidNav(action.type)
+
+        AutomationBuiltinActionType.SCREENSAVER_SHOW -> executeScreensaverShow()
+        AutomationBuiltinActionType.SCREENSAVER_HIDE -> executeScreensaverHide()
     }
 
     private suspend fun executeAndroidNav(
@@ -1051,6 +1056,30 @@ class AutomationActionExecutor(
                 ),
             )
         }
+    }
+
+    private suspend fun executeScreensaverShow(): AutomationActionResult {
+        val snapshot = resolveScreensaverDisplaySnapshot(
+            dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
+            floatingPanels = settingsManager.floatingDashboardsFlow.first(),
+            mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
+        )
+        val ok = ScreensaverActions.showAwait(appContext, snapshot)
+        return if (ok) {
+            AutomationActionResult.ok(ruEn("Заставка", "Screensaver"))
+        } else {
+            AutomationActionResult.failure(
+                ruEn(
+                    "Заставка недоступна: служба доступности не подключена",
+                    "Screensaver unavailable: the accessibility service is not connected",
+                ),
+            )
+        }
+    }
+
+    private suspend fun executeScreensaverHide(): AutomationActionResult {
+        ScreensaverActions.hideAwait()
+        return AutomationActionResult.ok(ruEn("Заставка скрыта", "Screensaver hidden"))
     }
 
     private suspend fun executeDclSetSmartAcc(
