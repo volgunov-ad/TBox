@@ -699,9 +699,11 @@
     <string name="settings_modem_poll_interval_desc">Network and APN poll period (TBox) or Wi‑Fi modem status poll (2–60 s)</string>
     <string name="modem_wifi_settings_header">Wi‑Fi modem</string>
     <string name="wifi_modem_link_ok">Modem link is up</string>
+    <string name="wifi_modem_link_idle">Polling not started</string>
     <string name="wifi_modem_link_auth_failed">Could not sign in to the web UI — check the password</string>
     <string name="wifi_modem_link_unreachable">Modem is unreachable (check Wi‑Fi and IP)</string>
     <string name="wifi_modem_link_error">Modem poll error</string>
+    <string name="status_wifi_modem_link">Wi‑Fi modem link</string>
     <string name="hu_internet_header">Head-unit internet</string>
     <string name="status_hu_internet">Internet status</string>
     <string name="hu_internet_status_unknown">unknown</string>
@@ -930,9 +932,9 @@
     <string name="settings_auto_stop_app_title">Automatically send STOP command to APP on TBox</string>
     <string name="settings_auto_stop_app_desc">Stopping APP helps avoid periodic TBox reboots and modem reconnects. After enabling, one-time TBox reboot may happen on TBox HW 0.0.5. On TBox HW 0.0.1, 0.0.4 enabling this option without the SUSPEND SWD option will result in continuous reboots</string>
     <string name="settings_auto_suspend_mdc_title">Automatically send SUSPEND command to MDC on TBox</string>
-    <string name="settings_auto_suspend_mdc_desc">Not recommended if SIM card is installed in TBox</string>
+    <string name="settings_auto_suspend_mdc_desc">Not recommended with a SIM in TBox. With modem source «TBox», MDC will not answer net/APN polls — modem data stops updating (and is not cleared by silence)</string>
     <string name="settings_auto_stop_mdc_title">Automatically send STOP command to MDC on TBox</string>
-    <string name="settings_auto_stop_mdc_desc">Not recommended if SIM card is installed in TBox</string>
+    <string name="settings_auto_stop_mdc_desc">Not recommended with a SIM in TBox. With modem source «TBox», MDC will not answer net/APN polls — modem data stops updating (and is not cleared by silence); AT modem auto-restart is unavailable</string>
     <string name="settings_auto_suspend_swd_title">Automatically send SUSPEND command to SWD on TBox</string>
     <string name="settings_auto_suspend_loc_title">Automatically send SUSPEND command to LOC on TBox</string>
     <string name="settings_auto_suspend_loc_desc">While coordinate spoofing is active, suspend stock LOC on TBox so geolocation streams are not duplicated</string>

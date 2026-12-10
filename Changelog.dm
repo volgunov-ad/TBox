@@ -4,12 +4,28 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
-1.2.17
+1.2.20
 1. Заставка: при смерти a11y-службы / `BackgroundService.onDestroy` сбрасывается состояние overlay (больше нет «залипшего» AlreadyShown); AlreadyShown только если view ещё attached.
 2. Заставка: ошибки выбора картинки фона — те же toast, что у фонов плиток; decode фона через downsample (`decodeFileToOwnedImageBitmap`).
 3. Автоматизации `screensaver_show`: раздельный текст для a11y vs Failed; resolve снимка предпочитает кастомную плитку (не дефолт на «Плитках»).
 4. `buttonBinding` double на заставке тоже show; в Темы — очистка shared `screensaver_backgrounds`.
-5. `versionCode` **10053**.
+5. `versionCode` **10056**.
+
+1.2.19
+1. Модем Wi‑Fi: `stop()` сразу запрещает `publish` (M1); смена только интервала опроса не cold-start’ит клиент (M4).
+2. MDC: ответы-ошибки и короткие кадры сбрасывают miss-счётчик, но не пишут дефолтный «успех» (M3).
+3. Intent Wi‑Fi data/reboot только при `ModemSource.WIFI_HTTP` (M5); на «Данные» виден статус Wi‑Fi link (M7); секция APN2 скрыта для Wi‑Fi (L1); `resolveModemSource` форсит WIFI при `noTboxConnect` (L5).
+4. `versionCode` **10055**.
+
+1.2.18
+1. Модем TBox: при auto STOP/SUSPEND MDC (или подтверждённом stop/suspend) не опрашиваем net/APN и не делаем silence-clear; авто-рестарт модема через AT пропускается (H4). Подсказки в настройках STOP/SUSPEND MDC уточнены.
+2. `versionCode` **10054**.
+
+1.2.17
+1. Модем: убран дубль collectors `applyModemDataSource` / `HuInternetMonitor` в `startSettingsListener` (H1) — смена источника/настроек больше не перезапускает фидер дважды.
+2. Модем TBox: silence-clear `NetState`/APN после пропусков MDC сбрасывает счётчики на start и включается только после первого успешного ответа в текущем updater run (H2) — нет пустого мигания «Модем → Данные» при WIFI→TBOX / медленном proxy.
+3. Модем Wi‑Fi: `resetConnectionData(preserveWifiModemMirror)` не затирает net/APN/`wifiModemLinkStatus` при `ModemSource.WIFI_HTTP` (обрыв TBox / «Не подключаться к TBox»); при noTbox reset идёт до `applyModemDataSource` (H3).
+4. `versionCode` **10053**.
 
 1.2.16
 1. Заставка: при remount / z-order sync / новом `addView` плавающих панелей на том же `TYPE_ACCESSIBILITY_OVERLAY` снова поднимается поверх панелей (`ensureOnTop`).

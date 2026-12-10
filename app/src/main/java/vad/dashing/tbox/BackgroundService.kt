@@ -56,6 +56,8 @@ import vad.dashing.tbox.esp.PhoneUsbEvent
 import vad.dashing.tbox.phoneble.PhoneDirectServer
 import vad.dashing.tbox.esp.AndroidLocationSource
 import vad.dashing.tbox.esp.LocationSource
+import vad.dashing.tbox.wifimodem.MdcModemPath
+import vad.dashing.tbox.wifimodem.MdcSilenceClear
 import vad.dashing.tbox.wifimodem.ModemConnectionCheck
 import vad.dashing.tbox.wifimodem.ModemStatusCodes
 import vad.dashing.tbox.wifimodem.ModemSource
@@ -412,6 +414,14 @@ class BackgroundService : Service() {
     private var netUpdateCount: Int = 0
     private var apn1UpdateCount: Int = 0
     private var apn2UpdateCount: Int = 0
+    /**
+     * Silence-clear of [TboxRepository.netState] is armed only after the first successful
+     * MDC net answer in the current updater run. Prevents «Модем → Данные» empty flicker
+     * while the first replies are still in flight after Wi‑Fi→TBox (or updater restart).
+     */
+    private var netSilenceClearArmed: Boolean = false
+    private var apn1SilenceClearArmed: Boolean = false
+    private var apn2SilenceClearArmed: Boolean = false
     private var apnCheck: Boolean = false
     private var stopTboxAppLastTime = System.currentTimeMillis()
     private var stopTboxMdcLastTime = System.currentTimeMillis()
@@ -1528,9 +1538,15 @@ class BackgroundService : Service() {
             ACTION_MODEM_OFF -> modemMode(0)
             ACTION_MODEM_ON -> modemMode(1)
             ACTION_MODEM_FLY -> modemMode(4)
-            ACTION_WIFI_MODEM_DATA_ON -> wifiModemPoller?.setMobileDataEnabled(true)
-            ACTION_WIFI_MODEM_DATA_OFF -> wifiModemPoller?.setMobileDataEnabled(false)
-            ACTION_WIFI_MODEM_REBOOT -> wifiModemPoller?.rebootModem()
+            ACTION_WIFI_MODEM_DATA_ON -> {
+                if (isWifiModemNetSource()) wifiModemPoller?.setMobileDataEnabled(true)
+            }
+            ACTION_WIFI_MODEM_DATA_OFF -> {
+                if (isWifiModemNetSource()) wifiModemPoller?.setMobileDataEnabled(false)
+            }
+            ACTION_WIFI_MODEM_REBOOT -> {
+                if (isWifiModemNetSource()) wifiModemPoller?.rebootModem()
+            }
             ACTION_TBOX_REBOOT -> crtRebootTbox()
             ACTION_APN1_RESTART -> mdcSendAPNManage(byteArrayOf(0x00, 0x00, 0x01, 0x00))
             ACTION_APN1_FLY -> mdcSendAPNManage(byteArrayOf(0x00, 0x00, 0x02, 0x00))
@@ -3127,6 +3143,18 @@ class BackgroundService : Service() {
     private fun isWifiModemNetSource(): Boolean =
         ::modemSource.isInitialized && modemSource.value == ModemSource.WIFI_HTTP
 
+    /**
+     * MDC cannot answer net/APN / AT while STOP/SUSPEND is configured or confirmed
+     * (audit H4: TBOX modem source + autoStop/Suspend MDC).
+     */
+    private fun isMdcModemPathUnavailable(): Boolean =
+        MdcModemPath.isUnavailable(
+            mdcStopped = TboxRepository.tboxMdcStoped.value,
+            mdcSuspended = TboxRepository.tboxMdcSuspended.value,
+            autoStopMdc = ::autoStopTboxMdc.isInitialized && autoStopTboxMdc.value,
+            autoSuspendMdc = ::autoSuspendTboxMdc.isInitialized && autoSuspendTboxMdc.value,
+        )
+
     private fun applyModemDataSource() {
         if (!::modemSource.isInitialized) return
         modemPollIntervalMs()
@@ -3151,11 +3179,18 @@ class BackgroundService : Service() {
 
     private fun startNetUpdater() {
         if (mainJob?.isActive == true) return
+        netUpdateCount = 0
+        netSilenceClearArmed = false
         mainJob = scope.launch {
             try {
                 delay(2000)
                 Log.d("Net Updater", "Start updating network state")
                 while (isActive) {
+                    if (isMdcModemPathUnavailable()) {
+                        // Hold last sinks; do not poll or silence-clear while MDC is down.
+                        delay(modemPollIntervalMs())
+                        continue
+                    }
                     TboxRepository.addLog("DEBUG", "MDC send", "Update network")
                     sendTboxMessage(
                         MDC_CODE,
@@ -3164,7 +3199,14 @@ class BackgroundService : Service() {
                         byteArrayOf(0x01, 0x00), false
                     )
                     netUpdateCount += 1
-                    if (netUpdateCount > 2 && !isWifiModemNetSource()) {
+                    if (
+                        !isWifiModemNetSource() &&
+                        MdcSilenceClear.shouldClear(
+                            missCount = netUpdateCount,
+                            armed = netSilenceClearArmed,
+                            mdcAvailable = true,
+                        )
+                    ) {
                         TboxRepository.updateNetState(NetState())
                     }
                     delay(modemPollIntervalMs())
@@ -3186,6 +3228,10 @@ class BackgroundService : Service() {
 
     private fun startAPNUpdater() {
         if (apnJob?.isActive == true) return
+        apn1UpdateCount = 0
+        apn2UpdateCount = 0
+        apn1SilenceClearArmed = false
+        apn2SilenceClearArmed = false
         apnJob = scope.launch {
             try {
                 Log.d("APNUpdater", "Start updating APN state")
@@ -3193,6 +3239,10 @@ class BackgroundService : Service() {
                     if (TboxRepository.tboxConnected.value) {
                         if (!apnCheck) {
                             delay(1000)
+                            continue
+                        }
+                        if (isMdcModemPathUnavailable()) {
+                            delay(modemPollIntervalMs())
                             continue
                         }
                         TboxRepository.addLog("DEBUG", "MDC send", "Update APN1")
@@ -3203,7 +3253,13 @@ class BackgroundService : Service() {
                             byteArrayOf(0x00, 0x00, 0x00, 0x00), false
                         )
                         apn1UpdateCount += 1
-                        if (apn1UpdateCount > 2) {
+                        if (
+                            MdcSilenceClear.shouldClear(
+                                missCount = apn1UpdateCount,
+                                armed = apn1SilenceClearArmed,
+                                mdcAvailable = true,
+                            )
+                        ) {
                             TboxRepository.updateAPNState(APNState())
                         }
                         delay(500)
@@ -3215,7 +3271,13 @@ class BackgroundService : Service() {
                             byteArrayOf(0x00, 0x00, 0x01, 0x00), false
                         )
                         apn2UpdateCount += 1
-                        if (apn2UpdateCount > 2) {
+                        if (
+                            MdcSilenceClear.shouldClear(
+                                missCount = apn2UpdateCount,
+                                armed = apn2SilenceClearArmed,
+                                mdcAvailable = true,
+                            )
+                        ) {
                             TboxRepository.updateAPN2State(APNState())
                         }
 
@@ -3285,6 +3347,16 @@ class BackgroundService : Service() {
                     }
                     when (source) {
                         ModemSource.TBOX -> {
+                            if (isMdcModemPathUnavailable()) {
+                                // AT CFUN restart goes through MDC; useless while STOP/SUSPEND.
+                                TboxRepository.addLog(
+                                    "WARN",
+                                    "Net connection checker",
+                                    "No network connection, but MDC is STOP/SUSPEND — skip modem restart",
+                                )
+                                modemCheckTimeout = 60000
+                                continue
+                            }
                             TboxRepository.addLog(
                                 "WARN",
                                 "Net connection checker",
@@ -6157,12 +6229,15 @@ class BackgroundService : Service() {
                         stopTboxClientReconnectWatchdog()
                         stopNetUpdater()
                         stopAPNUpdater()
+                        disconnectTboxClient()
+                        // Reset TBox flags before (re)starting Wi‑Fi feed so a WIFI_HTTP
+                        // apply is not wiped by the disconnect path (audit H3).
+                        TboxRepository.resetConnectionData(
+                            preserveWifiModemMirror = isWifiModemNetSource(),
+                        )
                         applyModemDataSource()
                         // Keep connection checker for Wi‑Fi modem / HU internet paths.
                         startCheckConnection()
-                        disconnectTboxClient()
-                        TboxRepository.updateTboxConnected(false)
-                        TboxRepository.resetConnectionData()
                         val notification = createNotification("TBox Monitor")
                         startForeground(NOTIFICATION_ID, notification)
                         TboxRepository.addLog(
@@ -6239,36 +6314,6 @@ class BackgroundService : Service() {
                 elm327PairingPin.collect { pin ->
                     elm327Manager?.setPairingPin(pin)
                 }
-            }
-
-
-            launch {
-                combine(
-                    modemSource,
-                    wifiModemModel,
-                    wifiModemHost,
-                    wifiModemPassword,
-                    wifiModemPollIntervalSec,
-                ) { source, model, host, password, intervalSec ->
-                    listOf(source, model, host, password, intervalSec)
-                }
-                    .drop(1)
-                    .collect {
-                        applyModemDataSource()
-                    }
-            }
-
-            launch {
-                combine(
-                    huInternetProbeUrl,
-                    huInternetProbeIntervalSec,
-                    huInternetProbeEnabled,
-                ) { url, intervalSec, enabled ->
-                    Triple(url, intervalSec, enabled)
-                }
-                    .collect {
-                        applyHuInternetMonitor()
-                    }
             }
 
             launch {
@@ -8314,22 +8359,33 @@ class BackgroundService : Service() {
             // Net sinks are owned by WifiModemPoller — ignore TBox MDC net payloads.
             return true
         }
-        if (data.copyOfRange(0, 4)
+        if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            // Error reply is not silence — reset miss counter (audit M3).
+            netUpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC response", "Error check network state")
             return false
         }
-        else if (data.copyOfRange(0, 4)
+        else if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xF4.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            netUpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC response", "Error check network state - state not correct")
             return false
         }
-        else if (data.copyOfRange(0, 4)
+        else if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xF5.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            netUpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC response", "Error check network state - subscribe type not correct")
+            return false
+        }
+
+        if (data.size < 8) {
+            // Short frame: count as a reply for silence, but do not invent defaults (audit M3).
+            netUpdateCount = 0
+            TboxRepository.addLog("WARN", "MDC response", "Short network state frame (${data.size} B)")
             return false
         }
 
@@ -8338,53 +8394,51 @@ class BackgroundService : Service() {
         var regStatus = "-"
         var simStatus = "-"
         var netStatus = "-"
-        if (data.size >= 8) {
-            regStatus = if (data[4].toInt() == 0) {
-                ModemStatusCodes.REG_NONE
-            } else if (data[4].toInt() == 1) {
-                ModemStatusCodes.REG_HOME
-            } else if (data[4].toInt() == 2) {
-                ModemStatusCodes.REG_SEARCHING
-            } else if (data[4].toInt() == 3) {
-                ModemStatusCodes.REG_DENIED
-            } else if (data[4].toInt() == 5) {
-                ModemStatusCodes.REG_ROAMING
-            } else {
-                "${data[4]}"
-            }
+        regStatus = if (data[4].toInt() == 0) {
+            ModemStatusCodes.REG_NONE
+        } else if (data[4].toInt() == 1) {
+            ModemStatusCodes.REG_HOME
+        } else if (data[4].toInt() == 2) {
+            ModemStatusCodes.REG_SEARCHING
+        } else if (data[4].toInt() == 3) {
+            ModemStatusCodes.REG_DENIED
+        } else if (data[4].toInt() == 5) {
+            ModemStatusCodes.REG_ROAMING
+        } else {
+            "${data[4]}"
+        }
 
-            csq = if (data[5] == 0x99.toByte()) {
-                99
-            } else {
-                data[5].toInt()
-            }
-            signalLevel = getSignalLevel(csq)
+        csq = if (data[5] == 0x99.toByte()) {
+            99
+        } else {
+            data[5].toInt()
+        }
+        signalLevel = getSignalLevel(csq)
 
-            simStatus = if (data[6].toInt() == 0) {
-                ModemStatusCodes.SIM_NONE
-            } else if (data[6].toInt() == 1) {
-                ModemStatusCodes.SIM_READY
-            } else if (data[6].toInt() == 2) {
-                ModemStatusCodes.SIM_PIN
-            } else if (data[6].toInt() == 3) {
-                ModemStatusCodes.SIM_ERROR
-            } else {
-                "${data[6]}"
-            }
+        simStatus = if (data[6].toInt() == 0) {
+            ModemStatusCodes.SIM_NONE
+        } else if (data[6].toInt() == 1) {
+            ModemStatusCodes.SIM_READY
+        } else if (data[6].toInt() == 2) {
+            ModemStatusCodes.SIM_PIN
+        } else if (data[6].toInt() == 3) {
+            ModemStatusCodes.SIM_ERROR
+        } else {
+            "${data[6]}"
+        }
 
-            netStatus = if (data[7].toInt() == 0) {
-                "-"
-            } else if (data[7].toInt() == 2) {
-                "2G"
-            } else if (data[7].toInt() == 3) {
-                "3G"
-            } else if (data[7].toInt() == 4) {
-                "4G"
-            } else if (data[7].toInt() == 7) {
-                ModemStatusCodes.NET_NONE
-            } else {
-                "${data[7]}"
-            }
+        netStatus = if (data[7].toInt() == 0) {
+            "-"
+        } else if (data[7].toInt() == 2) {
+            "2G"
+        } else if (data[7].toInt() == 3) {
+            "3G"
+        } else if (data[7].toInt() == 4) {
+            "4G"
+        } else if (data[7].toInt() == 7) {
+            ModemStatusCodes.NET_NONE
+        } else {
+            "${data[7]}"
         }
         if (
             TboxRepository.netState.value.csq != csq
@@ -8409,6 +8463,7 @@ class BackgroundService : Service() {
         }
 
         netUpdateCount = 0
+        netSilenceClearArmed = true
         if (!ModemStatusCodes.isRegistered(TboxRepository.netState.value.regStatus)) {
             TboxRepository.updateAPNState(APNState())
             TboxRepository.updateAPN2State(APNState())
@@ -8493,27 +8548,29 @@ class BackgroundService : Service() {
         if (isWifiModemNetSource()) {
             return true
         }
-        if (data.copyOfRange(0, 4)
+        if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            // Error reply is not silence — reset miss counters (audit M3).
+            apn1UpdateCount = 0
+            apn2UpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC APN State response", "APN state check error")
             return false
         }
 
-        var apnStatus: Boolean? = null
-        var apnType = "-"
-        var apnIP = "-"
-        var apnGate = "-"
-        var apnDNS1 = "-"
-        var apnDNS2 = "-"
-        if (data.size >= 103) {
-            apnStatus = data[6] == 0x01.toByte()
-            apnType = String(data, 7, 32, Charsets.UTF_8)
-            apnIP = String(data, 39, 15, Charsets.UTF_8)
-            apnGate = String(data, 87, 15, Charsets.UTF_8)
-            apnDNS1 = String(data, 55, 15, Charsets.UTF_8)
-            apnDNS2 = String(data, 71, 15, Charsets.UTF_8)
+        if (data.size < 103) {
+            apn1UpdateCount = 0
+            apn2UpdateCount = 0
+            TboxRepository.addLog("WARN", "MDC APN State response", "Short APN state frame (${data.size} B)")
+            return false
         }
+
+        val apnStatus: Boolean? = data[6] == 0x01.toByte()
+        val apnType = String(data, 7, 32, Charsets.UTF_8)
+        val apnIP = String(data, 39, 15, Charsets.UTF_8)
+        val apnGate = String(data, 87, 15, Charsets.UTF_8)
+        val apnDNS1 = String(data, 55, 15, Charsets.UTF_8)
+        val apnDNS2 = String(data, 71, 15, Charsets.UTF_8)
         if (data[4] == 0x00.toByte()) {
             if (
                 TboxRepository.apnState.value.apnIP != apnIP
@@ -8536,6 +8593,7 @@ class BackgroundService : Service() {
                 )
             }
             apn1UpdateCount = 0
+            apn1SilenceClearArmed = true
         }
         else if (data[4] == 0x01.toByte()) {
             if (
@@ -8559,6 +8617,7 @@ class BackgroundService : Service() {
                 )
             }
             apn2UpdateCount = 0
+            apn2SilenceClearArmed = true
         }
         return true
     }
@@ -9088,7 +9147,9 @@ class BackgroundService : Service() {
                 if (!noTboxConnect.value) {
                     TboxRepository.addLog("WARN", "TBox connection", "TBox disconnected")
                 }
-                TboxRepository.resetConnectionData()
+                TboxRepository.resetConnectionData(
+                    preserveWifiModemMirror = isWifiModemNetSource(),
+                )
                 val notification = createNotification(
                     if (noTboxConnect.value) "TBox Monitor" else "TBox disconnected",
                 )

@@ -3692,6 +3692,11 @@ class SettingsManager(private val context: Context) {
     private fun resolveModemSource(
         preferences: Preferences,
     ): vad.dashing.tbox.wifimodem.ModemSource {
+        // noTboxConnect cannot use TBox MDC modem; force WIFI_HTTP even if DataStore
+        // still has a stale TBOX value (audit L5).
+        if (preferences[NO_TBOX_CONNECT_KEY] ?: false) {
+            return vad.dashing.tbox.wifimodem.ModemSource.WIFI_HTTP
+        }
         return vad.dashing.tbox.wifimodem.ModemSource.fromStorage(
             preferences[MODEM_SOURCE_KEY]
         )
