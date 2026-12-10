@@ -56,6 +56,31 @@ object AutomationPickerSearch {
         keywords = if (description.isBlank()) emptyList() else listOf(description),
     )
 
+    /**
+     * Filter [items] with the same rules as [matches]. Empty / blank [query]
+     * returns the full list (order preserved). Shared by searchable picker UI
+     * and [vad.dashing.tbox.obd.ElmMetricPickerOptions.filter].
+     */
+    fun <T> filterItems(
+        items: List<T>,
+        query: String,
+        label: (T) -> String,
+        groupLabel: (T) -> String = { "" },
+        keywords: (T) -> List<String> = { emptyList() },
+        storageKey: (T) -> String = { "" },
+    ): List<T> {
+        if (normalize(query).isEmpty()) return items
+        return items.filter { item ->
+            matches(
+                query = query,
+                label = label(item),
+                groupLabel = groupLabel(item),
+                keywords = keywords(item),
+                storageKey = storageKey(item),
+            )
+        }
+    }
+
     private fun splitWords(text: String, into: MutableList<String>) {
         into.addAll(text.split(' ').filter { it.isNotEmpty() })
     }

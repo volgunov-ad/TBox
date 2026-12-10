@@ -20,8 +20,8 @@ import vad.dashing.tbox.externalapi.ExternalApiConstants
 class DclOverlayAndPackageSignalsTest {
 
     @Test
-    fun catalogVersion_is20() {
-        assertEquals(20, ExternalApiConstants.CATALOG_VERSION)
+    fun catalogVersion_is22() {
+        assertEquals(22, ExternalApiConstants.CATALOG_VERSION)
     }
 
     @Test

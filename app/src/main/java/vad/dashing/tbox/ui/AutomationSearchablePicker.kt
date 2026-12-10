@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import vad.dashing.tbox.R
 import vad.dashing.tbox.automation.AutomationPickerSearch
 import vad.dashing.tbox.automation.AutomationSignalCatalog
 import vad.dashing.tbox.automation.AutomationSignalId
@@ -127,6 +129,12 @@ internal fun <T> AutomationSearchablePickerField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     dialogTitle: String = label,
+    /**
+     * Custom list filter for the dialog. Default uses [AutomationPickerSearch.filterItems].
+     * ELM metric picker passes a filter that goes through [vad.dashing.tbox.obd.ElmMetricPickerOptions.filter].
+     */
+    filterOptions: ((query: String, options: List<AutomationPickerOption<T>>) ->
+        List<AutomationPickerOption<T>>)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -182,6 +190,7 @@ internal fun <T> AutomationSearchablePickerField(
             },
             onDismiss = { expanded = false },
             widthDp = menuWidth,
+            filterOptions = filterOptions,
         )
     }
 }
@@ -194,6 +203,8 @@ internal fun <T> AutomationSearchablePickerDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
     widthDp: Dp,
+    filterOptions: ((query: String, options: List<AutomationPickerOption<T>>) ->
+        List<AutomationPickerOption<T>>)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -232,20 +243,18 @@ internal fun <T> AutomationSearchablePickerDialog(
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED)
         }
     }
-    val filtered = remember(query, options) {
-        if (AutomationPickerSearch.normalize(query).isEmpty()) {
-            options
-        } else {
-            options.filter { option ->
-                AutomationPickerSearch.matches(
-                    query = query,
-                    label = option.label,
-                    groupLabel = option.group.orEmpty(),
-                    keywords = option.keywords,
-                    storageKey = option.key,
-                )
-            }
+    val filtered = remember(query, options, filterOptions) {
+        val applyFilter = filterOptions ?: { q, opts ->
+            AutomationPickerSearch.filterItems(
+                items = opts,
+                query = q,
+                label = { it.label },
+                groupLabel = { it.group.orEmpty() },
+                keywords = { it.keywords },
+                storageKey = { it.key },
+            )
         }
+        applyFilter(query, options)
     }
     val grouped = remember(filtered) { groupPickerOptions(filtered) }
     Dialog(
@@ -278,7 +287,7 @@ internal fun <T> AutomationSearchablePickerDialog(
                     onValueChange = { query = it },
                     placeholder = {
                         Text(
-                            text = ruEn("Поиск…", "Searching…"),
+                            text = stringResource(R.string.searchable_picker_search),
                             style = MaterialTheme.typography.tboxBody,
                         )
                     },
