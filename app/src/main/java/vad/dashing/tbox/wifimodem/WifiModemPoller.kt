@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -129,7 +130,7 @@ class WifiModemPoller(
      * is a successful poll and keeps [lastPollIntervalMs].
      */
     private suspend fun runPollLoop() {
-        while (isActive) {
+        while (currentCoroutineContext().isActive) {
             val delayMs = mutex.withLock { pollOnceLocked() }
             delay(delayMs)
         }
