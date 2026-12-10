@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -37,6 +38,11 @@ enum class ScreensaverShowResult {
  * (L8). Never uses [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] (L18). Floating panels
  * stay mounted underneath (L10); [ensureOnTop] re-asserts that after panel remounts on the
  * same accessibility WindowManager.
+ *
+ * Size uses the **real** display metrics (not [WindowManager.LayoutParams.MATCH_PARENT]): on
+ * A10 Adayo, MATCH_PARENT resolves to the app area above SystemUI `CarNavigationBar`
+ * (e.g. 1920×960 while the bar occupies y=960..1080), so the stock Home/apps/climate
+ * strip stayed visible.
  */
 object ScreensaverOverlayController {
     private const val TAG = "ScreensaverOverlay"
@@ -97,16 +103,20 @@ object ScreensaverOverlayController {
                     }
                 }
                 applyImmersiveSticky(view)
+                val (widthPx, heightPx) = realDisplaySizePx(a11yWm)
                 val params = WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
+                    widthPx,
+                    heightPx,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     // Touchable + modal (touches do not fall through). No FLAG_KEEP_SCREEN_ON (L18).
+                    // FLAG_LAYOUT_NO_LIMITS lets the explicit real-pixel size draw over the nav bar.
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT,
                 ).apply {
                     gravity = Gravity.TOP or Gravity.START
+                    x = 0
+                    y = 0
                     title = "TBox Screensaver"
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         layoutInDisplayCutoutMode =
@@ -119,7 +129,7 @@ object ScreensaverOverlayController {
                 lifecycleOwner = owner
                 activeSnapshot = snapshot
                 shownState.value = true
-                TboxRepository.addLog("INFO", TAG, "shown")
+                TboxRepository.addLog("INFO", TAG, "shown ${widthPx}x${heightPx}")
                 ScreensaverShowResult.Shown
             } catch (e: Exception) {
                 TboxRepository.addLog("ERROR", TAG, "show failed: ${e.message}")
@@ -227,9 +237,49 @@ object ScreensaverOverlayController {
             )
     }
 
+    /**
+     * Physical display size for a fullscreen overlay. Prefer real metrics over app metrics:
+     * A10 overrides app height to exclude SystemUI CarNavigationBar (960 vs real 1080).
+     */
+    @Suppress("DEPRECATION")
+    internal fun realDisplaySizePx(wm: WindowManager): Pair<Int, Int> {
+        return try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bounds = wm.maximumWindowMetrics.bounds
+                chooseScreensaverOverlaySizePx(
+                    realWidth = bounds.width(),
+                    realHeight = bounds.height(),
+                )
+            } else {
+                val metrics = DisplayMetrics()
+                wm.defaultDisplay.getRealMetrics(metrics)
+                chooseScreensaverOverlaySizePx(
+                    realWidth = metrics.widthPixels,
+                    realHeight = metrics.heightPixels,
+                )
+            }
+        } catch (_: Exception) {
+            chooseScreensaverOverlaySizePx(realWidth = 0, realHeight = 0)
+        }
+    }
+
     private suspend fun resolveBgImageFile(appContext: Context, relPath: String?): File? {
         if (relPath.isNullOrBlank()) return null
         val lookup = SettingsManager(appContext).launcherAppIconLookup()
         return ScreensaverBackgroundImageStorage.resolveFile(appContext.filesDir, relPath, lookup)
     }
+}
+
+/**
+ * Picks explicit pixel size for the screensaver overlay. Positive real metrics win;
+ * otherwise fall back to MATCH_PARENT (best-effort on broken Display APIs).
+ */
+internal fun chooseScreensaverOverlaySizePx(
+    realWidth: Int,
+    realHeight: Int,
+): Pair<Int, Int> {
+    if (realWidth > 0 && realHeight > 0) {
+        return realWidth to realHeight
+    }
+    return WindowManager.LayoutParams.MATCH_PARENT to WindowManager.LayoutParams.MATCH_PARENT
 }
