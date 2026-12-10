@@ -245,13 +245,13 @@ static esp_err_t touch_init(esp_lcd_touch_handle_t *out_touch)
 
 esp_err_t board_bsp_init(esp_lcd_panel_handle_t *out_panel, esp_lcd_touch_handle_t *out_touch)
 {
-    ESP_RETURN_ON_ERROR(panel_init(out_panel), TAG, "panel init failed");
+    /* I2C + backlight off first: panel_init takes hundreds of ms while CH422G
+     * still has POR EXIO2 high (blank blue on cold start with 0.2.13). */
     ESP_RETURN_ON_ERROR(i2c_bus_init(), TAG, "I2C bus init failed");
-    /* Kill backlight before the TP dance / anything else writes CH422G — stock
-     * power-on and older 0x2C/0x2E dance left EXIO2 high (blank blue ~2 s). */
     s_backlight_on = false;
     ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_mode_dev, BOARD_CH422G_MODE_OUTPUT), TAG, "CH422G mode");
     ESP_RETURN_ON_ERROR(ch422g_apply_outputs(), TAG, "backlight off early");
+    ESP_RETURN_ON_ERROR(panel_init(out_panel), TAG, "panel init failed");
     ESP_RETURN_ON_ERROR(touch_reset_dance(), TAG, "touch reset failed");
     /* Dance overwrote the set register; restore mux/BL/SD state. */
     ESP_RETURN_ON_ERROR(ch422g_apply_outputs(), TAG, "restore EXIO after TP dance");
