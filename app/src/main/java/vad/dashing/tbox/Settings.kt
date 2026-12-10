@@ -283,7 +283,8 @@ data class FloatingDashboardWidgetConfig(
      */
     val tripMetricFieldId: String = "distance",
     /**
-     * PID id for [OBD_METRIC_WIDGET_DATA_KEY] ([vad.dashing.tbox.obd.ObdPid.id]).
+     * ELM metric id for [OBD_METRIC_WIDGET_DATA_KEY]
+     * ([vad.dashing.tbox.obd.ObdPid.id] or Jetour UDS `uds:HDR:CMD`).
      * Ignored for other data keys.
      */
     val obdPidId: String = "rpm",

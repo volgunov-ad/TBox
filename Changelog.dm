@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.25
+1. OBD-виджет и автоматизации: выбор Jetour UDS (`uds:…`) больше не схлопывается в RPM — нормализация через `ElmMetricCatalog`, не `ObdPid.normalizeId`.
+2. `versionCode` **10061**.
+
 1.2.24
 1. Заставка A10: overlay берёт **real** размер дисплея (`getRealMetrics` / `maximumWindowMetrics`) вместо `MATCH_PARENT` — покрывает штатный `CarNavigationBar` (Home/apps/climate), который раньше оставался видимым под 1920×960 app-областью.
 2. `versionCode` **10060**.

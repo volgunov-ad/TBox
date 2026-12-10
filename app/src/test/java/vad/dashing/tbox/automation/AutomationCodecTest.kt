@@ -876,4 +876,35 @@ class AutomationCodecTest {
         assertEquals(definition, decoded.automations.single())
         assertTrue(AutomationValidator.validate(decoded).isEmpty())
     }
+
+    @Test
+    fun roundTrip_preservesJetourUdsElmPidId() {
+        vad.dashing.tbox.obd.ElmMetricCatalog.resetForTests()
+        vad.dashing.tbox.obd.ElmMetricCatalog.loadForTests(
+            """[{"HDR":"7E0","CMD":"220108","NM":"Coolant","BCM":"1001","UN":15}]""",
+        )
+        val udsId = "uds:7E0:220108"
+        val definition = AutomationDefinition.newDraft().copy(
+            id = "elm-uds",
+            name = "ELM Jetour UDS",
+            triggers = listOf(
+                AutomationTrigger.NumericThreshold(
+                    id = "elm-uds-trig",
+                    signal = AutomationSignalId.ELM327_METRIC,
+                    source = AutomationSignalSource.APP,
+                    direction = AutomationThresholdDirection.ABOVE,
+                    threshold = 90.0,
+                    elmPidId = udsId,
+                ),
+            ),
+            actions = listOf(AutomationAction.Delay(500L)),
+        )
+        val decoded = AutomationCodec.decode(
+            AutomationCodec.encode(AutomationDocument(automations = listOf(definition))),
+        ).getOrThrow()
+        assertEquals(udsId, decoded.automations.single().triggers
+            .filterIsInstance<AutomationTrigger.NumericThreshold>().single().elmPidId)
+        assertTrue(AutomationValidator.validate(decoded).isEmpty())
+        vad.dashing.tbox.obd.ElmMetricCatalog.resetForTests()
+    }
 }

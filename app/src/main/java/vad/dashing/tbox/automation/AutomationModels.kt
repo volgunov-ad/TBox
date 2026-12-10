@@ -1296,7 +1296,14 @@ fun automationElmPidIdOrNull(signal: AutomationSignalId, elmPidId: String): Stri
     if (signal != AutomationSignalId.ELM327_METRIC) return null
     val key = elmPidId.trim()
     if (key.isEmpty()) return null
-    return vad.dashing.tbox.obd.ElmMetricCatalog.fromId(key)?.id
+    vad.dashing.tbox.obd.ElmMetricCatalog.fromId(key)?.let { return it.id }
+    // Keep Jetour UDS ids before catalog asset load; unknown Mode 01 stays null.
+    if (vad.dashing.tbox.obd.JetourUdsPid.isUdsId(key) &&
+        vad.dashing.tbox.obd.ElmMetricCatalog.jetourPids().isEmpty()
+    ) {
+        return vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(key)
+    }
+    return null
 }
 
 fun elmMetricSignalKey(

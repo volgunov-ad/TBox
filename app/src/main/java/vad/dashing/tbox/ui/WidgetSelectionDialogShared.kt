@@ -62,6 +62,7 @@ import vad.dashing.tbox.isSeatHeatVentSingleWidgetDataKey
 import vad.dashing.tbox.isActiveTripWidgetDataKey
 import vad.dashing.tbox.isTripMetricWidgetDataKey
 import vad.dashing.tbox.isObdMetricWidgetDataKey
+import vad.dashing.tbox.obd.ElmMetricCatalog
 import vad.dashing.tbox.obd.ObdPid
 import vad.dashing.tbox.usesTripWidgetSource
 import vad.dashing.tbox.normalizeTripWidgetSource
@@ -1017,7 +1018,7 @@ internal class WidgetSelectionDialogState(
         TripMetricFormatter.normalizeFieldId(initialConfig.tripMetricFieldId),
     )
     var obdPidId by mutableStateOf(
-        ObdPid.normalizeId(initialConfig.obdPidId),
+        ElmMetricCatalog.normalizeId(initialConfig.obdPidId),
     )
     var avgFuelConsumptionSource by mutableIntStateOf(
         if (isAverageFuelConsumptionWidgetDataKey(initialConfig.dataKey)) {
@@ -1660,7 +1661,8 @@ internal class WidgetSelectionDialogState(
                 ActiveTripCustomWidgetField.DISTANCE.id
             },
             obdPidId = if (isObdMetricWidgetDataKey(selectedDataKey)) {
-                ObdPid.normalizeId(obdPidId)
+                // Mode 01 + Jetour UDS (`uds:HDR:CMD`); ObdPid.normalizeId would map UDS → rpm.
+                ElmMetricCatalog.normalizeId(obdPidId)
             } else {
                 ObdPid.RPM.id
             },
@@ -2150,7 +2152,7 @@ internal class WidgetSelectionDialogState(
             ActiveTripCustomWidgetField.DISTANCE.id
         }
         obdPidId = if (isObdMetricWidgetDataKey(selectedDataKey)) {
-            ObdPid.normalizeId(cfg.obdPidId)
+            ElmMetricCatalog.normalizeId(cfg.obdPidId)
         } else {
             ObdPid.RPM.id
         }
