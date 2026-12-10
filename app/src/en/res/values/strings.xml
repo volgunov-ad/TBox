@@ -699,9 +699,11 @@
     <string name="settings_modem_poll_interval_desc">Network and APN poll period (TBox) or Wi‑Fi modem status poll (2–60 s)</string>
     <string name="modem_wifi_settings_header">Wi‑Fi modem</string>
     <string name="wifi_modem_link_ok">Modem link is up</string>
+    <string name="wifi_modem_link_idle">Polling not started</string>
     <string name="wifi_modem_link_auth_failed">Could not sign in to the web UI — check the password</string>
     <string name="wifi_modem_link_unreachable">Modem is unreachable (check Wi‑Fi and IP)</string>
     <string name="wifi_modem_link_error">Modem poll error</string>
+    <string name="status_wifi_modem_link">Wi‑Fi modem link</string>
     <string name="hu_internet_header">Head-unit internet</string>
     <string name="status_hu_internet">Internet status</string>
     <string name="hu_internet_status_unknown">unknown</string>

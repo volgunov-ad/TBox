@@ -40,6 +40,12 @@ class WifiModemPoller(
     private var lastPollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
     /** Elapsed realtime until which post-reboot downtime should not clear mirrored net data. */
     private var recoveryUntilElapsedMs: Long = 0L
+    /**
+     * Cleared synchronously in [stop] so an in-flight [pollOnceLocked] cannot [publish]
+     * after WIFI→TBOX (audit M1).
+     */
+    @Volatile
+    private var publishEnabled: Boolean = false
 
     val isRunning: Boolean
         get() = job?.isActive == true
@@ -52,8 +58,36 @@ class WifiModemPoller(
     ) {
         scope.launch {
             mutex.withLock {
-                stopLocked()
                 val effectiveHost = host.trim().ifBlank { model.defaultHost }
+                val interval = pollIntervalMs.coerceIn(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS)
+                val sameEndpoint = job?.isActive == true &&
+                    activeModel == model &&
+                    lastHost == effectiveHost &&
+                    lastPassword == password
+                if (sameEndpoint && lastPollIntervalMs == interval) {
+                    return@withLock
+                }
+                if (sameEndpoint) {
+                    // Interval-only re-apply: keep clients/snapshot/link (audit M4).
+                    job?.cancel()
+                    job = null
+                    lastPollIntervalMs = interval
+                    publishEnabled = true
+                    job = scope.launch {
+                        TboxRepository.addLog(
+                            "INFO",
+                            "Wi‑Fi modem",
+                            "Интервал опроса ${interval / 1000} с",
+                        )
+                        while (isActive) {
+                            mutex.withLock { pollOnceLocked() }
+                            delay(interval)
+                        }
+                    }
+                    return@withLock
+                }
+
+                stopLocked()
                 when (model) {
                     WifiModemModel.ZTE_MF79U -> {
                         zteClient = ZteGoformClient(host = effectiveHost, password = password)
@@ -75,10 +109,10 @@ class WifiModemPoller(
                 previousSnapshot = null
                 consecutiveFailures = 0
                 recoveryUntilElapsedMs = 0L
-                val interval = pollIntervalMs.coerceIn(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS)
                 lastHost = effectiveHost
                 lastPassword = password
                 lastPollIntervalMs = interval
+                publishEnabled = true
                 job = scope.launch {
                     TboxRepository.updateWifiModemLinkStatus(WifiModemLinkStatus.IDLE)
                     TboxRepository.addLog(
@@ -97,6 +131,7 @@ class WifiModemPoller(
     }
 
     fun stop() {
+        publishEnabled = false
         scope.launch {
             mutex.withLock { stopLocked() }
         }
@@ -246,6 +281,7 @@ class WifiModemPoller(
         SystemClock.elapsedRealtime() < recoveryUntilElapsedMs
 
     private fun stopLocked() {
+        publishEnabled = false
         job?.cancel()
         job = null
         zteClient?.invalidateSession()
@@ -261,6 +297,7 @@ class WifiModemPoller(
     }
 
     private fun pollOnceLocked() {
+        if (!publishEnabled) return
         val model = activeModel ?: return
         val unbind = bindProcessToWifiNetwork()
         try {
@@ -295,6 +332,7 @@ class WifiModemPoller(
                     ZteReqprocStatusMapper.map(fields, previousSnapshot)
                 }
             }
+            if (!publishEnabled) return
             previousSnapshot = snap
             consecutiveFailures = 0
             if (inRebootRecovery()) {
@@ -308,6 +346,7 @@ class WifiModemPoller(
             TboxRepository.updateWifiModemLinkStatus(WifiModemLinkStatus.OK)
             publish(snap)
         } catch (e: Exception) {
+            if (!publishEnabled) return
             consecutiveFailures += 1
             Log.w(TAG, "poll failed ($consecutiveFailures): ${e.message}")
             // Drop stale sessions after any failure (reboot / AP flap); ConnectException
@@ -359,6 +398,7 @@ class WifiModemPoller(
     }
 
     private fun publish(snap: WifiModemSnapshot) {
+        if (!publishEnabled) return
         TboxRepository.updateNetState(snap.netState)
         TboxRepository.updateNetValues(snap.netValues)
         TboxRepository.updateAPNState(snap.apnState)
@@ -367,6 +407,7 @@ class WifiModemPoller(
     }
 
     private fun clearNetMirror() {
+        if (!publishEnabled) return
         TboxRepository.updateNetState(NetState())
         TboxRepository.updateNetValues(NetValues())
         TboxRepository.updateAPNState(APNState())

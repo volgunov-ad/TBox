@@ -1538,9 +1538,15 @@ class BackgroundService : Service() {
             ACTION_MODEM_OFF -> modemMode(0)
             ACTION_MODEM_ON -> modemMode(1)
             ACTION_MODEM_FLY -> modemMode(4)
-            ACTION_WIFI_MODEM_DATA_ON -> wifiModemPoller?.setMobileDataEnabled(true)
-            ACTION_WIFI_MODEM_DATA_OFF -> wifiModemPoller?.setMobileDataEnabled(false)
-            ACTION_WIFI_MODEM_REBOOT -> wifiModemPoller?.rebootModem()
+            ACTION_WIFI_MODEM_DATA_ON -> {
+                if (isWifiModemNetSource()) wifiModemPoller?.setMobileDataEnabled(true)
+            }
+            ACTION_WIFI_MODEM_DATA_OFF -> {
+                if (isWifiModemNetSource()) wifiModemPoller?.setMobileDataEnabled(false)
+            }
+            ACTION_WIFI_MODEM_REBOOT -> {
+                if (isWifiModemNetSource()) wifiModemPoller?.rebootModem()
+            }
             ACTION_TBOX_REBOOT -> crtRebootTbox()
             ACTION_APN1_RESTART -> mdcSendAPNManage(byteArrayOf(0x00, 0x00, 0x01, 0x00))
             ACTION_APN1_FLY -> mdcSendAPNManage(byteArrayOf(0x00, 0x00, 0x02, 0x00))
@@ -8352,22 +8358,33 @@ class BackgroundService : Service() {
             // Net sinks are owned by WifiModemPoller — ignore TBox MDC net payloads.
             return true
         }
-        if (data.copyOfRange(0, 4)
+        if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            // Error reply is not silence — reset miss counter (audit M3).
+            netUpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC response", "Error check network state")
             return false
         }
-        else if (data.copyOfRange(0, 4)
+        else if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xF4.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            netUpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC response", "Error check network state - state not correct")
             return false
         }
-        else if (data.copyOfRange(0, 4)
+        else if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xF5.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            netUpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC response", "Error check network state - subscribe type not correct")
+            return false
+        }
+
+        if (data.size < 8) {
+            // Short frame: count as a reply for silence, but do not invent defaults (audit M3).
+            netUpdateCount = 0
+            TboxRepository.addLog("WARN", "MDC response", "Short network state frame (${data.size} B)")
             return false
         }
 
@@ -8376,53 +8393,51 @@ class BackgroundService : Service() {
         var regStatus = "-"
         var simStatus = "-"
         var netStatus = "-"
-        if (data.size >= 8) {
-            regStatus = if (data[4].toInt() == 0) {
-                ModemStatusCodes.REG_NONE
-            } else if (data[4].toInt() == 1) {
-                ModemStatusCodes.REG_HOME
-            } else if (data[4].toInt() == 2) {
-                ModemStatusCodes.REG_SEARCHING
-            } else if (data[4].toInt() == 3) {
-                ModemStatusCodes.REG_DENIED
-            } else if (data[4].toInt() == 5) {
-                ModemStatusCodes.REG_ROAMING
-            } else {
-                "${data[4]}"
-            }
+        regStatus = if (data[4].toInt() == 0) {
+            ModemStatusCodes.REG_NONE
+        } else if (data[4].toInt() == 1) {
+            ModemStatusCodes.REG_HOME
+        } else if (data[4].toInt() == 2) {
+            ModemStatusCodes.REG_SEARCHING
+        } else if (data[4].toInt() == 3) {
+            ModemStatusCodes.REG_DENIED
+        } else if (data[4].toInt() == 5) {
+            ModemStatusCodes.REG_ROAMING
+        } else {
+            "${data[4]}"
+        }
 
-            csq = if (data[5] == 0x99.toByte()) {
-                99
-            } else {
-                data[5].toInt()
-            }
-            signalLevel = getSignalLevel(csq)
+        csq = if (data[5] == 0x99.toByte()) {
+            99
+        } else {
+            data[5].toInt()
+        }
+        signalLevel = getSignalLevel(csq)
 
-            simStatus = if (data[6].toInt() == 0) {
-                ModemStatusCodes.SIM_NONE
-            } else if (data[6].toInt() == 1) {
-                ModemStatusCodes.SIM_READY
-            } else if (data[6].toInt() == 2) {
-                ModemStatusCodes.SIM_PIN
-            } else if (data[6].toInt() == 3) {
-                ModemStatusCodes.SIM_ERROR
-            } else {
-                "${data[6]}"
-            }
+        simStatus = if (data[6].toInt() == 0) {
+            ModemStatusCodes.SIM_NONE
+        } else if (data[6].toInt() == 1) {
+            ModemStatusCodes.SIM_READY
+        } else if (data[6].toInt() == 2) {
+            ModemStatusCodes.SIM_PIN
+        } else if (data[6].toInt() == 3) {
+            ModemStatusCodes.SIM_ERROR
+        } else {
+            "${data[6]}"
+        }
 
-            netStatus = if (data[7].toInt() == 0) {
-                "-"
-            } else if (data[7].toInt() == 2) {
-                "2G"
-            } else if (data[7].toInt() == 3) {
-                "3G"
-            } else if (data[7].toInt() == 4) {
-                "4G"
-            } else if (data[7].toInt() == 7) {
-                ModemStatusCodes.NET_NONE
-            } else {
-                "${data[7]}"
-            }
+        netStatus = if (data[7].toInt() == 0) {
+            "-"
+        } else if (data[7].toInt() == 2) {
+            "2G"
+        } else if (data[7].toInt() == 3) {
+            "3G"
+        } else if (data[7].toInt() == 4) {
+            "4G"
+        } else if (data[7].toInt() == 7) {
+            ModemStatusCodes.NET_NONE
+        } else {
+            "${data[7]}"
         }
         if (
             TboxRepository.netState.value.csq != csq
@@ -8532,27 +8547,29 @@ class BackgroundService : Service() {
         if (isWifiModemNetSource()) {
             return true
         }
-        if (data.copyOfRange(0, 4)
+        if (data.size >= 4 && data.copyOfRange(0, 4)
                 .contentEquals(byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
         ) {
+            // Error reply is not silence — reset miss counters (audit M3).
+            apn1UpdateCount = 0
+            apn2UpdateCount = 0
             TboxRepository.addLog("ERROR", "MDC APN State response", "APN state check error")
             return false
         }
 
-        var apnStatus: Boolean? = null
-        var apnType = "-"
-        var apnIP = "-"
-        var apnGate = "-"
-        var apnDNS1 = "-"
-        var apnDNS2 = "-"
-        if (data.size >= 103) {
-            apnStatus = data[6] == 0x01.toByte()
-            apnType = String(data, 7, 32, Charsets.UTF_8)
-            apnIP = String(data, 39, 15, Charsets.UTF_8)
-            apnGate = String(data, 87, 15, Charsets.UTF_8)
-            apnDNS1 = String(data, 55, 15, Charsets.UTF_8)
-            apnDNS2 = String(data, 71, 15, Charsets.UTF_8)
+        if (data.size < 103) {
+            apn1UpdateCount = 0
+            apn2UpdateCount = 0
+            TboxRepository.addLog("WARN", "MDC APN State response", "Short APN state frame (${data.size} B)")
+            return false
         }
+
+        val apnStatus: Boolean? = data[6] == 0x01.toByte()
+        val apnType = String(data, 7, 32, Charsets.UTF_8)
+        val apnIP = String(data, 39, 15, Charsets.UTF_8)
+        val apnGate = String(data, 87, 15, Charsets.UTF_8)
+        val apnDNS1 = String(data, 55, 15, Charsets.UTF_8)
+        val apnDNS2 = String(data, 71, 15, Charsets.UTF_8)
         if (data[4] == 0x00.toByte()) {
             if (
                 TboxRepository.apnState.value.apnIP != apnIP

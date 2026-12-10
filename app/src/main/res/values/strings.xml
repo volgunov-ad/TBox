@@ -702,9 +702,11 @@
     <string name="settings_modem_poll_interval_desc">Период опроса сети и APN (TBox) или статуса Wi‑Fi модема (2–60 с)</string>
     <string name="modem_wifi_settings_header">Wi‑Fi модем</string>
     <string name="wifi_modem_link_ok">Связь с модемом установлена</string>
+    <string name="wifi_modem_link_idle">Опрос не запущен</string>
     <string name="wifi_modem_link_auth_failed">Не удалось войти в web-интерфейс — проверьте пароль</string>
     <string name="wifi_modem_link_unreachable">Модем недоступен по сети (проверьте Wi‑Fi и IP)</string>
     <string name="wifi_modem_link_error">Ошибка опроса модема</string>
+    <string name="status_wifi_modem_link">Связь с Wi‑Fi модемом</string>
     <string name="hu_internet_header">Интернет ГУ</string>
     <string name="status_hu_internet">Статус интернета</string>
     <string name="hu_internet_status_unknown">неизвестно</string>
