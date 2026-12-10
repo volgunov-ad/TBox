@@ -3,6 +3,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CLIMATE_FW_VERSION "0.2.12"
+#define CLIMATE_FW_VERSION "0.2.13"
 
 void companion_link_start(bool can_mode, uint32_t can_baud);
