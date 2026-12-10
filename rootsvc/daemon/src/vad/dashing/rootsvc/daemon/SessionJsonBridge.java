@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import vad.dashing.dclwm.Protocol;
 import vad.dashing.rootsvc.client.RootSvcProtocol;
+import vad.dashing.rootsvc.client.SessionTextErrors;
 
 /** Maps Session text replies ({@code OK}/{@code ERR…}) onto rootsvc JSON outcomes. */
 public final class SessionJsonBridge {
@@ -37,16 +38,11 @@ public final class SessionJsonBridge {
             }
             return o;
         }
-        if (trimmed.startsWith("ERR forbidden")) {
-            return ServiceMain.errorJson(id, RootSvcProtocol.ERR_FORBIDDEN, msg(trimmed));
+        SessionTextErrors.Mapped mapped = SessionTextErrors.mapError(trimmed);
+        if (mapped != null) {
+            return ServiceMain.errorJson(id, mapped.err, mapped.msg);
         }
-        if (trimmed.startsWith("ERR bad_args") || trimmed.startsWith("ERR unknown")) {
-            return ServiceMain.errorJson(id, RootSvcProtocol.ERR_BAD_ARGS, msg(trimmed));
-        }
-        if (trimmed.startsWith("ERR not_found") || trimmed.contains(" not_found")) {
-            return ServiceMain.errorJson(id, "not_found", msg(trimmed));
-        }
-        return ServiceMain.errorJson(id, RootSvcProtocol.ERR_FAILED, msg(trimmed));
+        return ServiceMain.errorJson(id, RootSvcProtocol.ERR_FAILED, trimmed);
     }
 
     public static JSONArray parseListTasks(String reply) throws JSONException {
@@ -78,14 +74,6 @@ public final class SessionJsonBridge {
             arr.put(row);
         }
         return arr;
-    }
-
-    private static String msg(String trimmed) {
-        if (trimmed.startsWith("ERR ")) {
-            String rest = trimmed.substring(4).trim();
-            return rest.length() == 0 ? "failed" : rest;
-        }
-        return trimmed;
     }
 
     public static JSONObject helloExtras() throws JSONException {

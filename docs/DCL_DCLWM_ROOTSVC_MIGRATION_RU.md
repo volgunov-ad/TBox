@@ -30,7 +30,7 @@
 
 ## Ошибки
 
-Как у rootsvc: `forbidden`, `bad_args`, `failed`, `busy`, `not_found`, `unsupported`. Legacy socket: `ERR forbidden` / `ERR bad_args` / `ERR unknown` / `OK 16` для `VERSION`.
+Как у rootsvc: `forbidden`, `bad_args`, `failed`, `busy`, `not_found`, `unsupported`. Legacy socket: `ERR forbidden` / `ERR launcher` / `ERR bad_args` / `ERR unknown` / `OK 16` для `VERSION`. На JSON-канале Session `ERR launcher` мапится в `"err":"forbidden","msg":"launcher"` (не `failed`).
 
 ## Приёмка на ГУ (после обновления службы)
 

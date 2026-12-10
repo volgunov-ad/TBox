@@ -7,6 +7,7 @@
 1.1.2
 1. `wm.force_stop` в `Allowlist.DCL_CAPS` для `ras.dashing.tbox.launcher` (JSON-канал без legacy `dclwm` fallback).
 2. `FORCE_STOP` в Session отклоняет DCL/rootsvc/launcher/system пакеты (`ForceStopPolicy`).
+3. Session `ERR launcher` → JSON `"err":"forbidden","msg":"launcher"` (`SessionTextErrors` / `SessionJsonBridge`), в т.ч. для `wm.force_stop` своего пакета DCL.
 
 1.1.1
 1. `ServiceLog` пишет только в stderr; прямой open/rotate файла `/data/local/vad-rootsvc/rootsvc.log` убран (файл по-прежнему наполняется redirect’ом `supervisor.sh` / EnsureDaemon).
