@@ -1,5 +1,6 @@
 #include "can_log.h"
 
+#include "can_map.h"
 #include "sd_card.h"
 
 #include "esp_check.h"
@@ -29,6 +30,8 @@ typedef struct {
     uint8_t dlc;
     uint8_t extd;
     uint8_t data[8];
+    uint8_t clock_valid;
+    can_map_clock_t clock;
 } can_log_frame_t;
 
 static QueueHandle_t s_queue = NULL;
@@ -246,11 +249,27 @@ static void write_frame(const can_log_frame_t *fr)
         }
     }
 
-    char line[96];
-    int n = snprintf(line, sizeof(line), "%llu %03lX %u",
+    /* ms wallclock id dlc data… — wallclock is one token (ISO) or "-" if unknown. */
+    char line[128];
+    int n;
+    if (fr->clock_valid) {
+        n = snprintf(line, sizeof(line),
+                     "%llu %04u-%02u-%02uT%02u:%02u:%02u %03lX %u",
+                     (unsigned long long)(fr->ts_us / 1000),
+                     (unsigned)fr->clock.year,
+                     (unsigned)fr->clock.month,
+                     (unsigned)fr->clock.day,
+                     (unsigned)fr->clock.hour,
+                     (unsigned)fr->clock.minute,
+                     (unsigned)fr->clock.second,
+                     (unsigned long)fr->id,
+                     (unsigned)fr->dlc);
+    } else {
+        n = snprintf(line, sizeof(line), "%llu - %03lX %u",
                      (unsigned long long)(fr->ts_us / 1000),
                      (unsigned long)fr->id,
                      (unsigned)fr->dlc);
+    }
     if (n < 0) {
         return;
     }
@@ -373,7 +392,13 @@ void can_log_on_frame(const twai_message_t *msg)
         .id = msg->identifier,
         .dlc = msg->data_length_code > 8 ? 8 : msg->data_length_code,
         .extd = msg->extd ? 1 : 0,
+        .clock_valid = 0,
     };
+    can_map_clock_t clk;
+    if (can_map_clock_get(&clk)) {
+        fr.clock_valid = 1;
+        fr.clock = clk;
+    }
     memcpy(fr.data, msg->data, fr.dlc);
     if (xQueueSend(s_queue, &fr, 0) != pdTRUE) {
         s_dropped++;

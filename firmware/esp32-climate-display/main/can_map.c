@@ -22,6 +22,9 @@ static size_t s_seen_count = 0;
 static int64_t s_ui_wake_hold_until_us = 0;
 static int64_t s_clock_rx_us = 0;
 static bool s_clock_rx_valid = false;
+static can_map_clock_t s_clock = {0};
+
+#define CAN_MAP_CLOCK_STALE_MS 60000u
 
 static uint8_t s_tx_frame[8];
 static int s_tx_remaining;
@@ -59,6 +62,12 @@ static void edit_frame(climate_state_t *state, void *user)
     const can_map_frame_t *frame = user;
     if (can_decode_apply(state, frame->id, frame->data, frame->dlc)) {
         s_clock_stamp_pending = true;
+        s_clock.hour = state->clock_hour;
+        s_clock.minute = state->clock_minute;
+        s_clock.second = state->clock_second;
+        s_clock.day = state->clock_day;
+        s_clock.month = state->clock_month;
+        s_clock.year = state->clock_year;
     }
 }
 
@@ -140,6 +149,15 @@ bool can_map_clock_fresh(uint32_t max_age_ms)
     }
     int64_t age_us = esp_timer_get_time() - s_clock_rx_us;
     return age_us >= 0 && age_us <= ((int64_t)max_age_ms * 1000);
+}
+
+bool can_map_clock_get(can_map_clock_t *out)
+{
+    if (out == NULL || !can_map_clock_fresh(CAN_MAP_CLOCK_STALE_MS)) {
+        return false;
+    }
+    *out = s_clock;
+    return true;
 }
 
 bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state)
