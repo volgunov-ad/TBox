@@ -1,5 +1,6 @@
 #include "can_log.h"
 
+#include "can_decode.h"
 #include "can_map.h"
 #include "sd_card.h"
 
@@ -394,12 +395,29 @@ void can_log_on_frame(const twai_message_t *msg)
         .extd = msg->extd ? 1 : 0,
         .clock_valid = 0,
     };
-    can_map_clock_t clk;
-    if (can_map_clock_get(&clk)) {
-        fr.clock_valid = 1;
-        fr.clock = clk;
-    }
     memcpy(fr.data, msg->data, fr.dlc);
+    /* RX logs before canproc applies the frame. Decode 0x453 from this
+     * payload so the IHU_7 line itself carries the right wallclock, and note
+     * it for following frames in the same burst. */
+    if (!msg->extd && msg->identifier == 0x453u) {
+        can_ihu7_clock_t decoded;
+        if (can_decode_ihu7_clock(fr.data, fr.dlc, &decoded)) {
+            fr.clock_valid = 1;
+            fr.clock.hour = decoded.hour;
+            fr.clock.minute = decoded.minute;
+            fr.clock.second = decoded.second;
+            fr.clock.day = decoded.day;
+            fr.clock.month = decoded.month;
+            fr.clock.year = decoded.year;
+            can_map_clock_note(&fr.clock);
+        }
+    } else {
+        can_map_clock_t clk;
+        if (can_map_clock_get(&clk)) {
+            fr.clock_valid = 1;
+            fr.clock = clk;
+        }
+    }
     if (xQueueSend(s_queue, &fr, 0) != pdTRUE) {
         s_dropped++;
     }

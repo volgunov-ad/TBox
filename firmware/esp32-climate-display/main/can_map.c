@@ -160,6 +160,16 @@ bool can_map_clock_get(can_map_clock_t *out)
     return true;
 }
 
+void can_map_clock_note(const can_map_clock_t *clock)
+{
+    if (clock == NULL) {
+        return;
+    }
+    s_clock = *clock;
+    s_clock_rx_us = esp_timer_get_time();
+    s_clock_rx_valid = true;
+}
+
 bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state)
 {
     if (state == NULL) {

@@ -660,21 +660,21 @@ static void apply_icm_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 
 /* IHU_7 @ 0x453 — CurrentTime* from the head unit.
  * Split _1/_0: _1 is the high part (field logs 2026-12: month 12, year 2026). */
-static bool apply_ihu_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+bool can_decode_ihu7_clock(const uint8_t *data, uint8_t dlc, can_ihu7_clock_t *out)
 {
-    if (dlc < 8) {
+    if (data == NULL || out == NULL || dlc < 8) {
         return false;
     }
-    uint8_t hour = d[0];
-    uint8_t minute = d[1];
-    uint8_t sec1 = field_bits(d[2], 0, 2);
-    uint8_t sec0 = field_bits(d[3], 4, 4);
+    uint8_t hour = data[0];
+    uint8_t minute = data[1];
+    uint8_t sec1 = field_bits(data[2], 0, 2);
+    uint8_t sec0 = field_bits(data[3], 4, 4);
     uint8_t second = (uint8_t)((sec1 << 4) | sec0);
-    uint8_t month1 = field_bits(d[5], 0, 1);
-    uint8_t day = field_bits(d[5], 1, 5);
-    uint8_t year1 = field_bits(d[6], 0, 5);
-    uint8_t month0 = field_bits(d[6], 5, 3);
-    uint8_t year0 = field_bits(d[7], 6, 2);
+    uint8_t month1 = field_bits(data[5], 0, 1);
+    uint8_t day = field_bits(data[5], 1, 5);
+    uint8_t year1 = field_bits(data[6], 0, 5);
+    uint8_t month0 = field_bits(data[6], 5, 3);
+    uint8_t year0 = field_bits(data[7], 6, 2);
     uint8_t month = (uint8_t)((month1 << 3) | month0);
     uint16_t year = (uint16_t)(2000u + (uint16_t)((year1 << 2) | year0));
 
@@ -682,12 +682,27 @@ static bool apply_ihu_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
         day < 1 || day > 31 || year < 2000 || year > 2099) {
         return false;
     }
-    st->clock_hour = hour;
-    st->clock_minute = minute;
-    st->clock_second = second;
-    st->clock_day = day;
-    st->clock_month = month;
-    st->clock_year = year;
+    out->hour = hour;
+    out->minute = minute;
+    out->second = second;
+    out->day = day;
+    out->month = month;
+    out->year = year;
+    return true;
+}
+
+static bool apply_ihu_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    can_ihu7_clock_t clock;
+    if (!can_decode_ihu7_clock(d, dlc, &clock)) {
+        return false;
+    }
+    st->clock_hour = clock.hour;
+    st->clock_minute = clock.minute;
+    st->clock_second = clock.second;
+    st->clock_day = clock.day;
+    st->clock_month = clock.month;
+    st->clock_year = clock.year;
     st->clock_known = true;
     return true;
 }

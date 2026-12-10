@@ -330,6 +330,13 @@ int main(void)
     f[5] = 0x13;
     f[6] = 0x86;
     f[7] = 0x80;
+    {
+        can_ihu7_clock_t clk;
+        expect_i("ihu7 parse", can_decode_ihu7_clock(f, 8, &clk), 1);
+        expect_i("parse hour", clk.hour, 20);
+        expect_i("parse month", clk.month, 12);
+        expect_i("parse year", clk.year, 2026);
+    }
     expect_i("ihu7 apply", can_decode_apply(&st, 0x453, f, 8), 1);
     expect_i("clock known", st.clock_known, 1);
     expect_i("clock hour", st.clock_hour, 20);

@@ -29,6 +29,9 @@ typedef struct {
 /* Copy last accepted IHU_7 wall clock if still fresh (60 s). */
 bool can_map_clock_get(can_map_clock_t *out);
 
+/* Push a freshly decoded IHU_7 clock (e.g. from canlog RX path before canproc). */
+void can_map_clock_note(const can_map_clock_t *clock);
+
 /* Pack one HU-style sparse IHU_5 pulse for `field` and send it three times at
  * 100 ms (same cadence as the stock head unit). Cancels any in-flight pulse. */
 bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state);
