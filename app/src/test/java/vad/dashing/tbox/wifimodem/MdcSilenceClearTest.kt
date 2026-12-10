@@ -20,4 +20,15 @@ class MdcSilenceClearTest {
         assertTrue(MdcSilenceClear.shouldClear(missCount = 3, armed = true))
         assertTrue(MdcSilenceClear.shouldClear(missCount = 4, armed = true))
     }
+
+    @Test
+    fun unavailableMdcNeverClearsEvenWhenArmed() {
+        assertFalse(
+            MdcSilenceClear.shouldClear(
+                missCount = 99,
+                armed = true,
+                mdcAvailable = false,
+            ),
+        )
+    }
 }
