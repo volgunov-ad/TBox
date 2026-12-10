@@ -125,9 +125,10 @@ class WifiModemPoller(
     }
 
     /**
-     * Poll loop: normal interval after OK / unreachable / error; 30 s after auth-failed
-     * so repeated LOGIN does not lock ZTE/Olax. Empty password that the modem accepts
-     * is a successful poll and keeps [lastPollIntervalMs].
+     * Poll loop: normal interval after OK / unreachable / error; after auth-failed wait
+     * at least 30 s (never shorter than [lastPollIntervalMs]) so repeated LOGIN does not
+     * lock ZTE/Olax. Empty password that the modem accepts is a successful poll and keeps
+     * [lastPollIntervalMs].
      */
     private suspend fun runPollLoop() {
         while (currentCoroutineContext().isActive) {
@@ -303,7 +304,8 @@ class WifiModemPoller(
     }
 
     /**
-     * @return delay until the next poll (auth-failed → 30 s; otherwise [lastPollIntervalMs]).
+     * @return delay until the next poll (auth-failed → max(30 s, [lastPollIntervalMs]);
+     * otherwise [lastPollIntervalMs]).
      */
     private fun pollOnceLocked(): Long {
         if (!publishEnabled) return lastPollIntervalMs
@@ -383,6 +385,8 @@ class WifiModemPoller(
             if (clearAllowed && consecutiveFailures >= CLEAR_AFTER_FAILURES) {
                 clearNetMirror()
             }
+            val nextDelayMs =
+                WifiModemFailureClassifier.nextPollDelayMs(linkStatus, lastPollIntervalMs)
             if (consecutiveFailures == 1 ||
                 consecutiveFailures % 6 == 0 ||
                 linkStatus == WifiModemLinkStatus.AUTH_FAILED
@@ -391,14 +395,14 @@ class WifiModemPoller(
                     "WARN",
                     "Wi‑Fi modem",
                     if (linkStatus == WifiModemLinkStatus.AUTH_FAILED) {
-                        "Ошибка входа (повтор через ${WifiModemFailureClassifier.AUTH_FAILED_BACKOFF_MS / 1000} с): " +
+                        "Ошибка входа (повтор через ${nextDelayMs / 1000} с): " +
                             (e.message ?: e.javaClass.simpleName)
                     } else {
                         "Ошибка опроса: ${e.message ?: e.javaClass.simpleName}"
                     },
                 )
             }
-            return WifiModemFailureClassifier.nextPollDelayMs(linkStatus, lastPollIntervalMs)
+            return nextDelayMs
         } finally {
             unbind()
         }

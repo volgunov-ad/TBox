@@ -68,12 +68,23 @@ class WifiModemFailureClassifierTest {
     }
 
     @Test
-    fun authFailedUsesThirtySecondBackoff() {
+    fun authFailedUsesAtLeastThirtySecondBackoff() {
         assertEquals(
             30_000L,
             WifiModemFailureClassifier.nextPollDelayMs(
                 WifiModemLinkStatus.AUTH_FAILED,
                 normalIntervalMs = 5_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun authFailedDoesNotShortenConfiguredInterval() {
+        assertEquals(
+            60_000L,
+            WifiModemFailureClassifier.nextPollDelayMs(
+                WifiModemLinkStatus.AUTH_FAILED,
+                normalIntervalMs = 60_000L,
             ),
         )
     }

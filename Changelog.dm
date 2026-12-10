@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.23
+1. Модем Wi‑Fi: после wrong-password / `login rejected` пауза до следующего LOGIN **не короче 30 с и не короче** настроенного интервала опроса (раньше фиксированные 30 с ускоряли LOGIN при интервале 60 с).
+2. `versionCode` **10059**.
+
 1.2.22
 1. Модем Wi‑Fi (ZTE/Olax): при wrong-password / `login rejected` пауза **30 с** до следующего LOGIN; повтор LOGIN в том же тике опроса отключён. Успешный вход с пустым паролем (anon/no-auth) — обычный интервал. Huawei HiLink без пароля: без `auth_failed`-backoff.
 2. Модем Wi‑Fi: `runPollLoop` — `currentCoroutineContext().isActive` (сборка после #753).
