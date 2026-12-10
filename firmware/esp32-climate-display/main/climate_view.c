@@ -55,6 +55,8 @@ static const char *s_mode_names[] = {
 };
 
 static lv_obj_t *s_badge = NULL;
+static lv_obj_t *s_hu_clock = NULL;
+static lv_obj_t *s_hu_clock_v = NULL;
 static lv_obj_t *s_temp_left_label = NULL;
 static lv_obj_t *s_temp_right_label = NULL;
 static lv_obj_t *s_info_label = NULL;
@@ -114,6 +116,51 @@ static void set_label(lv_obj_t *label, const char *text)
         return;
     }
     lv_label_set_text(label, text);
+}
+
+static void set_hidden(lv_obj_t *obj, bool hidden)
+{
+    if (obj == NULL) {
+        return;
+    }
+    bool now = lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    if (now == hidden) {
+        return;
+    }
+    if (hidden) {
+        lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+#define HU_CLOCK_STALE_MS 60000u
+
+static void refresh_hu_clock(const climate_state_t *state)
+{
+    bool fresh = false;
+#if defined(ESP_PLATFORM)
+    fresh = state->clock_known && can_map_clock_fresh(HU_CLOCK_STALE_MS);
+#else
+    fresh = state->clock_known;
+#endif
+    if (!fresh) {
+        set_hidden(s_hu_clock, true);
+        set_hidden(s_hu_clock_v, true);
+        return;
+    }
+    char line[32];
+    snprintf(line, sizeof(line), "%02u.%02u.%04u  %02u:%02u:%02u",
+             (unsigned)state->clock_day,
+             (unsigned)state->clock_month,
+             (unsigned)state->clock_year,
+             (unsigned)state->clock_hour,
+             (unsigned)state->clock_minute,
+             (unsigned)state->clock_second);
+    set_label(s_hu_clock, line);
+    set_label(s_hu_clock_v, line);
+    set_hidden(s_hu_clock, false);
+    set_hidden(s_hu_clock_v, false);
 }
 
 static void set_checked(lv_obj_t *btn, bool checked)
@@ -256,6 +303,8 @@ void action_can_log_toggle(lv_event_t *e)
 static void bind_objects(void)
 {
     s_badge = objects.badge;
+    s_hu_clock = objects.hu_clock;
+    s_hu_clock_v = objects.hu_clock_v;
     set_label(objects.fw_version, CLIMATE_FW_VERSION);
     set_label(objects.fw_version_v, CLIMATE_FW_VERSION);
     s_temp_left_label = objects.temp_left;
@@ -713,5 +762,6 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
         badge_online = online;
         badge_online_valid = true;
     }
+    refresh_hu_clock(state);
     refresh_car(state, link);
 }

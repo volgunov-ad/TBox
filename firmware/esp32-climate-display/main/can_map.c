@@ -20,6 +20,8 @@ static const char *TAG = "can_map";
 static uint32_t s_seen_ids[CAN_MAP_SEEN_MAX];
 static size_t s_seen_count = 0;
 static int64_t s_ui_wake_hold_until_us = 0;
+static int64_t s_clock_rx_us = 0;
+static bool s_clock_rx_valid = false;
 
 static uint8_t s_tx_frame[8];
 static int s_tx_remaining;
@@ -30,6 +32,8 @@ typedef struct {
     const uint8_t *data;
     uint8_t dlc;
 } can_map_frame_t;
+
+static bool s_clock_stamp_pending = false;
 
 static bool seen_has(uint32_t id)
 {
@@ -53,7 +57,9 @@ static void mark_seen(uint32_t id)
 static void edit_frame(climate_state_t *state, void *user)
 {
     const can_map_frame_t *frame = user;
-    can_decode_apply(state, frame->id, frame->data, frame->dlc);
+    if (can_decode_apply(state, frame->id, frame->data, frame->dlc)) {
+        s_clock_stamp_pending = true;
+    }
 }
 
 static esp_err_t tx_once(const uint8_t frame[8])
@@ -106,20 +112,34 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
         .data = data,
         .dlc = dlc,
     };
-    /* Climate status/setpoint wake the UI. Vehicle telemetry is applied
-     * quietly — the ui task picks it up on its slow poll. Waking LVGL on
-     * every 0x301/0x560/… frame (even at 1 Hz) does esp_cache_msync while
+    /* Climate status/setpoint wake the UI. Vehicle telemetry (incl. IHU_7
+     * clock) is applied quietly — the ui task picks it up on its slow poll.
+     * Waking LVGL on every 0x301/0x453/… frame does esp_cache_msync while
      * RGB bounce DMA reads PSRAM and the picture shifts. */
     bool wake_ui = (id == CAN_MAP_ID_CLIMATE_SET || id == CAN_MAP_ID_CLIMATE_STATUS);
     if (wake_ui && esp_timer_get_time() < s_ui_wake_hold_until_us) {
         wake_ui = false;
     }
+    s_clock_stamp_pending = false;
     climate_model_edit(edit_frame, &frame, wake_ui);
+    if (s_clock_stamp_pending) {
+        s_clock_rx_us = esp_timer_get_time();
+        s_clock_rx_valid = true;
+    }
 }
 
 void can_map_hold_ui_wakes(uint32_t hold_ms)
 {
     s_ui_wake_hold_until_us = esp_timer_get_time() + ((int64_t)hold_ms * 1000);
+}
+
+bool can_map_clock_fresh(uint32_t max_age_ms)
+{
+    if (!s_clock_rx_valid || max_age_ms == 0) {
+        return false;
+    }
+    int64_t age_us = esp_timer_get_time() - s_clock_rx_us;
+    return age_us >= 0 && age_us <= ((int64_t)max_age_ms * 1000);
 }
 
 bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state)

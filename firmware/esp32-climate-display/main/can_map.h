@@ -14,6 +14,9 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc);
  * RGB bounce stream is still fragile (0.2.15 field: ghosting at CAN приём). */
 void can_map_hold_ui_wakes(uint32_t hold_ms);
 
+/* True while an IHU_7 (0x453) clock frame was decoded within max_age_ms. */
+bool can_map_clock_fresh(uint32_t max_age_ms);
+
 /* Pack one HU-style sparse IHU_5 pulse for `field` and send it three times at
  * 100 ms (same cadence as the stock head unit). Cancels any in-flight pulse. */
 bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state);

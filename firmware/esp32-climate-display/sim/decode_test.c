@@ -319,6 +319,46 @@ int main(void)
         expect_i("delta temp22 b6", f[6], 0);
     }
 
+    /* IHU_7 (0x453) wall clock — vehicle canlog 2026-12: 14 2B 01 10 00 13 86 80. */
+    expect_i("known IHU_7", can_decode_known(0x453), 1);
+    memset(&st, 0, sizeof(st));
+    memset(f, 0, sizeof(f));
+    f[0] = 0x14;
+    f[1] = 0x2B;
+    f[2] = 0x01;
+    f[3] = 0x10;
+    f[5] = 0x13;
+    f[6] = 0x86;
+    f[7] = 0x80;
+    expect_i("ihu7 apply", can_decode_apply(&st, 0x453, f, 8), 1);
+    expect_i("clock known", st.clock_known, 1);
+    expect_i("clock hour", st.clock_hour, 20);
+    expect_i("clock min", st.clock_minute, 43);
+    expect_i("clock sec", st.clock_second, 17);
+    expect_i("clock day", st.clock_day, 9);
+    expect_i("clock month", st.clock_month, 12);
+    expect_i("clock year", st.clock_year, 2026);
+
+    f[3] = 0x20; /* second 18 */
+    expect_i("ihu7 sec18", can_decode_apply(&st, 0x453, f, 8), 1);
+    expect_i("clock sec18", st.clock_second, 18);
+
+    /* Month glue was wrong as Month_0 alone (→9); Month_1 is the high bit. */
+    memset(f, 0, sizeof(f));
+    f[0] = 0;
+    f[1] = 0;
+    f[5] = (1u << 1); /* day=1, month1=0 */
+    f[6] = (4u << 5); /* month0=4 → month=4 */
+    f[7] = (2u << 6); /* year0=2, year1=0 → 2002 */
+    expect_i("ihu7 apr", can_decode_apply(&st, 0x453, f, 8), 1);
+    expect_i("clock apr", st.clock_month, 4);
+    expect_i("clock y2002", st.clock_year, 2002);
+
+    memset(f, 0xFF, sizeof(f)); /* invalid ranges */
+    expect_i("ihu7 bad", can_decode_apply(&st, 0x453, f, 8), 0);
+    expect_i("clock kept", st.clock_known, 1);
+    expect_i("clock kept month", st.clock_month, 4);
+
     if (g_fail != 0) {
         printf("%d FAILED\n", g_fail);
         return 1;
