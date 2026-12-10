@@ -35,7 +35,8 @@ object WifiModemFailureClassifier {
 
     /**
      * Delay before the next poll/login attempt.
-     * Auth-failed uses a longer backoff so repeated LOGIN does not lock the modem.
+     * Auth-failed waits at least [AUTH_FAILED_BACKOFF_MS] so repeated LOGIN does not lock
+     * the modem, but never shorter than the configured poll interval (e.g. 60 s stays 60 s).
      * Successful empty/anonymous login never reaches this path (caller uses OK + normal interval).
      */
     fun nextPollDelayMs(
@@ -44,7 +45,7 @@ object WifiModemFailureClassifier {
         authFailedBackoffMs: Long = AUTH_FAILED_BACKOFF_MS,
     ): Long =
         if (linkStatus == WifiModemLinkStatus.AUTH_FAILED) {
-            authFailedBackoffMs
+            maxOf(authFailedBackoffMs, normalIntervalMs)
         } else {
             normalIntervalMs
         }
