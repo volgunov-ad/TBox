@@ -6,7 +6,8 @@
 
 1.2.22
 1. Модем Wi‑Fi (ZTE/Olax): при wrong-password / `login rejected` пауза **30 с** до следующего LOGIN; повтор LOGIN в том же тике опроса отключён. Успешный вход с пустым паролем (anon/no-auth) — обычный интервал. Huawei HiLink без пароля: без `auth_failed`-backoff.
-2. `versionCode` **10058**.
+2. Модем Wi‑Fi: `runPollLoop` — `currentCoroutineContext().isActive` (сборка после #753).
+3. `versionCode` **10058**.
 
 1.2.21
 1. Эксперименты: произвольная команда CRT (первый байт — cmd, дальше payload) и ответ cmd / cmd+`0x80` на вкладке.
