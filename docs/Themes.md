@@ -212,7 +212,7 @@ drawable/Material Icons. Дисковый кэш темы при этом не �
 
 **Фоны панелей** (цвет / картинка / скругление всей панели) — JSON-поля в `panels[]`; картинки: `files/themes/{cacheKey}/panel_backgrounds/` → `files/panel_backgrounds/` → только цвет. Едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет).
 
-**Фоны заставки** (`screensaverWidget`) — один слот (цвет или картинка, без light/dark) в JSON плитки; картинки: `files/themes/{cacheKey}/screensaver_backgrounds/` → `files/screensaver_backgrounds/` → только цвет. В `.tboxtheme` — `assets/screensaver_backgrounds/`; едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет).
+**Фоны заставки** (`screensaverWidget`) — один слот (цвет или картинка, без light/dark) в JSON плитки; картинки: `files/themes/{cacheKey}/screensaver_backgrounds/` → `files/screensaver_backgrounds/` → только цвет. В `.tboxtheme` — `assets/screensaver_backgrounds/`; едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет). UI-decode overlay идёт через downsample (`decodeFileToOwnedImageBitmap`, как у фонов плиток/панелей). На вкладке «Темы» есть кнопка очистки shared `screensaver_backgrounds/` (как у tile_backgrounds / icons).
 
 При активации темы файлы **не копируются** в общие папки — виджеты читают пути из кэша активной темы.
 

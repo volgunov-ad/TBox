@@ -70,6 +70,47 @@ class ScreensaverWidgetTest {
     }
 
     @Test
+    fun resolve_prefersCustomizedOverDefaultDashboardTile() {
+        val defaultDash = FloatingDashboardWidgetConfig(
+            dataKey = SCREENSAVER_WIDGET_DATA_KEY,
+        )
+        val customMain = FloatingDashboardWidgetConfig(
+            dataKey = SCREENSAVER_WIDGET_DATA_KEY,
+            screensaverClockMode = ScreensaverClockMode.ANALOG,
+            screensaverBgColor = 0xFF112233.toInt(),
+        )
+        val snap = resolveScreensaverDisplaySnapshot(
+            dashboardWidgets = listOf(defaultDash),
+            floatingPanels = emptyList(),
+            mainScreenPanels = listOf(
+                MainScreenPanelConfig(
+                    id = "main-1",
+                    name = "Main",
+                    enabled = true,
+                    widgetsConfig = listOf(customMain),
+                    rows = 1,
+                    cols = 1,
+                    relX = 0f,
+                    relY = 0f,
+                    relWidth = 0.5f,
+                    relHeight = 0.5f,
+                    background = false,
+                    clickAction = false,
+                ),
+            ),
+        )
+        assertEquals(ScreensaverClockMode.ANALOG, snap.clockMode)
+        assertEquals(0xFF112233.toInt(), snap.bgColor)
+    }
+
+    @Test
+    fun onHostDisconnected_clearsShownState() {
+        assertFalse(ScreensaverOverlayController.isShown.value)
+        ScreensaverOverlayController.onHostDisconnected()
+        assertFalse(ScreensaverOverlayController.isShown.value)
+    }
+
+    @Test
     fun normalize_modesAndScale() {
         assertEquals(ScreensaverClockMode.DIGITAL, normalizeScreensaverClockMode(""))
         assertEquals(ScreensaverClockMode.ANALOG, normalizeScreensaverClockMode("analog"))

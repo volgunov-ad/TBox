@@ -3132,6 +3132,10 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         settingsManager.clearSharedTileBackgroundsFolder()
     }
 
+    suspend fun clearSharedScreensaverBackgroundsFolder() {
+        settingsManager.clearSharedScreensaverBackgroundsFolder()
+    }
+
     fun setTileBackgroundImageFromUri(
         panelStorageId: String,
         widgetIndex: Int,

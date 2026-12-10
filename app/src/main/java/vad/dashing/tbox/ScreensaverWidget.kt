@@ -90,7 +90,8 @@ fun screensaverDisplaySnapshotOf(config: FloatingDashboardWidgetConfig): Screens
 fun screensaverDisplaySnapshotDefaults(): ScreensaverDisplaySnapshot = ScreensaverDisplaySnapshot()
 
 /**
- * First screensaver tile across dashboard / floating / main-screen panels, else defaults.
+ * Prefer a customized screensaver tile (non-default display fields) across dashboard →
+ * floating → main-screen panels; else the first screensaver tile; else defaults.
  * Used by automations / External API when no specific tile config is provided.
  */
 fun resolveScreensaverDisplaySnapshot(
@@ -98,17 +99,19 @@ fun resolveScreensaverDisplaySnapshot(
     floatingPanels: List<FloatingDashboardConfig>,
     mainScreenPanels: List<MainScreenPanelConfig>,
 ): ScreensaverDisplaySnapshot {
-    dashboardWidgets.firstOrNull { isScreensaverWidgetDataKey(it.dataKey) }
-        ?.let { return screensaverDisplaySnapshotOf(it) }
-    floatingPanels.forEach { panel ->
-        panel.widgetsConfig.firstOrNull { isScreensaverWidgetDataKey(it.dataKey) }
-            ?.let { return screensaverDisplaySnapshotOf(it) }
+    val candidates = buildList {
+        dashboardWidgets.filter { isScreensaverWidgetDataKey(it.dataKey) }.forEach(::add)
+        floatingPanels.forEach { panel ->
+            panel.widgetsConfig.filter { isScreensaverWidgetDataKey(it.dataKey) }.forEach(::add)
+        }
+        mainScreenPanels.forEach { panel ->
+            panel.widgetsConfig.filter { isScreensaverWidgetDataKey(it.dataKey) }.forEach(::add)
+        }
     }
-    mainScreenPanels.forEach { panel ->
-        panel.widgetsConfig.firstOrNull { isScreensaverWidgetDataKey(it.dataKey) }
-            ?.let { return screensaverDisplaySnapshotOf(it) }
-    }
-    return screensaverDisplaySnapshotDefaults()
+    if (candidates.isEmpty()) return screensaverDisplaySnapshotDefaults()
+    val defaults = screensaverDisplaySnapshotDefaults()
+    val customized = candidates.firstOrNull { screensaverDisplaySnapshotOf(it) != defaults }
+    return screensaverDisplaySnapshotOf(customized ?: candidates.first())
 }
 
 /**
@@ -128,25 +131,36 @@ object ScreensaverActions {
         scope.launch { hideAwait() }
     }
 
-    suspend fun showAwait(context: Context, snapshot: ScreensaverDisplaySnapshot): Boolean {
-        val appContext = context.applicationContext
-        return when (
-            val result = ScreensaverOverlayController.show(appContext, snapshot)
-        ) {
+    suspend fun showAwait(context: Context, snapshot: ScreensaverDisplaySnapshot): Boolean =
+        when (showAwaitResult(context, snapshot)) {
             ScreensaverShowResult.Shown,
             ScreensaverShowResult.AlreadyShown,
             -> true
+            ScreensaverShowResult.AccessibilityUnavailable,
+            ScreensaverShowResult.Failed,
+            -> false
+        }
+
+    suspend fun showAwaitResult(
+        context: Context,
+        snapshot: ScreensaverDisplaySnapshot,
+    ): ScreensaverShowResult {
+        val appContext = context.applicationContext
+        val result = ScreensaverOverlayController.show(appContext, snapshot)
+        when (result) {
+            ScreensaverShowResult.Shown,
+            ScreensaverShowResult.AlreadyShown,
+            -> Unit
             ScreensaverShowResult.AccessibilityUnavailable -> {
                 toast(appContext, R.string.screensaver_a11y_unavailable)
                 TboxRepository.addLog("ERROR", TAG, "accessibility not connected")
-                false
             }
             ScreensaverShowResult.Failed -> {
                 toast(appContext, R.string.screensaver_show_failed)
                 TboxRepository.addLog("ERROR", TAG, "show failed")
-                false
             }
         }
+        return result
     }
 
     suspend fun hideAwait(): Boolean {

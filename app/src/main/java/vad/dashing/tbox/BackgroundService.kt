@@ -7939,6 +7939,7 @@ class BackgroundService : Service() {
             Log.e("Theme Service", "Error during service destruction", e)
         }
 
+        ScreensaverOverlayController.onHostDisconnected()
         if (overlayControllerLazy.isInitialized()) {
             overlayController.onDestroy()
         }

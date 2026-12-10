@@ -42,6 +42,9 @@ internal fun ScreensaverWidgetSettingsSection(
 ) {
     if (!state.isScreensaverWidgetSelected) return
     val context = LocalContext.current
+    val toastImageTooLarge = stringResource(R.string.widget_tile_background_image_too_large)
+    val toastImageInvalid = stringResource(R.string.widget_tile_background_image_invalid)
+    val toastImageCopyFailed = stringResource(R.string.widget_tile_background_image_copy_failed)
     val presetSlots by settingsViewModel.widgetColorPresetSlots.collectAsStateWithLifecycle()
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -56,13 +59,12 @@ internal fun ScreensaverWidgetSettingsSection(
                 SetTileBackgroundImageResult.Success -> {
                     state.screensaverBgImageRelPath = path
                 }
-                else -> {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.screensaver_show_failed),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
+                SetTileBackgroundImageResult.DimensionsTooLarge ->
+                    Toast.makeText(context, toastImageTooLarge, Toast.LENGTH_LONG).show()
+                SetTileBackgroundImageResult.NotImageOrUnreadable ->
+                    Toast.makeText(context, toastImageInvalid, Toast.LENGTH_LONG).show()
+                SetTileBackgroundImageResult.CopyFailed ->
+                    Toast.makeText(context, toastImageCopyFailed, Toast.LENGTH_LONG).show()
             }
         }
     }

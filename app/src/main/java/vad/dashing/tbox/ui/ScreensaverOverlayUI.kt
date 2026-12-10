@@ -1,6 +1,5 @@
 package vad.dashing.tbox.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +34,7 @@ import kotlin.math.sin
 import vad.dashing.tbox.ScreensaverClockMode
 import vad.dashing.tbox.ScreensaverDismissMode
 import vad.dashing.tbox.ScreensaverDisplaySnapshot
+import vad.dashing.tbox.decodeFileToOwnedImageBitmap
 import vad.dashing.tbox.normalizeScreensaverClockSizeScale
 
 @Composable
@@ -177,9 +176,6 @@ private fun AnalogClockFace(
 private fun resolveScreensaverBgBitmap(
     file: File?,
 ): androidx.compose.ui.graphics.ImageBitmap? {
-    if (file == null || !file.isFile || file.length() <= 0L) return null
-    val bitmap = runCatching {
-        BitmapFactory.decodeFile(file.absolutePath)
-    }.getOrNull() ?: return null
-    return bitmap.asImageBitmap()
+    if (file == null) return null
+    return decodeFileToOwnedImageBitmap(file)
 }

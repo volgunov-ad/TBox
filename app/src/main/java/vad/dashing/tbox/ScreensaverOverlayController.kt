@@ -3,6 +3,8 @@ package vad.dashing.tbox
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -52,17 +54,24 @@ object ScreensaverOverlayController {
     @Volatile
     private var activeSnapshot: ScreensaverDisplaySnapshot? = null
 
+    /** True only while the overlay view is still attached to a WindowManager. */
+    private fun isActivelyShown(): Boolean {
+        val view = composeView
+        return shownState.value && view != null && view.isAttachedToWindow
+    }
+
     suspend fun show(context: Context, snapshot: ScreensaverDisplaySnapshot): ScreensaverShowResult {
-        if (shownState.value && composeView != null) {
+        if (isActivelyShown()) {
             return ScreensaverShowResult.AlreadyShown
         }
         val appContext = context.applicationContext
         val a11yWm = ensureAccessibilityWindowManager(appContext)
             ?: return ScreensaverShowResult.AccessibilityUnavailable
         return withContext(Dispatchers.Main.immediate) {
-            if (shownState.value && composeView != null) {
+            if (isActivelyShown()) {
                 return@withContext ScreensaverShowResult.AlreadyShown
             }
+            // Clear zombie state left after a11y death (view gone, flags still "shown").
             hideInternal()
             try {
                 val bgImageFile = withContext(Dispatchers.IO) {
@@ -140,18 +149,32 @@ object ScreensaverOverlayController {
     }
 
     fun hide() {
-        // Fire-and-forget from Compose / UI; hideInternal is main-safe when already on Main.
-        val view = composeView
-        if (view != null && view.handler != null) {
-            view.post { hideInternal() }
-        } else {
-            hideInternal()
-        }
+        // Fire-and-forget from Compose / UI / a11y detach; always hop to main.
+        runOnMain { hideInternal() }
+    }
+
+    /**
+     * Clears controller state when the accessibility WindowManager token dies.
+     * The system may already have removed the view; we must not leave
+     * [isShown]/true` / a stale [composeView] that makes [show] a permanent no-op.
+     */
+    fun onHostDisconnected() {
+        runOnMain { hideInternal() }
     }
 
     suspend fun hideAwait() {
         withContext(Dispatchers.Main.immediate) {
             hideInternal()
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        // Unit tests: Looper.getMainLooper() throws (not mocked) — run inline.
+        val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
+        if (mainLooper == null || Looper.myLooper() == mainLooper) {
+            block()
+        } else {
+            Handler(mainLooper).post(block)
         }
     }
 
