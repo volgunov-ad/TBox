@@ -772,6 +772,8 @@
 | ADB force-stop | `adb_force_stop` | `stringValue`: имя пакета. Выполняет `am force-stop <package>` через localhost ADB с той же семантикой восстановления TCP, что `adb_shell`. Гарантии остановки нет |
 | Домой | `nav_home` | без параметров. `GLOBAL_ACTION_HOME` через службу доступности, тот же путь, что плитка «Домой». Если служба не подключена, действие включает её и ждёт до 3 с. Класс `confirm` |
 | Назад | `nav_back` | без параметров. `GLOBAL_ACTION_BACK`, тот же путь, что плитка «Назад». Класс `confirm` |
+| Заставка — показать | `screensaver_show` | без параметров. Fullscreen `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (настройки с первой такой плитки или дефолты). Повторный show при уже открытой — no-op. Класс `confirm` |
+| Заставка — скрыть | `screensaver_hide` | без параметров. Снимает overlay заставки. Класс `confirm` |
 | Яркость экрана ГУ | `set_hu_screen_brightness` | `intValue`: `1..10` (как Car Settings → Экраны; не HUD/ICM) |
 | Автояркость экрана ГУ | `set_hu_screen_auto_brightness` | `boolValue`: включить/выключить |
 | Короткий Toast | `show_toast` | `stringValue`: непустой текст до 1000 символов |

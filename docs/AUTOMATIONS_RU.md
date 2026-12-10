@@ -598,6 +598,9 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   `GLOBAL_ACTION_HOME` / `GLOBAL_ACTION_BACK` тем же путём, что плитки
   `androidNavHomeWidget` / `androidNavBackWidget` (служба доступности; если она ещё не
   подключена, действие включает её и ждёт до 3 с, службу не выключает);
+- **Заставка** (`screensaver_show` / `screensaver_hide`, класс `confirm`): fullscreen
+  `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (ensure службы доступности
+  при show; повторный show при уже открытой — no-op; hide снимает overlay);
 - HTTP-запрос либо открытие URL;
 - Toast с произвольным текстом;
 - сообщение на экране с текстом и кнопкой «Закрыть» (ждёт закрытия или автозакрытия через N секунд при N>0; на окне показывается обратный отсчёт; нужно разрешение «Поверх других окон» из «Настройки → Разрешения», само по себе не выдаётся);

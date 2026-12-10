@@ -25,6 +25,7 @@ import vad.dashing.tbox.ACC_CRUISE_TARGET_KMH_MIN
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.AUTOMATION_TRIGGER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVG_FUEL_CONSUMPTION_SOURCE_CURRENT_TRIP
 import vad.dashing.tbox.AVG_FUEL_CONSUMPTION_SOURCE_DAILY_TRIP
 import vad.dashing.tbox.AVG_FUEL_CONSUMPTION_SOURCE_MBCAN_VHAL
@@ -268,6 +269,13 @@ internal fun TileBehaviorSettings(
             )
             CamdWindowWidgetSettingsSection(
                 state = state,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            ScreensaverWidgetSettingsSection(
+                state = state,
+                settingsViewModel = settingsViewModel,
+                panelStorageId = tileBackgroundPanelStorageId,
+                widgetIndex = widgetIndex,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
             WidgetButtonBindingSettingsSection(
@@ -944,6 +952,7 @@ internal fun tileHasBehaviorSettings(dataKey: String): Boolean =
         dataKey == HTTP_REQUEST_WIDGET_DATA_KEY ||
         dataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY ||
         dataKey == CAMD_WINDOW_WIDGET_DATA_KEY ||
+        dataKey == SCREENSAVER_WIDGET_DATA_KEY ||
         supportsWidgetButtonBinding(dataKey) ||
         WidgetsRepository.supportsUseMbCanVhal(dataKey) ||
         isAverageFuelConsumptionWidgetDataKey(dataKey) ||

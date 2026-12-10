@@ -190,6 +190,12 @@ object UiIconCatalog {
             R.string.data_title_android_nav_home_widget,
             R.drawable.ic_widget_nav_home,
         )
+        addIcon(
+            "dashboard.system.screensaver",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_screensaver_widget,
+            R.drawable.ic_widget_screensaver,
+        )
         addIcon("dashboard.vehicle.avh", UiIconCategory.VEHICLE, R.string.data_title_avh_widget, R.drawable.ic_widget_avh)
         addIcon("dashboard.vehicle.hdc", UiIconCategory.VEHICLE, R.string.data_title_hdc_widget, R.drawable.ic_widget_hdc)
         addIcon(

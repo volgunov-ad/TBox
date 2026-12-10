@@ -53,6 +53,7 @@ import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.EMPTY_TILE_WIDGET_DATA_KEY
 import vad.dashing.tbox.EspRelayWidgetMode
 import vad.dashing.tbox.esp.ESP_BLE_RELAY_UNSET_VALUE_KEY
@@ -1380,6 +1381,22 @@ fun DashboardWidgetRenderer(
             DashboardAndroidNavWidgetItem(
                 iconRes = R.drawable.ic_widget_nav_home,
                 defaultTitleRes = R.string.data_title_android_nav_home_widget,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
+            )
+        }
+
+        SCREENSAVER_WIDGET_DATA_KEY -> {
+            DashboardAndroidNavWidgetItem(
+                iconRes = R.drawable.ic_widget_screensaver,
+                defaultTitleRes = R.string.data_title_screensaver_widget,
                 onClick = onClick,
                 onLongClick = onLongClick,
                 elevation = elevation,

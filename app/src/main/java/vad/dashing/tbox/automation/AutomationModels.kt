@@ -1124,7 +1124,18 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      * Android soft-nav Back (`GLOBAL_ACTION_BACK`).
      * Same accessibility path as the `androidNavBackWidget` tile. No parameters.
      */
-    NAV_BACK("nav_back");
+    NAV_BACK("nav_back"),
+    /**
+     * Show the screensaver overlay (`TYPE_ACCESSIBILITY_OVERLAY`).
+     * Mirrors the `screensaverWidget` tile / [vad.dashing.tbox.ScreensaverActions.showAwait];
+     * no-op if already shown. No parameters.
+     */
+    SCREENSAVER_SHOW("screensaver_show"),
+    /**
+     * Hide the screensaver overlay if it is shown.
+     * Mirrors [vad.dashing.tbox.ScreensaverActions.hideAwait]. No parameters.
+     */
+    SCREENSAVER_HIDE("screensaver_hide");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =

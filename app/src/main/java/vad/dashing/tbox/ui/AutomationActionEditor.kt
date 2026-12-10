@@ -1348,6 +1348,18 @@ private fun BuiltinActionFields(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        AutomationBuiltinActionType.SCREENSAVER_SHOW,
+        AutomationBuiltinActionType.SCREENSAVER_HIDE,
+        -> Text(
+            text = ruEn(
+                "Заставка — полноэкранный overlay через службу доступности (TYPE_ACCESSIBILITY_OVERLAY). Показать берёт настройки с первой плитки «Заставка» (или дефолты); повторный показ при уже открытой — без действия. Параметров нет.",
+                "Screensaver — fullscreen overlay via the accessibility service (TYPE_ACCESSIBILITY_OVERLAY). Show uses the first Screensaver tile settings (or defaults); show again while already up is a no-op. No parameters.",
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         AutomationBuiltinActionType.CAMD_RECORDER_SOS -> Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1877,6 +1889,8 @@ internal fun builtinActionLabel(type: AutomationBuiltinActionType): String = whe
     AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC -> ruEn("DCL: переключить Умный ACC", "DCL: toggle Smart ACC")
     AutomationBuiltinActionType.NAV_HOME -> ruEn("Домой", "Home")
     AutomationBuiltinActionType.NAV_BACK -> ruEn("Назад", "Back")
+    AutomationBuiltinActionType.SCREENSAVER_SHOW -> ruEn("Заставка — показать", "Screensaver — show")
+    AutomationBuiltinActionType.SCREENSAVER_HIDE -> ruEn("Заставка — скрыть", "Screensaver — hide")
 }
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> {

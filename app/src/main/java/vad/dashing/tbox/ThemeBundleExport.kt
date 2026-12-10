@@ -35,6 +35,7 @@ object ThemeBundleExport {
     private const val ASSETS_UI_ICONS_DIR = "assets/ui_icons/"
     private const val ASSETS_TILE_BG_DIR = "assets/tile_backgrounds/"
     private const val ASSETS_PANEL_BG_DIR = "assets/panel_backgrounds/"
+    private const val ASSETS_SCREENSAVER_BG_DIR = "assets/screensaver_backgrounds/"
     const val THEME_WALLPAPER_IMPORT_DIR = "themes/imported_wallpaper"
 
     data class ThemeExtractResult(
@@ -54,6 +55,7 @@ object ThemeBundleExport {
         val uiIcons: Map<String, ByteArray> = emptyMap(),
         val tileBackgrounds: Map<String, ByteArray>,
         val panelBackgrounds: Map<String, ByteArray> = emptyMap(),
+        val screensaverBackgrounds: Map<String, ByteArray> = emptyMap(),
         val lightWallpapers: Map<String, ByteArray>,
         val darkWallpapers: Map<String, ByteArray>,
     )
@@ -80,6 +82,7 @@ object ThemeBundleExport {
                 uiIcons = state.uiIcons,
                 tileBackgrounds = state.tileBackgrounds,
                 panelBackgrounds = state.panelBackgrounds,
+                screensaverBackgrounds = state.screensaverBackgrounds,
                 lightWallpapers = state.lightWallpapers,
                 darkWallpapers = state.darkWallpapers,
             )
@@ -116,6 +119,7 @@ object ThemeBundleExport {
         val uiIcons: MutableMap<String, ByteArray> = linkedMapOf(),
         val tileBackgrounds: MutableMap<String, ByteArray> = linkedMapOf(),
         val panelBackgrounds: MutableMap<String, ByteArray> = linkedMapOf(),
+        val screensaverBackgrounds: MutableMap<String, ByteArray> = linkedMapOf(),
         val lightWallpapers: MutableMap<String, ByteArray> = linkedMapOf(),
         val darkWallpapers: MutableMap<String, ByteArray> = linkedMapOf(),
         var totalBytes: Long = 0L,
@@ -178,6 +182,15 @@ object ThemeBundleExport {
             }
             return
         }
+        zipAssetSuffix(normalized, ASSETS_SCREENSAVER_BG_DIR)?.let { rel ->
+            if (ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(
+                    "${ScreensaverBackgroundImageStorage.DIR_NAME}/$rel"
+                )
+            ) {
+                state.screensaverBackgrounds[rel] = state.readEntry(zis)
+            }
+            return
+        }
         zipAssetSuffix(normalized, ASSETS_WALLPAPER_LIGHT_DIR)?.let { filename ->
             state.lightWallpapers[filename] = state.readEntry(zis)
             return
@@ -231,6 +244,7 @@ object ThemeBundleExport {
                 ThemeApplyTarget.FLOATING_PANELS in applyTargets
             ) {
                 addPanelBackgroundsToZip(context, settingsManager, sections, zos)
+                addScreensaverBackgroundsToZip(context, settingsManager, sections, zos)
             }
             if (ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS in applyTargets) {
                 addWallpaperFoldersToZip(context, settingsManager, zos)
@@ -530,6 +544,36 @@ object ThemeBundleExport {
             if (!file.isFile) return@forEach
             val zipRel = relPath.removePrefix("${PanelBackgroundImageStorage.DIR_NAME}/")
             putFileEntry(zos, "$ASSETS_PANEL_BG_DIR$zipRel", file)
+        }
+    }
+
+    private suspend fun addScreensaverBackgroundsToZip(
+        context: Context,
+        settingsManager: SettingsManager,
+        sections: Set<ThemeSection>,
+        zos: ZipOutputStream,
+    ) {
+        val relPaths = linkedSetOf<String>()
+        if (ThemeSection.MAIN_SCREEN in sections) {
+            settingsManager.mainScreenDashboardsFlow.first().forEach { panel ->
+                relPaths.addAll(ThemeLayoutExport.collectScreensaverBackgroundPaths(panel.widgetsConfig))
+            }
+        }
+        if (ThemeSection.FLOATING_PANELS in sections) {
+            settingsManager.floatingDashboardsFlow.first().forEach { panel ->
+                relPaths.addAll(ThemeLayoutExport.collectScreensaverBackgroundPaths(panel.widgetsConfig))
+            }
+        }
+        val lookup = settingsManager.launcherAppIconLookup()
+        relPaths.forEach { relPath ->
+            val file = ScreensaverBackgroundImageStorage.resolveFile(
+                context.filesDir,
+                relPath,
+                lookup,
+            ) ?: return@forEach
+            if (!file.isFile) return@forEach
+            val zipRel = relPath.removePrefix("${ScreensaverBackgroundImageStorage.DIR_NAME}/")
+            putFileEntry(zos, "$ASSETS_SCREENSAVER_BG_DIR$zipRel", file)
         }
     }
 
