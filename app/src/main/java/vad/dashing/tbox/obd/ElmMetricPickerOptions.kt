@@ -87,22 +87,19 @@ object ElmMetricPickerOptions {
 
     /**
      * Filter picker rows. Empty / blank [query] returns the full list; otherwise
-     * every query word must match label / group / keywords / id
-     * ([AutomationPickerSearch]).
+     * every query word must match label / group / keywords / id.
+     * Delegates to [AutomationPickerSearch.filterItems] — the same path the
+     * searchable dialog uses for ELM (no separate UI filter logic).
      */
     fun filter(
         rows: List<ElmMetricPickerRow>,
         query: String,
-    ): List<ElmMetricPickerRow> {
-        if (AutomationPickerSearch.normalize(query).isEmpty()) return rows
-        return rows.filter { row ->
-            AutomationPickerSearch.matches(
-                query = query,
-                label = row.label,
-                groupLabel = row.group,
-                keywords = row.keywords,
-                storageKey = row.id,
-            )
-        }
-    }
+    ): List<ElmMetricPickerRow> = AutomationPickerSearch.filterItems(
+        items = rows,
+        query = query,
+        label = { it.label },
+        groupLabel = { it.group },
+        keywords = { it.keywords },
+        storageKey = { it.id },
+    )
 }

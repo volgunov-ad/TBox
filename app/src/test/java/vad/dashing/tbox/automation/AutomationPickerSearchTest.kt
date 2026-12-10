@@ -132,6 +132,22 @@ class AutomationPickerSearchTest {
     }
 
     @Test
+    fun filterItems_emptyQuery_returnsFullListInOrder() {
+        val items = listOf("a", "b", "c")
+        assertEquals(items, AutomationPickerSearch.filterItems(items, "", label = { it }))
+        assertEquals(items, AutomationPickerSearch.filterItems(items, "  ", label = { it }))
+    }
+
+    @Test
+    fun filterItems_keepsOnlyMatchingLabels() {
+        val items = listOf("Обогрев руля", "Печка", "Климат")
+        assertEquals(
+            listOf("Обогрев руля"),
+            AutomationPickerSearch.filterItems(items, "руль", label = { it }),
+        )
+    }
+
+    @Test
     fun matchesNameOrDescription_searchesBothFields() {
         assertTrue(
             AutomationPickerSearch.matchesNameOrDescription(

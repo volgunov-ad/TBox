@@ -1426,6 +1426,18 @@ internal fun AutomationElmMetricPicker(
     }
     val selected = ElmMetricCatalog.fromId(elmPidId)?.id
         ?: options.firstOrNull()?.value.orEmpty()
+    // Dialog filter must go through ElmMetricPickerOptions.filter (same as JVM tests).
+    val elmFilter = remember(rows) {
+        { query: String, opts: List<AutomationPickerOption<String>> ->
+            val byId = rows.associateBy { it.id }
+            val filteredRows = ElmMetricPickerOptions.filter(
+                rows = opts.mapNotNull { byId[it.value] },
+                query = query,
+            )
+            val order = filteredRows.withIndex().associate { (i, row) -> row.id to i }
+            opts.filter { it.value in order }.sortedBy { order.getValue(it.value) }
+        }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         AutomationSearchablePickerField(
             label = label,
@@ -1436,6 +1448,7 @@ internal fun AutomationElmMetricPicker(
             enabled = enabled,
             dialogTitle = dialogTitle,
             modifier = Modifier.fillMaxWidth(),
+            filterOptions = elmFilter,
         )
         if (description.isNotEmpty()) {
             Text(
