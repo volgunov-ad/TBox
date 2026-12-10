@@ -22,10 +22,15 @@
 Changelog для version.json берётся из Changelog.dm (секция текущей versionName),
 если не передан --changelog. Markdown (**жирный**, `код`, *курсив*) снимается.
 
-Gradle запускается с -Dorg.gradle.jvmargs="-Xmx8192m -Dfile.encoding=UTF-8"
-(переопределяет 2 GiB из gradle.properties: R8 и lintVital в AGP 8.11
-работают внутри демона и на 4 GiB падают с Java heap space;
-можно изменить через --gradle-jvm-args или отключить пустой строкой).
+Gradle запускается с повышенным heap для обоих демонов:
+  -Dorg.gradle.jvmargs="-Xmx8192m -Dfile.encoding=UTF-8"
+  -Dkotlin.daemon.jvmargs="-Xmx8192m"
+(переопределяет gradle.properties: R8/lintVital живут в демоне Gradle и
+падают с Java heap space на меньшем heap; Kotlin compile отдельно OOM'ится
+в kotlin daemon — оба аргумента нужны. Перед сборкой вызывается
+./gradlew --stop, чтобы не переиспользовать stale daemon со старым -Xmx.
+Можно изменить через --gradle-jvm-args / --kotlin-daemon-jvm-args
+или отключить пустой строкой.)
 
 Запуск из корня репозитория:
   python tools/build_ota_release.py
@@ -55,6 +60,7 @@ from pathlib import Path
 
 DEFAULT_OUTPUT_BASE = Path(r"C:\Users\volgu\AndroidStudioProjects\TBM")
 DEFAULT_GRADLE_JVM_ARGS = "-Xmx8192m -Dfile.encoding=UTF-8"
+DEFAULT_KOTLIN_DAEMON_JVM_ARGS = "-Xmx8192m"
 GRADLE_FILE = Path("app/build.gradle.kts")
 DEFAULT_MAPPING_DIR = Path("release-mapping")
 CHANGELOG_FILE = Path("Changelog.dm")
@@ -202,11 +208,29 @@ def gradle_tasks_for(build_type: str, flavors: tuple[str, ...]) -> tuple[str, ..
     )
 
 
-def run_gradle(project_dir: Path, tasks: tuple[str, ...], jvm_args: str) -> None:
+def stop_gradle_daemons(project_dir: Path) -> None:
+    """Drop stale Gradle/Kotlin daemons so new -Xmx values take effect."""
     wrapper = gradle_wrapper(project_dir)
+    command = [str(wrapper), "--stop"]
+    print(f"Running: {' '.join(command)}")
+    subprocess.run(command, cwd=project_dir, check=False)
+
+
+def run_gradle(
+    project_dir: Path,
+    tasks: tuple[str, ...],
+    jvm_args: str,
+    kotlin_daemon_jvm_args: str = DEFAULT_KOTLIN_DAEMON_JVM_ARGS,
+) -> None:
+    wrapper = gradle_wrapper(project_dir)
+    if jvm_args or kotlin_daemon_jvm_args:
+        # Custom heaps only apply to newly started daemons.
+        stop_gradle_daemons(project_dir)
     command = [str(wrapper)]
     if jvm_args:
         command.append(f"-Dorg.gradle.jvmargs={jvm_args}")
+    if kotlin_daemon_jvm_args:
+        command.append(f"-Dkotlin.daemon.jvmargs={kotlin_daemon_jvm_args}")
     command.extend(tasks)
     print(f"Running: {' '.join(command)}")
     subprocess.run(command, cwd=project_dir, check=True)
@@ -482,6 +506,15 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--kotlin-daemon-jvm-args",
+        default=DEFAULT_KOTLIN_DAEMON_JVM_ARGS,
+        help=(
+            "Аргументы JVM Kotlin daemon (-Dkotlin.daemon.jvmargs); пустая строка — "
+            "использовать gradle.properties. По умолчанию: "
+            f'"{DEFAULT_KOTLIN_DAEMON_JVM_ARGS}" (защита от OOM на compile*Kotlin)'
+        ),
+    )
+    parser.add_argument(
         "--skip-build",
         action="store_true",
         help="Не запускать Gradle, использовать уже собранные APK",
@@ -518,6 +551,7 @@ def main() -> int:
                 root,
                 gradle_tasks_for(channel.build_type, flavors),
                 args.gradle_jvm_args,
+                args.kotlin_daemon_jvm_args,
             )
         else:
             print("Пропуск сборки (--skip-build)")
