@@ -102,4 +102,32 @@ object ElmMetricPickerOptions {
         keywords = { it.keywords },
         storageKey = { it.id },
     )
+
+    /**
+     * Closed-field selected id for the searchable ELM picker.
+     *
+     * Before Jetour assets load, [ElmMetricCatalog.fromId] is null for `uds:…`
+     * while state already holds that id. Do **not** fall back to the first Mode 01
+     * option (that briefly flashed the wrong label). Hold [elmPidId] until
+     * [resolvedId] is non-null after [ElmMetricCatalog.ensureLoaded].
+     */
+    fun closedFieldSelectedId(
+        elmPidId: String,
+        resolvedId: String?,
+        firstOptionId: String,
+    ): String {
+        if (resolvedId != null) return resolvedId
+        val key = elmPidId.trim()
+        if (key.isNotEmpty()) return key
+        return firstOptionId
+    }
+
+    /**
+     * Closed-field display label. Prefer the option label when the id is in the
+     * loaded list; otherwise show [selectedId] (held UDS id before asset load).
+     */
+    fun closedFieldLabel(
+        selectedId: String,
+        optionLabel: String?,
+    ): String = optionLabel?.takeIf { it.isNotBlank() } ?: selectedId
 }

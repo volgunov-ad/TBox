@@ -1424,8 +1424,12 @@ internal fun AutomationElmMetricPicker(
             )
         }
     }
-    val selected = ElmMetricCatalog.fromId(elmPidId)?.id
-        ?: options.firstOrNull()?.value.orEmpty()
+    val resolved = ElmMetricCatalog.fromId(elmPidId)
+    val selected = ElmMetricPickerOptions.closedFieldSelectedId(
+        elmPidId = elmPidId,
+        resolvedId = resolved?.id,
+        firstOptionId = options.firstOrNull()?.value.orEmpty(),
+    )
     // Dialog filter must go through ElmMetricPickerOptions.filter (same as JVM tests).
     val elmFilter = remember(rows) {
         { query: String, opts: List<AutomationPickerOption<String>> ->
@@ -1443,7 +1447,12 @@ internal fun AutomationElmMetricPicker(
             label = label,
             value = selected,
             options = options,
-            optionLabel = { id -> options.firstOrNull { it.value == id }?.label ?: id },
+            optionLabel = { id ->
+                ElmMetricPickerOptions.closedFieldLabel(
+                    selectedId = id,
+                    optionLabel = options.firstOrNull { it.value == id }?.label,
+                )
+            },
             onValueChange = onValueChange,
             enabled = enabled,
             dialogTitle = dialogTitle,

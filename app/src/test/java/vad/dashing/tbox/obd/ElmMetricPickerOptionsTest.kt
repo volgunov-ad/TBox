@@ -82,6 +82,67 @@ class ElmMetricPickerOptionsTest {
         ElmMetricCatalog.resetForTests()
     }
 
+    @Test
+    fun closedFieldSelectedId_holdsUdsBeforeCatalogResolve() {
+        val uds = "uds:7E0:220108"
+        assertEquals(
+            uds,
+            ElmMetricPickerOptions.closedFieldSelectedId(
+                elmPidId = uds,
+                resolvedId = null,
+                firstOptionId = "rpm",
+            ),
+        )
+        assertEquals(
+            uds,
+            ElmMetricPickerOptions.closedFieldSelectedId(
+                elmPidId = "  $uds  ",
+                resolvedId = null,
+                firstOptionId = "rpm",
+            ),
+        )
+    }
+
+    @Test
+    fun closedFieldSelectedId_usesResolvedWhenPresent() {
+        assertEquals(
+            "uds:7E0:220108",
+            ElmMetricPickerOptions.closedFieldSelectedId(
+                elmPidId = "uds:7E0:220108",
+                resolvedId = "uds:7E0:220108",
+                firstOptionId = "rpm",
+            ),
+        )
+    }
+
+    @Test
+    fun closedFieldSelectedId_blankFallsBackToFirstOption() {
+        assertEquals(
+            "rpm",
+            ElmMetricPickerOptions.closedFieldSelectedId(
+                elmPidId = "  ",
+                resolvedId = null,
+                firstOptionId = "rpm",
+            ),
+        )
+    }
+
+    @Test
+    fun closedFieldLabel_prefersOptionElseHoldsId() {
+        assertEquals(
+            "Engine Speed",
+            ElmMetricPickerOptions.closedFieldLabel("uds:7E0:220108", "Engine Speed"),
+        )
+        assertEquals(
+            "uds:7E0:220108",
+            ElmMetricPickerOptions.closedFieldLabel("uds:7E0:220108", null),
+        )
+        assertEquals(
+            "uds:7E0:220108",
+            ElmMetricPickerOptions.closedFieldLabel("uds:7E0:220108", "  "),
+        )
+    }
+
     private fun sampleRows(): List<ElmMetricPickerRow> = listOf(
         ElmMetricPickerRow(
             id = "rpm",
