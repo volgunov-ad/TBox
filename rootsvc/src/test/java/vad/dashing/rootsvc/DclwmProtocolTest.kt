@@ -50,7 +50,7 @@ class DclwmProtocolTest {
 
     @Test
     fun helloExposesVdDiagnosticsAndCaps() {
-        assertEquals("1.1.0", RootSvcProtocol.SERVER_VERSION)
+        assertEquals("1.1.2", RootSvcProtocol.SERVER_VERSION)
         assertEquals("dclwmProtocolVersion", RootSvcProtocol.HELLO_DCLWM_PROTOCOL_VERSION)
         assertEquals("vdBinderVersion", RootSvcProtocol.HELLO_VD_BINDER_VERSION)
         assertEquals("vdMultiClient", RootSvcProtocol.HELLO_VD_MULTI_CLIENT)
