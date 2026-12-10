@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import vad.dashing.tbox.R
 import vad.dashing.tbox.automation.AutomationPickerSearch
 import vad.dashing.tbox.automation.AutomationSignalCatalog
 import vad.dashing.tbox.automation.AutomationSignalId
@@ -285,7 +287,7 @@ internal fun <T> AutomationSearchablePickerDialog(
                     onValueChange = { query = it },
                     placeholder = {
                         Text(
-                            text = ruEn("Поиск…", "Searching…"),
+                            text = stringResource(R.string.searchable_picker_search),
                             style = MaterialTheme.typography.tboxBody,
                         )
                     },

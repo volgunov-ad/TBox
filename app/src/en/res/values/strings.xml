@@ -198,6 +198,8 @@
     <string name="automations_error_title">Error</string>
     <string name="automations_search_label">Search by name, description, triggers, and actions</string>
     <string name="automations_search_empty">Nothing found</string>
+    <!-- Shared chrome for AutomationSearchablePickerDialog (actions, signals, ELM, …). -->
+    <string name="searchable_picker_search">Search</string>
     <string name="automations_last_run_log">Last run log</string>
     <string name="automations_last_run_empty">There have been no run attempts after a trigger fired yet.</string>
     <string name="automations_editor_form">Form</string>

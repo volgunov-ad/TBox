@@ -198,6 +198,8 @@
     <string name="automations_error_title">Ошибка</string>
     <string name="automations_search_label">Поиск по названию, описанию, триггерам и действиям</string>
     <string name="automations_search_empty">Ничего не найдено</string>
+    <!-- Shared chrome for AutomationSearchablePickerDialog (actions, signals, ELM, …). -->
+    <string name="searchable_picker_search">Поиск</string>
     <string name="automations_last_run_log">Лог последнего запуска</string>
     <string name="automations_last_run_empty">После срабатывания триггера ещё не было попыток запуска.</string>
     <string name="automations_editor_form">Форма</string>
