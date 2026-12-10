@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.16
+1. Заставка: при remount / z-order sync / новом `addView` плавающих панелей на том же `TYPE_ACCESSIBILITY_OVERLAY` снова поднимается поверх панелей (`ensureOnTop`).
+2. `versionCode` **10052**.
+
 1.2.15
 1. Плитка **«Заставка»** (`screensaverWidget`): fullscreen `TYPE_ACCESSIBILITY_OVERLAY`, один фон (цвет/картинка), часы digital XOR analog `HH:MM`, dismiss single/double/long-press; `screensaver_show` / `screensaver_hide` в автоматизациях и External API (`catalogVersion` **22**); картинки фона в `.tboxtheme`.
 2. `versionCode` **10051**.
