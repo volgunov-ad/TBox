@@ -2,7 +2,6 @@ package vad.dashing.tbox.automation
 
 import vad.dashing.tbox.ruEn
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.CancellationException
@@ -1234,14 +1233,8 @@ class AutomationActionExecutor(
         }
     }
 
-    private fun bringMainActivityToFront(): Boolean = runCatching {
-        val intent = MainActivityIntentHelper.createBringToFrontIntent(appContext)
-        if (appContext !is Activity) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        appContext.startActivity(intent)
-        true
-    }.getOrDefault(false)
+    private fun bringMainActivityToFront(): Boolean =
+        MainActivityIntentHelper.bringToFront(appContext)
 
     private suspend fun awaitAfterWindowModeExit(action: () -> Boolean): Boolean =
         windowActionMutex.withLock {

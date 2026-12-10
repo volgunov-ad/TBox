@@ -209,7 +209,7 @@ fun launchApp(
 
 Если в VD-режиме уже открыт split, повторный `launchApp` с режимом `app_area` для любого из двух видимых пакетов **сохраняет split** и не переводит приложение в одиночный режим. В ответе: `status = "ok"`, `ignored = true`, `reason = "already_in_split"`, `screenMode = "split"`. Это не ошибка — Monitor / Store трактуют как успешный no-op (безопасно из `onResume` / `onNewIntent`); `DclLaunchResult.success` также истинен при `ignored`+`already_in_split` с нестандартным non-error `status` (защита от будущего ответа DCL), но **не** при явном `status=error`. Явные `full_width` / `fullscreen` и запуск **другого** пакета выполняются как обычно.
 
-Клиент Monitor дополнительно **не** шлёт повторный `launchApp` для Main, если DCL уже хостит пакет в любом non-home layout (`single` / `full_width` / `fullscreen` / `split`), задача уже на VD (`displayId≠0`), freeform/multi-window или DCL-referrer — **лаунчер побеждает** (dock `FULL_WIDTH` не перетирается сохранённым Main `app_area`). При `home`/пустом mode устаревшие left/right **не** считаются авторитетными; keep-split на живом VD по-прежнему через ответ `ignored`/`already_in_split`.
+Клиент Monitor: `MainActivity` **не** шлёт `launchApp` сам на себя (ни cold redirect, ни `onNewIntent` re-apply). Режим Main через DCL задаётся только из `MainActivityIntentHelper` (виджеты / boot / broadcast). Keep-split на живом VD — через ответ `ignored`/`already_in_split` при повторном `launchApp(app_area)` для сторонних пакетов / IntentHelper.
 
 ---
 
