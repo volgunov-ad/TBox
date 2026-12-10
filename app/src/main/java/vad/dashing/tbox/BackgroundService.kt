@@ -56,6 +56,7 @@ import vad.dashing.tbox.esp.PhoneUsbEvent
 import vad.dashing.tbox.phoneble.PhoneDirectServer
 import vad.dashing.tbox.esp.AndroidLocationSource
 import vad.dashing.tbox.esp.LocationSource
+import vad.dashing.tbox.wifimodem.MdcModemPath
 import vad.dashing.tbox.wifimodem.MdcSilenceClear
 import vad.dashing.tbox.wifimodem.ModemConnectionCheck
 import vad.dashing.tbox.wifimodem.ModemStatusCodes
@@ -3136,6 +3137,18 @@ class BackgroundService : Service() {
     private fun isWifiModemNetSource(): Boolean =
         ::modemSource.isInitialized && modemSource.value == ModemSource.WIFI_HTTP
 
+    /**
+     * MDC cannot answer net/APN / AT while STOP/SUSPEND is configured or confirmed
+     * (audit H4: TBOX modem source + autoStop/Suspend MDC).
+     */
+    private fun isMdcModemPathUnavailable(): Boolean =
+        MdcModemPath.isUnavailable(
+            mdcStopped = TboxRepository.tboxMdcStoped.value,
+            mdcSuspended = TboxRepository.tboxMdcSuspended.value,
+            autoStopMdc = ::autoStopTboxMdc.isInitialized && autoStopTboxMdc.value,
+            autoSuspendMdc = ::autoSuspendTboxMdc.isInitialized && autoSuspendTboxMdc.value,
+        )
+
     private fun applyModemDataSource() {
         if (!::modemSource.isInitialized) return
         modemPollIntervalMs()
@@ -3167,6 +3180,11 @@ class BackgroundService : Service() {
                 delay(2000)
                 Log.d("Net Updater", "Start updating network state")
                 while (isActive) {
+                    if (isMdcModemPathUnavailable()) {
+                        // Hold last sinks; do not poll or silence-clear while MDC is down.
+                        delay(modemPollIntervalMs())
+                        continue
+                    }
                     TboxRepository.addLog("DEBUG", "MDC send", "Update network")
                     sendTboxMessage(
                         MDC_CODE,
@@ -3180,6 +3198,7 @@ class BackgroundService : Service() {
                         MdcSilenceClear.shouldClear(
                             missCount = netUpdateCount,
                             armed = netSilenceClearArmed,
+                            mdcAvailable = true,
                         )
                     ) {
                         TboxRepository.updateNetState(NetState())
@@ -3216,6 +3235,10 @@ class BackgroundService : Service() {
                             delay(1000)
                             continue
                         }
+                        if (isMdcModemPathUnavailable()) {
+                            delay(modemPollIntervalMs())
+                            continue
+                        }
                         TboxRepository.addLog("DEBUG", "MDC send", "Update APN1")
                         sendTboxMessage(
                             MDC_CODE,
@@ -3228,6 +3251,7 @@ class BackgroundService : Service() {
                             MdcSilenceClear.shouldClear(
                                 missCount = apn1UpdateCount,
                                 armed = apn1SilenceClearArmed,
+                                mdcAvailable = true,
                             )
                         ) {
                             TboxRepository.updateAPNState(APNState())
@@ -3245,6 +3269,7 @@ class BackgroundService : Service() {
                             MdcSilenceClear.shouldClear(
                                 missCount = apn2UpdateCount,
                                 armed = apn2SilenceClearArmed,
+                                mdcAvailable = true,
                             )
                         ) {
                             TboxRepository.updateAPN2State(APNState())
@@ -3316,6 +3341,16 @@ class BackgroundService : Service() {
                     }
                     when (source) {
                         ModemSource.TBOX -> {
+                            if (isMdcModemPathUnavailable()) {
+                                // AT CFUN restart goes through MDC; useless while STOP/SUSPEND.
+                                TboxRepository.addLog(
+                                    "WARN",
+                                    "Net connection checker",
+                                    "No network connection, but MDC is STOP/SUSPEND — skip modem restart",
+                                )
+                                modemCheckTimeout = 60000
+                                continue
+                            }
                             TboxRepository.addLog(
                                 "WARN",
                                 "Net connection checker",

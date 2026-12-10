@@ -933,9 +933,9 @@
     <string name="settings_auto_stop_app_title">Автоматическая отправка команды STOP приложению APP в TBox</string>
     <string name="settings_auto_stop_app_desc">Полное отключение приложения APP позволяет избежать периодической перезагрузки TBox и переподключения модема. После включения опции может произойти однократная перезагрузка TBox на TBox HW 0.0.5. На TBox HW 0.0.1, 0.0.4 включение этой опции без опции SUSPEND SWD приведет  к непрерывным перезагрузкам</string>
     <string name="settings_auto_suspend_mdc_title">Автоматическая отправка команды SUSPEND приложению MDC в TBox</string>
-    <string name="settings_auto_suspend_mdc_desc">Не рекомендуется включать данную опцию, если в TBox установлена SIM карта</string>
+    <string name="settings_auto_suspend_mdc_desc">Не рекомендуется при SIM в TBox. При источнике модема «TBox» MDC не отвечает на опрос сети/APN — данные модема не обновляются (и не обнуляются из‑за тишины)</string>
     <string name="settings_auto_stop_mdc_title">Автоматическая отправка команды STOP приложению MDC в TBox</string>
-    <string name="settings_auto_stop_mdc_desc">Не рекомендуется включать данную опцию, если в TBox установлена SIM карта</string>
+    <string name="settings_auto_stop_mdc_desc">Не рекомендуется при SIM в TBox. При источнике модема «TBox» MDC не отвечает на опрос сети/APN — данные модема не обновляются (и не обнуляются из‑за тишины); авто-рестарт модема через AT недоступен</string>
     <string name="settings_auto_suspend_swd_title">Автоматическая отправка команды SUSPEND приложению SWD в TBox</string>
     <string name="settings_auto_suspend_loc_title">Автоматическая отправка команды SUSPEND приложению LOC в TBox</string>
     <string name="settings_auto_suspend_loc_desc">При активной подмене координат приостанавливает штатное LOC в TBox, чтобы не дублировать поток геопозиции</string>

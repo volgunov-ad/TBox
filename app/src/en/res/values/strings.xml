@@ -930,9 +930,9 @@
     <string name="settings_auto_stop_app_title">Automatically send STOP command to APP on TBox</string>
     <string name="settings_auto_stop_app_desc">Stopping APP helps avoid periodic TBox reboots and modem reconnects. After enabling, one-time TBox reboot may happen on TBox HW 0.0.5. On TBox HW 0.0.1, 0.0.4 enabling this option without the SUSPEND SWD option will result in continuous reboots</string>
     <string name="settings_auto_suspend_mdc_title">Automatically send SUSPEND command to MDC on TBox</string>
-    <string name="settings_auto_suspend_mdc_desc">Not recommended if SIM card is installed in TBox</string>
+    <string name="settings_auto_suspend_mdc_desc">Not recommended with a SIM in TBox. With modem source «TBox», MDC will not answer net/APN polls — modem data stops updating (and is not cleared by silence)</string>
     <string name="settings_auto_stop_mdc_title">Automatically send STOP command to MDC on TBox</string>
-    <string name="settings_auto_stop_mdc_desc">Not recommended if SIM card is installed in TBox</string>
+    <string name="settings_auto_stop_mdc_desc">Not recommended with a SIM in TBox. With modem source «TBox», MDC will not answer net/APN polls — modem data stops updating (and is not cleared by silence); AT modem auto-restart is unavailable</string>
     <string name="settings_auto_suspend_swd_title">Automatically send SUSPEND command to SWD on TBox</string>
     <string name="settings_auto_suspend_loc_title">Automatically send SUSPEND command to LOC on TBox</string>
     <string name="settings_auto_suspend_loc_desc">While coordinate spoofing is active, suspend stock LOC on TBox so geolocation streams are not duplicated</string>
