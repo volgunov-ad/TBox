@@ -148,10 +148,11 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
         .num_fbs = 2,
         /* The field is pixels. Waveshare's LVGL 9 demo assigns a byte count
          * (800 * 10 lines * 2), so the driver actually keeps 20 lines in SRAM.
-         * Ten lines underrun while the first screen is painted; 20 matches
-         * Espressif's bounce guidance. Do not invalidate cache here: LVGL
-         * writes the same FBs, and bounce refill already copies via DCache. */
-        .bounce_buffer_size_px = BOARD_LCD_H_RES * 20,
+         * Ten lines underrun while the first screen is painted; 20 was the
+         * earlier floor. 30 gives more EOF ISR margin on 40 MHz PSRAM under
+         * CAN+LVGL load (IDFGH-18722 underrun path). Do not invalidate cache
+         * here: LVGL writes the same FBs, bounce refill copies via DCache. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 30,
         .flags.fb_in_psram = 1,
         .flags.bb_invalidate_cache = 0,
     };

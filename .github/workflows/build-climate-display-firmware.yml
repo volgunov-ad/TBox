@@ -47,11 +47,11 @@ jobs:
       - name: Build with ESP-IDF
         uses: espressif/esp-idf-ci-action@v1
         with:
-          # Board README uses 5.5.5 locally; pin a published CI image tag.
-          esp_idf_version: v5.5.1
+          # Match local board README / Windows tree: ESP-IDF v5.5.5.
+          esp_idf_version: v5.5.5
           target: esp32s3
           path: firmware/esp32-climate-display
-          # Fresh IDF image each run — apply RGB EOF count clear (IDFGH-18602 backport).
+          # Fresh IDF image each run — RGB full-restart patch (IDFGH-18602/18263/18722).
           command: >
             bash scripts/apply_idf_patches.sh &&
             idf.py build
@@ -77,7 +77,7 @@ jobs:
           {
             echo "esp32_climate_display firmware (ESP32-S3)"
             echo "commit=${GITHUB_SHA}"
-            echo "idf=v5.5.1"
+            echo "idf=v5.5.5"
             echo "target=esp32s3"
             echo ""
             echo "Copy into firmware/esp32-climate-display/прошивка/ and run Прошить.cmd"

@@ -1,0 +1,85 @@
+--- a/components/esp_lcd/rgb/esp_lcd_panel_rgb.c
++++ b/components/esp_lcd/rgb/esp_lcd_panel_rgb.c
+@@ -100,7 +100,7 @@
+ static esp_err_t lcd_rgb_panel_init_trans_link(esp_rgb_panel_t *rgb_panel);
+ static esp_err_t lcd_rgb_panel_configure_gpio(esp_rgb_panel_t *rgb_panel, const esp_lcd_rgb_panel_config_t *panel_config);
+ static void lcd_rgb_panel_release_gpio(esp_rgb_panel_t *rgb_panel);
+-static void lcd_rgb_panel_start_transmission(esp_rgb_panel_t *rgb_panel);
++static IRAM_ATTR void lcd_rgb_panel_start_transmission(esp_rgb_panel_t *rgb_panel);
+ static void rgb_lcd_default_isr_handler(void *args);
+ #if RGB_LCD_USE_GDMA_LINK_SWITCH_EVENT
+ static bool lcd_rgb_panel_link_switch_handler(gdma_channel_handle_t dma_chan, gdma_event_data_t *event_data, void *user_data);
+@@ -1148,61 +1148,37 @@
+ // time to reset DMA.
+ static IRAM_ATTR void lcd_rgb_panel_try_restart_transmission(esp_rgb_panel_t *panel)
+ {
+-    int bb_size_px = panel->bb_size / (panel->fb_bits_per_pixel / 8);
+     bool do_restart = false;
++    portENTER_CRITICAL_ISR(&panel->spinlock);
+ #if CONFIG_LCD_RGB_RESTART_IN_VSYNC
+     do_restart = true;
+ #else
+-    portENTER_CRITICAL_ISR(&panel->spinlock);
+     if (panel->flags.need_restart) {
+         panel->flags.need_restart = false;
+         do_restart = true;
+     }
+-    if (panel->bb_eof_count < panel->expect_eof_count) {
++    /* IDFGH-18602: recover from excess EOF counts too (not only missing). */
++    if (panel->bb_eof_count != panel->expect_eof_count) {
+         do_restart = true;
+     }
++#endif // CONFIG_LCD_RGB_RESTART_IN_VSYNC
++    /* IDFGH-18263: DMA restart relaunches from bounce buffer 0 — always resync. */
+     panel->bb_eof_count = 0;
+     portEXIT_CRITICAL_ISR(&panel->spinlock);
+-#endif // CONFIG_LCD_RGB_RESTART_IN_VSYNC
+ 
+     if (!do_restart) {
+         return;
+     }
+ 
+-    if (panel->bb_size) {
+-        // Catch de-synced frame buffer and reset if needed.
+-        if (panel->bounce_pos_px > bb_size_px * 2) {
+-            panel->bounce_pos_px = 0;
+-        }
+-        // Pre-fill bounce buffer 0, if the EOF ISR didn't do that already
+-        if (panel->bounce_pos_px < bb_size_px) {
+-            lcd_rgb_panel_fill_bounce_buffer(panel, panel->bounce_buffer[0]);
+-        }
+-    }
+-
+-    lcd_ll_fifo_reset(panel->hal.dev);
+-    gdma_reset(panel->dma_chan);
+-#if RGB_LCD_NEEDS_SEPARATE_RESTART_LINK
+-    // restart the DMA by a special DMA node
+-    gdma_start(panel->dma_chan, gdma_link_get_head_addr(panel->dma_restart_link));
+-#else
+-    if (panel->bb_size) {
+-        gdma_start(panel->dma_chan, gdma_link_get_head_addr(panel->dma_bb_link));
+-    } else {
+-        gdma_start(panel->dma_chan, gdma_link_get_head_addr(panel->dma_fb_links[panel->cur_fb_index]));
+-    }
+-#endif
+-
+-    if (panel->bb_size) {
+-        // Fill 2nd bounce buffer while 1st is being sent out, if needed.
+-        if (panel->bounce_pos_px < bb_size_px * 2) {
+-            lcd_rgb_panel_fill_bounce_buffer(panel, panel->bounce_buffer[1]);
+-        }
+-    }
+-
++    /* IDFGH-18722: on ESP32-S3 the separate restart_link skips ~17 px assuming
++     * LCD FIFO still holds them. After underrun the FIFO is empty, so that path
++     * leaves a permanent horizontal shift. Full engine stop/reset/start avoids it
++     * (one disturbed frame instead of a stuck picture). */
++    lcd_rgb_panel_start_transmission(panel);
+ }
+ 
+-static void lcd_rgb_panel_start_transmission(esp_rgb_panel_t *rgb_panel)
++/* IRAM: may be called from VSYNC ISR via try_restart (IDFGH-18722). */
++static IRAM_ATTR void lcd_rgb_panel_start_transmission(esp_rgb_panel_t *rgb_panel)
+ {
+     // reset FIFO of DMA and LCD, in case there remains old frame data
+     gdma_reset(rgb_panel->dma_chan);

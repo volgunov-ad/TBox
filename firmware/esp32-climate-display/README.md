@@ -11,21 +11,26 @@
 ## Железо
 
 - RGB-панель ST7262: pclk 16 МГц, тайминги hsync 4/8/8, vsync 4/8/8, RGB565, 2 framebuffer в PSRAM.
-  Bounce buffer 20 строк во внутренней RAM (как в демо Waveshare: туда передают размер в байтах, драйвер считает пиксели). Десяти строк не хватает, пока рисуется первый экран.
+  Bounce buffer 30 строк во внутренней RAM (поле — пиксели; в демо Waveshare часто
+  передают байты). Десяти строк не хватает на первый экран; 20 было минимумом.
   Код и константы остаются во flash, не в PSRAM.
   Развёртка стартует после того, как «Климат» и «Машина» уже нарисованы в оба кадра: иначе первый показ климата пишется в буфер, который DMA уже читает, и помехи держатся, пока не открыть второй экран.
   Оба кадра перед стартом заливаются чёрным; warm-draw без swap красит только fb0,
   поэтому fb0 зеркалится в fb1, и после старта потока Климат ещё раз рисуется
   в оба FB штатным flush. Runtime LVGL flush — `esp_lvgl_port` без `esp_cache_msync`
   (bounce копирует FB через DCache; C2M на каждый redraw давал сдвиг). Tear-avoid
-  ждёт `on_bounce_frame_finish` (`bb_mode`). При underrun — `CONFIG_LCD_RGB_RESTART_IN_VSYNC`.
+  ждёт `on_bounce_frame_finish` (`bb_mode`). Bounce 30 строк. `RESTART_IN_VSYNC`
+  **выключен**: на ESP32-S3 каждый VSYNC шёл через `dma_restart_link` (~17 px
+  skip) и после underrun картинка залипала со сдвигом (IDFGH-18722).
   Отложенный старт TWAI после settle (0.2.6) на стенде дал стойкий разъезд и
   «мёртвый» тач — откатан в 0.2.7.
   SPIRAM XIP (0.2.8) на этой плате тоже дал стойкий разъезд после cold power —
   откатан в 0.2.9. Код и константы остаются во flash, PSRAM только под framebuffer.
-  С 0.2.10 перед `idf.py build` применяется патч
-  `patches/esp-idf-v5.5.1-rgb-eof-count.patch` (`scripts/apply_idf_patches.sh`):
-  backport IDFGH-18602 — всегда чистить `bb_eof_count` в `try_restart`.
+  Сборка на **ESP-IDF v5.5.5**. Перед `idf.py build` —
+  `scripts/apply_idf_patches.sh` +
+  `patches/esp-idf-v5.5.5-rgb-full-restart.patch`: IDFGH-18602 (`!=` EOF) +
+  IDFGH-18263 (всегда сброс `bb_eof_count`) + IDFGH-18722 (из `try_restart` —
+  полный `lcd_rgb_panel_start_transmission` вместо restart_link).
   Пины: VSYNC=3, HSYNC=46, DE=5, PCLK=7, DATA0..15 = 14,38,18,17,10,39,0,45,48,47,21,1,2,42,41,40.
 - I2C0: SDA=8, SCL=9, 400 кГц. CH422G: режим выходов `0x01→0x24`, регистр выходов по `0x38`
   (7-bit): reset-танец тача `0x2C` → GPIO4 low → `0x2E`; мультиплексор USB/CAN на EXIO5,
@@ -97,10 +102,11 @@ Build в Studio пишет C в `main/ui/` и перезаписывает эт�
 
 ## Сборка
 
-ESP-IDF 5.5.5 (`C:\esp\v5.5.5\esp-idf`):
+ESP-IDF **v5.5.5** (`C:\esp\v5.5.5\esp-idf`). Перед сборкой один раз (или после
+свежего clone IDF) накатить патч RGB:
 
 ```
-cmd /c ""C:\esp\v5.5.5\esp-idf\export.bat" && idf.py set-target esp32s3 && idf.py build"
+cmd /c ""C:\esp\v5.5.5\esp-idf\export.bat" && bash scripts/apply_idf_patches.sh && idf.py set-target esp32s3 && idf.py build"
 ```
 
 Прошивка/OTA-слоты по 0x2A0000 (partitions.csv), 16 МБ flash, octal PSRAM 40 МГц (120 МГц на этой плате усиливает помехи).

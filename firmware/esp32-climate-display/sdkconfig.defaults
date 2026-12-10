@@ -17,8 +17,12 @@ CONFIG_SPIRAM_SPEED=40
 # CONFIG_SPIRAM_RODATA is not set
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
-# If bounce DMA underruns, restart on VSYNC so the picture does not stay shifted.
-CONFIG_LCD_RGB_RESTART_IN_VSYNC=y
+# Do NOT enable CONFIG_LCD_RGB_RESTART_IN_VSYNC: every VSYNC would take the
+# ESP32-S3 dma_restart_link (~17 px FIFO skip). After underrun that sticks as a
+# permanent shift (IDFGH-18722). Recovery is on EOF mismatch via the IDF patch
+# (full lcd_rgb_panel_start_transmission from try_restart).
+# CONFIG_LCD_RGB_RESTART_IN_VSYNC is not set
+CONFIG_LCD_RGB_ISR_IRAM_SAFE=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=n
 

@@ -4,6 +4,12 @@
 При выпуске поднять строку версии и дописать блок с тем же номером сверху.
 Готовый комплект: `прошивка/` (после `idf.py build` обновить `.bin`).
 
+0.2.11
+1. Целевой ESP-IDF: **v5.5.5** (CI + README). Старый патч v5.5.1 EOF убран.
+2. Новый патч `patches/esp-idf-v5.5.5-rgb-full-restart.patch`: IDFGH-18602 (`bb_eof_count != expect`), IDFGH-18263 (всегда сброс счётчика), **IDFGH-18722** — из `try_restart` полный `lcd_rgb_panel_start_transmission` (IRAM) вместо `dma_restart_link` (~16 px залипающий сдвиг после underrun).
+3. `CONFIG_LCD_RGB_RESTART_IN_VSYNC` выключен (полный restart каждый VSYNC тяжёлый и всё равно шёл через restart_link). Включён `CONFIG_LCD_RGB_ISR_IRAM_SAFE`. Bounce 30 строк.
+4. В `прошивка/` — собранный **0.2.11** (CI IDF v5.5.5 + патч full-restart).
+
 0.2.10
 1. Патч ESP-IDF v5.5.1 `esp_lcd` RGB EOF (IDFGH-18602 / PR #19350): в `try_restart` всегда сбрасывается `bb_eof_count`, сравнение EOF через `!=` вне `RESTART_IN_VSYNC`. CI/локально: `scripts/apply_idf_patches.sh` + `patches/esp-idf-v5.5.1-rgb-eof-count.patch`. Цель — реже залипать bounce после underrun при `CONFIG_LCD_RGB_RESTART_IN_VSYNC`. В `прошивка/` — собранный **0.2.10**.
 
