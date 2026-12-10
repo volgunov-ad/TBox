@@ -33,7 +33,8 @@ enum class ScreensaverShowResult {
 /**
  * Fullscreen screensaver hosted as [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY]
  * (L8). Never uses [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON] (L18). Floating panels
- * stay mounted underneath (L10).
+ * stay mounted underneath (L10); [ensureOnTop] re-asserts that after panel remounts on the
+ * same accessibility WindowManager.
  */
 object ScreensaverOverlayController {
     private const val TAG = "ScreensaverOverlay"
@@ -116,6 +117,25 @@ object ScreensaverOverlayController {
                 hideInternal()
                 ScreensaverShowResult.Failed
             }
+        }
+    }
+
+    /**
+     * Re-adds the screensaver view last on its WindowManager so it stays above other
+     * [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] windows (floating panels).
+     * No-op when not shown or not attached. Call from the main thread after panel
+     * [WindowManager.addView] / remount / z-order sync.
+     */
+    fun ensureOnTop() {
+        val view = composeView ?: return
+        val wm = windowManager ?: return
+        if (!shownState.value || !view.isAttachedToWindow) return
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        try {
+            wm.removeViewImmediate(view)
+            wm.addView(view, params)
+        } catch (e: Exception) {
+            TboxRepository.addLog("WARN", TAG, "ensureOnTop failed: ${e.message}")
         }
     }
 

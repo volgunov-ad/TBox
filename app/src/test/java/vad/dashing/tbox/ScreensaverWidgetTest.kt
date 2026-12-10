@@ -77,4 +77,12 @@ class ScreensaverWidgetTest {
         assertEquals(2.0f, normalizeScreensaverClockSizeScale(9f), 0.001f)
         assertEquals(0.1f, normalizeScreensaverClockSizeScale(0.01f), 0.001f)
     }
+
+    @Test
+    fun ensureOnTop_noopWhenNotShown() {
+        assertFalse(ScreensaverOverlayController.isShown.value)
+        // Must not throw when no overlay is mounted (panel remount / sync path).
+        ScreensaverOverlayController.ensureOnTop()
+        assertFalse(ScreensaverOverlayController.isShown.value)
+    }
 }

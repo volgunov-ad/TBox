@@ -669,11 +669,23 @@ internal class FloatingOverlayController(
                 closeOverlay(panelId, immediate = true)
             }
         }
+        // Panels remounted last would cover the screensaver on the same a11y WM (L10).
+        ensureScreensaverAbovePanelsIfNeeded()
         TboxRepository.addLog(
             "INFO",
             TAG,
             "Panel layer: ${if (a11yWm != null) "accessibility overlay" else "application overlay"}",
         )
+    }
+
+    /**
+     * When panels share [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] with the
+     * screensaver, any later [WindowManager.addView] puts panels on top — re-assert screensaver.
+     */
+    private fun ensureScreensaverAbovePanelsIfNeeded() {
+        if (accessibilityWindowManager == null) return
+        if (!ScreensaverOverlayController.isShown.value) return
+        ScreensaverOverlayController.ensureOnTop()
     }
 
     @Suppress("DEPRECATION")
@@ -1134,6 +1146,7 @@ internal class FloatingOverlayController(
             overlayRetryCounts[config.id] = 0
             TboxRepository.addLog("DEBUG", TAG, "Shown: ${config.id}")
             FloatingOverlayLoadTimings.mark("float_shown_${config.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}")
+            ensureScreensaverAbovePanelsIfNeeded()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1441,6 +1454,8 @@ internal class FloatingOverlayController(
                 }
             }
         }
+        // Z-order remount ends with panels last on this WM; keep screensaver above (L10).
+        ensureScreensaverAbovePanelsIfNeeded()
     }
 
     /**

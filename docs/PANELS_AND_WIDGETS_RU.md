@@ -184,7 +184,7 @@ flowchart TB
 
 ### Заставка
 
-Виджет **«Заставка»** (`screensaverWidget`, раздел «Система»): одиночный тап показывает полноэкранный overlay **всегда** как `TYPE_ACCESSIBILITY_OVERLAY` через `OverlayAccessibilityService` (ensure + ожидание bind до 3 с; без службы — toast, без тихого fallback на `TYPE_APPLICATION_OVERLAY`). Повторный тап / binding / API show, пока overlay уже вверх, — **no-op**. Плавающие панели под заставкой **не** скрываются. `FLAG_KEEP_SCREEN_ON` на окне **не** ставится (ГУ сам не уходит в sleep).
+Виджет **«Заставка»** (`screensaverWidget`, раздел «Система»): одиночный тап показывает полноэкранный overlay **всегда** как `TYPE_ACCESSIBILITY_OVERLAY` через `OverlayAccessibilityService` (ensure + ожидание bind до 3 с; без службы — toast, без тихого fallback на `TYPE_APPLICATION_OVERLAY`). Повторный тап / binding / API show, пока overlay уже вверх, — **no-op**. Плавающие панели под заставкой **не** скрываются; при общем `TYPE_ACCESSIBILITY_OVERLAY` («Панели поверх штатных баров») remount/`addView` панелей снова поднимает заставку поверх (`ScreensaverOverlayController.ensureOnTop`). `FLAG_KEEP_SCREEN_ON` на окне **не** ставится (ГУ сам не уходит в sleep).
 
 На вкладке «Поведение» плитки: **один** слот фона (цвет или картинка в `screensaver_backgrounds/`, дефолт чёрный; без light/dark), часы XOR — выкл. / digital `HH:MM` / analog (цвет и размер), dismiss — single / double / long-press anywhere на overlay (снимок режима при show). Плитка доступна на вкладке «Плитки», панелях ГЭ и плавающих; `buttonBinding` single → show. Автоматизации / External API: `screensaver_show` / `screensaver_hide` (класс `confirm`). Иконка `dashboard.system.screensaver` (`ic_widget_screensaver`). Idle auto-show, секунды и дата — вне v1.
 
