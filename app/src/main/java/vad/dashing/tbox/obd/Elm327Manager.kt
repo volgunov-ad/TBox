@@ -1420,7 +1420,8 @@ internal fun sourcesAfterUpdate(
     if (pidIds.isEmpty()) {
         next.remove(sourceId)
     } else {
-        next[sourceId] = pidIds.map { ObdPid.normalizeId(it) }.toSet()
+        // Preserve Jetour UDS ids (`uds:…`); ObdPid.normalizeId maps unknowns to rpm.
+        next[sourceId] = pidIds.map { ElmMetricCatalog.normalizeId(it) }.toSet()
     }
     return next
 }

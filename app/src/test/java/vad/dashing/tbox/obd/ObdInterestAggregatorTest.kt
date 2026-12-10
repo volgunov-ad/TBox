@@ -14,6 +14,19 @@ class ObdInterestAggregatorTest {
     }
 
     @Test
+    fun jetourUdsIds_arePreservedNotMappedToRpm() {
+        ElmMetricCatalog.resetForTests()
+        val udsId = "uds:7E0:220108"
+        val sources = sourcesAfterUpdate(
+            emptyMap(),
+            "dash",
+            setOf(udsId, "coolant_temp"),
+        )
+        assertEquals(setOf(udsId, "coolant_temp"), unionPids(sources))
+        ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
     fun requestsAreNoOpWithoutManager() {
         ObdInterestAggregator.resetForTests()
         ObdInterestAggregator.requestStoredDtcs()
