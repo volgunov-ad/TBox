@@ -114,11 +114,10 @@ void app_main(void)
     ESP_ERROR_CHECK(board_bsp_init(&panel, &touch));
 
     bool can_mode = CONFIG_CLIMATE_CAN_MODE;
+    /* Switch EXIO5 to CAN pins early, but do NOT start TWAI yet — RX task +
+     * bus traffic during RGB warm/settle races bounce DMA (field: OK without
+     * CAN, blink/shift with CAN). TWAI starts after backlight is on. */
     ESP_ERROR_CHECK(board_bsp_mux_set_can(can_mode));
-    if (can_mode) {
-        ESP_ERROR_CHECK(can_link_start());
-        ESP_ERROR_CHECK(can_log_init());
-    }
 
     const lvgl_port_cfg_t lvgl_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     ESP_ERROR_CHECK(lvgl_port_init(&lvgl_cfg));
@@ -196,8 +195,14 @@ void app_main(void)
     }
     climate_model_set_change_cb(on_model_changed);
 
-    if (can_mode && xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "canproc task create failed");
+    /* Unlike 0.2.6 (TWAI mid-settle + heavy redraw → stuck shift / dead touch),
+     * start the bus only after FBs are warm, stream settled, and BL is on. */
+    if (can_mode) {
+        ESP_ERROR_CHECK(can_link_start());
+        ESP_ERROR_CHECK(can_log_init());
+        if (xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
+            ESP_LOGE(TAG, "canproc task create failed");
+        }
     }
 
     companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);
