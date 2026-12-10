@@ -196,8 +196,13 @@ void app_main(void)
     climate_model_set_change_cb(on_model_changed);
 
     /* Unlike 0.2.6 (TWAI mid-settle + heavy redraw → stuck shift / dead touch),
-     * start the bus only after FBs are warm, stream settled, and BL is on. */
+     * start the bus only after FBs are warm, stream settled, and BL is on.
+     * 0.2.15 still ghosted when the first CAN RX + LVGL wake hit ~1 s later —
+     * give bounce more quiet time, then mute climate UI wakes for the burst. */
     if (can_mode) {
+        vTaskDelay(pdMS_TO_TICKS(800));
+        can_map_hold_ui_wakes(1500);
+        can_link_hold_online(1500);
         ESP_ERROR_CHECK(can_link_start());
         ESP_ERROR_CHECK(can_log_init());
         if (xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {

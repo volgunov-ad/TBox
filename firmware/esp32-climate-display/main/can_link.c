@@ -20,6 +20,7 @@ static volatile uint32_t s_errors = 0;
 static volatile int64_t s_last_rx_us = 0;
 static int64_t s_last_log_us = 0;
 static uint32_t s_last_log_frames = 0;
+static int64_t s_online_hold_until_us = 0;
 
 static const twai_timing_config_t s_timing_250k = TWAI_TIMING_CONFIG_250KBITS();
 static const twai_timing_config_t s_timing_500k = TWAI_TIMING_CONFIG_500KBITS();
@@ -111,7 +112,8 @@ esp_err_t can_link_start(void)
     if (s_rx_queue == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    if (xTaskCreate(can_rx_task, "canrx", 4096, NULL, 4, NULL) != pdPASS) {
+    /* Below esp_lvgl_port (prio 4) so first-bus RX cannot starve bounce flush. */
+    if (xTaskCreate(can_rx_task, "canrx", 4096, NULL, 2, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
@@ -155,13 +157,20 @@ bool can_link_pop(twai_message_t *msg, uint32_t timeout_ms)
     return xQueueReceive(s_rx_queue, msg, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
 }
 
+void can_link_hold_online(uint32_t hold_ms)
+{
+    s_online_hold_until_us = esp_timer_get_time() + ((int64_t)hold_ms * 1000);
+}
+
 void can_link_get_stats(can_link_stats_t *out_stats)
 {
     if (out_stats == NULL) {
         return;
     }
+    int64_t now = esp_timer_get_time();
     out_stats->frames = s_frames;
     out_stats->dropped = s_dropped;
     out_stats->errors = s_errors;
-    out_stats->online = s_frames > 0 && (esp_timer_get_time() - s_last_rx_us) < CAN_LINK_ONLINE_WINDOW_US;
+    out_stats->online = now >= s_online_hold_until_us && s_frames > 0 &&
+                        (now - s_last_rx_us) < CAN_LINK_ONLINE_WINDOW_US;
 }
