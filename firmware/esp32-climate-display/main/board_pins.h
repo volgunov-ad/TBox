@@ -42,14 +42,16 @@
 #define BOARD_CH422G_MODE_ADDR          (0x24)
 #define BOARD_CH422G_SET_ADDR           (0x38)
 #define BOARD_CH422G_MODE_OUTPUT        (0x01)
-#define BOARD_CH422G_TP_RESET_PREPARE   (0x2C)
-#define BOARD_CH422G_TP_RESET_RELEASE   (0x2E)
 /* EXIO bit masks (EXIO0 = bit 0). Base without backlight = TP_RST|LCD_RST. */
 #define BOARD_CH422G_EXIO_TP_RST        (0x02) /* EXIO1 */
 #define BOARD_CH422G_EXIO_BACKLIGHT     (0x04) /* EXIO2 */
 #define BOARD_CH422G_EXIO_LCD_RST       (0x08) /* EXIO3 */
 #define BOARD_CH422G_EXIO_SD_CS         (0x10) /* EXIO4, active low when clear */
 #define BOARD_CH422G_EXIO_USB_CAN       (0x20) /* EXIO5 */
+/* Waveshare TP reset dance (was 0x2C / 0x2E) with EXIO2 backlight cleared —
+ * otherwise the dance flashes a blank blue panel before firmware is ready. */
+#define BOARD_CH422G_TP_RESET_PREPARE   (0x28) /* 0x2C & ~BACKLIGHT */
+#define BOARD_CH422G_TP_RESET_RELEASE   (0x2A) /* 0x2E & ~BACKLIGHT */
 #define BOARD_CH422G_EXIO_BASE_NO_BL    (BOARD_CH422G_EXIO_TP_RST | BOARD_CH422G_EXIO_LCD_RST)
 #define BOARD_CH422G_EXIO_BASE          (BOARD_CH422G_EXIO_BASE_NO_BL | BOARD_CH422G_EXIO_BACKLIGHT)
 #define BOARD_CH422G_SET_USB_MODE       (BOARD_CH422G_EXIO_BASE | BOARD_CH422G_EXIO_SD_CS)

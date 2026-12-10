@@ -205,30 +205,28 @@ void app_main(void)
 
 static void start_stream_on_finished_frames(void)
 {
-    /* Backlight stays off (board_bsp default) so the user does not see bounce
-     * recovery while the stream comes up. Offline warm + mirror fills both
-     * RGB FBs with Climate before scanout; do NOT full-screen lv_refr_now
-     * immediately after panel_start — that PSRAM paint races the bounce EOF
-     * ISR and shows as blinks/shifts until things settle (0.2.11 field). */
+    /* Backlight is forced off in board_bsp_init. Offline warm + mirror fills
+     * both RGB FBs before scanout. One live flush stays in the dark so any
+     * bounce underrun/recovery finishes before EXIO2 turns on (0.2.12 video:
+     * blank blue early, then UI blink/shift at first light). */
     climate_view_warm_screens(s_disp);
     ESP_ERROR_CHECK(board_bsp_mirror_framebuffers(s_panel));
     ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
     if (s_panel_flush != NULL) {
         lv_display_set_flush_cb(s_disp, s_panel_flush);
     }
-    /* Let bounce DMA run a few quiet frames without LVGL PSRAM traffic. */
+    /* Quiet bounce frames, then one tear-avoid flush still with BL off. */
     lvgl_port_unlock();
-    vTaskDelay(pdMS_TO_TICKS(120));
+    vTaskDelay(pdMS_TO_TICKS(150));
     lvgl_port_lock(0);
-    /* One tear-avoid flush while still dark — syncs LVGL buffer ownership
-     * with the live path without a second full-screen stampede. */
     lv_obj_t *scr = lv_screen_active();
     if (scr != NULL) {
         lv_obj_invalidate(scr);
     }
     lv_refr_now(s_disp);
     lvgl_port_unlock();
-    vTaskDelay(pdMS_TO_TICKS(40));
+    /* Let EOF recovery from that flush settle before the panel is visible. */
+    vTaskDelay(pdMS_TO_TICKS(200));
     ESP_ERROR_CHECK(board_bsp_set_backlight(true));
     lvgl_port_lock(0);
 }

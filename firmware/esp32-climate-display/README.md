@@ -16,9 +16,10 @@
   Код и константы остаются во flash, не в PSRAM.
   Развёртка стартует после того, как «Климат» и «Машина» уже нарисованы в оба кадра: иначе первый показ климата пишется в буфер, который DMA уже читает, и помехи держатся, пока не открыть второй экран.
   Оба кадра перед стартом заливаются чёрным; warm-draw без swap красит только fb0,
-  поэтому fb0 зеркалится в fb1. Подсветка (EXIO2) включается только после
-  короткого settle потока (0.2.12) — без двух полных live-redraw сразу после
-  start (они давали моргание/сдвиг). Runtime LVGL flush — `esp_lvgl_port` без `esp_cache_msync`
+  поэтому fb0 зеркалится в fb1. Подсветка (EXIO2) гасится сразу в
+  `board_bsp_init` (и в TP dance без EXIO2, 0.2.13); включается только после
+  settle потока + flush в темноте + 200 ms. Без двух полных live-redraw сразу
+  после start. Runtime LVGL flush — `esp_lvgl_port` без `esp_cache_msync`
   (bounce копирует FB через DCache; C2M на каждый redraw давал сдвиг). Tear-avoid
   ждёт `on_bounce_frame_finish` (`bb_mode`). Bounce 30 строк. `RESTART_IN_VSYNC`
   **выключен**: на ESP32-S3 каждый VSYNC шёл через `dma_restart_link` (~17 px
