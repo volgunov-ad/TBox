@@ -22,13 +22,18 @@ static i2c_master_dev_handle_t s_ch422g_mode_dev = NULL;
 static i2c_master_dev_handle_t s_ch422g_set_dev = NULL;
 static bool s_can_mode = false;
 static bool s_sd_selected = false;
+/* Off until boot has mirrored FBs and the RGB stream has settled. */
+static bool s_backlight_on = false;
 
 static esp_err_t i2c_bus_init(void);
 static esp_err_t ch422g_write(i2c_master_dev_handle_t dev, uint8_t value);
 
 static uint8_t ch422g_out_byte(void)
 {
-    uint8_t value = BOARD_CH422G_EXIO_BASE;
+    uint8_t value = BOARD_CH422G_EXIO_BASE_NO_BL;
+    if (s_backlight_on) {
+        value |= BOARD_CH422G_EXIO_BACKLIGHT;
+    }
     if (s_can_mode) {
         value |= BOARD_CH422G_EXIO_USB_CAN;
     }
@@ -250,6 +255,12 @@ esp_err_t board_bsp_init(esp_lcd_panel_handle_t *out_panel, esp_lcd_touch_handle
 esp_err_t board_bsp_mux_set_can(bool can_mode)
 {
     s_can_mode = can_mode;
+    return ch422g_apply_outputs();
+}
+
+esp_err_t board_bsp_set_backlight(bool on)
+{
+    s_backlight_on = on;
     return ch422g_apply_outputs();
 }
 
