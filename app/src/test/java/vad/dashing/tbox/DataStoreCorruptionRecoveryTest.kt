@@ -62,12 +62,22 @@ class DataStoreCorruptionRecoveryTest {
 
     private fun writePreferences(file: File, key: String, value: Int) {
         file.parentFile?.mkdirs()
+        // Adjacent int values often keep the same protobuf length. On coarse FS
+        // mtime (1s), that leaves fileSignature(main)==fileSignature(bak) so
+        // backupIfChanged skips — flake under full-suite load. Remember prior
+        // mtime and force at least +1s after the write.
+        val prevMtime = if (file.isFile) file.lastModified() else 0L
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val store = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
             runBlocking { store.edit { it[intPreferencesKey(key)] = value } }
         } finally {
             scope.cancel()
+        }
+        if (file.isFile) {
+            file.setLastModified(
+                maxOf(System.currentTimeMillis(), prevMtime + 1_000L),
+            )
         }
     }
 
