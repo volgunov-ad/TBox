@@ -1,5 +1,6 @@
 package vad.dashing.tbox
 
+import android.view.WindowManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -125,5 +126,19 @@ class ScreensaverWidgetTest {
         // Must not throw when no overlay is mounted (panel remount / sync path).
         ScreensaverOverlayController.ensureOnTop()
         assertFalse(ScreensaverOverlayController.isShown.value)
+    }
+
+    @Test
+    fun chooseOverlaySize_prefersRealMetricsOverMatchParent() {
+        // A10: real 1920×1080 vs app 1920×960 (CarNavigationBar 960..1080).
+        assertEquals(1920 to 1080, chooseScreensaverOverlaySizePx(1920, 1080))
+        assertEquals(
+            WindowManager.LayoutParams.MATCH_PARENT to WindowManager.LayoutParams.MATCH_PARENT,
+            chooseScreensaverOverlaySizePx(0, 1080),
+        )
+        assertEquals(
+            WindowManager.LayoutParams.MATCH_PARENT to WindowManager.LayoutParams.MATCH_PARENT,
+            chooseScreensaverOverlaySizePx(1920, 0),
+        )
     }
 }
