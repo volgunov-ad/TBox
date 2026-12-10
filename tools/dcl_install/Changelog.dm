@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName**; сюда — блок с тем же номером сверху.
 Сборка: `tools/dcl_install/build.ps1` (Windows) или `tools/dcl_install/build.sh` (Linux), не Gradle. Готовый файл — `tools/dcl_install/DclInstall.apk` (версия только в манифесте). После сборки этот APK нужно закоммитить: CI сверяет его versionCode с манифестом.
 
+1.33
+1. Вшитая rootsvc 1.1.2: `wm.force_stop` в DCL_CAPS, `ForceStopPolicy` denylist, Session `ERR launcher` → JSON `forbidden`/`launcher`.
+
 1.32
 1. Вшитая rootsvc 1.1.1: dclwm protocol v16 / VdAgent в демоне (с 1.1.0), `ServiceLog` только в stderr.
 2. После установки/обновления rootsvc сценарий шлёт `am broadcast … ENSURE`, чтобы сторож сразу поднял демон (вдобавок к `MY_PACKAGE_REPLACED` / спецвозможности).

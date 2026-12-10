@@ -15,6 +15,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import vad.dashing.rootsvc.client.ForceStopPolicy;
+
 /**
  * One text command from the launcher. The caller has already checked that the
  * socket peer is root or the launcher uid.
@@ -411,8 +413,9 @@ public final class Session {
         if (!isSafeToken(packageName)) {
             return "ERR bad_args\n";
         }
-        if (Protocol.LAUNCHER_PACKAGE.equals(packageName)) {
-            return "ERR launcher\n";
+        String rejected = ForceStopPolicy.rejectReply(packageName);
+        if (rejected != null) {
+            return rejected;
         }
         if (invokeForceStopPackage("android.app.ActivityManager", packageName)) {
             return "OK\n";

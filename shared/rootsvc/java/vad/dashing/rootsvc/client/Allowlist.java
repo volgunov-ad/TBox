@@ -72,8 +72,8 @@ public final class Allowlist {
             VD_CAPS));
 
     /**
-     * DCL profile: full wm.* + vd.* for virtual displays, USB/helper/script.
-     * {@code wm.force_stop} and {@code vd.admin} stay off the DCL profile.
+     * DCL profile: full wm.* (incl. {@code wm.force_stop}) + vd.* for virtual displays,
+     * USB/helper/script. {@code vd.admin} stays off the DCL profile.
      */
     private static final Set<String> DCL_CAPS = unmodifiable(concat(
             new String[]{
@@ -93,6 +93,7 @@ public final class Allowlist {
                     RootSvcProtocol.CMD_WM_RESTORE_FREEFORM,
                     RootSvcProtocol.CMD_SCRIPT_RUN,
             },
+            WM_EXTRA,
             VD_CAPS));
 
     /**

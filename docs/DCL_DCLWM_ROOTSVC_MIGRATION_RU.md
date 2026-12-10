@@ -25,12 +25,12 @@
 
 ## Caps (пакет `ras.dashing.tbox.launcher`)
 
-Выдаются: `wm.*` (без `wm.force_stop`), `vd.use`, `vd.launch`, `vd.input`, `vd.ensure_agent`, `vd.launch_split`, `vd.move_package`, `vd.send_key`, `vd.focus`, `usb.unlock`, `helper.ensure`, `script.run`, …  
-Не выдаются обычным профилем: `vd.admin`, `wm.force_stop`.
+Выдаются: `wm.*` (включая `wm.force_stop` с 1.1.2), `vd.use`, `vd.launch`, `vd.input`, `vd.ensure_agent`, `vd.launch_split`, `vd.move_package`, `vd.send_key`, `vd.focus`, `usb.unlock`, `helper.ensure`, `script.run`, …  
+Не выдаются обычным профилем: `vd.admin`. `FORCE_STOP` в Session по-прежнему отклоняет DCL/rootsvc/launcher/system пакеты.
 
 ## Ошибки
 
-Как у rootsvc: `forbidden`, `bad_args`, `failed`, `busy`, `not_found`, `unsupported`. Legacy socket: `ERR forbidden` / `ERR bad_args` / `ERR unknown` / `OK 16` для `VERSION`.
+Как у rootsvc: `forbidden`, `bad_args`, `failed`, `busy`, `not_found`, `unsupported`. Legacy socket: `ERR forbidden` / `ERR launcher` / `ERR bad_args` / `ERR unknown` / `OK 16` для `VERSION`. На JSON-канале Session `ERR launcher` мапится в `"err":"forbidden","msg":"launcher"` (не `failed`).
 
 ## Приёмка на ГУ (после обновления службы)
 
