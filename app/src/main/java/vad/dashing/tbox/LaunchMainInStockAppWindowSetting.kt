@@ -11,6 +11,9 @@ import vad.dashing.tbox.dcl.dclCanLaunchFullscreen
  * used when DCL environment mode is **OFF**.
  * Default [true] matches DataStore when the key is absent.
  * Updated from [TboxApplication] / settings saves.
+ *
+ * Applied only by [MainActivityIntentHelper] (widgets, boot/autostart, broadcasts) —
+ * never by [MainActivity] itself (no self-reopen via DCL/Adayo).
  */
 object LaunchMainInStockAppWindowSetting {
     @Volatile
@@ -28,6 +31,9 @@ object LaunchMainInStockAppWindowSetting {
  *
  * Migration from legacy [LaunchMainInStockAppWindowSetting]:
  * `true` → [APP_AREA], `false` → [FULLSCREEN].
+ *
+ * Applied only by [MainActivityIntentHelper] (and callers that go through it).
+ * Dock / launcher opens are owned by DCL; [MainActivity] must not call `launchApp` on itself.
  */
 enum class MainDclLaunchMode(val storageKey: String) {
     FULLSCREEN(DclLauncherApiContract.MODE_FULLSCREEN),
@@ -64,7 +70,7 @@ enum class MainDclLaunchMode(val storageKey: String) {
     }
 }
 
-/** Cached [MainDclLaunchMode] for cold paths / IntentHelper. */
+/** Cached [MainDclLaunchMode] for IntentHelper cold paths. */
 object MainDclLaunchModeSetting {
     @Volatile
     var mode: MainDclLaunchMode = MainDclLaunchMode.DEFAULT
@@ -75,7 +81,7 @@ object MainDclLaunchModeSetting {
     }
 }
 
-/** Backend chosen when opening Main via window / DCL. */
+/** Backend chosen when opening Main via [MainActivityIntentHelper]. */
 enum class MainAppWindowBackend {
     /** DCL `launchApp(package=TBox, mode=app_area)`. */
     DCL_APP_AREA,
@@ -91,6 +97,10 @@ enum class MainAppWindowBackend {
 
 /**
  * Pure decision: open TBox [MainActivity] via DCL mode, Adayo stock window, or fullscreen.
+ *
+ * Call sites: [MainActivityIntentHelper] only (widgets, boot open, external broadcast).
+ * [MainActivity] must not redirect or re-apply these modes on itself — dock/launcher owns
+ * that layout.
  *
  * When DCL environment is ON: use [MainDclLaunchMode] (fullscreen / full_width / app_area).
  * When OFF: legacy boolean — DCL app_area → Adayo stock (A10) → fullscreen.
@@ -229,265 +239,6 @@ internal object LaunchMainInStockAppWindowDecision {
         backend != MainAppWindowBackend.NONE
 
     /**
-     * A fresh [MainActivity] on the default display was started from outside (ADB, shortcut,
-     * another app). The launcher ActivityView hosts it on a virtual display (id ≠ 0), so the
-     * display check also prevents a redirect loop; [lastRedirectAtMs] guards a launcher that
-     * falls back to the default display.
-     *
-     * On A9, DCL hosts on physical display 0, so displayId alone cannot break the
-     * finish→relaunch loop. Use [alreadyRedirectedViaDclThisProcess],
-     * [intentSkipsRedirect], or [dclAlreadyHostingPackage] as anti-loop.
-     */
-    fun shouldRedirectExternalLaunch(
-        freshInstance: Boolean,
-        displayId: Int,
-        nowMs: Long,
-        lastRedirectAtMs: Long,
-        settingEnabled: Boolean,
-        headUnitIsAndroid10: Boolean,
-        adayoLauncherAvailable: Boolean,
-        dclApiAvailable: Boolean = false,
-        dclLaunchAppAreaCapable: Boolean = false,
-        alreadyRedirectedViaDclThisProcess: Boolean = false,
-        intentSkipsRedirect: Boolean = false,
-        dclAlreadyHostingPackage: Boolean = false,
-    ): Boolean {
-        if (!freshInstance || displayId != DEFAULT_DISPLAY_ID) return false
-        if (intentSkipsRedirect) return false
-        if (alreadyRedirectedViaDclThisProcess || dclAlreadyHostingPackage) return false
-        if (lastRedirectAtMs > 0L && nowMs - lastRedirectAtMs < EXTERNAL_REDIRECT_COOLDOWN_MS) {
-            return false
-        }
-        return shouldAttempt(
-            settingEnabled = settingEnabled,
-            headUnitIsAndroid10 = headUnitIsAndroid10,
-            adayoLauncherAvailable = adayoLauncherAvailable,
-            dclApiAvailable = dclApiAvailable,
-            dclLaunchAppAreaCapable = dclLaunchAppAreaCapable,
-        )
-    }
-
-    fun shouldRedirectExternalLaunch(
-        freshInstance: Boolean,
-        displayId: Int,
-        nowMs: Long,
-        lastRedirectAtMs: Long,
-        backend: MainAppWindowBackend,
-        alreadyRedirectedViaDclThisProcess: Boolean = false,
-        intentSkipsRedirect: Boolean = false,
-        dclAlreadyHostingPackage: Boolean = false,
-    ): Boolean {
-        if (!freshInstance || displayId != DEFAULT_DISPLAY_ID) return false
-        if (intentSkipsRedirect) return false
-        if (alreadyRedirectedViaDclThisProcess || dclAlreadyHostingPackage) return false
-        if (lastRedirectAtMs > 0L && nowMs - lastRedirectAtMs < EXTERNAL_REDIRECT_COOLDOWN_MS) {
-            return false
-        }
-        return shouldAttempt(backend)
-    }
-
-    /**
-     * True when this Main start was already placed by DCL into a freeform/split pane
-     * (or the launch intent opts out). Prefer these signals over clearing the DCL-env
-     * / Main mode setting: do **not** call [vad.dashing.tbox.dcl.DclAppLaunchHelper]
-     * again and overwrite DCL's layout.
-     *
-     * @param alreadyInMultiWindow Activity already in freeform / multi-window (DCL split).
-     * @param launchedByDclReferrer Referrer package is [DclLauncherApiContract.LAUNCHER_PACKAGE].
-     */
-    fun isDclInitiatedOrAlreadyEmbeddedLaunch(
-        intentSkipsRedirect: Boolean,
-        alreadyInMultiWindow: Boolean,
-        launchedByDclReferrer: Boolean,
-    ): Boolean =
-        intentSkipsRedirect || alreadyInMultiWindow || launchedByDclReferrer
-
-    /**
-     * Package from `android-app://<package>/…` Activity referrer, or null.
-     */
-    fun packageFromAndroidAppReferrer(referrerUri: String?): String? {
-        val raw = referrerUri?.trim().orEmpty()
-        if (raw.isEmpty()) return null
-        // android-app://ras.dashing.tbox.launcher[/…]
-        val prefix = "android-app://"
-        if (!raw.startsWith(prefix, ignoreCase = true)) return null
-        val rest = raw.substring(prefix.length)
-        val pkg = rest.substringBefore('/').substringBefore('?').trim()
-        return pkg.takeIf { it.isNotEmpty() }
-    }
-
-    fun isDclLauncherReferrerPackage(packageName: String?): Boolean {
-        val pkg = packageName?.trim().orEmpty()
-        return pkg == DclLauncherApiContract.LAUNCHER_PACKAGE
-    }
-
-    /**
-     * DCL uiState already hosts [selfPackageName] in a non-home layout (single /
-     * full_width / fullscreen / **split** left|right|focus).
-     *
-     * Left/right pane packages are authoritative **only** when [dclScreenMode] is
-     * `split`. Stale panes after DCL exits split (mode=`home`/`single`/empty while
-     * left/right still list packages) must not skip cold redirect / re-apply;
-     * keep-split on a real VD layout still comes from DCL's `already_in_split`
-     * launch response when a re-apply is sent.
-     */
-    fun isAlreadyHostedByDclLayout(
-        dclForegroundPackage: String?,
-        dclScreenMode: String?,
-        selfPackageName: String,
-        dclLeftPackage: String? = null,
-        dclRightPackage: String? = null,
-    ): Boolean {
-        if (selfPackageName.isBlank()) return false
-        fun matches(pkg: String?): Boolean = pkg?.trim() == selfPackageName
-        val mode = dclScreenMode?.trim().orEmpty()
-        if (
-            mode == DclLauncherApiContract.SCREEN_MODE_SPLIT &&
-            (matches(dclLeftPackage) || matches(dclRightPackage))
-        ) {
-            return true
-        }
-        if (mode.isEmpty() || mode == DclLauncherApiContract.SCREEN_MODE_HOME) return false
-        return matches(dclForegroundPackage)
-    }
-
-    /**
-     * True when uiState reports an active VD split (`screenMode=split`) and pane
-     * fields place [selfPackageName] on a side. Non-split modes ignore left/right
-     * so stale pane strings after exit do not count as hosted.
-     */
-    fun isListedInDclSplitPanes(
-        selfPackageName: String,
-        dclScreenMode: String?,
-        dclLeftPackage: String?,
-        dclRightPackage: String?,
-    ): Boolean {
-        if (selfPackageName.isBlank()) return false
-        if (dclScreenMode?.trim() != DclLauncherApiContract.SCREEN_MODE_SPLIT) return false
-        fun matches(pkg: String?): Boolean = pkg?.trim() == selfPackageName
-        return matches(dclLeftPackage) || matches(dclRightPackage)
-    }
-
-    /**
-     * Pure A9/single-display anti-loop for DCL hosting on display 0.
-     * Sticky process flag, intent skip, freeform/multi-window, DCL referrer,
-     * or DCL uiState already showing [selfPackage] (incl. split left/right).
-     */
-    fun shouldSkipDclRedirectAntiLoop(
-        alreadyRedirectedViaDclThisProcess: Boolean,
-        intentSkipsRedirect: Boolean,
-        dclForegroundPackage: String?,
-        dclScreenMode: String?,
-        selfPackageName: String,
-        dclLeftPackage: String? = null,
-        dclRightPackage: String? = null,
-        alreadyInMultiWindow: Boolean = false,
-        launchedByDclReferrer: Boolean = false,
-    ): Boolean {
-        if (alreadyRedirectedViaDclThisProcess) return true
-        if (
-            isDclInitiatedOrAlreadyEmbeddedLaunch(
-                intentSkipsRedirect = intentSkipsRedirect,
-                alreadyInMultiWindow = alreadyInMultiWindow,
-                launchedByDclReferrer = launchedByDclReferrer,
-            )
-        ) {
-            return true
-        }
-        return isAlreadyHostedByDclLayout(
-            dclForegroundPackage = dclForegroundPackage,
-            dclScreenMode = dclScreenMode,
-            selfPackageName = selfPackageName,
-            dclLeftPackage = dclLeftPackage,
-            dclRightPackage = dclRightPackage,
-        )
-    }
-
-    /**
-     * Whether an already-alive Main ([ComponentActivity.onNewIntent] / programmatic reopen)
-     * should ask DCL to re-host with [desiredBackend]'s mode.
-     *
-     * Used after the post-update first-open skip left Main in raw fullscreen (`singleTask`):
-     * the second open must land in the chosen DCL mode without [android.app.Activity.finish].
-     * Skip when already hosted in a matching DCL screen mode, when DCL already opened Main
-     * into freeform/split, or when the intent opts out.
-     */
-    fun shouldReapplyDclLaunchModeOnAliveMain(
-        backend: MainAppWindowBackend,
-        intentSkipsRedirect: Boolean,
-        dclForegroundPackage: String?,
-        dclScreenMode: String?,
-        selfPackageName: String,
-        nowMs: Long,
-        lastReapplyAtMs: Long,
-        dclLeftPackage: String? = null,
-        dclRightPackage: String? = null,
-        alreadyInMultiWindow: Boolean = false,
-        launchedByDclReferrer: Boolean = false,
-    ): Boolean {
-        if (
-            isDclInitiatedOrAlreadyEmbeddedLaunch(
-                intentSkipsRedirect = intentSkipsRedirect,
-                alreadyInMultiWindow = alreadyInMultiWindow,
-                launchedByDclReferrer = launchedByDclReferrer,
-            )
-        ) {
-            return false
-        }
-        val dclMode = dclModeForBackend(backend) ?: return false
-        if (lastReapplyAtMs > 0L && nowMs - lastReapplyAtMs < EXTERNAL_REDIRECT_COOLDOWN_MS) {
-            return false
-        }
-        if (selfPackageName.isBlank()) return true
-        // Only trust panes when screenMode=split (stale left/right after exit → re-apply).
-        if (
-            isListedInDclSplitPanes(
-                selfPackageName = selfPackageName,
-                dclScreenMode = dclScreenMode,
-                dclLeftPackage = dclLeftPackage,
-                dclRightPackage = dclRightPackage,
-            )
-        ) {
-            return false
-        }
-        val screen = dclScreenMode?.trim().orEmpty()
-        // DCL split/freeform layout is intentional — do not expand to Main's saved mode.
-        if (
-            isAlreadyHostedByDclLayout(
-                dclForegroundPackage = dclForegroundPackage,
-                dclScreenMode = dclScreenMode,
-                selfPackageName = selfPackageName,
-                dclLeftPackage = dclLeftPackage,
-                dclRightPackage = dclRightPackage,
-            ) &&
-            (
-                screen == DclLauncherApiContract.SCREEN_MODE_SPLIT ||
-                    screenModesMatchDesired(screen, dclMode)
-            )
-        ) {
-            return false
-        }
-        // Matching single/full_width/fullscreen without relying on left/right.
-        val fg = dclForegroundPackage?.trim().orEmpty()
-        if (fg == selfPackageName && screenModesMatchDesired(screen, dclMode)) {
-            return false
-        }
-        return true
-    }
-
-    private fun screenModesMatchDesired(screenMode: String, desiredDclMode: String): Boolean =
-        when (desiredDclMode) {
-            DclLauncherApiContract.MODE_APP_AREA ->
-                screenMode == DclLauncherApiContract.SCREEN_MODE_SINGLE ||
-                    screenMode == DclLauncherApiContract.MODE_APP_AREA
-            DclLauncherApiContract.MODE_FULL_WIDTH ->
-                screenMode == DclLauncherApiContract.SCREEN_MODE_FULL_WIDTH
-            DclLauncherApiContract.MODE_FULLSCREEN ->
-                screenMode == DclLauncherApiContract.SCREEN_MODE_FULLSCREEN
-            else -> false
-        }
-
-    /**
      * Show the Main «app window» switch (legacy boolean) on A9 when DCL can host Main,
      * and always on A10. Hidden when DCL environment is ON (replaced by the 3-way picker).
      */
@@ -503,37 +254,4 @@ internal object LaunchMainInStockAppWindowDecision {
     /** 3-way Main DCL mode picker replaces the boolean when DCL environment is ON. */
     fun shouldShowMainDclLaunchModePicker(dclEnvironmentEnabled: Boolean): Boolean =
         dclEnvironmentEnabled
-
-    /**
-     * First Main cold open after install/update may skip external DCL/Adayo redirect
-     * (fullscreen is acceptable). Armed by [PostUpdateMainLaunchGate] via version stamp
-     * and/or [android.content.Intent.ACTION_MY_PACKAGE_REPLACED].
-     */
-    fun shouldSkipExternalRedirectForFirstOpenAfterUpdate(
-        lastSeenVersionCode: Long,
-        currentVersionCode: Long,
-        packageReplacedArmed: Boolean,
-    ): Boolean = packageReplacedArmed || lastSeenVersionCode != currentVersionCode
-
-    /**
-     * After a successful DCL launch from an external Main redirect: keep this
-     * activity alive (`false` = do not [android.app.Activity.finish]).
-     *
-     * Main is `singleTask`. DCL on A9 typically **reuses** the already-started task
-     * (`moveTaskToFront` + `resizeTask` into freeform/app_area bounds) instead of
-     * starting a second instance. Finishing the redirector would destroy that only
-     * Main → empty freeform task and HOME-only UI. Adayo `LAUNCH_APP` still needs
-     * finish (new host on a virtual display).
-     */
-    fun shouldFinishSelfAfterSuccessfulDclRedirect(): Boolean = false
-
-    @Deprecated(
-        message = "Use shouldFinishSelfAfterSuccessfulDclRedirect()",
-        replaceWith = ReplaceWith("shouldFinishSelfAfterSuccessfulDclRedirect()"),
-    )
-    fun shouldFinishSelfAfterSuccessfulDclAppAreaRedirect(): Boolean =
-        shouldFinishSelfAfterSuccessfulDclRedirect()
-
-    const val EXTERNAL_REDIRECT_COOLDOWN_MS = 3_000L
-    private const val DEFAULT_DISPLAY_ID = 0
 }

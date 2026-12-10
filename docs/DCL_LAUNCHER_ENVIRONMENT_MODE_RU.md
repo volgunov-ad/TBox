@@ -26,13 +26,13 @@ Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetu
 | Freeform / VD / stock | UI disable для **нового** выбора; сохранённые конфиги работают |
 | API Unavailable / missing capability / `unsupported`/`internal` | raw `startActivity` + toast/journal; toggle **не** сбрасывается |
 | DCL process dead / package missing (conservative process-list check) | skip Binder → same raw `startActivity`; clear cached caps/`available` so next launch does not wait on a hung provider |
-| Binder `DeadObjectException` / any provider exception | treated as Unavailable → raw fallback; Main cold redirect always `completeNormalOnCreate` on failure |
+| Binder `DeadObjectException` / any provider exception | treated as Unavailable → raw fallback (IntentHelper / ярлыки); Main **не** делает self-redirect |
 | `busy` / `not_installed` / target errors | toast only (no raw fallback) |
 | Main `app_area` | DCL `app_area` → иначе Adayo stock → иначе fullscreen |
 | Main `full_width` | DCL `full_width` → иначе `app_area` → Adayo → fullscreen |
 | Main `fullscreen` | DCL `fullscreen` если capability есть, иначе raw fullscreen |
 
-**Первый open после install/update:** cold redirect из `MainActivity` в DCL/Adayo **можно пропустить** (fullscreen допустим) — `PostUpdateMainLaunchGate` / `MY_PACKAGE_REPLACED` + stamp `versionCode`. **Со второго open** (в т.ч. `onNewIntent` у живого `singleTask`) — повторный `launchApp` с выбранным mode **без** `finish()` (анти-husk после #546), **кроме** случая, когда Main уже в VD split (`screenMode=split` и свой пакет в `leftPackage`/`rightPackage`, либо DCL вернул `ignored`/`already_in_split`) — тогда re-apply пропускается, чтобы не вызывать `launch_single`. Устаревшие left/right при mode≠`split` **не** блокируют re-apply. `MainActivityIntentHelper` (панели, boot, виджеты, broadcast, ярлык DCL→Main) всегда уважает mode/boolean; gate на него не действует. Adayo `LAUNCH_APP` по-прежнему finish (хост на virtual display).
+**Main не переоткрывает себя:** `MainActivity` **не** вызывает DCL/Adayo `launchApp` из `onCreate` / `onNewIntent`. Dock / лаунчер сами выбирают layout (в т.ч. `DEFAULT_FULL_WIDTH_PACKAGES` → `FULL_WIDTH`). Настройка Main DCL mode / «окно приложений» применяется **только** через `MainActivityIntentHelper` (виджеты, boot/автозапуск, broadcast «показать Main», открытие плитки floating). Автоматизации `LaunchApplication` для **сторонних** пакетов — через env routing; keep-split `ignored`/`already_in_split` по-прежнему на стороне DCL.
 
 **Не путать** с режимом дилера в `tools/dcl_install` (hide DCL / unhide `wt.launcher3` + SystemUI): env-toggle в Monitor только меняет маршрутизацию launch, не прячет лаунчер.
 
