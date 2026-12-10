@@ -79,7 +79,7 @@
     <string name="tab_adb">ADB</string>
     <string name="tab_experiments">Эксперименты</string>
     <string name="experiments_vctrl_title">VCTRL (CRT 0x26 → MCU)</string>
-    <string name="experiments_vctrl_hint">VP-типы MCU: 0x02 LOCK (frame[1]: 1 = unlock, 0 = lock), 0x00 ENGINE (frame[1]: 1 = on, 0 = off). Кадр 45 байт, уходит через CRT CMD 0x26.</string>
+    <string name="experiments_vctrl_hint">VP читает параметр из байта 9 кадра (не из байта 1). LOCK: 0 = открыть (на машине 10.12 это открыло замки), 1 = другая команда. ENGINE: 1 = пуск, 0 = глушить. Тип в байте 0: 0x02 замок, 0x00 двигатель. CRT CMD 0x26, кадр 45 байт.</string>
     <string name="experiments_tbox_disconnected">TBox не подключён — кнопки отправки недоступны.</string>
     <string name="experiments_vctrl_unlock">Unlock</string>
     <string name="experiments_vctrl_lock">Lock</string>
@@ -92,6 +92,27 @@
     <string name="experiments_vctrl_send">Отправить кадр</string>
     <string name="experiments_vctrl_sent">Кадр vctrl отправлен в сервис</string>
     <string name="experiments_vctrl_last_sent">Отправлено: %1$s</string>
+    <string name="experiments_crt_title">Команда CRT</string>
+    <string name="experiments_crt_hint">Первый байт — номер команды. На CRT 3.3.9 принимаются 0x01…0x3F (0x46 и 0x47 — invalid). Дальше payload: 01 00 00 версия, 12 00 00 01 0F GetDid VIN, 2A 05 BLE-инфо, 2B 02 перезагрузка TBox. Ответ — тот же cmd или cmd+0x80.</string>
+    <string name="experiments_crt_field">Команда (hex)</string>
+    <string name="experiments_crt_ok">CMD 0x%1$s, payload %2$d байт</string>
+    <string name="experiments_crt_bad">Нужен хотя бы байт команды: hex по 1–2 символа, можно с префиксом 0x, разделитель — пробел или запятая.</string>
+    <string name="experiments_crt_send">Отправить команду</string>
+    <string name="experiments_crt_sent">Команда CRT отправлена в сервис</string>
+    <string name="experiments_crt_last_sent">Отправлено: %1$s</string>
+    <string name="experiments_crt_reply">Ответ 0x%1$s: %2$s</string>
+    <string name="experiments_crt_reply_text">Текст: %1$s</string>
+    <string name="experiments_crt_waiting">Ответа пока нет. Команды 0x20…0x3F CRT отдаёт в VP: по UDP ответа часто нет, результат смотрите в mculog.</string>
+    <string name="experiments_crt_preset_version">Версия</string>
+    <string name="experiments_crt_preset_did_sw">DID SW</string>
+    <string name="experiments_crt_preset_did_hw">DID HW</string>
+    <string name="experiments_crt_preset_did_vin">DID VIN</string>
+    <string name="experiments_crt_preset_pow">Напряжения</string>
+    <string name="experiments_crt_preset_can">CAN-кадр</string>
+    <string name="experiments_crt_preset_cycle">Cycle</string>
+    <string name="experiments_crt_preset_hdm">HDM</string>
+    <string name="experiments_crt_preset_ble">BLE-инфо</string>
+    <string name="experiments_crt_preset_reboot">Reboot</string>
     <string name="experiments_mcu_log_title">MCU log (TBox)</string>
     <string name="experiments_mcu_log_hint">Скачивает %1$s через активное ADB-подключение (USB или TCP) в Загрузки/tbox_mcu_log/.</string>
     <string name="experiments_mcu_log_download">Скачать MCU log</string>

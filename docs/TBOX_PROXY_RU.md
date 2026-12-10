@@ -165,11 +165,12 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
    с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
    (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
    TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
-   Поэтому CRT-чтение с этого стенда в конфигурации ECM не проходит. Вкладка «Эксперименты» → hex-поле шлёт
-   только vctrl: ровно 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`). GetDid `0x47`
-   туда не кладётся — три байта `01 02 20` оставляют «Отправить» выключенной. На CRT 3.3.9 этого блока
-   cmd `0x47` ещё и invalid (`TBOX_REMOTE_CONTROL_RU.md` §4.2): `tbox_crt_did_probe.py --did 220`
-   ответа не получает даже при живом UDP. Значение `0x220` видно в mculog после vctrl, если keystate ON.
+   Поэтому CRT-чтение с этого стенда в конфигурации ECM не проходит. Вкладка «Эксперименты»:
+   поле VCTRL по-прежнему шлёт только кадр 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`).
+   Поле «Команда CRT» шлёт произвольный cmd (`parseCrtCommand` / `crtRawSend`): `47 01 02 20` уходит
+   как cmd `0x47`. На CRT 3.3.9 этого блока cmd `0x47` invalid (`TBOX_REMOTE_CONTROL_RU.md` §4.2):
+   `tbox_crt_did_probe.py --did 220` ответа не получает даже при живом UDP. Значение `0x220` видно
+   в mculog после vctrl, если keystate ON. Рабочий GetDid этой прошивки — cmd `0x12` (8-битные DID).
 
 **RNDIS на стенде `96071A5F` / `PID_8401` (02.12.2026, вечер).** Пока гаджет в `ecm,serial,ffs,diag,rmnet`,
 шина называет `MI_00` CDC ECM (`Class_02&SubClass_06`), а Windows вешает `usbrndis6` (`oem163.inf`) —
@@ -399,13 +400,12 @@ state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полн
 | ComIPduHandleId | **`0x39`** | поле record+0 |
 | Bit layout | start **10**, end **11**, len **2** | record+8…+12 |
 | CAN ID / DLC | **`0x315`**, DLC **8** | Com IPdu table `@0x6307c` entry `[0x39]` (+28 = CanId) |
-| Values | `[1]=1`→**`0x183←1` (UNLOCK)**, `[1]=0`→**`0x183←2` (LOCK)**; затем `0x18b ← ~v` | EXEC `local_34[0]` = кадр `[1]` |
+| Values | байт 9 = 1 → **`0x183←1`**, байт 9 = 0 → **`0x183←2`** (10.12.2026 это открыло замки); затем `0x18b ← ~v` | EXEC читает байт 9 |
 
 **Внимание:** в protobuf-таблице третьей прошивки (tbox_bot) `0x02` = `FRONT_LIGHT`, но в **нашем**
 образе APP `case 0x2` читает `LockParameter`, а VP трактует тип `0x02` как **LOCK** — TSP и VP здесь
 согласованы. Исторические Monitor `ACTION_OPEN`/`ACTION_CLOSE` (`frame[9]=1`/`0`) реально управляют
-**центральным замком** (unlock/lock), а не светом: VP читает параметр из `frame[1]`, а в `frame[9]`
-попадал `0` → обе команды уходили как LOCK. CHECK ждёт DID `0xe6` (состояние замков).
+**центральным замком** (unlock/lock), а не светом. VP сравнивает байт 9 (`0xfebf6789`). Пока параметр лежал в байте 1, байт 9 был 0 и обе команды писали DID `0x183=2`. CHECK ждёт DID `0xe6`.
 
 Соседи того же IPdu `0x39` / CAN `0x315` (другие VCTL Com ids): `0x181…0x18b`
 (биты 3…63). IPdu `0x38` → CAN `0x301` (только `0x180`); `0x3A` → CAN `0x320`.

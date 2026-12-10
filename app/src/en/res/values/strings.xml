@@ -79,7 +79,7 @@
     <string name="tab_adb">ADB</string>
     <string name="tab_experiments">Experiments</string>
     <string name="experiments_vctrl_title">VCTRL (CRT 0x26 → MCU)</string>
-    <string name="experiments_vctrl_hint">MCU VP types: 0x02 LOCK (frame[1]: 1 = unlock, 0 = lock), 0x00 ENGINE (frame[1]: 1 = on, 0 = off). 45-byte frame sent through CRT CMD 0x26.</string>
+    <string name="experiments_vctrl_hint">VP reads the parameter from frame byte 9, not byte 1. LOCK: 0 = unlock (that opened the locks on the car on 10 Dec), 1 = the other command. ENGINE: 1 = start, 0 = stop. Byte 0 is the type: 0x02 lock, 0x00 engine. CRT CMD 0x26, 45-byte frame.</string>
     <string name="experiments_tbox_disconnected">TBox is not connected — send buttons are disabled.</string>
     <string name="experiments_vctrl_unlock">Unlock</string>
     <string name="experiments_vctrl_lock">Lock</string>
@@ -92,6 +92,27 @@
     <string name="experiments_vctrl_send">Send frame</string>
     <string name="experiments_vctrl_sent">vctrl frame queued to the service</string>
     <string name="experiments_vctrl_last_sent">Sent: %1$s</string>
+    <string name="experiments_crt_title">CRT command</string>
+    <string name="experiments_crt_hint">The first byte is the command. CRT 3.3.9 accepts 0x01…0x3F (0x46 and 0x47 are invalid). The rest is the payload: 01 00 00 version, 12 00 00 01 0F GetDid VIN, 2A 05 BLE info, 2B 02 reboot TBox. The reply is the same cmd or cmd+0x80.</string>
+    <string name="experiments_crt_field">Command (hex)</string>
+    <string name="experiments_crt_ok">CMD 0x%1$s, payload %2$d bytes</string>
+    <string name="experiments_crt_bad">At least the command byte is required: 1–2 hex digits per token, an optional 0x prefix, spaces or commas between tokens.</string>
+    <string name="experiments_crt_send">Send command</string>
+    <string name="experiments_crt_sent">CRT command queued to the service</string>
+    <string name="experiments_crt_last_sent">Sent: %1$s</string>
+    <string name="experiments_crt_reply">Reply 0x%1$s: %2$s</string>
+    <string name="experiments_crt_reply_text">Text: %1$s</string>
+    <string name="experiments_crt_waiting">No reply yet. Commands 0x20…0x3F are forwarded to the VP: UDP often stays silent, look in the mculog.</string>
+    <string name="experiments_crt_preset_version">Version</string>
+    <string name="experiments_crt_preset_did_sw">DID SW</string>
+    <string name="experiments_crt_preset_did_hw">DID HW</string>
+    <string name="experiments_crt_preset_did_vin">DID VIN</string>
+    <string name="experiments_crt_preset_pow">Voltage</string>
+    <string name="experiments_crt_preset_can">CAN frame</string>
+    <string name="experiments_crt_preset_cycle">Cycle</string>
+    <string name="experiments_crt_preset_hdm">HDM</string>
+    <string name="experiments_crt_preset_ble">BLE info</string>
+    <string name="experiments_crt_preset_reboot">Reboot</string>
     <string name="experiments_mcu_log_title">MCU log (TBox)</string>
     <string name="experiments_mcu_log_hint">Downloads %1$s through the active ADB connection (USB or TCP) into Downloads/tbox_mcu_log/.</string>
     <string name="experiments_mcu_log_download">Download MCU log</string>

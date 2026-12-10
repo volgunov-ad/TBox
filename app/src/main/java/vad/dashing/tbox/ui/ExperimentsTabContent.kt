@@ -3,6 +3,8 @@ package vad.dashing.tbox.ui
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +40,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vad.dashing.tbox.BackgroundService
 import vad.dashing.tbox.R
 import vad.dashing.tbox.TboxRepository
+import vad.dashing.tbox.crt.CRT_COMMAND_PRESETS
+import vad.dashing.tbox.crt.CrtCommandTrace
+import vad.dashing.tbox.crt.formatCrtCommand
+import vad.dashing.tbox.crt.parseCrtCommand
 import vad.dashing.tbox.adb.AdbMcuLogCapture
 import vad.dashing.tbox.adb.AdbRepository
 import vad.dashing.tbox.toHexString
@@ -150,6 +159,10 @@ fun ExperimentsTabContent(
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
+            CrtCommandSection(
+                tboxConnected = tboxConnected,
+                onServiceCommand = onServiceCommand,
+            )
             ExperimentSectionHeader(stringResource(R.string.experiments_vctrl_title))
             ExperimentHelperText(stringResource(R.string.experiments_vctrl_hint))
             if (!tboxConnected) {
@@ -300,4 +313,148 @@ fun ExperimentsTabContent(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CrtCommandSection(
+    tboxConnected: Boolean,
+    onServiceCommand: (String, String, String) -> Unit,
+) {
+    val context = LocalContext.current
+    var crtHex by rememberSaveable { mutableStateOf(CRT_COMMAND_PRESETS.first().hex) }
+    var lastSent by rememberSaveable { mutableStateOf("") }
+    var sentCmd by rememberSaveable { mutableIntStateOf(-1) }
+    var sentAtMs by rememberSaveable { mutableLongStateOf(0L) }
+    val reply by CrtCommandTrace.reply.collectAsStateWithLifecycle()
+    val sentToast = stringResource(R.string.experiments_crt_sent)
+    val parsed = parseCrtCommand(crtHex)
+    val shownReply = reply?.takeIf { it.requestCmd == sentCmd && it.atMs >= sentAtMs }
+
+    ExperimentSectionHeader(stringResource(R.string.experiments_crt_title), showTopDivider = false)
+    ExperimentHelperText(stringResource(R.string.experiments_crt_hint))
+    if (!tboxConnected) {
+        Text(
+            text = stringResource(R.string.experiments_tbox_disconnected),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CRT_COMMAND_PRESETS.forEach { preset ->
+            val filled = parsed.getOrNull()?.let { formatCrtCommand(it) } == preset.hex
+            FilterChip(
+                selected = filled,
+                onClick = { crtHex = preset.hex },
+                label = {
+                    Text(
+                        text = crtPresetLabel(preset.id),
+                        style = MaterialTheme.typography.tboxCaption,
+                    )
+                },
+            )
+        }
+    }
+    OutlinedTextField(
+        value = crtHex,
+        onValueChange = { crtHex = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        label = { Text(stringResource(R.string.experiments_crt_field)) },
+        supportingText = {
+            val command = parsed.getOrNull()
+            Text(
+                text = if (command != null) {
+                    stringResource(
+                        R.string.experiments_crt_ok,
+                        "%02X".format(command.cmd),
+                        command.payload.size,
+                    )
+                } else {
+                    stringResource(R.string.experiments_crt_bad)
+                },
+            )
+        },
+        isError = crtHex.isNotBlank() && parsed.isFailure,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+        textStyle = MaterialTheme.typography.tboxBody.copy(fontFamily = FontFamily.Monospace),
+        maxLines = 4,
+    )
+    Button(
+        onClick = rememberWrappedOnClick {
+            val command = parsed.getOrNull() ?: return@rememberWrappedOnClick
+            sentCmd = command.cmd
+            sentAtMs = System.currentTimeMillis()
+            lastSent = formatCrtCommand(command)
+            onServiceCommand(
+                BackgroundService.ACTION_CRT_CMD,
+                BackgroundService.EXTRA_CRT_CMD_HEX,
+                lastSent,
+            )
+            Toast.makeText(context, sentToast, Toast.LENGTH_SHORT).show()
+        },
+        enabled = tboxConnected && parsed.isSuccess,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Text(stringResource(R.string.experiments_crt_send), style = MaterialTheme.typography.tboxButton)
+    }
+    if (lastSent.isNotEmpty()) {
+        Text(
+            text = stringResource(R.string.experiments_crt_last_sent, lastSent),
+            style = MaterialTheme.typography.tboxCaption,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        val current = shownReply
+        if (current == null) {
+            ExperimentHelperText(stringResource(R.string.experiments_crt_waiting))
+        } else {
+            Text(
+                text = stringResource(
+                    R.string.experiments_crt_reply,
+                    "%02X".format(current.responseCmd),
+                    current.payloadHex,
+                ),
+                style = MaterialTheme.typography.tboxCaption,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            val text = current.text
+            if (text != null) {
+                Text(
+                    text = stringResource(R.string.experiments_crt_reply_text, text),
+                    style = MaterialTheme.typography.tboxBody,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun crtPresetLabel(id: String): String = when (id) {
+    "version" -> stringResource(R.string.experiments_crt_preset_version)
+    "did_sw" -> stringResource(R.string.experiments_crt_preset_did_sw)
+    "did_hw" -> stringResource(R.string.experiments_crt_preset_did_hw)
+    "did_vin" -> stringResource(R.string.experiments_crt_preset_did_vin)
+    "pow" -> stringResource(R.string.experiments_crt_preset_pow)
+    "can" -> stringResource(R.string.experiments_crt_preset_can)
+    "cycle" -> stringResource(R.string.experiments_crt_preset_cycle)
+    "hdm" -> stringResource(R.string.experiments_crt_preset_hdm)
+    "ble" -> stringResource(R.string.experiments_crt_preset_ble)
+    "reboot" -> stringResource(R.string.experiments_crt_preset_reboot)
+    else -> id
 }

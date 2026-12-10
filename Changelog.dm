@@ -4,6 +4,11 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.21
+1. Эксперименты: произвольная команда CRT (первый байт — cmd, дальше payload) и ответ cmd / cmd+`0x80` на вкладке.
+2. VCTRL: параметр замка и двигателя в байте 9 кадра. VP сравнивает его, а не байт 1; из-за нуля в байте 9 обе кнопки замка писали значение 2 и открывали замки, а Engine ON слал «выкл».
+3. `versionCode` **10057**.
+
 1.2.20
 1. Заставка: при смерти a11y-службы / `BackgroundService.onDestroy` сбрасывается состояние overlay (больше нет «залипшего» AlreadyShown); AlreadyShown только если view ещё attached.
 2. Заставка: ошибки выбора картинки фона — те же toast, что у фонов плиток; decode фона через downsample (`decodeFileToOwnedImageBitmap`).

@@ -323,10 +323,11 @@ payload `01 02 20`, кадр `8E 5D 00 0D 00 00 01 00 23 50 00 03 47 01 02 20 37
 этого блока cmd `0x47` invalid (§4.2) — скрипт молчит даже при живом UDP. Рабочее наблюдение:
 послать vctrl при keystate ON и прочитать в mculog строку `_CurrentTelematicsMode=`.
 
-Hex-поле вкладки «Эксперименты» этот запрос не отправляет. Поле принимает ровно **45 байт**
-и `crtVctrlSend` заворачивает их в vctrl, CRT **`0x26`** (`parseVctrlHexFrame` в
-`ui/ExperimentsTabContent.kt`). Три байта `01 02 20` оставляют кнопку «Отправить» выключенной;
-разбора ответа `0x47` на вкладке нет.
+Поле VCTRL на вкладке «Эксперименты» этот запрос не отправляет: оно принимает ровно **45 байт**
+и `crtVctrlSend` заворачивает их в vctrl, CRT **`0x26`**. Поле «Команда CRT» (`parseCrtCommand`)
+берёт первый байт как cmd, поэтому `47 01 02 20` уходит как cmd `0x47`. На CRT 3.3.9 этого блока
+`0x47` всё равно invalid (§4.2) — ответа по UDP не будет. Рабочий GetDid этой прошивки — cmd `0x12`
+и только 8-битные DID.
 
 **Проверка со стенда (02.12.2026).** UDP с ПК до `192.168.225.1:50047` нет, поэтому `--did 220`
 ответа не получает: стендовый TBox в конфигурации `PID_7252` (CDC ECM), RNDIS-адаптер `MI_00`
@@ -474,10 +475,16 @@ ROM-шаблон задаёт максимально возможную шири
 ### 5.1 Значения для LOCK / ENGINE
 
 ```
-LOCK   (type 0x02): frame[1] = 1 → DID 0x183 ← 1 (UNLOCK), DID 0x18b ← 0xFE
-                    frame[1] = 0 → DID 0x183 ← 2 (LOCK),   DID 0x18b ← 0xFD
-ENGINE (type 0x00): frame[1] = 1 → DID 0x189 ← 1 (ON)
-                    frame[1] ≠ 1 → DID 0x189 ← 2 (OFF)
+Параметр, который сравнивает EXEC, — **байт 9**, не байт 1.
+`FUN_0009dfc6` копирует кадр с `0xfebf6789` (= байт 9 буфера `0xfebf6780`).
+Байт 1 попадает только в эхо результата и на решение не влияет.
+Проверка 10.12.2026: при байте 9 = 0 (все кнопки так и слали) VP писал значение 2,
+замки открывались. Байт 9 = 1 — вторая ветка, на машине ещё не проверялась.
+
+LOCK   (type 0x02): frame[9] = 1 → DID 0x183 ← 1,        DID 0x18b ← 0xFE
+                    frame[9] = 0 → DID 0x183 ← 2 (открыло замки), DID 0x18b ← 0xFD
+ENGINE (type 0x00): frame[9] = 1 → DID 0x189 ← 1 (ON)
+                    frame[9] = 0 → DID 0x189 ← 2 (OFF)
 ```
 
 ---
@@ -544,12 +551,13 @@ ENGINE (type 0x00): frame[1] = 1 → DID 0x189 ← 1 (ON)
 ### 8.1 Реализация в Monitor (сделано)
 
 `CrtVctrlProtocol` (`uda/UdaProtocol.kt`):
-* `VP_*` константы типов, `VP_ACTIVE_TYPES`, `VP_LOCK_DID=0x183`, `VP_ENGINE_DID=0x189`, `VP_OFF_PARAM0=1`.
+* `VP_*` константы типов, `VP_ACTIVE_TYPES`, `VP_LOCK_DID=0x183`, `VP_ENGINE_DID=0x189`, `VP_OFF_PARAM0=9`.
 * `buildVpLock(unlock)` / `buildVpEngine(on)` / `buildVpSimple(type, param)` — кадр 45 байт,
-  `[0]=VP type`, `[1]=param`.
-* `buildLockClose()` / `buildLockOpen()` теперь = `buildVpLock(false/true)` (`[0]=0x02`, `[1]=0/1`).
-  Раньше они клали `FRONT_LIGHT` (`0x02`) с param в `frame[9]` — VP читает `frame[1]`, т.е.
-  оба intents уходили как **LOCK** (`[1]=0`). Теперь `ACTION_OPEN` = unlock, `ACTION_CLOSE` = lock.
+  `[0]=VP type`, `[9]=param`.
+* `buildLockClose()` / `buildLockOpen()` = `buildVpLock(false/true)` (`[0]=0x02`, байт 9 = 1 / 0).
+  Параметр EXEC берёт из **байта 9** (`0xfebf6789`). Сборка 1.2.7 клала его в байт 1,
+  байт 9 оставался 0, и замок, и двигатель шли в ветку `== 0` (значение DID 2).
+  На машине 10.12.2026 это открывало замки. Unlock шлёт байт 9 = 0, Lock — байт 9 = 1.
 * `buildLock`/`buildEngine` (APP-типы `0x14`/`0x20`) оставлены как эксперимент (не работают через APP).
 
 Пути отправки: `BackgroundService.ACTION_CLOSE/ACTION_OPEN` → `crtCmd(CRT_CMD_VCTRL, frame, …)`;
@@ -564,12 +572,24 @@ ENGINE (type 0x00): frame[1] = 1 → DID 0x189 ← 1 (ON)
 Вкладка выключена по умолчанию — включается в настройках левого меню (как и остальные
 скрытые вкладки). Содержимое (`ui/ExperimentsTabContent.kt`):
 
+**Команда CRT.** Поле над VCTRL: первый байт — номер команды, дальше payload
+(`parseCrtCommand` в `crt/CrtCommand.kt`). Чипы подставляют кадры, которые сервис и так шлёт
+из `BackgroundService` (`01 00 00` версия, `12 00 00 01 04/05/0F` GetDid SW/HW/VIN,
+`10 01 01` напряжения, `15 01 02` CAN-кадр, `16 01 01` cycle, `14 03 00` HDM), плюс
+`2A 05` (BLE-инфо, §3.4) и `2B 02` (перезагрузка TBox — тот же payload, что `crtRebootTbox`).
+Чип только заполняет поле; уходит кадр по «Отправить команду»
+(`ACTION_CRT_CMD` → `crtRawSend` → `crtCmd`). На CRT 3.3.9 живые cmd — `0x01…0x3F`;
+`0x46`/`0x47` модуль отвергает (§4.2), но поле их не блокирует. Ответ (cmd или cmd+`0x80`,
+окно 5 с) пишется под полем; для `0x81` и GetDid `0x92` рядом показывается текст.
+Команды `0x20…0x3F` CRT отдаёт в VP, по UDP ответа часто нет.
+
 **VCTRL.** Кнопки Unlock / Lock / Engine ON / Engine OFF шлют готовые кадры
 `CrtVctrlProtocol.buildVpLock/buildVpEngine` → `BackgroundService.ACTION_CRT_VCTRL` +
 `EXTRA_CRT_VCTRL_HEX` → `crtVctrlSend(hex)` → `crtCmd(CRT_CMD_VCTRL, …)`. Произвольный кадр —
 hex-поле: ровно **45 байт**, разделители — любые пробелы/переводы строк, токены `1..2` hex-символа
 (без `0x`), регистр не важен (`parseVctrlHexFrame`). Короче или длиннее 45 байт — «Отправить»
-выключена: поле только для vctrl CRT `0x26`, кадр GetDid `0x47` (три байта `01 02 20`) оно не берёт.
+выключена: поле только для vctrl CRT `0x26`. Кадр `47 01 02 20` кладётся в поле «Команда CRT» выше;
+на CRT 3.3.9 cmd `0x47` модуль отвергает (§4.2).
 Чтение DID `0x220` — §4.1, скрипт на ПК. Под полем показывается последняя отправленная
 строка. Кнопки активны только при подключённом tbox-proxy (`TboxRepository.tboxConnected`),
 иначе — «TBox не подключён». Шлюз MCU (NM → напряжение → Remote Mode DID `0x220`) показан
@@ -611,9 +631,9 @@ ANSI-escape (`AdbMcuLogCapture.stripAnsiEscapes`) — двойная защит�
 * Скачать MCU log после команды (кнопка во вкладке, с 1.2.7 листинг работает — §8.2);
   в логе искать `keystate`, `_CurrentTelematicsMode=`, `CTRL_NOREMOTEMODE`, `lock ctrl success`.
 * Опционально: вывод результата из tbox-proxy лога / CAN-состояния (`0x315`, `0x33`).
-* **Эксперимент «BLE-инфо TBox'а»** (§3.4): с ГУ послать CRT `0x2A` (MCI `0x2f/0x23/0x2a`, payload
-  `05`) и снять ответ VP в mculog (`[BLE]vin`, `[BLE]bluetooth_mac/uuid/randnum/passwd`) — это
-  покажет, жив ли BLE-модуль на стенде и какой у него MAC. Для управления с телефона это **не нужно**
+* **Эксперимент «BLE-инфо TBox'а»** (§3.4): на вкладке чип «BLE-инфо» заполняет CRT `0x2A`,
+  payload `05` (MCI `0x2f/0x23/0x2a`). Ответ VP (`[BLE]vin`, `[BLE]bluetooth_mac/uuid/randnum/passwd`)
+  по UDP может не прийти — его снимают в mculog. Для управления с телефона это **не нужно**
   (ключ выдаёт только TSP) — путь остаётся телефон ↔ ГУ по RFCOMM (`PhoneDirectWire`).
 
 ---

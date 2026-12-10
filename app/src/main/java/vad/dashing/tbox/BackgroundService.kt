@@ -77,6 +77,8 @@ import vad.dashing.tbox.usbgnss.UsbNmeaLocationSource
 import vad.dashing.tbox.esp.Um980Commands
 import vad.dashing.tbox.esp.Um980ConfigUiStore
 import vad.dashing.tbox.esp.EspCompanionProtocol
+import vad.dashing.tbox.crt.CrtCommandTrace
+import vad.dashing.tbox.crt.parseCrtCommand
 import vad.dashing.tbox.uda.CrtVctrlProtocol
 import vad.dashing.tbox.uda.UdaDiag
 import vad.dashing.tbox.uda.UdaDtcEntry
@@ -558,6 +560,12 @@ class BackgroundService : Service() {
         /** Expert: raw CRT vctrl frame (CMD 0x26, 45 bytes). Extra: hex payload or empty for lock-close. */
         const val ACTION_CRT_VCTRL = "vad.dashing.tbox.CRT_VCTRL"
         const val EXTRA_CRT_VCTRL_HEX = "vad.dashing.tbox.EXTRA_CRT_VCTRL_HEX"
+        /**
+         * Expert: any CRT command. Extra is hex: first byte is the command, the rest is the payload
+         * (`01 00 00` version, `12 00 00 01 0F` GetDid VIN).
+         */
+        const val ACTION_CRT_CMD = "vad.dashing.tbox.CRT_CMD"
+        const val EXTRA_CRT_CMD_HEX = "vad.dashing.tbox.EXTRA_CRT_CMD_HEX"
         const val ACTION_SUSPEND_OVERLAYS = "vad.dashing.tbox.SUSPEND_OVERLAYS"
         const val ACTION_RESUME_OVERLAYS = "vad.dashing.tbox.RESUME_OVERLAYS"
         const val ACTION_READ_ALL_SMS = "vad.dashing.tbox.READ_ALL_SMS"
@@ -1583,6 +1591,10 @@ class BackgroundService : Service() {
             ACTION_CRT_VCTRL -> {
                 val hex = intent.getStringExtra(EXTRA_CRT_VCTRL_HEX).orEmpty().trim()
                 crtVctrlSend(hex)
+            }
+            ACTION_CRT_CMD -> {
+                val hex = intent.getStringExtra(EXTRA_CRT_CMD_HEX).orEmpty().trim()
+                crtRawSend(hex)
             }
             ACTION_SUSPEND_OVERLAYS -> overlayController.suspendOverlays()
             ACTION_RESUME_OVERLAYS -> {
@@ -7494,6 +7506,22 @@ class BackgroundService : Service() {
         )
     }
 
+    private fun crtRawSend(hexPayload: String) {
+        val command = parseCrtCommand(hexPayload).getOrElse { error ->
+            TboxRepository.addLog("ERROR", "CRT command", error.message ?: "bad hex")
+            return
+        }
+        if (!TboxRepository.tboxConnected.value) return
+        CrtCommandTrace.arm(command.cmd)
+        val payloadHex = if (command.payload.isEmpty()) "—" else toHexString(command.payload)
+        crtCmd(
+            command.cmd.toByte(),
+            command.payload,
+            "CRT cmd 0x%02X payload %s".format(command.cmd, payloadHex),
+            "INFO",
+        )
+    }
+
     private fun crtVctrlSend(hexPayload: String) {
         if (!TboxRepository.tboxConnected.value) return
         scope.launch {
@@ -8188,6 +8216,7 @@ class BackgroundService : Service() {
             }
             CRT_CODE -> {
                 tidName = "CRT"
+                CrtCommandTrace.onResponse(cmd.toInt(), receivedData)
                 try {
                     when (cmd) {
                         0x81.toByte() -> {
