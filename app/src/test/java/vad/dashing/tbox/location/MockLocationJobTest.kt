@@ -411,7 +411,8 @@ class MockLocationJobTest {
         assertFalse(MockCanSpeedMode.WHEN_FIX_LOST.isConstantCalc)
         assertEquals(MockCanSpeedMode.CONSTANT, MockCanSpeedMode.fromStorage("CONSTANT"))
         assertEquals(MockCanSpeedMode.CONSTANT, MockCanSpeedMode.fromStorage("CONTINUOUS"))
-        assertEquals(MockCanSpeedMode.ALWAYS, MockCanSpeedMode.fromStorage("ALWAYS"))
+        // Deprecated prefs alias «ALWAYS» opens as continuous inertial mode.
+        assertEquals(MockCanSpeedMode.CONSTANT, MockCanSpeedMode.fromStorage("ALWAYS"))
     }
 
     @Test

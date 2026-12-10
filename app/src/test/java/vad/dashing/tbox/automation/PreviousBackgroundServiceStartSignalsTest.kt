@@ -52,7 +52,7 @@ class PreviousBackgroundServiceStartSignalsTest {
         assertEquals(ruEn("с", "s"), AutomationSignalCatalog.get(
             AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
         ).unit)
-        assertEquals(20, ExternalApiConstants.CATALOG_VERSION)
+        assertEquals(22, ExternalApiConstants.CATALOG_VERSION)
         assertEquals(5_000L, BackgroundServiceStartHistory.SAMPLE_PERIOD_MS)
         assertEquals(
             ruEn(
