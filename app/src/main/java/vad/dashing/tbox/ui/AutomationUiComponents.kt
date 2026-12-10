@@ -506,10 +506,12 @@ private fun NumericConditionFields(
         )
     }
     if (condition.signal == AutomationSignalId.ELM327_METRIC) {
+        val elmParamLabel = stringResource(R.string.obd_metric_pid_title)
         AutomationElmMetricPicker(
-            label = ruEn("Параметр ELM", "ELM metric"),
+            label = elmParamLabel,
             elmPidId = condition.elmPidId,
             onValueChange = { onChange(condition.copy(elmPidId = it)) },
+            dialogTitle = elmParamLabel,
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

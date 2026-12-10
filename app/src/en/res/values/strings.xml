@@ -3407,8 +3407,7 @@
     <string name="elm327_monitor_egr_vvt">EGR / VVT</string>
     <string name="data_title_obd_metric_widget">OBD parameter</string>
     <string name="widget_desc_obd_metric">One numeric ELM327 value (Mode 01 PID). Choose the parameter under Additional.</string>
-    <string name="obd_metric_pid_title">OBD parameter</string>
-    <string name="obd_metric_pid_picker_title">ELM327 parameter</string>
+    <string name="obd_metric_pid_title">ELM327/OBD parameter</string>
     <string name="obd_metric_pid_unsupported_hint">not in ECU</string>
     <string name="obd_metric_pid_discovery_hint">PIDs missing from the last ECU discovery are marked. The list stays complete — selection is not filtered.</string>
     <string name="obd_pid_engine_load">Engine load</string>

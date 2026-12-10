@@ -736,8 +736,9 @@ internal fun TileBehaviorSettings(
                             .toSet()
                     }
                 }
+                val elmParamLabel = stringResource(R.string.obd_metric_pid_title)
                 AutomationElmMetricPicker(
-                    label = stringResource(R.string.obd_metric_pid_title),
+                    label = elmParamLabel,
                     elmPidId = state.obdPidId,
                     onValueChange = { state.obdPidId = it },
                     enabled = state.togglesEnabled,
@@ -748,7 +749,7 @@ internal fun TileBehaviorSettings(
                     },
                     unsupportedMode01Pids = unsupportedMode01Pids,
                     unsupportedHint = unsupportedHint,
-                    dialogTitle = stringResource(R.string.obd_metric_pid_picker_title),
+                    dialogTitle = elmParamLabel,
                 )
             }
             if (isActiveTripWidgetDataKey(state.selectedDataKey)) {

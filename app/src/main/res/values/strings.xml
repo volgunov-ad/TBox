@@ -3428,8 +3428,7 @@
     <string name="elm327_monitor_egr_vvt">EGR / VVT</string>
     <string name="data_title_obd_metric_widget">Параметр OBD</string>
     <string name="widget_desc_obd_metric">Одно числовое значение с ELM327 (PID Mode 01). Параметр выбирается в «Дополнительно».</string>
-    <string name="obd_metric_pid_title">Параметр OBD</string>
-    <string name="obd_metric_pid_picker_title">Параметр ELM327</string>
+    <string name="obd_metric_pid_title">Параметр ELM327/OBD</string>
     <string name="obd_metric_pid_unsupported_hint">нет в ECU</string>
     <string name="obd_metric_pid_discovery_hint">Помечены PID, которых не было в последнем опросе ECU. Список полный — выбор не ограничивается.</string>
     <string name="obd_pid_engine_load">Нагрузка двигателя</string>
