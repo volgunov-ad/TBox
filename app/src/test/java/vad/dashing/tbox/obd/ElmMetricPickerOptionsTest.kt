@@ -48,6 +48,101 @@ class ElmMetricPickerOptionsTest {
         assertTrue(ElmMetricPickerOptions.filter(rows, "климат").isEmpty())
     }
 
+    /** P3-2: case-fold + ё→е on the ElmMetricPickerOptions.filter path. */
+    @Test
+    fun filter_caseFoldAndYo_matchesLabel() {
+        val rows = listOf(
+            ElmMetricPickerRow(
+                id = "uds:74B:22F001",
+                label = "Температура все стёкла",
+                supportingText = "uds:74B:22F001",
+                group = "Jetour UDS",
+                keywords = listOf("uds:74B:22F001", "74B", "22F001"),
+            ),
+            ElmMetricPickerRow(
+                id = "rpm",
+                label = "Engine RPM",
+                supportingText = "rpm",
+                group = "Mode 01 / ATRV",
+                keywords = listOf("rpm"),
+            ),
+        )
+        assertEquals(
+            listOf("uds:74B:22F001"),
+            ElmMetricPickerOptions.filter(rows, "СТЁКЛА").map { it.id },
+        )
+        assertEquals(
+            listOf("uds:74B:22F001"),
+            ElmMetricPickerOptions.filter(rows, "стекла").map { it.id },
+        )
+        assertEquals(
+            listOf("uds:74B:22F001"),
+            ElmMetricPickerOptions.filter(rows, "Температура").map { it.id },
+        )
+    }
+
+    /** P3-2: CMD from build() is a searchable keyword via filter. */
+    @Test
+    fun filter_matchesJetourCmdKeyword_fromBuild() {
+        ElmMetricCatalog.resetForTests()
+        ElmMetricCatalog.loadForTests(
+            """[{"HDR":"7E0","CMD":"22ABCD","NM":"Engine Speed","BCM":"1001","UN":6}]""",
+        )
+        val rows = ElmMetricPickerOptions.build(
+            metrics = ElmMetricCatalog.all(),
+            labelOf = { metric ->
+                when (metric) {
+                    is ElmMetric.Mode01 -> metric.id
+                    is ElmMetric.JetourUds -> metric.pid.name
+                }
+            },
+            mode01Group = "Mode 01 / ATRV",
+            jetourGroup = "Jetour UDS",
+        )
+        assertEquals(
+            listOf("uds:7E0:22ABCD"),
+            ElmMetricPickerOptions.filter(rows, "22ABCD").map { it.id },
+        )
+        // Case-fold on CMD keyword (catalog stores uppercase).
+        assertEquals(
+            listOf("uds:7E0:22ABCD"),
+            ElmMetricPickerOptions.filter(rows, "22abcd").map { it.id },
+        )
+        ElmMetricCatalog.resetForTests()
+    }
+
+    /** P3-2: multi-word query — every word must match on the filter path. */
+    @Test
+    fun filter_multiWordQuery_requiresAllWords() {
+        val rows = listOf(
+            ElmMetricPickerRow(
+                id = "uds:7E0:220108",
+                label = "Engine Speed",
+                supportingText = "uds:7E0:220108",
+                group = "Jetour UDS",
+                keywords = listOf("uds:7E0:220108", "7E0", "220108", "uds"),
+            ),
+            ElmMetricPickerRow(
+                id = "coolant_temp",
+                label = "Coolant temperature",
+                supportingText = "coolant_temp",
+                group = "Mode 01 / ATRV",
+                keywords = listOf("coolant_temp"),
+            ),
+        )
+        assertEquals(
+            listOf("uds:7E0:220108"),
+            ElmMetricPickerOptions.filter(rows, "engine 7E0").map { it.id },
+        )
+        assertEquals(
+            listOf("uds:7E0:220108"),
+            ElmMetricPickerOptions.filter(rows, "jetour 220108").map { it.id },
+        )
+        assertTrue(
+            ElmMetricPickerOptions.filter(rows, "engine coolant").isEmpty(),
+        )
+    }
+
     @Test
     fun build_marksUnsupportedMode01AndGroupsContiguously() {
         ElmMetricCatalog.resetForTests()
