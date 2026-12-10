@@ -180,8 +180,6 @@ import kotlin.math.roundToInt
 
 /** Width of value dropdowns in the tile / panel settings dialog. */
 val WidgetDialogDropdownSelectorWidth = 300.dp
-/** Wider selector for long OBD PID labels (+ discovery hints) in Additional. */
-val WidgetDialogObdPidDropdownSelectorWidth = 480.dp
 
 /** Label + stored value for the per-tile numeric accuracy dropdown ([SettingDropdownGeneric] uses [toString]). */
 internal data class ValueAccuracyDropdownEntry(
@@ -228,13 +226,6 @@ internal data class HvacTempStepDropdownEntry(
 
 internal data class TripWidgetSourceDropdownEntry(
     val source: Int,
-    val display: String,
-) {
-    override fun toString(): String = display
-}
-
-internal data class ObdPidDropdownEntry(
-    val pidId: String,
     val display: String,
 ) {
     override fun toString(): String = display

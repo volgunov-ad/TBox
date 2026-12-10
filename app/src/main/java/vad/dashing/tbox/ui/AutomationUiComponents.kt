@@ -80,6 +80,7 @@ import vad.dashing.tbox.esp.normalizeEspBleMac
 import vad.dashing.tbox.location.GeoDisplayRepository
 import vad.dashing.tbox.obd.ElmMetric
 import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.ElmMetricPickerOptions
 import vad.dashing.tbox.obd.ObdPid
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -1370,11 +1371,22 @@ internal fun AutomationPackagePicker(
     )
 }
 
+/**
+ * Searchable ELM parameter picker (Mode 01 / ATRV + Jetour UDS).
+ * Same dialog pattern as the automation action picker; used by automations and
+ * the OBD widget editor.
+ */
 @Composable
 internal fun AutomationElmMetricPicker(
     label: String,
     elmPidId: String,
     onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    description: String = "",
+    unsupportedMode01Pids: Set<Int> = emptySet(),
+    unsupportedHint: String = "",
+    dialogTitle: String = label,
 ) {
     val context = LocalContext.current
     var catalogReady by remember { mutableStateOf(false) }
@@ -1383,34 +1395,59 @@ internal fun AutomationElmMetricPicker(
         catalogReady = true
     }
     val metrics = remember(catalogReady) { ElmMetricCatalog.all() }
-    val options = remember(metrics) {
-        metrics.map { metric ->
-            val display = when (metric) {
-                is ElmMetric.Mode01 -> context.getString(metric.labelRes)
-                is ElmMetric.JetourUds -> metric.pid.name
-            }
+    val mode01Group = ruEn("Mode 01 / ATRV", "Mode 01 / ATRV")
+    val jetourGroup = ruEn("Jetour UDS", "Jetour UDS")
+    val rows = remember(metrics, unsupportedMode01Pids, unsupportedHint, mode01Group, jetourGroup) {
+        ElmMetricPickerOptions.build(
+            metrics = metrics,
+            labelOf = { metric ->
+                when (metric) {
+                    is ElmMetric.Mode01 -> context.getString(metric.labelRes)
+                    is ElmMetric.JetourUds -> metric.pid.name
+                }
+            },
+            mode01Group = mode01Group,
+            jetourGroup = jetourGroup,
+            unsupportedMode01Pids = unsupportedMode01Pids,
+            unsupportedHint = unsupportedHint,
+        )
+    }
+    val options = remember(rows) {
+        rows.map { row ->
             AutomationPickerOption(
-                value = metric.id,
-                label = display,
-                supportingText = metric.id,
-                group = when (metric) {
-                    is ElmMetric.Mode01 -> ruEn("Mode 01 / ATRV", "Mode 01 / ATRV")
-                    is ElmMetric.JetourUds -> ruEn("Jetour UDS", "Jetour UDS")
-                },
-                keywords = listOf(metric.id, metric.displayNameFallback),
-                key = metric.id,
+                value = row.id,
+                label = row.label,
+                supportingText = row.supportingText,
+                group = row.group,
+                keywords = row.keywords,
+                key = row.id,
             )
-        }.sortedGroupedConsecutive()
+        }
     }
     val selected = ElmMetricCatalog.fromId(elmPidId)?.id
         ?: options.firstOrNull()?.value.orEmpty()
-    AutomationSearchablePickerField(
-        label = label,
-        value = selected,
-        options = options,
-        optionLabel = { id -> options.firstOrNull { it.value == id }?.label ?: id },
-        onValueChange = onValueChange,
-    )
+    Column(modifier = modifier.fillMaxWidth()) {
+        AutomationSearchablePickerField(
+            label = label,
+            value = selected,
+            options = options,
+            optionLabel = { id -> options.firstOrNull { it.value == id }?.label ?: id },
+            onValueChange = onValueChange,
+            enabled = enabled,
+            dialogTitle = dialogTitle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (description.isNotEmpty()) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
+        }
+    }
 }
 
 @Composable

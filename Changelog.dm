@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.26
+1. ELM327: выбор параметра в виджете OBD и в автоматизациях — диалог с поиском (как пикер действий); пустой запрос = полный список Mode 01 / ATRV + Jetour UDS.
+2. `versionCode` **10062**.
+
 1.2.25
 1. OBD-виджет и автоматизации: выбор Jetour UDS (`uds:…`) больше не схлопывается в RPM — нормализация через `ElmMetricCatalog`, не `ObdPid.normalizeId`.
 2. `versionCode` **10061**.

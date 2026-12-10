@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -727,44 +726,29 @@ internal fun TileBehaviorSettings(
                 val discoveryDone = discoveryAtMs > 0L
                 val unsupportedHint =
                     stringResource(R.string.obd_metric_pid_unsupported_hint)
-                val context = LocalContext.current
-                LaunchedEffect(Unit) {
-                    runCatching { vad.dashing.tbox.obd.ElmMetricCatalog.ensureLoaded(context) }
-                }
-                val pidOptions = vad.dashing.tbox.obd.ElmMetricCatalog.all().map { metric ->
-                    when (metric) {
-                        is vad.dashing.tbox.obd.ElmMetric.Mode01 -> {
-                            val base = stringResource(metric.labelRes)
-                            val mark = when {
-                                metric.pid.mode01Pid == null -> ""
-                                !discoveryDone -> ""
-                                metric.pid.mode01Pid in supportedMode01 -> ""
-                                else -> " — $unsupportedHint"
-                            }
-                            ObdPidDropdownEntry(pidId = metric.id, display = base + mark)
-                        }
-                        is vad.dashing.tbox.obd.ElmMetric.JetourUds ->
-                            ObdPidDropdownEntry(
-                                pidId = metric.id,
-                                display = metric.pid.name,
-                            )
+                val unsupportedMode01Pids = remember(supportedMode01, discoveryDone) {
+                    if (!discoveryDone) {
+                        emptySet()
+                    } else {
+                        ObdPid.entries
+                            .mapNotNull { pid -> pid.mode01Pid }
+                            .filter { it !in supportedMode01 }
+                            .toSet()
                     }
                 }
-                val selectedPid = pidOptions.firstOrNull {
-                    it.pidId == vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(state.obdPidId)
-                } ?: pidOptions.first()
-                SettingDropdownGeneric(
-                    selectedValue = selectedPid,
-                    onValueChange = { state.obdPidId = it.pidId },
-                    text = stringResource(R.string.obd_metric_pid_title),
+                AutomationElmMetricPicker(
+                    label = stringResource(R.string.obd_metric_pid_title),
+                    elmPidId = state.obdPidId,
+                    onValueChange = { state.obdPidId = it },
+                    enabled = state.togglesEnabled,
                     description = if (discoveryDone) {
                         stringResource(R.string.obd_metric_pid_discovery_hint)
                     } else {
                         ""
                     },
-                    enabled = state.togglesEnabled,
-                    options = pidOptions,
-                    selectorWidth = WidgetDialogObdPidDropdownSelectorWidth,
+                    unsupportedMode01Pids = unsupportedMode01Pids,
+                    unsupportedHint = unsupportedHint,
+                    dialogTitle = stringResource(R.string.obd_metric_pid_picker_title),
                 )
             }
             if (isActiveTripWidgetDataKey(state.selectedDataKey)) {
