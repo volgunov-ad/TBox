@@ -233,6 +233,26 @@ fun ModemTabContent(
                             sourceLabel,
                         )
                     }
+                    if (modemSource == ModemSource.WIFI_HTTP) {
+                        item {
+                            val linkLabel = when (wifiModemLinkStatus) {
+                                WifiModemLinkStatus.IDLE ->
+                                    stringResource(R.string.wifi_modem_link_idle)
+                                WifiModemLinkStatus.OK ->
+                                    stringResource(R.string.wifi_modem_link_ok)
+                                WifiModemLinkStatus.AUTH_FAILED ->
+                                    stringResource(R.string.wifi_modem_link_auth_failed)
+                                WifiModemLinkStatus.UNREACHABLE ->
+                                    stringResource(R.string.wifi_modem_link_unreachable)
+                                WifiModemLinkStatus.ERROR ->
+                                    stringResource(R.string.wifi_modem_link_error)
+                            }
+                            StatusRow(
+                                stringResource(R.string.status_wifi_modem_link),
+                                linkLabel,
+                            )
+                        }
+                    }
                     item { StatusHeader(stringResource(R.string.hu_internet_header)) }
                     item {
                         val statusLabel = when (huInternetStatus) {
@@ -336,27 +356,30 @@ fun ModemTabContent(
                         )
                     }
 
-                    item { StatusHeader(stringResource(R.string.status_apn_2_header)) }
-                    item {
-                        StatusRow(
-                            stringResource(R.string.status_apn2_value),
-                            valueToString(
-                                apn2State.apnStatus,
-                                booleanTrue = connectedLabel,
-                                booleanFalse = disconnectedLabel,
-                            ),
-                        )
-                    }
-                    item { StatusRow(stringResource(R.string.status_apn2_type), apn2State.apnType) }
-                    item { StatusRow(stringResource(R.string.status_ip_apn2), apn2State.apnIP) }
-                    item { StatusRow(stringResource(R.string.status_apn2_gateway), apn2State.apnGate) }
-                    item { StatusRow(stringResource(R.string.status_dns1_apn2), apn2State.apnDNS1) }
-                    item { StatusRow(stringResource(R.string.status_dns2_apn2), apn2State.apnDNS2) }
-                    item {
-                        StatusRow(
-                            stringResource(R.string.status_change_time),
-                            formattedAPN2ChangeTime,
-                        )
+                    // Wi‑Fi MiFi is single-WAN; APN2 is always empty noise (audit L1).
+                    if (modemSource != ModemSource.WIFI_HTTP) {
+                        item { StatusHeader(stringResource(R.string.status_apn_2_header)) }
+                        item {
+                            StatusRow(
+                                stringResource(R.string.status_apn2_value),
+                                valueToString(
+                                    apn2State.apnStatus,
+                                    booleanTrue = connectedLabel,
+                                    booleanFalse = disconnectedLabel,
+                                ),
+                            )
+                        }
+                        item { StatusRow(stringResource(R.string.status_apn2_type), apn2State.apnType) }
+                        item { StatusRow(stringResource(R.string.status_ip_apn2), apn2State.apnIP) }
+                        item { StatusRow(stringResource(R.string.status_apn2_gateway), apn2State.apnGate) }
+                        item { StatusRow(stringResource(R.string.status_dns1_apn2), apn2State.apnDNS1) }
+                        item { StatusRow(stringResource(R.string.status_dns2_apn2), apn2State.apnDNS2) }
+                        item {
+                            StatusRow(
+                                stringResource(R.string.status_change_time),
+                                formattedAPN2ChangeTime,
+                            )
+                        }
                     }
                 }
 
