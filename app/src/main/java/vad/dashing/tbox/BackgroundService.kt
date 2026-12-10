@@ -6188,12 +6188,15 @@ class BackgroundService : Service() {
                         stopTboxClientReconnectWatchdog()
                         stopNetUpdater()
                         stopAPNUpdater()
+                        disconnectTboxClient()
+                        // Reset TBox flags before (re)starting Wi‑Fi feed so a WIFI_HTTP
+                        // apply is not wiped by the disconnect path (audit H3).
+                        TboxRepository.resetConnectionData(
+                            preserveWifiModemMirror = isWifiModemNetSource(),
+                        )
                         applyModemDataSource()
                         // Keep connection checker for Wi‑Fi modem / HU internet paths.
                         startCheckConnection()
-                        disconnectTboxClient()
-                        TboxRepository.updateTboxConnected(false)
-                        TboxRepository.resetConnectionData()
                         val notification = createNotification("TBox Monitor")
                         startForeground(NOTIFICATION_ID, notification)
                         TboxRepository.addLog(
@@ -9091,7 +9094,9 @@ class BackgroundService : Service() {
                 if (!noTboxConnect.value) {
                     TboxRepository.addLog("WARN", "TBox connection", "TBox disconnected")
                 }
-                TboxRepository.resetConnectionData()
+                TboxRepository.resetConnectionData(
+                    preserveWifiModemMirror = isWifiModemNetSource(),
+                )
                 val notification = createNotification(
                     if (noTboxConnect.value) "TBox Monitor" else "TBox disconnected",
                 )

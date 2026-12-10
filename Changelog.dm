@@ -7,7 +7,8 @@
 1.2.17
 1. Модем: убран дубль collectors `applyModemDataSource` / `HuInternetMonitor` в `startSettingsListener` (H1) — смена источника/настроек больше не перезапускает фидер дважды.
 2. Модем TBox: silence-clear `NetState`/APN после пропусков MDC сбрасывает счётчики на start и включается только после первого успешного ответа в текущем updater run (H2) — нет пустого мигания «Модем → Данные» при WIFI→TBOX / медленном proxy.
-3. `versionCode` **10053**.
+3. Модем Wi‑Fi: `resetConnectionData(preserveWifiModemMirror)` не затирает net/APN/`wifiModemLinkStatus` при `ModemSource.WIFI_HTTP` (обрыв TBox / «Не подключаться к TBox»); при noTbox reset идёт до `applyModemDataSource` (H3).
+4. `versionCode` **10053**.
 
 1.2.16
 1. Заставка: при remount / z-order sync / новом `addView` плавающих панелей на том же `TYPE_ACCESSIBILITY_OVERLAY` снова поднимается поверх панелей (`ensureOnTop`).
