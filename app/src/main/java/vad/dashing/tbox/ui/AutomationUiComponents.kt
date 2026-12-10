@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -1391,6 +1392,7 @@ internal fun AutomationElmMetricPicker(
     dialogTitle: String = label,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var catalogReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         runCatching { ElmMetricCatalog.ensureLoaded(context) }
@@ -1399,12 +1401,12 @@ internal fun AutomationElmMetricPicker(
     val metrics = remember(catalogReady) { ElmMetricCatalog.all() }
     val mode01Group = ruEn("Mode 01 / ATRV", "Mode 01 / ATRV")
     val jetourGroup = ruEn("Jetour UDS", "Jetour UDS")
-    val rows = remember(metrics, unsupportedMode01Pids, unsupportedHint, mode01Group, jetourGroup) {
+    val rows = remember(metrics, unsupportedMode01Pids, unsupportedHint, mode01Group, jetourGroup, resources) {
         ElmMetricPickerOptions.build(
             metrics = metrics,
             labelOf = { metric ->
                 when (metric) {
-                    is ElmMetric.Mode01 -> context.getString(metric.labelRes)
+                    is ElmMetric.Mode01 -> resources.getString(metric.labelRes)
                     is ElmMetric.JetourUds -> metric.pid.name
                 }
             },
