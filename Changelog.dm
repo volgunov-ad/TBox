@@ -6,79 +6,63 @@
 
 1.2.27
 1. OBD-виджет Jetour UDS: значение больше не залипает на «нет данных» — lookup в `ObdRepository` по `uds:…` (не через `fromIdOrDefault`→RPM до загрузки каталога), метрика перечитывается после `ensureLoaded`.
-2. `versionCode` **10063**.
 
 1.2.26
 1. ELM327: выбор параметра в виджете OBD и в автоматизациях — диалог с поиском (как пикер действий); пустой запрос = полный список Mode 01 / ATRV + Jetour UDS.
-2. `versionCode` **10062**.
 
 1.2.25
 1. OBD-виджет и автоматизации: выбор Jetour UDS (`uds:…`) больше не схлопывается в RPM — нормализация через `ElmMetricCatalog`, не `ObdPid.normalizeId`.
-2. `versionCode` **10061**.
 
 1.2.24
 1. Заставка A10: overlay берёт **real** размер дисплея (`getRealMetrics` / `maximumWindowMetrics`) вместо `MATCH_PARENT` — покрывает штатный `CarNavigationBar` (Home/apps/climate), который раньше оставался видимым под 1920×960 app-областью.
-2. `versionCode` **10060**.
 
 1.2.23
 1. Модем Wi‑Fi: после wrong-password / `login rejected` пауза до следующего LOGIN **не короче 30 с и не короче** настроенного интервала опроса (раньше фиксированные 30 с ускоряли LOGIN при интервале 60 с).
-2. `versionCode` **10059**.
 
 1.2.22
 1. Модем Wi‑Fi (ZTE/Olax): при wrong-password / `login rejected` пауза **30 с** до следующего LOGIN; повтор LOGIN в том же тике опроса отключён. Успешный вход с пустым паролем (anon/no-auth) — обычный интервал. Huawei HiLink без пароля: без `auth_failed`-backoff.
 2. Модем Wi‑Fi: `runPollLoop` — `currentCoroutineContext().isActive` (сборка после #753).
-3. `versionCode` **10058**.
 
 1.2.21
 1. Эксперименты: произвольная команда CRT (первый байт — cmd, дальше payload) и ответ cmd / cmd+`0x80` на вкладке.
 2. VCTRL: параметр замка и двигателя в байте 9 кадра. VP сравнивает его, а не байт 1; из-за нуля в байте 9 обе кнопки замка писали значение 2 и открывали замки, а Engine ON слал «выкл».
-3. `versionCode` **10057**.
 
 1.2.20
 1. Заставка: при смерти a11y-службы / `BackgroundService.onDestroy` сбрасывается состояние overlay (больше нет «залипшего» AlreadyShown); AlreadyShown только если view ещё attached.
 2. Заставка: ошибки выбора картинки фона — те же toast, что у фонов плиток; decode фона через downsample (`decodeFileToOwnedImageBitmap`).
 3. Автоматизации `screensaver_show`: раздельный текст для a11y vs Failed; resolve снимка предпочитает кастомную плитку (не дефолт на «Плитках»).
 4. `buttonBinding` double на заставке тоже show; в Темы — очистка shared `screensaver_backgrounds`.
-5. `versionCode` **10056**.
 
 1.2.19
 1. Модем Wi‑Fi: `stop()` сразу запрещает `publish` (M1); смена только интервала опроса не cold-start’ит клиент (M4).
 2. MDC: ответы-ошибки и короткие кадры сбрасывают miss-счётчик, но не пишут дефолтный «успех» (M3).
 3. Intent Wi‑Fi data/reboot только при `ModemSource.WIFI_HTTP` (M5); на «Данные» виден статус Wi‑Fi link (M7); секция APN2 скрыта для Wi‑Fi (L1); `resolveModemSource` форсит WIFI при `noTboxConnect` (L5).
-4. `versionCode` **10055**.
 
 1.2.18
 1. Модем TBox: при auto STOP/SUSPEND MDC (или подтверждённом stop/suspend) не опрашиваем net/APN и не делаем silence-clear; авто-рестарт модема через AT пропускается (H4). Подсказки в настройках STOP/SUSPEND MDC уточнены.
-2. `versionCode` **10054**.
 
 1.2.17
 1. Модем: убран дубль collectors `applyModemDataSource` / `HuInternetMonitor` в `startSettingsListener` (H1) — смена источника/настроек больше не перезапускает фидер дважды.
 2. Модем TBox: silence-clear `NetState`/APN после пропусков MDC сбрасывает счётчики на start и включается только после первого успешного ответа в текущем updater run (H2) — нет пустого мигания «Модем → Данные» при WIFI→TBOX / медленном proxy.
 3. Модем Wi‑Fi: `resetConnectionData(preserveWifiModemMirror)` не затирает net/APN/`wifiModemLinkStatus` при `ModemSource.WIFI_HTTP` (обрыв TBox / «Не подключаться к TBox»); при noTbox reset идёт до `applyModemDataSource` (H3).
-4. `versionCode` **10053**.
 
 1.2.16
 1. Заставка: при remount / z-order sync / новом `addView` плавающих панелей на том же `TYPE_ACCESSIBILITY_OVERLAY` снова поднимается поверх панелей (`ensureOnTop`).
-2. `versionCode` **10052**.
 
 1.2.15
 1. Плитка **«Заставка»** (`screensaverWidget`): fullscreen `TYPE_ACCESSIBILITY_OVERLAY`, один фон (цвет/картинка), часы digital XOR analog `HH:MM`, dismiss single/double/long-press; `screensaver_show` / `screensaver_hide` в автоматизациях и External API (`catalogVersion` **22**); картинки фона в `.tboxtheme`.
-2. `versionCode` **10051**.
 
 1.2.14
 1. Телефон: команды и снимок электрообогрева лобового стекла (property **316**) и обогрева заднего стекла с зеркалами (**41**) — `OP` 12/13, `phoneSnap.glass` / page 1 `body[10]`.
-2. `versionCode` **10050**.
 
 1.2.13
 1. Геопозиция: режимы подмены — убран «Всегда» (миграция в «По инерции»); короткие кнопки и понятные описания; скрыта «Онлайн-калибровка на дугах».
 2. Источник курса **Компас компаньона** (`COMPANION_COMPASS`) + окно калибровки (hard-iron / смещение по спутникам или вручную).
 3. Калибровки курса: отдельные кнопки «Колёса» и «Телефон» вместо одной общей.
-4. `versionCode` **10049**.
 
 1.2.12
 1. ELM327: виджет «Параметр OBD» и автоматизации (`elm327_metric` + `elmPidId`) читают Mode 01 / ATRV и Jetour UDS из `assets/obd/jetour_dashing_pids.json` (id `uds:HDR:CMD`); опрос только interested метрик с BCM/ACM и возвратом адаптера.
 2. External API: `catalogVersion` **21** (новый сигнал `elm327_metric`).
-3. `versionCode` **10048**.
 
 1.2.11
 1. Автоматизации: в сводке/графе у CAN-действий «установить» (и импульс багажника) видно целевое значение — например «Режим движения 6DCT · установить · ECO», а не только «установить».
@@ -91,7 +75,7 @@
 8. Компаньон: после reboot ГУ USB часто переоткрывается из‑за «тихого» линка (обрезанный `bleStatus`); больше не стираем BLE/телефоны/реле в StateFlow на таком reopen, и если после `hello` нет `bleStatus` — повторяем `hello`, чтобы вкладка «Компаньон» сразу показывала «Сканировать BLE» и устройства без ручного «Подключаться к компаньону».
 9. Компаньон BLE: soft-clear после #714 недостаточен, если `bleStatus` так и не дошёл (пустой RAM после reboot) или USB drop чистил roster через `onConnectionChanged`; теперь USB-обрывы тоже soft-clear, последний roster пишется в prefs и поднимается при старте сессии, `relayDev` сам добавляет строку реле, а hello-refresh при отсутствии `bleStatus` повторяется до 8 раз (`versionCode` 10045).
 10. Компаньон **прошивка 0.14.2**: длинный `bleStatus` после `hello` больше не должен обрезаться CDC (`s_cdc_tx_line_cut`) — сначала короткие `relay`/`gpio`, затем `bleStatus` чанками (macs / phones / relays) с длинным TX-budget и отложенным retry; Monitor **10046** сливает частичные `bleStatus` по наличию ключей (старый один кадр по-прежнему ок).
-11. ELM327 «Читать конфигурацию MCU»: DID **`22 D0 09`** (SoftwareConfiguration, 32 байта), а не `22 DE AD` (MCU Error Record 1). UI/доки обновлены; `versionCode` **10047**.
+11. ELM327 «Читать конфигурацию MCU»: DID **`22 D0 09`** (SoftwareConfiguration, 32 байта), а не `22 DE AD` (MCU Error Record 1). UI/доки обновлены.
 
 1.2.10
 1. Автоматизации: во время ожидания условий (`conditionWait`) в лог больше не копятся проверки каждые 250 мс — в памяти и в записи остаются только первая и последняя (как «…» в логе); длинное ожидание до 24 ч не раздувает RAM.
