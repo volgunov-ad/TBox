@@ -89,6 +89,33 @@ class JetourUdsPidTest {
     }
 
     @Test
+    fun repositoryValueId_preservesUds_whileFromIdOrDefaultFallsBackToRpm() {
+        ElmMetricCatalog.resetForTests()
+        val udsId = "uds:7E0:220108"
+        // Widget must look up ObdRepository by repositoryValueId, not fromIdOrDefault().id.
+        assertEquals(ObdPid.RPM.id, ElmMetricCatalog.fromIdOrDefault(udsId).id)
+        assertEquals(udsId, ElmMetricCatalog.repositoryValueId(udsId))
+        assertNull(ElmMetricCatalog.resolveForDisplay(udsId))
+        ElmMetricCatalog.loadForTests(
+            """[{"HDR":"7E0","CMD":"220108","NM":"Coolant","BCM":"1001","UN":15}]""",
+        )
+        assertEquals(udsId, ElmMetricCatalog.repositoryValueId(udsId))
+        val resolved = ElmMetricCatalog.resolveForDisplay(udsId)
+        assertTrue(resolved is ElmMetric.JetourUds)
+        assertEquals(udsId, resolved!!.id)
+        ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
+    fun resolveForDisplay_mode01_withoutCatalog() {
+        ElmMetricCatalog.resetForTests()
+        val metric = ElmMetricCatalog.resolveForDisplay("coolant_temp")
+        assertTrue(metric is ElmMetric.Mode01)
+        assertEquals(ObdPid.COOLANT_TEMP.id, metric!!.id)
+        ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
     fun automationElmPidId_preservesUdsBeforeCatalogLoad() {
         ElmMetricCatalog.resetForTests()
         val udsId = "uds:7E0:220108"

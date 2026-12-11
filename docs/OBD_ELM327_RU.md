@@ -54,7 +54,7 @@
 | `obd/ElmMetricCatalog` / `JetourUdsPid` | единый id-space Mode 01 + `uds:HDR:CMD` из JSON |
 | `obd/ElmMetricPickerOptions` | searchable-пикер (виджет + автоматизации), фильтр как у действий |
 | `ui/Elm327TabContent` | четыре раздела вкладки, тексты ошибок |
-| `ui/DashboardObdMetricWidget` | плитка параметра; прочерк, если значение старше 5 с |
+| `ui/DashboardObdMetricWidget` | плитка параметра; live-ключ — `ElmMetricCatalog.repositoryValueId` (`uds:…` не схлопывается в RPM до загрузки JSON); прочерк, если значение старше 5 с |
 | `obd/ObdDtcCatalog` | TSV lookup for DTC descriptions (`assets/obd/dtc_{ru,en}.tsv`) |
 | `obd/ObdRepository` | StateFlow для UI / виджетов / автоматизаций |
 | `obd/ObdInterestAggregator` | объединяет PID с панелей и источника `automations` |
