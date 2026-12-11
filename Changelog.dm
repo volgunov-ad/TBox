@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.27
+1. OBD-виджет Jetour UDS: значение больше не залипает на «нет данных» — lookup в `ObdRepository` по `uds:…` (не через `fromIdOrDefault`→RPM до загрузки каталога), метрика перечитывается после `ensureLoaded`.
+2. `versionCode` **10063**.
+
 1.2.26
 1. ELM327: выбор параметра в виджете OBD и в автоматизациях — диалог с поиском (как пикер действий); пустой запрос = полный список Mode 01 / ATRV + Jetour UDS.
 2. `versionCode` **10062**.

@@ -100,6 +100,26 @@ object ElmMetricCatalog {
         if (JetourUdsPid.isUdsId(key)) return key
         return ObdPid.normalizeId(key)
     }
+
+    /**
+     * Key for [ObdRepository] live values / freshness.
+     *
+     * Always [normalizeId] — never [fromIdOrDefault]: before Jetour assets load,
+     * [fromIdOrDefault] maps unknown `uds:…` to RPM, so the widget would read
+     * `values["rpm"]` while the poller writes under `uds:HDR:CMD`.
+     */
+    fun repositoryValueId(obdPidId: String): String = normalizeId(obdPidId)
+
+    /**
+     * Metric for widget title/units. Returns null for a Jetour `uds:…` id until
+     * [ensureLoaded] has populated the catalog (do not fall back to RPM).
+     */
+    fun resolveForDisplay(obdPidId: String): ElmMetric? {
+        val key = normalizeId(obdPidId)
+        fromId(key)?.let { return it }
+        if (JetourUdsPid.isUdsId(key)) return null
+        return ElmMetric.Mode01(ObdPid.fromIdOrDefault(key))
+    }
 }
 
 /** Unit index [JetourUdsPid.unitIndex] → string resource (docs §6.2). */
