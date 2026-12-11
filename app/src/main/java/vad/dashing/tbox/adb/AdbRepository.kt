@@ -472,6 +472,9 @@ object AdbRepository {
         if (_logcatCapture.value.active || logcatExclusive.get()) return "already recording"
         if (_scriptRun.value.active) return "script is running"
         if (_state.value.phase != Phase.CONNECTED || connection == null) return "not connected"
+        // disconnect() latches this to abort an in-flight download and nothing clears it
+        // when no download is running. A new press must not inherit that stop.
+        mcuLogStopRequested.set(false)
         val dir = createMcuLogDir() ?: run {
             _mcuLogCapture.value = McuLogCaptureState(
                 active = false,

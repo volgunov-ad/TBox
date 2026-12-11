@@ -1,5 +1,9 @@
 # TBox VP: удалённое управление (VCTL) —逆向 MCU-прошивки `TBOX_VP.bin`
 
+Общий разбор, что прошивка VP делает и почему её нельзя снять с чипа целиком:
+[TBOX_VP_FIRMWARE_RU.md](TBOX_VP_FIRMWARE_RU.md). Адреса в этом файле относятся к
+образу `21DA…`, не к `00.00.02` / `00.00.03`.
+
 Объект: прошивка VP-процессора TBox **`TBOX_VP.bin`** (RH850F1K `R7F7015813`, 1 MiB,
 `D:\Tools\1\Dashing\CAN\TBOX_VP.bin`, MD5 `21DA6127C24EBCE6CA46C9E4C2E7C5FB`).
 Это **не** та прошивка, что разобрана в репозитории `srasim9239/tbox-research`
