@@ -32,6 +32,11 @@ fun DashboardHvacAirRecirculationWidgetItem(
 ) {
     val state by UniversalCanRepository.hvacAirRecirculationState.collectAsStateWithLifecycle()
     val controls = LocalWidgetControlAppearance.current
+    val iconRes = if (state is MbCanBinaryState.Off) {
+        R.drawable.ic_widget_hvac_air_recirculation_off
+    } else {
+        R.drawable.ic_widget_hvac_air_recirculation
+    }
     val iconColor = when (state) {
         is MbCanBinaryState.On -> controls.activeContent
         is MbCanBinaryState.Off -> controls.inactiveContent
@@ -63,11 +68,11 @@ fun DashboardHvacAirRecirculationWidgetItem(
                 modifier = contentModifier.fillMaxWidth(),
             ) {
                 Image(
-                    painter = customizableUiPainter(id = R.drawable.ic_widget_hvac_air_recirculation),
+                    painter = customizableUiPainter(id = iconRes),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().scale(iconScale),
-                    colorFilter = uiIconColorFilter(R.drawable.ic_widget_hvac_air_recirculation, iconColor)
+                    colorFilter = uiIconColorFilter(iconRes, iconColor)
                 )
             }
         }

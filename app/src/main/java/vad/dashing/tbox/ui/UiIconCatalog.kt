@@ -343,6 +343,7 @@ object UiIconCatalog {
             Triple("ac_clean_when_locked", R.drawable.ic_widget_hvac_ac_clean_when_locked, "A/C CLEAN"),
             Triple("auto", R.drawable.ic_widget_hvac_auto, "AUTO"),
             Triple("recirculation", R.drawable.ic_widget_hvac_air_recirculation, "RECIRCULATION"),
+            Triple("recirculation_off", R.drawable.ic_widget_hvac_air_recirculation_off, "RECIRCULATION + OFF"),
             Triple("defrost_front", R.drawable.ic_widget_hvac_defroster_front, "DEFROST"),
             Triple("sync", R.drawable.ic_widget_hvac_sync, "SYNC"),
             Triple("fan", R.drawable.ic_widget_hvac_fan, "FAN"),
