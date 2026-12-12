@@ -1,36 +1,19 @@
 package vad.dashing.camd
 
-import android.content.res.Configuration
 import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.camd.ui.theme.CamdDarkColors
 import vad.dashing.camd.ui.theme.CamdLightColors
 import vad.dashing.camd.ui.theme.CamdTypography
 import vad.dashing.camd.ui.theme.camdColorScheme
-import vad.dashing.camd.ui.theme.camdDarkFromUiMode
 
+/**
+ * Palette / type only. Dark source for the UI is head-unit Settings via
+ * [vad.dashing.tbox.daynight.rememberIsHeadUnitDarkTheme] (see mqtt daynight unit tests).
+ */
 class CamdThemeTest {
-    @Test
-    fun darkFromUiMode_readsNightMask() {
-        assertFalse(camdDarkFromUiMode(Configuration.UI_MODE_NIGHT_NO))
-        assertFalse(camdDarkFromUiMode(Configuration.UI_MODE_NIGHT_UNDEFINED))
-        assertTrue(camdDarkFromUiMode(Configuration.UI_MODE_NIGHT_YES))
-        assertTrue(
-            camdDarkFromUiMode(
-                Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_YES,
-            ),
-        )
-        assertFalse(
-            camdDarkFromUiMode(
-                Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_NO,
-            ),
-        )
-    }
-
     @Test
     fun colorScheme_matchesDayNightPalettes() {
         assertSame(CamdLightColors, camdColorScheme(dark = false))

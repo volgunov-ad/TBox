@@ -7,12 +7,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.content.ContextCompat
 import vad.dashing.mqtt.service.MqttBridgeService
 import vad.dashing.mqtt.settings.MqttSettingsStore
 import vad.dashing.mqtt.ui.MqttHomeScreen
 import vad.dashing.mqtt.ui.theme.TboxMqttTheme
+import vad.dashing.tbox.daynight.rememberIsHeadUnitDarkTheme
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission = registerForActivityResult(
@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
             MqttBridgeService.start(this)
         }
         setContent {
-            TboxMqttTheme(dark = isSystemInDarkTheme()) {
+            TboxMqttTheme(dark = rememberIsHeadUnitDarkTheme()) {
                 MqttHomeScreen(
                     onSettingsSaved = {
                         if (MqttSettingsStore.get(this).load().normalized().active) {

@@ -36,6 +36,7 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 | OTA Monitor | На переходный период **сохраняется**; позже может читать тот же `apps/tbox-monitor/version.json` или открывать магазин |
 | Платежи / аккаунты / отзывы | **Вне скоупа** |
 | RuStore | Не цель; свой каталог |
+| День/ночь Compose | С 0.2.5 — Settings ГУ (A9/A10) через `shared/daynight`, как TBM; не `uiMode`. Палитра Store своя; XML `values-night` вторичен |
 
 ---
 
