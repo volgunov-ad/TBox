@@ -14,8 +14,11 @@
     <string name="store_hu_unknown">unknown</string>
     <string name="store_status_not_installed">Not installed</string>
     <string name="store_status_installed">Installed %1$s (%2$d)</string>
+    <string name="store_status_installed_short">Installed</string>
     <string name="store_status_update">Update %1$s (%2$d)</string>
+    <string name="store_status_update_short">Update available</string>
     <string name="store_status_unsupported">Not for this HU</string>
+    <string name="store_installed_version_pill">On device %1$s</string>
     <string name="store_get">Get</string>
     <string name="store_update">Update</string>
     <string name="store_install">Install</string>
