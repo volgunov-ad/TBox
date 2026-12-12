@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `camd-<versionName>-<debug|release>.apk`.
 
+0.9.20
+1. Светлая/тёмная палитра следует штатной теме день/ночь ГУ (Settings A9 `DAY_NIGHT_STATUS` / `night_mode_auto`, A10 `adayo_skin` / `auto_skin`), как у TBox Monitor — не Android `uiMode` / `isSystemInDarkTheme`.
+
 0.9.19
 1. Включение «Скорость» или «Координаты» в OSD само запрашивает доступ к External API TBox Monitor (окно «Разрешить»); кнопка «Подключить TBox Monitor» остаётся, но блокируется, пока доступ уже есть.
 

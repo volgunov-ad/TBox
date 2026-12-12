@@ -2,10 +2,15 @@ package vad.dashing.tbox
 
 import android.os.Build
 import vad.dashing.tbox.mbcan.UniversalCanRepository
+import vad.dashing.tbox.daynight.HeadUnitDayNightMapping as SharedDayNight
 
 /**
  * Pure mapping + Settings key names for head-unit day/night (A9 mbCAN vs A10 Adayo).
  * App contract stays `theme = 1` light, `theme = 2` dark.
+ *
+ * Key names and effective-theme math live in shared
+ * [vad.dashing.tbox.daynight.HeadUnitDayNightMapping] (also used by `:camd` / `:mqtt` / `:store`).
+ * This facade adds Mode mapping, write-related Adayo constants, and CAN-based stack selection.
  *
  * Naming note: in this project «Android 10» means the Adayo/VHAL head-unit stack.
  * Stock UI may show [Build.VERSION.RELEASE] as `10` while [Build.VERSION.SDK_INT] is still
@@ -13,27 +18,27 @@ import vad.dashing.tbox.mbcan.UniversalCanRepository
  */
 object HeadUnitDayNightMapping {
     // --- A9 (mbCAN) ---
-    const val A9_NIGHT_MODE_AUTO_KEY = "com.mb.provider.night_mode_auto"
-    const val A9_DAY_NIGHT_STATUS_KEY = "DAY_NIGHT_STATUS"
+    const val A9_NIGHT_MODE_AUTO_KEY = SharedDayNight.A9_NIGHT_MODE_AUTO_KEY
+    const val A9_DAY_NIGHT_STATUS_KEY = SharedDayNight.A9_DAY_NIGHT_STATUS_KEY
 
-    const val A9_NIGHT_MODE_LIGHT_MANUAL = 0
-    const val A9_NIGHT_MODE_AUTO = 1
-    const val A9_NIGHT_MODE_DARK_MANUAL = 2
+    const val A9_NIGHT_MODE_LIGHT_MANUAL = SharedDayNight.A9_NIGHT_MODE_LIGHT_MANUAL
+    const val A9_NIGHT_MODE_AUTO = SharedDayNight.A9_NIGHT_MODE_AUTO
+    const val A9_NIGHT_MODE_DARK_MANUAL = SharedDayNight.A9_NIGHT_MODE_DARK_MANUAL
 
-    const val THEME_LIGHT = 1
-    const val THEME_DARK = 2
+    const val THEME_LIGHT = SharedDayNight.THEME_LIGHT
+    const val THEME_DARK = SharedDayNight.THEME_DARK
 
     // --- A10 (Adayo) ---
-    const val A10_SKIN_KEY = "adayo_skin"
-    const val A10_AUTO_SKIN_KEY = "auto_skin"
+    const val A10_SKIN_KEY = SharedDayNight.A10_SKIN_KEY
+    const val A10_AUTO_SKIN_KEY = SharedDayNight.A10_AUTO_SKIN_KEY
 
     /** Day skin (stock ThemeHelper.DAY_SKIN / LightFragment). */
-    const val A10_SKIN_DAY = 1
+    const val A10_SKIN_DAY = SharedDayNight.A10_SKIN_DAY
     /** Night skin (stock ThemeHelper.NIGHT_SKIN; Launcher getSkin default). */
-    const val A10_SKIN_NIGHT = 2
+    const val A10_SKIN_NIGHT = SharedDayNight.A10_SKIN_NIGHT
 
-    const val A10_AUTO_SKIN_OFF = 0
-    const val A10_AUTO_SKIN_ON = 1
+    const val A10_AUTO_SKIN_OFF = SharedDayNight.A10_AUTO_SKIN_OFF
+    const val A10_AUTO_SKIN_ON = SharedDayNight.A10_AUTO_SKIN_ON
 
     const val A10_SET_THEME_ACTION = "com.adayo.launcher.SET_THEME"
     const val A10_LAUNCHER_PACKAGE = "com.adayo.launcher"
@@ -49,6 +54,8 @@ object HeadUnitDayNightMapping {
     /**
      * Prefer selected [HeadUnitCanMode.Android10Vhal] over [Build.VERSION.SDK_INT]:
      * Adayo HUs often keep API 28 while advertising RELEASE=10 in factory/system UI.
+     *
+     * Satellite apps without CAN use [SharedDayNight.detectSettingsStack] (Settings key presence).
      */
     fun usesAdayoKeys(): Boolean {
         usesAdayoKeysOverride?.let { return it }
@@ -84,21 +91,15 @@ object HeadUnitDayNightMapping {
     }
 
     /** Effective Material/wallpaper theme: 1 light, 2 dark. */
-    fun effectiveThemeFromA9(nightModeAuto: Int, dayNightStatus: Int): Int {
-        return when (nightModeAuto) {
-            A9_NIGHT_MODE_LIGHT_MANUAL -> THEME_LIGHT
-            A9_NIGHT_MODE_DARK_MANUAL -> THEME_DARK
-            else -> normalizeTheme(dayNightStatus)
-        }
-    }
+    fun effectiveThemeFromA9(nightModeAuto: Int, dayNightStatus: Int): Int =
+        SharedDayNight.effectiveThemeFromA9(nightModeAuto, dayNightStatus)
 
-    fun effectiveThemeFromA10(skin: Int): Int = normalizeA10Skin(skin)
+    fun effectiveThemeFromA10(skin: Int): Int = SharedDayNight.effectiveThemeFromA10(skin)
 
-    fun normalizeTheme(raw: Int): Int = if (raw == THEME_DARK) THEME_DARK else THEME_LIGHT
+    fun normalizeTheme(raw: Int): Int = SharedDayNight.normalizeTheme(raw)
 
     /** Launcher defaults missing/0 skin to night (2). */
-    fun normalizeA10Skin(raw: Int): Int =
-        if (raw == A10_SKIN_DAY) THEME_LIGHT else THEME_DARK
+    fun normalizeA10Skin(raw: Int): Int = SharedDayNight.normalizeA10Skin(raw)
 
     fun nextManualSkinForToggle(mode: HeadUnitDayNightRepository.Mode): Int {
         return when (mode) {

@@ -532,9 +532,10 @@ retained-публикацией. В Home Assistant не остаются сущ�
 | Фоны light `#F8F9FA` / `#FFFFFF`, dark `#292F3B` / `#131C2D` | `ThemeColorDefaults.kt` |
 | Роли текста при масштабе 1: Headline 28 sp, Title 26 sp, Body и Button 24 sp, подпись вкладки 34 sp | `Type.kt`, `TboxTextSizeScales.Default` |
 
-Смена дня и ночи — по системной ночной теме ГУ (`uiMode`). Отдельную настройку темы
-и чтение приватного хранилища Monitor не делаем. Пока в Monitor включено «как в системе»,
-оба приложения совпадают.
+Смена дня и ночи — по штатным Settings ГУ (A9 `DAY_NIGHT_STATUS` / `night_mode_auto`,
+A10 `adayo_skin` / `auto_skin`) через shared `HeadUnitDayNightReader`, не через Android
+`uiMode` / `isSystemInDarkTheme`. Отдельную настройку темы и follow-off, как в Monitor,
+не делаем: MQTT всегда следует ГУ. Палитра по-прежнему своя копия схем Monitor.
 
 Оболочка — одна Activity на весь экран. Сверху горизонтальные вкладки, как
 `HorizontalSectionTabRow`: выбранная залита `primary`, текст `onPrimary`, остальные —
