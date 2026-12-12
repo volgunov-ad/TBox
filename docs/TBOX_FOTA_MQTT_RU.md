@@ -223,7 +223,35 @@ ICCID модема `8970199220972839634F` — с BCD-набивкой `F`, ре�
 
 `https://ota-program.obs.cn-east-3.myhuaweicloud.com:443/…TboxUpdate.bin`
 
-Живой URL приходит в `upgrade_file_download_addr`, не из этой строки.
+Живой URL приходит в `upgrade_file_download_addr`, не из этой строки. Полный
+тестовый ключ: `626105bae4b0eaaeb9affce2.6260b731e4b0eaaeb9affcdc.TboxUpdate.bin`
+(два ObjectId MongoDB — id задачи и id пакета на стороне Chery FOTA).
+
+### 4.1. Проверка бакета Huawei OBS 12.12.2026
+
+Пробовалось скачать прошивки напрямую с `ota-program.obs.cn-east-3.myhuaweicloud.com`:
+
+| Запрос | Ответ |
+|--------|-------|
+| `GET`/`HEAD` тестового ключа | `403 AccessDenied` |
+| `GET /` и `/?max-keys=10`, `?prefix=…`, `?versions` | `403 AccessDenied` |
+| `GET` несуществующего ключа | `403 AccessDenied` (мисссы не отличить) |
+| `GET` ключа без ObjectId-префиксов, `TboxUpdate.bin` | `403 AccessDenied` |
+| static-website хост `ota-program.obs-website.cn-east-3…` | `404` (хостинг не настроен) |
+
+Бакет анонимно закрыт полностью: и объекты, и листинг требуют подписанные
+запросы (ACL не public-read). Реальные ключи задач раздаются только в
+`MsgOtaReq.upgrade_file_download_addr` — тоже подписанные ссылки, поэтому
+путь к прошивке лежит через логин FOTA (§3.1).
+
+Сама тестовая ссылка в коде мертва: её единственный пользователь —
+`fda_DownloadHandle_test`, запускаемый из `yds_mq_ota_test`; вызовов этой
+функции в бинарнике нет (мёртвый отладочный код разработчиков). По всему
+дампу `D:\Dashing\TBox\TBox` (бинарники `app`/`ldr`/`test`/`zip`, конфиги,
+~25 МБ журналов `armlog`/`mculog`) других OBS/huaweicloud URL нет — журналы
+стенд-блока задач не получали (в `armlog` только `InstallInit-creat
+EMMC0_UPGRADE_PATH OK` от `ldr`, без download-адресов).
+
 Файл пишется в `/ydsdata/appdata/upgrade/<ecu>/<index>/OTA.bin` (в тесте это
 `/ydsdata/appdata/upgrade/0/1/OTA.bin`). Журнал прогресса:
 `progress`, `dltotal`, `dlnow`, уровень сигнала. Таймаут обрывает закачку
@@ -278,4 +306,6 @@ ICCID модема `8970199220972839634F` — с BCD-набивкой `F`, ре�
 Логин отклонён по привязке VIN↔ICCID (`ack_code=1`, §3.1) — токен не выдан,
 `MsgOtaReq` в живую не приходил, поведение keep-alive/прогресса на сервере
 не проверено. Номера полей `MsgOtaVersionCheck` не сверены по адресам строк,
-в отличие от `MsgLogIn`, `MsgTop` и `MsgOtaReq`.
+в отличие от `MsgLogIn`, `MsgTop` и `MsgOtaReq`. Бакет Huawei OBS анонимно
+не читается (§4.1): нельзя утверждать, что по тестовому ключу вообще лежит
+файл — 403 не отличает объект от отказа ACL.
