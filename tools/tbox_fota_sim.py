@@ -666,6 +666,12 @@ def run_session(cfg: TboxConfig, args, log=print) -> int:
         cfg.iccid = args.iccid
     if args.pdid:
         cfg.pdid = args.pdid
+    if getattr(args, "version", None):
+        cfg.version = args.version
+    if getattr(args, "release_tag", None):
+        cfg.release_tag = args.release_tag
+    if getattr(args, "model_version", None):
+        cfg.model_version = args.model_version
     pub_topic = f"{(args.pub_topic or cfg.pub_topic)}/{vin}"
     sub_base = args.sub_topic_base or cfg.sub_topic_base or "Server/FOTA/V1/down"
     sub_topics = [f"{sub_base}/{sfx}/{vin}" for sfx in DOWN_TOPIC_SUFFIXES]
@@ -1087,6 +1093,9 @@ def main() -> int:
     p.add_argument("--vin", default=None)
     p.add_argument("--iccid", default=None, help="override ICCID from conf")
     p.add_argument("--pdid", default=None, help="override pdid from conf")
+    p.add_argument("--version", default=None, help="override MsgLogIn.version")
+    p.add_argument("--release-tag", default=None, help="override MsgLogIn.release_tag")
+    p.add_argument("--model-version", default=None, help="override MsgLogIn.model_version")
     p.add_argument("--pub-topic", default=None)
     p.add_argument("--sub-topic-base", default=None)
     p.add_argument("--username", default=None)
