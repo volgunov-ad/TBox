@@ -120,6 +120,12 @@
     <string name="experiments_mcu_log_saved">MCU log saved:</string>
     <string name="experiments_mcu_log_reason">Cannot start MCU log download: %1$s</string>
     <string name="experiments_mcu_log_error">MCU log download error: %1$s</string>
+    <string name="experiments_bakup_title">VP bakup (TBox)</string>
+    <string name="experiments_bakup_hint">Downloads files from %1$s through the active ADB connection (USB or TCP) into Downloads/tbox_bakup/. This is the copy Linux saves after a successful ldr install.</string>
+    <string name="experiments_bakup_download">Download bakup</string>
+    <string name="experiments_bakup_saved">Bakup saved:</string>
+    <string name="experiments_bakup_reason">Cannot start bakup download: %1$s</string>
+    <string name="experiments_bakup_error">Bakup download error: %1$s</string>
     <string name="experiments_adb_disconnected">No active ADB connection — connect on the ADB tab (USB to TBox).</string>
     <string name="adb_mode_tcp">TCP</string>
     <string name="adb_mode_usb">USB</string>

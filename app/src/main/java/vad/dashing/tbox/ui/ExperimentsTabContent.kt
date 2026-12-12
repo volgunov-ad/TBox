@@ -44,6 +44,7 @@ import vad.dashing.tbox.crt.CRT_COMMAND_PRESETS
 import vad.dashing.tbox.crt.CrtCommandTrace
 import vad.dashing.tbox.crt.formatCrtCommand
 import vad.dashing.tbox.crt.parseCrtCommand
+import vad.dashing.tbox.adb.AdbBakupCapture
 import vad.dashing.tbox.adb.AdbMcuLogCapture
 import vad.dashing.tbox.adb.AdbRepository
 import vad.dashing.tbox.toHexString
@@ -107,31 +108,16 @@ fun ExperimentsTabContent(
     val adbScriptRun by AdbRepository.scriptRun.collectAsStateWithLifecycle()
     val adbLogcat by AdbRepository.logcatCapture.collectAsStateWithLifecycle()
     val mcuLog by AdbRepository.mcuLogCapture.collectAsStateWithLifecycle()
+    val bakup by AdbRepository.bakupCapture.collectAsStateWithLifecycle()
     var customHex by rememberSaveable { mutableStateOf("") }
     var lastSentHex by rememberSaveable { mutableStateOf("") }
 
     val adbConnected = adbState.phase == AdbRepository.Phase.CONNECTED
     val mcuLogBusy = mcuLog.active
-    val adbBusy = mcuLogBusy || adbScriptRun.active || adbLogcat.active
+    val bakupBusy = bakup.active
+    val adbBusy = mcuLogBusy || bakupBusy || adbScriptRun.active || adbLogcat.active
 
-    val mcuLogReasonTemplate = stringResource(R.string.experiments_mcu_log_reason)
-    val mcuLogSaved = stringResource(R.string.experiments_mcu_log_saved)
-    val mcuLogError = stringResource(R.string.experiments_mcu_log_error)
     val vctrlSentToast = stringResource(R.string.experiments_vctrl_sent)
-
-    var previousMcuLogActive by remember { mutableStateOf(false) }
-    LaunchedEffect(mcuLog.active, mcuLog.dirPath, mcuLog.lastError, mcuLog.filesDone) {
-        val wasActive = previousMcuLogActive
-        previousMcuLogActive = mcuLog.active
-        if (!wasActive || mcuLog.active) return@LaunchedEffect
-        val error = mcuLog.lastError
-        if (error != null) {
-            Toast.makeText(context, mcuLogError.format(error), Toast.LENGTH_LONG).show()
-            return@LaunchedEffect
-        }
-        val path = mcuLog.dirPath ?: return@LaunchedEffect
-        Toast.makeText(context, "$mcuLogSaved $path", Toast.LENGTH_LONG).show()
-    }
 
     fun sendVctrl(frame: ByteArray) {
         lastSentHex = toHexString(frame)
@@ -260,57 +246,128 @@ fun ExperimentsTabContent(
                 )
             }
 
-            ExperimentSectionHeader(stringResource(R.string.experiments_mcu_log_title))
-            ExperimentHelperText(stringResource(R.string.experiments_mcu_log_hint, AdbMcuLogCapture.REMOTE_DIR))
-            if (mcuLogBusy) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.experiments_mcu_log_progress,
-                            mcuLog.filesDone,
-                            mcuLog.bytesWritten / 1024L,
-                        ),
-                        style = MaterialTheme.typography.tboxBody,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(onClick = AdbRepository::stopMcuLogCapture) {
-                        Text(stringResource(R.string.adb_logcat_stop), style = MaterialTheme.typography.tboxButton)
-                    }
-                }
-            } else {
-                Button(
-                    onClick = rememberWrappedOnClick {
-                        AdbRepository.startMcuLogCapture()?.let { reason ->
-                            Toast.makeText(
-                                context,
-                                mcuLogReasonTemplate.format(reason),
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                    },
-                    enabled = adbConnected && !adbBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                ) {
-                    Text(stringResource(R.string.experiments_mcu_log_download), style = MaterialTheme.typography.tboxButton)
-                }
-                if (!adbConnected) {
-                    ExperimentHelperText(stringResource(R.string.experiments_adb_disconnected))
-                }
+            ExperimentFilePullSection(
+                title = stringResource(R.string.experiments_mcu_log_title),
+                hint = stringResource(R.string.experiments_mcu_log_hint, AdbMcuLogCapture.REMOTE_DIR),
+                downloadLabel = stringResource(R.string.experiments_mcu_log_download),
+                savedLabel = stringResource(R.string.experiments_mcu_log_saved),
+                reasonTemplate = stringResource(R.string.experiments_mcu_log_reason),
+                errorTemplate = stringResource(R.string.experiments_mcu_log_error),
+                active = mcuLog.active,
+                dirPath = mcuLog.dirPath,
+                filesDone = mcuLog.filesDone,
+                bytesWritten = mcuLog.bytesWritten,
+                lastError = mcuLog.lastError,
+                adbConnected = adbConnected,
+                startEnabled = adbConnected && !adbBusy,
+                onStart = AdbRepository::startMcuLogCapture,
+                onStop = AdbRepository::stopMcuLogCapture,
+            )
+            ExperimentFilePullSection(
+                title = stringResource(R.string.experiments_bakup_title),
+                hint = stringResource(R.string.experiments_bakup_hint, AdbBakupCapture.REMOTE_DIR),
+                downloadLabel = stringResource(R.string.experiments_bakup_download),
+                savedLabel = stringResource(R.string.experiments_bakup_saved),
+                reasonTemplate = stringResource(R.string.experiments_bakup_reason),
+                errorTemplate = stringResource(R.string.experiments_bakup_error),
+                active = bakup.active,
+                dirPath = bakup.dirPath,
+                filesDone = bakup.filesDone,
+                bytesWritten = bakup.bytesWritten,
+                lastError = bakup.lastError,
+                adbConnected = adbConnected,
+                showDisconnectedHint = false,
+                startEnabled = adbConnected && !adbBusy,
+                onStart = AdbRepository::startBakupCapture,
+                onStop = AdbRepository::stopBakupCapture,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExperimentFilePullSection(
+    title: String,
+    hint: String,
+    downloadLabel: String,
+    savedLabel: String,
+    reasonTemplate: String,
+    errorTemplate: String,
+    active: Boolean,
+    dirPath: String?,
+    filesDone: Int,
+    bytesWritten: Long,
+    lastError: String?,
+    adbConnected: Boolean,
+    showDisconnectedHint: Boolean = true,
+    startEnabled: Boolean,
+    onStart: () -> String?,
+    onStop: () -> Unit,
+) {
+    val context = LocalContext.current
+    var previousActive by remember { mutableStateOf(false) }
+    LaunchedEffect(active, dirPath, lastError, filesDone) {
+        val wasActive = previousActive
+        previousActive = active
+        if (!wasActive || active) return@LaunchedEffect
+        val error = lastError
+        if (error != null) {
+            Toast.makeText(context, errorTemplate.format(error), Toast.LENGTH_LONG).show()
+            return@LaunchedEffect
+        }
+        val path = dirPath ?: return@LaunchedEffect
+        Toast.makeText(context, "$savedLabel $path", Toast.LENGTH_LONG).show()
+    }
+
+    ExperimentSectionHeader(title)
+    ExperimentHelperText(hint)
+    if (active) {
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.experiments_mcu_log_progress,
+                    filesDone,
+                    bytesWritten / 1024L,
+                ),
+                style = MaterialTheme.typography.tboxBody,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onStop) {
+                Text(stringResource(R.string.adb_logcat_stop), style = MaterialTheme.typography.tboxButton)
             }
+        }
+    } else {
+        Button(
+            onClick = rememberWrappedOnClick {
+                onStart()?.let { reason ->
+                    Toast.makeText(
+                        context,
+                        reasonTemplate.format(reason),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+            enabled = startEnabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        ) {
+            Text(downloadLabel, style = MaterialTheme.typography.tboxButton)
+        }
+        if (showDisconnectedHint && !adbConnected) {
+            ExperimentHelperText(stringResource(R.string.experiments_adb_disconnected))
         }
     }
 }

@@ -115,6 +115,18 @@ object AdbRepository {
         val lastError: String? = null,
     )
 
+    /**
+     * TBox bakup download (`/ydsdata/bakup` → `Downloads/tbox_bakup/<stamp>/`).
+     * Same shape as [McuLogCaptureState]: one run at a time, exclusive vs logcat / scripts.
+     */
+    data class BakupCaptureState(
+        val active: Boolean = false,
+        val dirPath: String? = null,
+        val filesDone: Int = 0,
+        val bytesWritten: Long = 0L,
+        val lastError: String? = null,
+    )
+
     private const val MAX_LOG_LINES = 500
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -125,6 +137,7 @@ object AdbRepository {
     private val _scriptRun = MutableStateFlow(ScriptRunState())
     private val _logcatCapture = MutableStateFlow(LogcatCaptureState())
     private val _mcuLogCapture = MutableStateFlow(McuLogCaptureState())
+    private val _bakupCapture = MutableStateFlow(BakupCaptureState())
 
     val state: StateFlow<State> = _state.asStateFlow()
     val usbCandidates: StateFlow<List<UsbCandidate>> = _usbCandidates.asStateFlow()
@@ -132,6 +145,7 @@ object AdbRepository {
     val scriptRun: StateFlow<ScriptRunState> = _scriptRun.asStateFlow()
     val logcatCapture: StateFlow<LogcatCaptureState> = _logcatCapture.asStateFlow()
     val mcuLogCapture: StateFlow<McuLogCaptureState> = _mcuLogCapture.asStateFlow()
+    val bakupCapture: StateFlow<BakupCaptureState> = _bakupCapture.asStateFlow()
 
     @Volatile private var initialized = false
     private lateinit var appContext: Context
@@ -149,6 +163,8 @@ object AdbRepository {
     private val logcatExclusive = AtomicBoolean(false)
     private var mcuLogJob: Job? = null
     private val mcuLogStopRequested = AtomicBoolean(false)
+    private var bakupJob: Job? = null
+    private val bakupStopRequested = AtomicBoolean(false)
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -334,10 +350,12 @@ object AdbRepository {
         cancelScriptRun(ScriptOutcome.CANCELLED)
         requestLogcatStop()
         mcuLogStopRequested.set(true)
+        bakupStopRequested.set(true)
         scope.launch {
-            // Unblock a stuck logcat / MCU log stream before tearing down the transport.
+            // Unblock a stuck logcat / MCU log / bakup stream before tearing down the transport.
             awaitLogcatJob()
             awaitMcuLogJob()
+            awaitBakupJob()
             mutex.withLock {
                 val endpoint = _state.value.endpoint
                 AdbShutdownGate.withIntentionalTransportClose {
@@ -354,8 +372,10 @@ object AdbRepository {
         cancelScriptRun(ScriptOutcome.CANCELLED)
         requestLogcatStop()
         mcuLogStopRequested.set(true)
+        bakupStopRequested.set(true)
         awaitLogcatJob()
         awaitMcuLogJob()
+        awaitBakupJob()
         mutex.withLock {
             if (connection == null) return@withLock
             val endpoint = _state.value.endpoint
@@ -379,8 +399,8 @@ object AdbRepository {
             appendLog("Script run in progress — shell field blocked")
             return
         }
-        if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) {
-            appendLog("Logcat / MCU log capture in progress — shell field blocked")
+        if (logcatExclusive.get() || _logcatCapture.value.active || filePullActive()) {
+            appendLog("Logcat / MCU log / bakup download in progress — shell field blocked")
             return
         }
         scope.launch {
@@ -397,7 +417,7 @@ object AdbRepository {
     fun startScript(commands: List<String>): Boolean {
         if (commands.isEmpty()) return false
         if (_scriptRun.value.active) return false
-        if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) return false
+        if (logcatExclusive.get() || _logcatCapture.value.active || filePullActive()) return false
         if (_state.value.phase != Phase.CONNECTED || connection == null) return false
         scriptStopRequested.set(false)
         scriptFailureDecision = null
@@ -415,7 +435,10 @@ object AdbRepository {
     }
 
     fun isLogcatCapturing(): Boolean =
-        _logcatCapture.value.active || _mcuLogCapture.value.active || logcatExclusive.get()
+        _logcatCapture.value.active || filePullActive() || logcatExclusive.get()
+
+    private fun filePullActive(): Boolean =
+        _mcuLogCapture.value.active || _bakupCapture.value.active
 
     /**
      * Starts full logcat capture (`logcat -v threadtime`) to Downloads.
@@ -426,6 +449,7 @@ object AdbRepository {
         if (!initialized) return "not initialized"
         if (_logcatCapture.value.active || logcatExclusive.get()) return "already recording"
         if (_mcuLogCapture.value.active) return "MCU log download in progress"
+        if (_bakupCapture.value.active) return "bakup download in progress"
         if (_scriptRun.value.active) return "script is running"
         if (_state.value.phase != Phase.CONNECTED || connection == null) return "not connected"
         val file = createLogcatFile() ?: run {
@@ -469,6 +493,7 @@ object AdbRepository {
     fun startMcuLogCapture(): String? {
         if (!initialized) return "not initialized"
         if (_mcuLogCapture.value.active) return "already downloading"
+        if (_bakupCapture.value.active) return "bakup download in progress"
         if (_logcatCapture.value.active || logcatExclusive.get()) return "already recording"
         if (_scriptRun.value.active) return "script is running"
         if (_state.value.phase != Phase.CONNECTED || connection == null) return "not connected"
@@ -497,6 +522,47 @@ object AdbRepository {
         if (!_mcuLogCapture.value.active && mcuLogJob == null) return
         mcuLogStopRequested.set(true)
         appendLog("MCU log: stop requested")
+    }
+
+    /**
+     * Downloads files from `/ydsdata/bakup` (the `ldr` copy, typically `TBOX_VP.bin`) through
+     * the live ADB connection into `Downloads/tbox_bakup/<yyyyMMdd_HHmmss>/`.
+     *
+     * Each file is streamed with `cat` and written byte-for-byte. Returns null when started,
+     * otherwise the reason it did not start.
+     */
+    fun startBakupCapture(): String? {
+        if (!initialized) return "not initialized"
+        if (_bakupCapture.value.active) return "already downloading"
+        if (_mcuLogCapture.value.active) return "MCU log download in progress"
+        if (_logcatCapture.value.active || logcatExclusive.get()) return "already recording"
+        if (_scriptRun.value.active) return "script is running"
+        if (_state.value.phase != Phase.CONNECTED || connection == null) return "not connected"
+        // disconnect() latches this to abort an in-flight download and nothing clears it
+        // when no download is running. A new press must not inherit that stop.
+        bakupStopRequested.set(false)
+        val dir = createBakupDir() ?: run {
+            _bakupCapture.value = BakupCaptureState(
+                active = false,
+                lastError = "cannot create Downloads folder",
+            )
+            appendLog("bakup: cannot create Downloads folder")
+            return "cannot create Downloads folder"
+        }
+        _bakupCapture.value = BakupCaptureState(active = true, dirPath = dir.absolutePath)
+        appendLog("bakup: downloading → ${dir.name}")
+        TboxRepository.addLog("INFO", JOURNAL_TAG, "bakup download start: ${dir.absolutePath}")
+        bakupJob = scope.launch {
+            runBakupCapture(dir)
+        }
+        return null
+    }
+
+    /** Request stop of an active bakup download (current `cat` ends via CLSE). */
+    fun stopBakupCapture() {
+        if (!_bakupCapture.value.active && bakupJob == null) return
+        bakupStopRequested.set(true)
+        appendLog("bakup: stop requested")
     }
 
     /** Request stop of remaining commands (current command still finishes). */
@@ -568,8 +634,8 @@ object AdbRepository {
                 block = block,
             )
         }
-        // Logcat / MCU log holds the live shell stream; never reuse that connection mid-capture.
-        if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) {
+        // Logcat / MCU log / bakup holds the live shell stream; never reuse that connection mid-capture.
+        if (logcatExclusive.get() || _logcatCapture.value.active || filePullActive()) {
             return AdbExclusiveTcpShell.openEphemeral(
                 host = host,
                 port = port,
@@ -582,7 +648,7 @@ object AdbRepository {
             )
         }
         return mutex.withLock {
-            if (logcatExclusive.get() || _logcatCapture.value.active || _mcuLogCapture.value.active) {
+            if (logcatExclusive.get() || _logcatCapture.value.active || filePullActive()) {
                 return@withLock AdbExclusiveTcpShell.openEphemeral(
                     host = host,
                     port = port,
@@ -683,6 +749,20 @@ object AdbRepository {
         val job = mcuLogJob ?: return
         if (job.isActive) {
             mcuLogStopRequested.set(true)
+            val joined = withTimeoutOrNull(2_000L) { job.join() }
+            if (joined == null && job.isActive) {
+                AdbShutdownGate.withIntentionalTransportClose {
+                    runCatching { connection?.close() }
+                }
+                runCatching { job.join() }
+            }
+        }
+    }
+
+    private suspend fun awaitBakupJob() {
+        val job = bakupJob ?: return
+        if (job.isActive) {
+            bakupStopRequested.set(true)
             val joined = withTimeoutOrNull(2_000L) { job.join() }
             if (joined == null && job.isActive) {
                 AdbShutdownGate.withIntentionalTransportClose {
@@ -855,6 +935,13 @@ object AdbRepository {
         }
     }
 
+    private fun setBakupErrorIfNone(message: String) {
+        val current = _bakupCapture.value
+        if (current.lastError == null) {
+            _bakupCapture.value = current.copy(lastError = message)
+        }
+    }
+
     private fun downloadsDir(): File =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -870,6 +957,23 @@ object AdbRepository {
             var n = 2
             while (dir.exists()) {
                 dir = File(root, "${AdbMcuLogCapture.sessionDirName(System.currentTimeMillis())}_$n")
+                n++
+            }
+            if (!dir.mkdirs()) return null
+            dir
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun createBakupDir(): File? {
+        return try {
+            val root = File(downloadsDir(), AdbBakupCapture.DIR_NAME)
+            if (!root.exists()) root.mkdirs()
+            var dir = File(root, AdbBakupCapture.sessionDirName(System.currentTimeMillis()))
+            var n = 2
+            while (dir.exists()) {
+                dir = File(root, "${AdbBakupCapture.sessionDirName(System.currentTimeMillis())}_$n")
                 n++
             }
             if (!dir.mkdirs()) return null
@@ -1044,6 +1148,178 @@ object AdbRepository {
             )
             mcuLogStopRequested.set(false)
             mcuLogJob = null
+        }
+    }
+
+    private suspend fun runBakupCapture(dir: File) {
+        var filesDone = 0
+        var bytesWritten = 0L
+        val stopNow: () -> Boolean = { bakupStopRequested.get() || AdbShutdownGate.isAppShuttingDown() }
+
+        fun handleTransportFailure(error: Throwable) {
+            val previous = _state.value
+            val gone = previous.transport == TransportType.USB &&
+                connectedUsbDeviceId?.let { findUsbDevice(it) == null } == true
+            closeConnection(deviceGone = gone)
+            val message = error.message ?: error.javaClass.simpleName
+            if (AdbIoErrors.isBenignDisconnectMessage(message) &&
+                AdbShutdownGate.shouldSuppressBenignDisconnect()
+            ) {
+                _state.value = State()
+                appendLog("Disconnected ($message)")
+                TboxRepository.addLog("DEBUG", JOURNAL_TAG, "Disconnected ($message)")
+            } else {
+                setError(previous.transport, previous.endpoint, message)
+            }
+        }
+
+        try {
+            val active = mutex.withLock {
+                connection.takeIf { _state.value.phase == Phase.CONNECTED }
+            }
+            if (active == null) {
+                appendLog("bakup: not connected")
+                setBakupErrorIfNone("not connected")
+                return
+            }
+            if (!logcatExclusive.compareAndSet(false, true)) {
+                appendLog("bakup: ADB is busy")
+                setBakupErrorIfNone("ADB is busy")
+                return
+            }
+            try {
+                var listStderr = ""
+                var listExit: Int? = null
+                var listFailed = false
+                val listed: List<String> = mutex.withLock {
+                    if (connection !== active || _state.value.phase != Phase.CONNECTED) {
+                        return@withLock emptyList()
+                    }
+                    appendLog("$ ${AdbBakupCapture.listCommand()}")
+                    runCatching { active.execute(AdbBakupCapture.listCommand()) }
+                        .fold(
+                            onSuccess = { result ->
+                                appendOutput(result.stderr)
+                                listStderr = result.stderr
+                                listExit = result.exitCode
+                                AdbBakupCapture.parseListedFileNames(result.stdout)
+                                    .take(AdbBakupCapture.MAX_FILES)
+                            },
+                            onFailure = { error ->
+                                listFailed = true
+                                handleTransportFailure(error)
+                                emptyList()
+                            },
+                        )
+                }
+                if (listed.isEmpty()) {
+                    val detail = AdbMcuLogCapture.emptyListingDetail(listStderr, listExit)
+                    val message = if (listFailed) "ADB connection closed" else "no files in bakup"
+                    appendLog("bakup: no files in ${AdbBakupCapture.REMOTE_DIR}$detail")
+                    TboxRepository.addLog(
+                        "ERROR",
+                        JOURNAL_TAG,
+                        "bakup: no files in ${AdbBakupCapture.REMOTE_DIR}$detail",
+                    )
+                    setBakupErrorIfNone(if (detail.isEmpty()) message else "$message$detail")
+                    return
+                }
+                appendLog("bakup: ${listed.size} file(s)")
+                for (remoteName in listed) {
+                    if (stopNow()) break
+                    val target = File(dir, remoteName)
+                    var fileBytes = 0L
+                    var overLimit = false
+                    var writeFailed: String? = null
+                    FileOutputStream(target, false).use { fos ->
+                        val end = runCatching {
+                            active.streamShell(
+                                command = AdbBakupCapture.catCommand(remoteName),
+                                shouldStop = { stopNow() || overLimit },
+                                onStdout = { data ->
+                                    if (overLimit || data.isEmpty()) return@streamShell
+                                    try {
+                                        fos.write(data)
+                                        fileBytes += data.size
+                                        _bakupCapture.value = _bakupCapture.value.copy(
+                                            bytesWritten = bytesWritten + fileBytes,
+                                        )
+                                        if (fileBytes > AdbBakupCapture.MAX_FILE_BYTES) {
+                                            overLimit = true
+                                            appendLog("bakup: $remoteName exceeds limit, truncated")
+                                        }
+                                    } catch (e: Exception) {
+                                        writeFailed = e.message ?: e.javaClass.simpleName
+                                        overLimit = true
+                                    }
+                                },
+                                onStderr = { data ->
+                                    val text = data.toString(Charsets.UTF_8)
+                                    if (text.isNotBlank()) appendOutput(text)
+                                },
+                            )
+                        }.fold(
+                            onSuccess = { it },
+                            onFailure = { error ->
+                                val message = error.message ?: error.javaClass.simpleName
+                                if (AdbIoErrors.isBenignDisconnectMessage(message) &&
+                                    (bakupStopRequested.get() || AdbShutdownGate.shouldSuppressBenignDisconnect())
+                                ) {
+                                    appendLog("bakup: stopped ($message)")
+                                    AdbShellStreamEnd.Stopped
+                                } else if (AdbIoErrors.isBenignDisconnectMessage(message)) {
+                                    appendLog("bakup: transport closed ($message)")
+                                    setBakupErrorIfNone("ADB connection closed ($message)")
+                                    AdbShellStreamEnd.Stopped
+                                } else {
+                                    appendLog("bakup error: $message")
+                                    _bakupCapture.value = _bakupCapture.value.copy(lastError = message)
+                                    null
+                                }
+                            },
+                        )
+                        when (end) {
+                            is AdbShellStreamEnd.Completed -> end.exitCode?.let {
+                                if (it != 0) appendLog("bakup: cat $remoteName exit code $it")
+                            }
+                            else -> Unit
+                        }
+                    }
+                    writeFailed?.let { setBakupErrorIfNone("write failed: $it") }
+                    if (overLimit && writeFailed == null) {
+                        setBakupErrorIfNone("$remoteName truncated at limit")
+                    }
+                    if (fileBytes > 0L) {
+                        bytesWritten += fileBytes
+                        filesDone++
+                        appendLog("bakup: $remoteName ← $fileBytes bytes")
+                    } else if (writeFailed == null && !overLimit) {
+                        target.delete()
+                    }
+                }
+            } finally {
+                logcatExclusive.set(false)
+            }
+        } catch (e: CancellationException) {
+            appendLog("bakup: cancelled")
+            throw e
+        } finally {
+            val path = dir.absolutePath
+            if (filesDone == 0) setBakupErrorIfNone("no data received")
+            appendLog("bakup: done, $filesDone file(s), $bytesWritten bytes → $path")
+            TboxRepository.addLog(
+                "INFO",
+                JOURNAL_TAG,
+                "bakup download end: $path files=$filesDone bytes=$bytesWritten",
+            )
+            _bakupCapture.value = _bakupCapture.value.copy(
+                active = false,
+                dirPath = path,
+                filesDone = filesDone,
+                bytesWritten = bytesWritten,
+            )
+            bakupStopRequested.set(false)
+            bakupJob = null
         }
     }
 

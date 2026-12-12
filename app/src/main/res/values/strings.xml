@@ -120,6 +120,12 @@
     <string name="experiments_mcu_log_saved">MCU log сохранён:</string>
     <string name="experiments_mcu_log_reason">Не удалось начать скачивание MCU log: %1$s</string>
     <string name="experiments_mcu_log_error">Ошибка скачивания MCU log: %1$s</string>
+    <string name="experiments_bakup_title">Bakup VP (TBox)</string>
+    <string name="experiments_bakup_hint">Скачивает файлы %1$s через активное ADB-подключение (USB или TCP) в Загрузки/tbox_bakup/. Это копия, которую Linux сохраняет после успешной установки через ldr.</string>
+    <string name="experiments_bakup_download">Скачать bakup</string>
+    <string name="experiments_bakup_saved">Bakup сохранён:</string>
+    <string name="experiments_bakup_reason">Не удалось начать скачивание bakup: %1$s</string>
+    <string name="experiments_bakup_error">Ошибка скачивания bakup: %1$s</string>
     <string name="experiments_adb_disconnected">Нет активного ADB-подключения — подключитесь на вкладке ADB (USB к TBox).</string>
     <string name="adb_mode_tcp">TCP</string>
     <string name="adb_mode_usb">USB</string>
