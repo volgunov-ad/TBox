@@ -219,13 +219,13 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private fun prefetchIcons() {
         iconsJob?.cancel()
         val ready = listState.value as? StoreListState.Ready ?: return
-        val channel = channel.value
         iconsJob = viewModelScope.launch {
             for (row in ready.rows) {
                 val entry = row.entry
                 if (_icons.value.containsKey(entry.id)) continue
                 val bitmap = try {
-                    iconLoader.load(entry, channel)
+                    // Icons are release-only card assets (same as catalog description).
+                    iconLoader.load(entry, UpdateChannel.RELEASE)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {

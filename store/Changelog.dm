@@ -6,6 +6,10 @@
 Имя APK: `store-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 Каталог: id `tbox-store`, самообновление с карточки магазина.
 
+0.2.6
+1. Каталог карточек (описание, разделы, иконка, файлы в Загрузки) всегда с канала release; для development берутся только version.json / APK / changelog, при отсутствии — fallback на release.
+2. Flavor APK только `ru` / `en` (legacy `default` читается как `ru`); если выбранного языка нет — берётся другой.
+
 0.2.5
 1. Светлая/тёмная палитра Compose следует штатной теме день/ночь ГУ (Settings A9 / A10), как у TBox Monitor — не Android `uiMode` / `isSystemInDarkTheme`. Палитра Store своя; XML `values-night` без изменений.
 

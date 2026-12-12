@@ -4,11 +4,11 @@
 
 Ожидаемая раскладка AppStore share (см. docs/APP_STORE_PLAN_RU.md):
 
-  AppStore/release/apps/   или   AppStore/dev/apps/
+  AppStore/release/apps/   — карточки (meta, icon, files) + dual-write catalog.json
+  AppStore/dev/apps/       — version.json / changelog / APK; catalog.json копируется
       mqtt/version.json
-      camd/version.json
       …
-      catalog.meta.json   # опционально: sections + apps[]
+      catalog.meta.json   # только release — источник витрины
 
 Public key: https://disk.yandex.ru/d/KDaHLxbFtPAjYA
 Зеркало:   https://cloud.mail.ru/public/o49B/3BR5ZvGXA
@@ -19,7 +19,7 @@ GUI для наполнения: tools/appstore_manager/ (Запуск.cmd).
 
   python tools/build_apps_catalog.py --apps-dir /path/to/AppStore/release/apps
   python tools/build_apps_catalog.py --apps-dir /path/to/AppStore/release/apps --write
-  python tools/build_apps_catalog.py --apps-dir /path/to/AppStore/release/apps --migrate --write
+  python tools/build_apps_catalog.py --root /path/to/AppStore --migrate --write
 """
 
 from __future__ import annotations
@@ -33,7 +33,14 @@ _MANAGER = Path(__file__).resolve().parent / "appstore_manager"
 if str(_MANAGER) not in sys.path:
     sys.path.insert(0, str(_MANAGER))
 
-from appstore_catalog import build_catalog, migrate_legacy_catalog, write_catalog  # noqa: E402
+from appstore_catalog import (  # noqa: E402
+    build_catalog,
+    migrate_legacy_catalog,
+    migrate_store_channels,
+    resolve_appstore_root,
+    write_catalog,
+    write_dual_catalogs,
+)
 
 
 def main() -> int:
@@ -41,34 +48,65 @@ def main() -> int:
     parser.add_argument(
         "--apps-dir",
         type=Path,
-        required=True,
-        help="Path to release/apps or dev/apps",
+        help="Path to release/apps (or bare apps). Prefer --root for dual-write.",
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        help="AppStore root (has release/ and dev/). Dual-writes catalog.json.",
     )
     parser.add_argument(
         "--write",
         action="store_true",
-        help="Write catalog.json into apps-dir (default: print to stdout)",
+        help="Write catalog.json (default: print to stdout)",
     )
     parser.add_argument(
         "--migrate",
         action="store_true",
-        help="Migrate legacy catalog.meta.json / version.json to the new format first",
+        help="Migrate legacy meta / default→ru / dual-channel layout first",
     )
     args = parser.parse_args()
-    apps_dir: Path = args.apps_dir
-    if not apps_dir.is_dir():
-        print(f"error: not a directory: {apps_dir}", file=sys.stderr)
+    if args.root is None and args.apps_dir is None:
+        print("error: pass --root or --apps-dir", file=sys.stderr)
         return 1
+
+    root: Path | None = None
+    apps_dir: Path | None = None
+    if args.root is not None:
+        root = args.root.expanduser().resolve()
+        if not root.is_dir():
+            print(f"error: not a directory: {root}", file=sys.stderr)
+            return 1
+        apps_dir = root / "release" / "apps"
+    else:
+        apps_dir = args.apps_dir.expanduser().resolve()
+        if not apps_dir.is_dir():
+            print(f"error: not a directory: {apps_dir}", file=sys.stderr)
+            return 1
+        root = resolve_appstore_root(apps_dir)
+
     if args.migrate:
-        report = migrate_legacy_catalog(apps_dir)
+        if root is not None:
+            report = migrate_store_channels(root)
+        else:
+            report = migrate_legacy_catalog(apps_dir)
         for line in report.summary_lines():
             print(line, file=sys.stderr)
+
     if args.write:
-        out = write_catalog(apps_dir)
-        catalog = json.loads(out.read_text(encoding="utf-8"))
-        print(f"wrote {out} ({len(catalog['apps'])} apps)", file=sys.stderr)
+        if root is not None:
+            out, _dev = write_dual_catalogs(root)
+            catalog = json.loads(out.read_text(encoding="utf-8"))
+            print(
+                f"wrote {out} (+dev dual-write, {len(catalog['apps'])} apps)",
+                file=sys.stderr,
+            )
+        else:
+            out = write_catalog(apps_dir)
+            catalog = json.loads(out.read_text(encoding="utf-8"))
+            print(f"wrote {out} ({len(catalog['apps'])} apps)", file=sys.stderr)
     else:
-        catalog = build_catalog(apps_dir)
+        catalog = build_catalog(apps_dir if apps_dir is not None else root / "release" / "apps")
         sys.stdout.write(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
     return 0
 

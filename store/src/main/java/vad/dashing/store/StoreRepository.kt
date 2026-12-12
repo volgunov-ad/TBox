@@ -51,6 +51,8 @@ data class InstalledAppInfo(
 data class StoreAppRow(
     val entry: StoreCatalogEntry,
     val remotes: List<AppReleaseInfo> = emptyList(),
+    /** Channel that actually provided [remotes] (may fall back to release). */
+    val remotesChannel: UpdateChannel = UpdateChannel.RELEASE,
     val selectedFlavor: String? = null,
     val installed: InstalledAppInfo? = null,
     val unsupportedOnHu: Boolean = false,
@@ -60,10 +62,6 @@ data class StoreAppRow(
         get() {
             if (remotes.isEmpty()) return null
             val preferred = selectedFlavor
-            if (!preferred.isNullOrBlank()) {
-                remotes.firstOrNull { it.flavor.equals(preferred, ignoreCase = true) }
-                    ?.let { return it }
-            }
             return AppReleaseManifest(1, remotes).preferredRelease(preferred)
         }
 
@@ -304,13 +302,9 @@ class StoreRepository(
     private fun reselectFlavors(preferred: String) {
         val ready = _listState.value as? StoreListState.Ready ?: return
         val updated = ready.rows.map { row ->
-            if (!row.hasLanguageChoice) return@map row
-            val flavor = if (row.remotes.any { it.flavor.equals(preferred, true) }) {
-                preferred
-            } else {
-                row.selectedFlavor
-            }
-            row.copy(selectedFlavor = flavor)
+            val selected = AppReleaseManifest(1, row.remotes).preferredRelease(preferred)?.flavor
+                ?: row.selectedFlavor
+            row.copy(selectedFlavor = selected)
         }
         lastRows = updated
         _listState.value = ready.copy(rows = updated)
@@ -319,6 +313,10 @@ class StoreRepository(
     /**
      * Reloads catalog and per-app manifests. The caller cancels a previous refresh
      * before starting a new one (channel / source switch while loading).
+     *
+     * Card list / icon / downloads always come from the **release** catalog.
+     * Per-app version.json / APK / changelog prefer the selected channel and
+     * fall back to release when missing.
      */
     suspend fun refreshCatalog() {
         if (!isNetworkAvailable()) {
@@ -330,7 +328,8 @@ class StoreRepository(
         try {
             val channel = _channel.value
             val catalogJson = withContext(Dispatchers.IO) {
-                cloud.fetchText(YandexDiskPath.catalogPath(channel))
+                // Cards (description, sections, icon, downloads) are release-only.
+                cloud.fetchText(YandexDiskPath.catalogPath(UpdateChannel.RELEASE))
             }
             val catalog = StoreCatalog.parse(catalogJson)
             val storeVersion = BuildConfig.VERSION_CODE.toLong()
@@ -361,15 +360,13 @@ class StoreRepository(
         val installed = if (entry.isPhoneDistribution) null else installedInfo(entry.packageName)
         // Releases are loaded for unsupported apps too: they can still be saved to Downloads.
         return try {
-            val releases = loadReleases(channel, entry)
+            val (releases, remotesChannel) = loadReleasesWithFallback(channel, entry)
             val preferred = _apkLanguage.value.flavor
-            val selected = when {
-                releases.any { it.flavor.equals(preferred, true) } -> preferred
-                else -> AppReleaseManifest(1, releases).preferredRelease()?.flavor
-            }
+            val selected = AppReleaseManifest(1, releases).preferredRelease(preferred)?.flavor
             StoreAppRow(
                 entry = entry,
                 remotes = releases,
+                remotesChannel = remotesChannel,
                 selectedFlavor = selected,
                 installed = installed,
                 unsupportedOnHu = unsupported,
@@ -412,7 +409,7 @@ class StoreRepository(
         downloadInProgress = true
         _cardFileActionState.value = CardFileActionState.Idle
         _actionState.value = StoreActionState.Downloading(appId, target = effectiveTarget)
-        val channel = _channel.value
+        val channel = row.remotesChannel
         val destination = apkDestinationFile(row.entry.id, release)
         try {
             withContext(Dispatchers.IO) {
@@ -615,33 +612,40 @@ class StoreRepository(
         val row = lastRows.firstOrNull { it.entry.id == appId } ?: return
         val current = _appChangelogs.value[appId]
         if (current != null && current !is AppChangelogState.Idle) return
-        val channel = _channel.value
+        val selectedChannel = _channel.value
         setChangelog(appId, AppChangelogState.Loading)
         val preferred = storeUiLang()
         val order = if (preferred == "en") listOf("en", "ru") else listOf("ru", "en")
+        val channels = if (selectedChannel == UpdateChannel.RELEASE) {
+            listOf(UpdateChannel.RELEASE)
+        } else {
+            listOf(selectedChannel, UpdateChannel.RELEASE)
+        }
         var finished = false
         try {
             var lastError: Exception? = null
-            for (lang in order) {
-                val logical = row.entry.resolveChangelogLogicalPath(lang)
-                val path = YandexDiskPath.physicalPath(channel, logical)
-                val text = try {
-                    withContext(Dispatchers.IO) { cloud.fetchText(path).trim() }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    lastError = error
-                    null
-                }
-                if (!text.isNullOrBlank()) {
-                    if (_channel.value == channel) {
-                        setChangelog(appId, AppChangelogState.Ready(text = text, lang = lang))
+            for (channel in channels) {
+                for (lang in order) {
+                    val logical = row.entry.resolveChangelogLogicalPath(lang)
+                    val path = YandexDiskPath.physicalPath(channel, logical)
+                    val text = try {
+                        withContext(Dispatchers.IO) { cloud.fetchText(path).trim() }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        lastError = error
+                        null
                     }
-                    finished = true
-                    return
+                    if (!text.isNullOrBlank()) {
+                        if (_channel.value == selectedChannel) {
+                            setChangelog(appId, AppChangelogState.Ready(text = text, lang = lang))
+                        }
+                        finished = true
+                        return
+                    }
                 }
             }
-            if (_channel.value == channel) {
+            if (_channel.value == selectedChannel) {
                 // A missing file is the normal case; only a network failure is an error.
                 val state = if (lastError != null && !isNetworkAvailable()) {
                     AppChangelogState.Error(StoreErrors.NETWORK_UNAVAILABLE)
@@ -674,7 +678,7 @@ class StoreRepository(
             yandexPublicKey = BuildConfig.STORE_PUBLIC_KEY,
             mailRuPublicUrl = BuildConfig.STORE_MAILRU_PUBLIC_URL,
             cloudSource = _cloudSource.value,
-            channel = _channel.value,
+            channel = row.remotesChannel,
             appId = row.entry.id,
             apkFileName = release.apkFileName,
         )
@@ -712,6 +716,28 @@ class StoreRepository(
             prepared.apkFile.delete()
             _actionState.value = StoreActionState.Idle
         }
+    }
+
+    private fun loadReleasesWithFallback(
+        channel: UpdateChannel,
+        entry: StoreCatalogEntry,
+    ): Pair<List<AppReleaseInfo>, UpdateChannel> {
+        val channels = if (channel == UpdateChannel.RELEASE) {
+            listOf(UpdateChannel.RELEASE)
+        } else {
+            listOf(channel, UpdateChannel.RELEASE)
+        }
+        var lastError: Exception? = null
+        for (candidate in channels) {
+            try {
+                return loadReleases(candidate, entry) to candidate
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IOException(StoreErrors.APP_INFO_EMPTY)
     }
 
     private fun loadReleases(
@@ -775,7 +801,8 @@ class StoreRepository(
             existing = { folder, name -> DownloadsSaver.existingFile(folder, name) },
         )
         val throttle = ProgressThrottle()
-        return downloader.saveOne(channel, entry, fileName) { fileProgress, downloaded, total ->
+        // Card attachments are release-only (same as catalog icon / description).
+        return downloader.saveOne(UpdateChannel.RELEASE, entry, fileName) { fileProgress, downloaded, total ->
             if (downloaded == 0L || throttle.shouldEmit(downloaded, total)) {
                 _cardFileActionState.value = CardFileActionState.Downloading(
                     appId = appId,
