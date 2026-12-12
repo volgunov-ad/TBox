@@ -61,7 +61,6 @@ from appstore_catalog import (  # noqa: E402
     delete_app,
     delete_section,
     detect_flavor_from_filename,
-    ensure_seed_meta,
     files_dir,
     find_changelog_file,
     find_icon_file,
@@ -861,17 +860,24 @@ class AppStoreManagerApp:
                 self._remember_if_seed_only(release_apps)
                 release_apps.mkdir(parents=True, exist_ok=True)
                 (root / "dev" / "apps").mkdir(parents=True, exist_ok=True)
-                meta_existed = (release_apps / META_NAME).is_file()
-                seeded = ensure_seed_meta(release_apps)
-                report = migrate_store_channels(root)
-                if report.changed or (seeded and meta_existed):
-                    self._pending_publish = True
-                if report.changed:
-                    body = "\n".join(report.summary_lines())
-                    messagebox.showinfo(
+                preview = migrate_store_channels(root, dry_run=True)
+                if preview.changed:
+                    body = "\n".join(preview.summary_lines())
+                    apply = messagebox.askyesno(
                         "Миграция каталога",
-                        f"Каталог переведён на формат release+dev\n\n{body}",
+                        "Обнаружены изменения для формата release+dev.\n"
+                        "Записать на диск?\n\n"
+                        f"{body}\n\n"
+                        "«Нет» — открыть без миграции (файлы не меняются).",
                     )
+                    if apply:
+                        report = migrate_store_channels(root, dry_run=False)
+                        self._pending_publish = True
+                        messagebox.showinfo(
+                            "Миграция каталога",
+                            "Каталог переведён на формат release+dev\n\n"
+                            + "\n".join(report.summary_lines()),
+                        )
             self.apps_dir = release_apps
             self.path_label.configure(
                 text=f"Карточки: {release_apps} · APK/changelog: release + {root / 'dev' / 'apps'}",
