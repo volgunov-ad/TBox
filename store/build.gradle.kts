@@ -19,7 +19,7 @@ android {
         versionCode = 12
         versionName = "0.2.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Dedicated AppStore shares (release/ + dev/ apps trees). Not the Monitor OTA keys.
+        // Dedicated AppStore shares (release/ + dev/ apps trees). Same keys as Monitor OTA.
         buildConfigField(
             "String",
             "STORE_PUBLIC_KEY",

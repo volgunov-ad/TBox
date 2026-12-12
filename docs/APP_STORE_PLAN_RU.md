@@ -3,8 +3,8 @@
 Статус: **в разработке** (MVP: модуль `:store`, каталог, установка Intent, кнопка из Monitor OTA).
 
 Отдельное Android-приложение — витрина и установщик экосистемы TBox на ГУ Jetour
-Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндекс.Диск** (те же каналы
-`release` / `dev`, что OTA Monitor) с **зеркалом на облаке Mail.ru**.
+Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндекс.Диск** AppStore
+(каналы `release` / `dev`, те же пути что OTA Monitor) с **зеркалом на облаке Mail.ru**.
 
 Связанные документы:
 
@@ -26,14 +26,14 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 | Форма | **Отдельный APK**, не вкладка внутри Monitor |
 | Имя / package | **Dashing Store** / `vad.dashing.store` (модуль `:store`) |
 | Каналы | Имена **release / development** как у OTA Monitor; отдельный share AppStore |
-| Public key магазина | `https://disk.yandex.ru/d/KDaHLxbFtPAjYA` (`BuildConfig.STORE_PUBLIC_KEY`) — **не** ключи OTA Monitor |
+| Public key магазина | `https://disk.yandex.ru/d/KDaHLxbFtPAjYA` (`BuildConfig.STORE_PUBLIC_KEY`) — тот же, что OTA Monitor (APK); карты на legacy OTA share |
 | Зеркало Mail.ru | `https://cloud.mail.ru/public/o49B/3BR5ZvGXA` (`STORE_MAILRU_PUBLIC_URL`, weblink `o49B/3BR5ZvGXA`) |
 | Раскладка на share | `/release/apps/…`, `/dev/apps/…` (каталог: `/release/apps/catalog.json`) — **одинаково** на Яндексе и Mail.ru |
 | Хостинг | Яндекс.Диск primary; Mail.ru Cloud — **зеркало 1:1** той же раскладки |
 | Состав каталога | Приложения экосистемы **и сторонние проверенные** APK |
 | Лаунчер DCL | Пакет `ras.dashing.tbox.launcher` **не собирается** в этом репо; разработчику даём доступ к папке публикации на Диске |
 | DCLInstall | Остаётся отдельным инструментом окружения A9; магазин **раздаёт** его APK, но не повторяет hide SystemUI / dealer mode |
-| OTA Monitor | На переходный период **сохраняется**; позже может читать тот же `apps/tbox-monitor/version.json` или открывать магазин |
+| OTA Monitor | Клиент ≥1.2.29 читает AppStore: `/release\|dev/apps/tbox-monitor/version.json` (`KDaHLxbFtPAjYA` + Mail.ru, `UpdateCloudFacade`). **Публикация до cutover флота — dual-write:** `tools/build_ota_release.py` пишет и в legacy OTA root (`…/release\|dev/version.json`), и в AppStore `…/apps/tbox-monitor/` (отключить legacy: `--no-legacy`). Карты — legacy release share (`UPDATE_RELEASE_PUBLIC_KEY`) |
 | Платежи / аккаунты / отзывы | **Вне скоупа** |
 | RuStore | Не цель; свой каталог |
 | День/ночь Compose | С 0.2.5 — Settings ГУ (A9/A10) через `shared/daynight`, как TBM; не `uiMode`. Палитра Store своя; XML `values-night` вторичен |
@@ -42,10 +42,12 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 
 ## 1. Зачем отдельное приложение
 
-Сейчас Monitor обновляется сам через `/version.json` на Яндекс.Диске
-(`app/.../update/`: `UpdateRepository`, `YandexDiskClient`, `ApkInstaller` через
-`Intent` + FileProvider). MQTT, camd, voice, DCLInstall, утилиты A10 — только
-сайдлоад. Картпакеты уже живут рядом в `release/maps/catalog.json`.
+Monitor обновляется сам через вкладку OTA (`UpdateRepository`,
+`UpdateCloudFacade` / `YandexDiskClient` + `MailRuCloudClient`, `ApkInstaller`
+через `Intent` + FileProvider), читая `version.json` карточки `tbox-monitor` на
+AppStore share. MQTT, camd, voice, DCLInstall, утилиты A10 — только сайдлоад
+или через Store. Картпакеты остаются на **legacy** OTA release share
+(`/maps/catalog.json`, не AppStore).
 
 Магазин закрывает разрыв: один UI для списка, скачивания, проверки и установки
 нескольких пакетов + проверенных сторонних, без раздувания Monitor и без
@@ -65,7 +67,6 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 
 Вне MVP (фаза 2+):
 
-- автоматический fallback на Mail.ru при сбое Яндекса (зеркало готовить можно раньше);
 - voice, dataresize, usbaudio, fwunlock, winpatch в витрине;
 - тихие фоновые проверки обновлений;
 - свёртка OTA-вкладки Monitor в «открыть магазин»;
@@ -91,12 +92,13 @@ Mail.ru Cloud ── https://cloud.mail.ru/public/o49B/3BR5ZvGXA
                `GET https://cloud.mail.ru/api/v2/folder?weblink=…`)
 ```
 
-OTA Monitor по-прежнему на своих public key (`version.json` в корне `release/` /
-`dev/` синхронизации TBM). Магазин их не читает.
+OTA Monitor читает ту же карточку `tbox-monitor` на AppStore share
+(`/release|dev/apps/tbox-monitor/version.json`) через `UpdateCloudFacade`
+(Яндекс→Mail.ru). Store читает каталог и все карточки через `StoreCloudFacade`.
 
-Клиентский fallback: `StoreCloudFacade` + `MailRuCloudClient` (weblink
+Клиентский fallback Store: `StoreCloudFacade` + `MailRuCloudClient` (weblink
 `o49B/3BR5ZvGXA`). В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс /
-только Mail.ru.
+только Mail.ru. Monitor OTA всегда в режиме Авто.
 
 Переиспользовать из Monitor (вынести в общую библиотеку или скопировать тонкий
 слой в `:store` на первом шаге, рефакторинг — следом):
@@ -126,7 +128,7 @@ DCLInstall (`tools/dcl_install/`) **не** становится магазино
 
 ## 4. Раскладка на Диске
 
-Отдельный публичный корень **AppStore** (не папка OTA Monitor):
+Публичный корень **AppStore** (Monitor OTA APK + витрина Store; карты — на legacy share):
 
 ```text
 AppStore/                         # https://disk.yandex.ru/d/KDaHLxbFtPAjYA
@@ -160,8 +162,11 @@ AppStore/                         # https://disk.yandex.ru/d/KDaHLxbFtPAjYA
 копирует release version+APK. Старый клиент на канале «Разработка» продолжает
 видеть витрину.
 
-Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK + `maps/`)
-не трогаем. Зеркало Mail.ru: та же относительная структура.
+Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
+**карты** (`/maps/…` на release) и **переходный dual-publish** APK/`version.json`
+в корне `release/` / `dev/` для старых клиентов. Новый клиент Monitor APK с
+этих корней не читает. После cutover флота — только AppStore (`--no-legacy`).
+Зеркало Mail.ru AppStore: та же относительная структура.
 
 ### 4.1. `apps/catalog.json` (схема)
 
@@ -414,5 +419,5 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 На A9 и A10 (где применимо): магазин ставится один раз с USB, открывает
 `apps/catalog.json` с канала release, ставит MQTT (или другое лёгкое
 first-party) поверх, показывает статус «установлено», предлагает обновление
-после поднятия `versionCode` на Диске. Legacy OTA Monitor из корня `release/`
-продолжает работать.
+после поднятия `versionCode` на Диске. OTA Monitor и Store читают одну и ту же
+карточку `tbox-monitor` на AppStore share.

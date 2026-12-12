@@ -51,7 +51,7 @@ data class UpdateDownloadProgress(
 class UpdateRepository(
     private val context: Context,
     private val settingsManager: SettingsManager,
-    private val yandexDiskClient: YandexDiskClient = YandexDiskClient(),
+    private val cloud: UpdateCloudFacade = defaultCloudFacade(),
 ) {
     private val _uiState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
@@ -71,10 +71,11 @@ class UpdateRepository(
         }
         _uiState.value = UpdateUiState.Checking
         try {
+            ensureStoreConfigured()
             val channel = settingsManager.updateChannelFlow.first()
-            val publicKey = publicKeyForChannel(channel)
+            val manifestPath = UpdateOtaPath.manifestPath(channel)
             val manifestJson = withContext(Dispatchers.IO) {
-                yandexDiskClient.fetchText(publicKey, "/version.json")
+                cloud.fetchText(manifestPath)
             }
             val manifest = UpdateManifest.parse(manifestJson)
             val flavor = BuildConfig.FLAVOR
@@ -90,7 +91,7 @@ class UpdateRepository(
                 throw IOException("Current version is below minSupportedVersionCode")
             }
             val releaseWithSize = withContext(Dispatchers.IO) {
-                resolveReleaseInfoSize(release, publicKey)
+                resolveReleaseInfoSize(release, channel)
             }
             lastAvailableInfo = releaseWithSize
             val cached = findCachedVerifiedApk(releaseWithSize)
@@ -131,14 +132,14 @@ class UpdateRepository(
         }
         _uiState.value = UpdateUiState.Downloading(UpdateDownloadProgress())
         try {
+            ensureStoreConfigured()
             val channel = settingsManager.updateChannelFlow.first()
-            val publicKey = publicKeyForChannel(channel)
             val destination = apkDestinationFile(info)
+            val apkPath = UpdateOtaPath.apkPath(channel, info.apkFileName)
             withContext(Dispatchers.IO) {
                 val startedAtNanos = System.nanoTime()
-                yandexDiskClient.downloadToFile(
-                    publicKey = publicKey,
-                    path = "/${info.apkFileName}",
+                cloud.downloadToFile(
+                    diskPath = apkPath,
                     destination = destination,
                     onProgress = { downloaded, total ->
                         if (!isActive) return@downloadToFile
@@ -246,15 +247,14 @@ class UpdateRepository(
         else -> false
     }
 
-    private fun publicKeyForChannel(channel: UpdateChannel): String {
-        val key = when (channel) {
-            UpdateChannel.RELEASE -> BuildConfig.UPDATE_RELEASE_PUBLIC_KEY
-            UpdateChannel.DEVELOPMENT -> BuildConfig.UPDATE_DEV_PUBLIC_KEY
-        }
-        if (key.isBlank() || key.contains("REPLACE_WITH", ignoreCase = true)) {
+    private fun ensureStoreConfigured() {
+        val key = BuildConfig.STORE_PUBLIC_KEY
+        val weblink = BuildConfig.STORE_MAILRU_WEBLINK
+        if (key.isBlank() || key.contains("REPLACE_WITH", ignoreCase = true) ||
+            weblink.isBlank() || weblink.contains("REPLACE_WITH", ignoreCase = true)
+        ) {
             throw IOException("Update source URL is not configured")
         }
-        return key
     }
 
     private fun currentVersionCode(): Long {
@@ -282,12 +282,15 @@ class UpdateRepository(
         }.getOrNull()
     }
 
-    private fun resolveReleaseInfoSize(release: UpdateReleaseInfo, publicKey: String): UpdateReleaseInfo {
+    private fun resolveReleaseInfoSize(
+        release: UpdateReleaseInfo,
+        channel: UpdateChannel,
+    ): UpdateReleaseInfo {
         if (release.apkSizeBytes != null && release.apkSizeBytes > 0L) {
             return release
         }
         return runCatching {
-            yandexDiskClient.fetchPublicResourceSize(publicKey, "/${release.apkFileName}")
+            cloud.fetchPublicResourceSize(UpdateOtaPath.apkPath(channel, release.apkFileName))
         }.getOrNull()?.let { release.copy(apkSizeBytes = it) } ?: release
     }
 
@@ -376,3 +379,9 @@ internal fun clearUpdateDownloadCache(context: Context) {
         file.delete()
     }
 }
+
+private fun defaultCloudFacade(): UpdateCloudFacade =
+    UpdateCloudFacade(
+        yandexPublicKey = BuildConfig.STORE_PUBLIC_KEY,
+        mailRuWeblink = BuildConfig.STORE_MAILRU_WEBLINK,
+    )
