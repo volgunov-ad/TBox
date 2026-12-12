@@ -174,6 +174,9 @@ ATFCSM0
 
 ### 6.2. Формат записи `jetour_dashing_pids.json`
 
+- `NM` — английское отображаемое имя (flavor `en`). Для `ru` APK имена подменяет
+  `assets/obd/jetour_uds_names_ru.tsv` (`JetourUdsNameCatalog`, ключ `uds:HDR:CMD`);
+  HDR/CMD/декод не меняются.
 - `CMD` — UDS-запрос `22xxxx`; `HDR` — заголовок запроса (CAN 11 bit);
 - `MUL`/`DIV`/`OFS` — множитель/делитель/смещение (value = raw × MUL ÷ DIV + OFS);
 - `FR` — символьная формула (`A` = raw, `if(…;…;…)`);

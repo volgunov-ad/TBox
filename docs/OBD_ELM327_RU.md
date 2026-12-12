@@ -52,6 +52,7 @@
 | `obd/Elm327Protocol` | AT-init, parse Mode 01 / 02 / 09 VIN / ATRV / DTC / monitor status |
 | `obd/Elm327Manager` | reconnect, poll interested Mode 01 + Jetour UDS, Mode 01 monitors / 02 / 03 / 04 / 07 / 09 / 0A, diag pack, чтение IHU (MCU ГУ) и возврат настроек адаптера |
 | `obd/ElmMetricCatalog` / `JetourUdsPid` | единый id-space Mode 01 + `uds:HDR:CMD` из JSON |
+| `obd/JetourUdsNameCatalog` | RU-оверлей имён Jetour UDS (`jetour_uds_names_ru.tsv`); `en` — `NM` из JSON |
 | `obd/ElmMetricPickerOptions` | searchable-пикер (виджет + автоматизации), фильтр как у действий |
 | `ui/Elm327TabContent` | четыре раздела вкладки, тексты ошибок |
 | `ui/DashboardObdMetricWidget` | плитка параметра; live-ключ — `ElmMetricCatalog.repositoryValueId` (`uds:…` не схлопывается в RPM до загрузки JSON); прочерк, если значение старше 5 с |
