@@ -13,18 +13,11 @@ import org.robolectric.annotation.Config
 class AppReleaseManifestTest {
 
     @Test
-    fun parse_prefersDefaultFlavorThenFirst() {
+    fun parse_legacyDefaultFlavorBecomesRu() {
         val json = """
             {
               "schemaVersion": 1,
               "releases": [
-                {
-                  "versionCode": 10,
-                  "versionName": "0.1.0",
-                  "flavor": "ru",
-                  "apkFileName": "mqtt-ru.apk",
-                  "sha256": "aaa"
-                },
                 {
                   "versionCode": 11,
                   "versionName": "0.1.1",
@@ -40,11 +33,12 @@ class AppReleaseManifestTest {
         val release = manifest.preferredRelease()
         assertEquals(11L, release?.versionCode)
         assertEquals("mqtt.apk", release?.apkFileName)
+        assertEquals("ru", release?.flavor)
         assertEquals(1234L, release?.apkSizeBytes)
     }
 
     @Test
-    fun parse_blankFlavorBecomesDefault() {
+    fun parse_blankFlavorBecomesRu() {
         val json = """
             {
               "schemaVersion": 1,
@@ -57,8 +51,29 @@ class AppReleaseManifestTest {
             }
         """.trimIndent()
         val release = AppReleaseManifest.parse(json).preferredRelease()
-        assertEquals("default", release?.flavor)
+        assertEquals("ru", release?.flavor)
         assertEquals(5L, release?.versionCode)
+    }
+
+    @Test
+    fun preferredRelease_fallsBackToOtherLanguage() {
+        val json = """
+            {
+              "schemaVersion": 1,
+              "releases": [
+                {
+                  "versionCode": 10,
+                  "versionName": "1.0.0-ru",
+                  "flavor": "ru",
+                  "apkFileName": "app-ru.apk",
+                  "sha256": "aaa"
+                }
+              ]
+            }
+        """.trimIndent()
+        val manifest = AppReleaseManifest.parse(json)
+        assertEquals("app-ru.apk", manifest.preferredRelease("en")?.apkFileName)
+        assertEquals("app-ru.apk", manifest.preferredRelease("ru")?.apkFileName)
     }
 
     @Test

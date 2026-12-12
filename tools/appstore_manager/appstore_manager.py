@@ -51,8 +51,8 @@ if str(_HERE) not in sys.path:
 
 from appstore_catalog import (  # noqa: E402
     AppMeta,
-    AppRecord,
     CertPinMismatchError,
+    DualAppRecord,
     HU_CHOICES,
     INSTALL_MODE_CHOICES,
     add_app,
@@ -60,6 +60,7 @@ from appstore_catalog import (  # noqa: E402
     add_section,
     delete_app,
     delete_section,
+    detect_flavor_from_filename,
     ensure_seed_meta,
     files_dir,
     find_changelog_file,
@@ -69,17 +70,22 @@ from appstore_catalog import (  # noqa: E402
     install_mode_from_label,
     install_mode_label,
     load_sections,
-    migrate_legacy_catalog,
+    migrate_store_channels,
     move_section,
+    normalize_flavor,
     read_changelog,
+    refresh_published_catalogs,
+    release_apps_of,
     remove_download_files,
+    resolve_appstore_root,
     scan_apps,
+    scan_dual_apps,
     set_apk,
     set_icon,
     update_section,
     upsert_meta,
     validate_downloads_folder,
-    write_catalog,
+    write_dual_catalogs,
     write_changelog,
     META_NAME,
 )
@@ -98,6 +104,12 @@ from appstore_sync import (  # noqa: E402
 from icon_preview import needs_pillow, preview_note, subsample_factor  # noqa: E402
 
 
+def _format_versions(releases) -> str:
+    if not releases:
+        return "—"
+    return ", ".join(f"{r.flavor}:{r.versionName}({r.versionCode})" for r in releases)
+
+
 class AppStoreManagerApp:
     def __init__(self, root: Tk) -> None:
         self.root = root
@@ -108,14 +120,12 @@ class AppStoreManagerApp:
         self.yandex_root: Path | None = None
         self.mail_root: Path | None = None
         self.apps_dir: Path | None = None
-        self.channel = StringVar(value="release")
         self.status = StringVar(value="Укажите папки Яндекс.Диска и Mail.ru")
         self.yandex_path_var = StringVar(value="Яндекс.Диск: не выбрана")
         self.mail_path_var = StringVar(value="Mail.ru: не выбрана")
-        self.records: list[AppRecord] = []
+        self.records: list[DualAppRecord] = []
         self.selected_id: str | None = None
         self._loaded_snapshot: tuple | None = None
-        self._current_channel = self.channel.get()
         self._section_ids_order: list[str] = []
         self._settings_path = default_settings_path()
         self._pending_publish = False
@@ -164,16 +174,6 @@ class AppStoreManagerApp:
             side=LEFT,
             padx=(8, 0),
         )
-        ttk.Label(top, text="Канал:").pack(side=LEFT, padx=(12, 4))
-        channel = ttk.Combobox(
-            top,
-            textvariable=self.channel,
-            values=("release", "dev"),
-            width=10,
-            state="readonly",
-        )
-        channel.pack(side=LEFT)
-        channel.bind("<<ComboboxSelected>>", lambda _e: self.on_channel_changed())
         ttk.Button(top, text="Обновить", command=self.user_reload).pack(side=LEFT, padx=8)
         self._write_button(top, text="Добавить…", command=self.add_dialog).pack(side=LEFT)
         self._write_button(top, text="Разделы…", command=self.sections_dialog).pack(side=LEFT, padx=8)
@@ -187,7 +187,11 @@ class AppStoreManagerApp:
         ttk.Label(paths, textvariable=self.yandex_path_var, wraplength=1060).pack(anchor=W, fill=X)
         ttk.Label(paths, textvariable=self.mail_path_var, wraplength=1060).pack(anchor=W, fill=X)
 
-        self.path_label = ttk.Label(self.root, text="Папка apps: —", padding=(8, 0))
+        self.path_label = ttk.Label(
+            self.root,
+            text="Карточки: release · APK/changelog: release + dev",
+            padding=(8, 0),
+        )
         self.path_label.pack(fill=X)
 
         body = ttk.Panedwindow(self.root, orient="horizontal")
@@ -203,12 +207,12 @@ class AppStoreManagerApp:
         self.tree.column("#0", width=self._list_icon_px + 16, stretch=False, anchor="center")
         self.tree.heading("id", text="id")
         self.tree.heading("title", text="Название")
-        self.tree.heading("version", text="Версия")
+        self.tree.heading("version", text="Версии release / dev")
         self.tree.heading("state", text="Состояние")
         self.tree.column("id", width=120, stretch=False)
-        self.tree.column("title", width=180)
-        self.tree.column("version", width=90, stretch=False)
-        self.tree.column("state", width=160, stretch=False)
+        self.tree.column("title", width=160)
+        self.tree.column("version", width=180, stretch=False)
+        self.tree.column("state", width=140, stretch=False)
         self.tree.tag_configure("problem", foreground="#B3261E")
         scroll = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
@@ -220,10 +224,14 @@ class AppStoreManagerApp:
         notebook.pack(fill=BOTH, expand=True)
         form = ttk.Frame(notebook, padding=4)
         files_tab = ttk.Frame(notebook, padding=4)
-        changelog_tab = ttk.Frame(notebook, padding=4)
+        changelog_rel_tab = ttk.Frame(notebook, padding=4)
+        changelog_dev_tab = ttk.Frame(notebook, padding=4)
+        apks_tab = ttk.Frame(notebook, padding=4)
         notebook.add(form, text="Описание")
         notebook.add(files_tab, text="Файлы в Загрузки")
-        notebook.add(changelog_tab, text="Changelog (карточка)")
+        notebook.add(changelog_rel_tab, text="Changelog release")
+        notebook.add(changelog_dev_tab, text="Changelog dev")
+        notebook.add(apks_tab, text="APKs")
 
         self.fields: dict[str, StringVar] = {}
         self._editable_widgets: list = []
@@ -234,16 +242,13 @@ class AppStoreManagerApp:
             ("publisher", "Издатель"),
             ("hu", "ГУ"),
             ("installMode", "Куда ставится"),
-            ("signingCertSha256", "cert SHA-256 (из APK, pin)"),
-            ("versionCode", "versionCode (из APK)"),
-            ("versionName", "versionName (из APK)"),
-            ("apkInfo", "Текущий APK"),
+            ("versionRelease", "Версия release"),
+            ("versionDev", "Версия dev"),
             ("iconInfo", "Иконка"),
         ]
-        readonly = {"id", "versionCode", "versionName", "apkInfo", "iconInfo"}
+        readonly = {"id", "versionRelease", "versionDev", "iconInfo"}
         hu_labels = [label for _, label in HU_CHOICES]
         install_labels = [label for _, label in INSTALL_MODE_CHOICES]
-        # The large icon sits beside the first rows so the card does not grow taller.
         header = ttk.Frame(form)
         header.pack(fill=X)
         self.icon_preview = ttk.Label(header)
@@ -272,7 +277,6 @@ class AppStoreManagerApp:
             if key not in readonly:
                 self._editable_widgets.append(entry)
 
-        # Hidden field for dirty tracking of section multi-select.
         self.fields["sections"] = StringVar()
         self.fields["downloadsFolder"] = StringVar()
 
@@ -295,12 +299,8 @@ class AppStoreManagerApp:
             padx=6,
             anchor="n",
         )
-        self.sections_hint = ttk.Label(
-            form,
-            text="",
-            foreground="#666",
-        )
-        self.sections_hint.pack(fill=X, padx=(0, 0))
+        self.sections_hint = ttk.Label(form, text="", foreground="#666")
+        self.sections_hint.pack(fill=X)
 
         summary_box = ttk.LabelFrame(form, text="Описание (блок «О приложении» в магазине)", padding=4)
         summary_box.pack(fill=BOTH, expand=True, pady=(6, 2))
@@ -310,17 +310,25 @@ class AppStoreManagerApp:
         btns = ttk.Frame(form)
         btns.pack(fill=X, pady=10)
         self._write_button(btns, text="Сохранить (Ctrl+S)", command=self.save_meta).pack(side=LEFT)
-        self._write_button(btns, text="Заменить APK…", command=self.replace_apk).pack(side=LEFT, padx=8)
-        self._write_button(btns, text="Иконка…", command=self.replace_icon).pack(side=LEFT)
-        ttk.Button(btns, text="Открыть папку", command=self.open_folder).pack(side=LEFT, padx=8)
+        self._write_button(btns, text="Заменить APK…", command=lambda: self.replace_apk("release")).pack(
+            side=LEFT,
+            padx=8,
+        )
+        self._write_button(
+            btns,
+            text="Загрузка APK dev",
+            command=lambda: self.replace_apk("dev"),
+        ).pack(side=LEFT)
+        self._write_button(btns, text="Иконка…", command=self.replace_icon).pack(side=LEFT, padx=8)
+        ttk.Button(btns, text="Открыть папку", command=self.open_folder).pack(side=LEFT)
         self._write_button(btns, text="Удалить приложение…", command=self.delete_selected).pack(side=RIGHT)
 
         # --- Files tab ---
         ttk.Label(
             files_tab,
             text=(
-                "Store сохраняет эти файлы при скачивании приложения в "
-                "«Загрузки/<папка>/» (ГУ и телефон). Лежат в apps\\<id>\\files\\."
+                "Файлы карточки берутся только из release. Store сохраняет их в "
+                "«Загрузки/<папка>/». Лежат в release\\apps\\<id>\\files\\."
             ),
             wraplength=520,
         ).pack(fill=X, pady=(0, 8))
@@ -366,35 +374,77 @@ class AppStoreManagerApp:
             command=self.open_files_folder,
         ).pack(side=LEFT)
 
-        # --- Changelog tab ---
+        # --- Changelog tabs ---
+        self.changelog_texts: dict[str, dict[str, ScrolledText]] = {"release": {}, "dev": {}}
+        for channel, tab, title in (
+            ("release", changelog_rel_tab, "release"),
+            ("dev", changelog_dev_tab, "dev"),
+        ):
+            ttk.Label(
+                tab,
+                text=(
+                    f"changelog.ru.txt / changelog.en.txt в {title}\\apps\\<id>\\. "
+                    "Версии release и development независимы."
+                ),
+                wraplength=520,
+            ).pack(fill=X, pady=(0, 8))
+            for lang, file_title in (("ru", "changelog.ru.txt"), ("en", "changelog.en.txt")):
+                box = ttk.LabelFrame(tab, text=file_title, padding=4)
+                box.pack(fill=BOTH, expand=True, pady=4)
+                text_w = ScrolledText(box, height=10, wrap="word", state=DISABLED)
+                text_w.pack(fill=BOTH, expand=True)
+                self.changelog_texts[channel][lang] = text_w
+            ch_btns = ttk.Frame(tab)
+            ch_btns.pack(fill=X, pady=8)
+            self._write_button(
+                ch_btns,
+                text=f"Сохранить changelog {title}",
+                command=lambda ch=channel: self.save_changelogs(ch),
+            ).pack(side=LEFT)
+            self._write_button(
+                ch_btns,
+                text="Сохранить всё (описание + оба changelog)",
+                command=self.save_meta,
+            ).pack(side=LEFT, padx=8)
+
+        # --- APKs tab ---
         ttk.Label(
-            changelog_tab,
-            text=(
-                "Файлы changelog.ru.txt / changelog.en.txt в папке приложения. "
-                "Магазин на ГУ подтягивает их при открытии карточки (язык UI Store)."
-            ),
+            apks_tab,
+            text="APK release и APKs. Cert SHA-256 — pin в каталоге и отпечаток каждого APK.",
             wraplength=520,
         ).pack(fill=X, pady=(0, 8))
-
-        self.changelog_texts: dict[str, ScrolledText] = {}
-        for lang, title in (("ru", "changelog.ru.txt"), ("en", "changelog.en.txt")):
-            box = ttk.LabelFrame(changelog_tab, text=title, padding=4)
-            box.pack(fill=BOTH, expand=True, pady=4)
-            text = ScrolledText(box, height=12, wrap="word", state=DISABLED)
-            text.pack(fill=BOTH, expand=True)
-            self.changelog_texts[lang] = text
-
-        ch_btns = ttk.Frame(changelog_tab)
-        ch_btns.pack(fill=X, pady=8)
+        apk_cols = ("channel", "flavor", "version", "file", "cert", "sha")
+        self.apks_tree = ttk.Treeview(
+            apks_tab,
+            columns=apk_cols,
+            show="headings",
+            selectmode="browse",
+            height=12,
+        )
+        self.apks_tree.heading("channel", text="Канал")
+        self.apks_tree.heading("flavor", text="flavor")
+        self.apks_tree.heading("version", text="Версия")
+        self.apks_tree.heading("file", text="Файл")
+        self.apks_tree.heading("cert", text="cert SHA-256")
+        self.apks_tree.heading("sha", text="APK sha256")
+        self.apks_tree.column("channel", width=70, stretch=False)
+        self.apks_tree.column("flavor", width=50, stretch=False)
+        self.apks_tree.column("version", width=120, stretch=False)
+        self.apks_tree.column("file", width=180)
+        self.apks_tree.column("cert", width=140)
+        self.apks_tree.column("sha", width=110, stretch=False)
+        self.apks_tree.pack(fill=BOTH, expand=True, pady=4)
+        apk_btns = ttk.Frame(apks_tab)
+        apk_btns.pack(fill=X, pady=6)
         self._write_button(
-            ch_btns,
-            text="Сохранить changelog.ru / .en",
-            command=self.save_changelogs,
+            apk_btns,
+            text="Заменить APK…",
+            command=lambda: self.replace_apk("release"),
         ).pack(side=LEFT)
         self._write_button(
-            ch_btns,
-            text="Сохранить всё (описание + changelog)",
-            command=self.save_meta,
+            apk_btns,
+            text="Загрузка APK dev",
+            command=lambda: self.replace_apk("dev"),
         ).pack(side=LEFT, padx=8)
 
         status = ttk.Label(self.root, textvariable=self.status, relief="sunken", anchor=W, padding=6)
@@ -441,7 +491,10 @@ class AppStoreManagerApp:
                 widget.configure(state="readonly" if enabled else DISABLED)
             else:
                 widget.configure(state=state)
-        for widget in (self.summary_text, *self.changelog_texts.values()):
+        widgets = [self.summary_text]
+        for channel_map in self.changelog_texts.values():
+            widgets.extend(channel_map.values())
+        for widget in widgets:
             widget.configure(state=state)
         try:
             if enabled and self._section_ids_order:
@@ -462,17 +515,21 @@ class AppStoreManagerApp:
         widget.configure(state=was)
         widget.edit_reset()
 
-    def _set_changelog_text(self, lang: str, body: str) -> None:
-        self._set_text(self.changelog_texts[lang], body)
+    def _set_changelog_text(self, channel: str, lang: str, body: str) -> None:
+        self._set_text(self.changelog_texts[channel][lang], body)
 
-    def _get_changelog_text(self, lang: str) -> str:
-        return self.changelog_texts[lang].get("1.0", "end-1c")
+    def _get_changelog_text(self, channel: str, lang: str) -> str:
+        return self.changelog_texts[channel][lang].get("1.0", "end-1c")
 
     def _form_snapshot(self) -> tuple:
         return (
             tuple(var.get() for var in self.fields.values()),
             self.summary_text.get("1.0", "end-1c"),
-            tuple(self._get_changelog_text(lang) for lang in ("ru", "en")),
+            tuple(
+                self._get_changelog_text(channel, lang)
+                for channel in ("release", "dev")
+                for lang in ("ru", "en")
+            ),
         )
 
     def _is_dirty(self) -> bool:
@@ -597,16 +654,12 @@ class AppStoreManagerApp:
         if self.reload(report_errors=False):
             self._reconcile_mail()
 
-    def _normalize_picked_root(self, chosen: Path, *, set_channel: bool) -> Path:
+    def _normalize_picked_root(self, chosen: Path, *, set_channel: bool = False) -> Path:
+        # set_channel kept for call-site compat; channel switcher is gone.
+        del set_channel
         if chosen.name == "apps" and chosen.parent.name in ("release", "dev"):
-            if set_channel:
-                self.channel.set(chosen.parent.name)
-                self._current_channel = chosen.parent.name
             return chosen.parent.parent
         if chosen.name in ("release", "dev"):
-            if set_channel:
-                self.channel.set(chosen.name)
-                self._current_channel = chosen.name
             return chosen.parent
         return chosen
 
@@ -632,7 +685,7 @@ class AppStoreManagerApp:
 
     def _remember_if_seed_only(self, apps_dir: Path) -> None:
         """Remember a Yandex channel that has no published catalog yet."""
-        channel = channel_of_apps_dir(apps_dir) or self.channel.get()
+        channel = channel_of_apps_dir(apps_dir) or "release"
         if channel in ("release", "dev") and not channel_is_published(apps_dir):
             self._seed_only_channels.add(channel)
 
@@ -643,7 +696,7 @@ class AppStoreManagerApp:
         ``None`` means the user refused and Mail.ru must be left as it is.
         ``True`` allows mirroring a still-unpublished source.
         """
-        channel = channel_of_apps_dir(apps_dir) or self.channel.get()
+        channel = channel_of_apps_dir(apps_dir) or "release"
         if channel not in ("release", "dev") or self.mail_root is None:
             return False
         if channel not in self._seed_only_channels and channel not in self._mail_hold:
@@ -668,26 +721,15 @@ class AppStoreManagerApp:
         return True
 
     def _publish_current(self, apps_dir: Path | None = None) -> str:
+        """Publish both channels (release cards + dual-written catalog/dev APKs)."""
         if self.yandex_root is None or self.mail_root is None:
             return ""
         try:
             self._require_distinct_roots()
-            if apps_dir is None:
-                apps_dir = self._current_apps_dir()
-            allow_unpublished = self._confirm_overwrite_of_published_mail(apps_dir)
-            if allow_unpublished is None:
-                self._mail_stale = True
-                return "На Яндекс.Диске каталог канала не опубликован — Mail.ru не тронута"
-            reports = apply_catalog_to_roots(
-                apps_dir,
-                [self.yandex_root, self.mail_root],
-                allow_unpublished_source=allow_unpublished,
-            )
+            return self._publish_all_channels()
         except Exception:
             self._mail_stale = True
             raise
-        self._mail_stale = bool(self._mail_hold)
-        return self._format_publish_note(reports)
 
     def _publish_all_channels(self) -> str:
         if self.yandex_root is None or not self.yandex_root.exists():
@@ -742,7 +784,6 @@ class AppStoreManagerApp:
         try:
             root = self._normalize_picked_root(
                 Path(path).expanduser().resolve(),
-                set_channel=(which == "yandex"),
             )
             candidate_yandex = root if which == "yandex" else self.yandex_root
             candidate_mail = root if which == "mail" else self.mail_root
@@ -778,62 +819,77 @@ class AppStoreManagerApp:
             if self._mail_stale:
                 self._show_status(f"{self.status.get()} · {exc}")
 
-    def _current_apps_dir(self) -> Path:
+    def _appstore_root(self) -> Path:
         primary = self._primary_root()
         if primary is not None and primary.exists():
-            return resolve_channel_apps_dir(
-                primary,
-                self.channel.get(),
-                create=not self._read_only(),
-            )
+            root = resolve_appstore_root(primary)
+            if root is not None:
+                return root
+            # Bare folder without release/dev — treat as AppStore root and create.
+            if not self._read_only():
+                (primary / "release" / "apps").mkdir(parents=True, exist_ok=True)
+                (primary / "dev" / "apps").mkdir(parents=True, exist_ok=True)
+                return primary
+            raise RuntimeError("В папке нет release\\ или dev\\")
         if self.apps_dir is not None:
-            return self.apps_dir
+            root = resolve_appstore_root(self.apps_dir)
+            if root is not None:
+                return root
         raise RuntimeError("Сначала выберите папку Яндекс.Диска или Mail.ru")
+
+    def _current_apps_dir(self) -> Path:
+        """Release apps dir — source of card meta / icon / files / sections."""
+        return release_apps_of(self._appstore_root())
+
+    def _channel_apps_dir(self, channel: str) -> Path:
+        root = self._appstore_root()
+        apps = root / channel / "apps"
+        if not self._read_only():
+            apps.mkdir(parents=True, exist_ok=True)
+        return apps
 
     def reload(self, report_errors: bool = True) -> bool:
         try:
-            apps_dir = self._current_apps_dir()
+            root = self._appstore_root()
+            release_apps = root / "release" / "apps"
             readonly = self._read_only()
             if readonly:
                 self._pending_publish = False
-                if not apps_dir.is_dir():
-                    raise FileNotFoundError(f"Нет папки канала: {apps_dir}")
+                if not release_apps.is_dir():
+                    raise FileNotFoundError(f"Нет папки release/apps: {release_apps}")
             else:
-                self._remember_if_seed_only(apps_dir)
-                apps_dir.mkdir(parents=True, exist_ok=True)
-                meta_existed = (apps_dir / META_NAME).is_file()
-                seeded = ensure_seed_meta(apps_dir)
-                report = migrate_legacy_catalog(apps_dir)
+                self._remember_if_seed_only(release_apps)
+                release_apps.mkdir(parents=True, exist_ok=True)
+                (root / "dev" / "apps").mkdir(parents=True, exist_ok=True)
+                meta_existed = (release_apps / META_NAME).is_file()
+                seeded = ensure_seed_meta(release_apps)
+                report = migrate_store_channels(root)
                 if report.changed or (seeded and meta_existed):
                     self._pending_publish = True
                 if report.changed:
-                    channel = self.channel.get()
                     body = "\n".join(report.summary_lines())
                     messagebox.showinfo(
                         "Миграция каталога",
-                        f"Каталог {channel} переведён на новый формат\n\n{body}",
+                        f"Каталог переведён на формат release+dev\n\n{body}",
                     )
-            self.apps_dir = apps_dir
-            self.path_label.configure(text=f"Папка apps: {apps_dir}")
-            self.records = scan_apps(apps_dir)
+            self.apps_dir = release_apps
+            self.path_label.configure(
+                text=f"Карточки: {release_apps} · APK/changelog: release + {root / 'dev' / 'apps'}",
+            )
+            self.records = scan_dual_apps(root)
             self.tree.delete(*self.tree.get_children())
             self.icon_preview.configure(image="")
             self._icon_photos.clear()
             for record in self.records:
-                version = "—"
-                if record.releases:
-                    parts = [
-                        f"{r.flavor}:{r.versionName}({r.versionCode})"
-                        for r in record.releases
-                    ]
-                    version = ", ".join(parts)
-                elif record.release:
-                    version = f"{record.release.versionName} ({record.release.versionCode})"
+                version = (
+                    f"rel {_format_versions(record.release_releases)} · "
+                    f"dev {_format_versions(record.dev_releases)}"
+                )
                 problems = []
-                if not record.apk_path:
-                    problems.append("нет APK")
-                if not record.has_version_json:
-                    problems.append("нет version.json")
+                if not record.release_apk_path and not record.has_release_version:
+                    problems.append("нет release APK")
+                if not record.has_release_version:
+                    problems.append("нет release version.json")
                 if record.missing_package:
                     problems.append("нет packageName")
                 problems.extend(record.download_problems)
@@ -843,7 +899,10 @@ class AppStoreManagerApp:
                     state = "телефон"
                 else:
                     state = "ок"
-                list_icon = self._icon_photo(find_icon_file(record.folder), self._list_icon_px)
+                list_icon = self._icon_photo(
+                    find_icon_file(record.release_folder),
+                    self._list_icon_px,
+                )
                 self.tree.insert(
                     "",
                     END,
@@ -854,7 +913,7 @@ class AppStoreManagerApp:
                 )
             note = ""
             if self._pending_publish:
-                note = self._publish_current(apps_dir)
+                note = self._publish_current(release_apps)
                 self._pending_publish = False
             status = f"Приложений: {len(self.records)}"
             if readonly:
@@ -884,23 +943,17 @@ class AppStoreManagerApp:
         if self._confirm_discard():
             self.reload()
 
-    def on_channel_changed(self) -> None:
-        if not self._confirm_discard():
-            self.channel.set(self._current_channel)
-            return
-        self._current_channel = self.channel.get()
-        self.selected_id = None
-        self.reload()
-
     def _clear_form(self) -> None:
         for var in self.fields.values():
             var.set("")
         self._set_text(self.summary_text, "")
-        for lang in self.changelog_texts:
-            self._set_changelog_text(lang, "")
+        for channel in ("release", "dev"):
+            for lang in ("ru", "en"):
+                self._set_changelog_text(channel, lang, "")
         self.sections_list.delete(0, END)
         self._section_ids_order = []
         self.files_tree.delete(*self.files_tree.get_children())
+        self.apks_tree.delete(*self.apks_tree.get_children())
         self.icon_preview.configure(image="")
         self._loaded_snapshot = None
 
@@ -909,7 +962,6 @@ class AppStoreManagerApp:
         if not sel or sel[0] == self.selected_id:
             return
         if not self._confirm_discard():
-            # Put the selection back on the app whose edits are still in the form.
             if self.selected_id and self.tree.exists(self.selected_id):
                 self.tree.selection_set(self.selected_id)
             return
@@ -941,11 +993,10 @@ class AppStoreManagerApp:
         self._icon_photos[key] = photo
         return photo
 
-    def _fill_files_table(self, record: AppRecord) -> None:
+    def _fill_files_table(self, record: DualAppRecord) -> None:
         self.files_tree.delete(*self.files_tree.get_children())
         problem_by_name = {}
         for msg in record.download_problems:
-            # «нет файла X» / «файл X изменён»
             if msg.startswith("нет файла "):
                 problem_by_name[msg[len("нет файла "):]] = "нет файла"
             elif msg.startswith("файл ") and msg.endswith(" изменён"):
@@ -965,6 +1016,30 @@ class AppStoreManagerApp:
                 tags=("problem",) if state != "ок" else (),
             )
 
+    def _fill_apks_table(self, record: DualAppRecord) -> None:
+        self.apks_tree.delete(*self.apks_tree.get_children())
+        rows = []
+        for channel, releases in (
+            ("release", record.release_releases),
+            ("dev", record.dev_releases),
+        ):
+            for rel in releases:
+                cert = (rel.signingCertSha256 or "").strip().lower()
+                if not cert and channel == "release" and record.meta.signingCertSha256:
+                    cert = record.meta.signingCertSha256[0]
+                rows.append(
+                    (
+                        channel,
+                        rel.flavor,
+                        f"{rel.versionName} ({rel.versionCode})",
+                        rel.apkFileName,
+                        (cert[:16] + "…") if len(cert) > 16 else (cert or "—"),
+                        (rel.sha256[:12] + "…") if rel.sha256 else "—",
+                    ),
+                )
+        for idx, values in enumerate(rows):
+            self.apks_tree.insert("", END, iid=str(idx), values=values)
+
     def _fill_form(self, app_id: str) -> None:
         record = next((r for r in self.records if r.meta.id == app_id), None)
         if record is None:
@@ -979,27 +1054,11 @@ class AppStoreManagerApp:
         self.fields["publisher"].set(m.publisher)
         self.fields["hu"].set(hu_label(m.hu))
         self.fields["installMode"].set(install_mode_label(m.installMode))
-        self.fields["signingCertSha256"].set(",".join(m.signingCertSha256))
         self.fields["downloadsFolder"].set(m.downloadsFolder)
         self._refresh_sections_listbox(m.sections)
-        if record.releases:
-            primary = record.release or record.releases[0]
-            self.fields["versionCode"].set(str(primary.versionCode))
-            self.fields["versionName"].set(primary.versionName)
-            lines = []
-            for rel in record.releases:
-                size = rel.apkSizeBytes or 0
-                lines.append(
-                    f"{rel.flavor}: {rel.apkFileName}  "
-                    f"v{rel.versionName}({rel.versionCode})  "
-                    f"sha256={rel.sha256[:12]}…  {size} B",
-                )
-            self.fields["apkInfo"].set(" | ".join(lines))
-        else:
-            self.fields["versionCode"].set("")
-            self.fields["versionName"].set("")
-            self.fields["apkInfo"].set("нет APK / version.json")
-        icon = find_icon_file(record.folder)
+        self.fields["versionRelease"].set(_format_versions(record.release_releases))
+        self.fields["versionDev"].set(_format_versions(record.dev_releases))
+        icon = find_icon_file(record.release_folder)
         card_icon = self._icon_photo(icon, self._card_icon_px)
         self.icon_preview.configure(image=card_icon or "")
         if icon is not None:
@@ -1013,8 +1072,18 @@ class AppStoreManagerApp:
         else:
             self.fields["iconInfo"].set("нет (будет буква / иконка установленного APK)")
         self._fill_files_table(record)
+        self._fill_apks_table(record)
         for lang in ("ru", "en"):
-            self._set_changelog_text(lang, read_changelog(record.folder, lang))
+            self._set_changelog_text(
+                "release",
+                lang,
+                read_changelog(record.release_folder, lang),
+            )
+            self._set_changelog_text(
+                "dev",
+                lang,
+                read_changelog(record.dev_folder, lang),
+            )
         self._loaded_snapshot = self._form_snapshot()
 
     def _meta_from_form(self) -> AppMeta:
@@ -1023,11 +1092,6 @@ class AppStoreManagerApp:
             meta = copy.deepcopy(record.meta)
         else:
             meta = AppMeta(id=self.fields["id"].get().strip(), packageName="", title="")
-        certs = [
-            x.strip().lower()
-            for x in self.fields["signingCertSha256"].get().replace(";", ",").split(",")
-            if x.strip()
-        ]
         sections = [
             s.strip() for s in self.fields["sections"].get().split(",") if s.strip()
         ]
@@ -1037,7 +1101,7 @@ class AppStoreManagerApp:
         meta.publisher = self.fields["publisher"].get().strip() or "TBox"
         meta.hu = hu_from_label(self.fields["hu"].get())
         meta.installMode = install_mode_from_label(self.fields["installMode"].get())
-        meta.signingCertSha256 = certs
+        # Cert pin stays on meta (union from APKs); edited only via APK upload.
         meta.sections = sections
         meta.downloadsFolder = self.fields["downloadsFolder"].get().strip()
         return meta
@@ -1046,17 +1110,26 @@ class AppStoreManagerApp:
         if not self.selected_id:
             return None
         record = next((r for r in self.records if r.meta.id == self.selected_id), None)
-        return None if record is None else record.folder
+        return None if record is None else record.release_folder
 
-    def save_changelogs(self) -> None:
+    def _selected_channel_folder(self, channel: str) -> Path | None:
+        if not self.selected_id:
+            return None
+        record = next((r for r in self.records if r.meta.id == self.selected_id), None)
+        if record is None:
+            return None
+        return record.release_folder if channel == "release" else record.dev_folder
+
+    def save_changelogs(self, channel: str = "release") -> None:
         if self._refuse_if_readonly():
             return
-        folder = self._selected_folder()
+        folder = self._selected_channel_folder(channel)
         if folder is None:
             return
         try:
+            folder.mkdir(parents=True, exist_ok=True)
             for lang in ("ru", "en"):
-                write_changelog(folder, lang, self._get_changelog_text(lang))
+                write_changelog(folder, lang, self._get_changelog_text(channel, lang))
             flags = []
             for lang in ("ru", "en"):
                 path = find_changelog_file(folder, lang)
@@ -1065,12 +1138,12 @@ class AppStoreManagerApp:
             note = self._publish_current()
             suffix = f" · {note}" if note else ""
             self._show_status(
-                f"Changelog сохранён ({', '.join(flags) if flags else 'пустые файлы'}): "
+                f"Changelog {channel} сохранён "
+                f"({', '.join(flags) if flags else 'пустые файлы'}): "
                 f"{self.selected_id}{suffix}",
             )
             if self._loaded_snapshot is not None:
-                current = self._form_snapshot()
-                self._loaded_snapshot = (*self._loaded_snapshot[:2], current[2])
+                self._loaded_snapshot = self._form_snapshot()
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
@@ -1080,16 +1153,26 @@ class AppStoreManagerApp:
         if not self.selected_id:
             return False
         try:
-            self._remember_if_seed_only(self._current_apps_dir())
+            release_apps = self._current_apps_dir()
+            self._remember_if_seed_only(release_apps)
             meta = self._meta_from_form()
             if meta.id != self.selected_id:
                 raise ValueError("id менять нельзя (создайте новое приложение)")
-            upsert_meta(self._current_apps_dir(), meta)
-            folder = self._selected_folder()
-            if folder is not None:
-                for lang in ("ru", "en"):
-                    write_changelog(folder, lang, self._get_changelog_text(lang))
-            write_catalog(self._current_apps_dir())
+            upsert_meta(release_apps, meta)
+            record = next((r for r in self.records if r.meta.id == self.selected_id), None)
+            if record is not None:
+                for channel, folder in (
+                    ("release", record.release_folder),
+                    ("dev", record.dev_folder),
+                ):
+                    folder.mkdir(parents=True, exist_ok=True)
+                    for lang in ("ru", "en"):
+                        write_changelog(
+                            folder,
+                            lang,
+                            self._get_changelog_text(channel, lang),
+                        )
+            refresh_published_catalogs(release_apps)
             self._loaded_snapshot = self._form_snapshot()
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
@@ -1104,12 +1187,12 @@ class AppStoreManagerApp:
             self._pending_publish = False
             messagebox.showerror("Ошибка", str(exc))
             self._show_status(
-                f"Сохранено: {meta.id} (описание + changelog.ru/en) · Mail.ru не обновлена",
+                f"Сохранено: {meta.id} (описание + changelog) · Mail.ru не обновлена",
             )
             return True
         self._pending_publish = False
         suffix = f" · {note}" if note else ""
-        self._show_status(f"Сохранено: {meta.id} (описание + changelog.ru/en){suffix}")
+        self._show_status(f"Сохранено: {meta.id} (описание + changelog){suffix}")
         return True
 
     def add_download_files_ui(self) -> None:
@@ -1120,7 +1203,6 @@ class AppStoreManagerApp:
         paths = filedialog.askopenfilenames(title="Файлы для Загрузок")
         if not paths:
             return
-        # askopenfilenames may return a string on some platforms when empty/cancelled.
         if isinstance(paths, str):
             if not paths.strip():
                 return
@@ -1188,7 +1270,7 @@ class AppStoreManagerApp:
             return
 
         dlg = Toplevel(self.root)
-        dlg.title(f"Разделы магазина — канал {self.channel.get()}")
+        dlg.title("Разделы магазина (release)")
         dlg.transient(self.root)
         dlg.grab_set()
         dlg.geometry("560x360")
@@ -1350,27 +1432,28 @@ class AppStoreManagerApp:
         dlg.wait_window()
         return result["title"], result["titleEn"]
 
-    def replace_apk(self) -> None:
+    def replace_apk(self, channel: str = "release") -> None:
         if self._refuse_if_readonly():
             return
         if not self.selected_id or not self._confirm_discard():
             return
+        if channel not in ("release", "dev"):
+            raise ValueError(channel)
+        title = "Выберите APK (release)" if channel == "release" else "Выберите APK (dev)"
         path = filedialog.askopenfilename(
-            title="Выберите APK",
+            title=title,
             filetypes=[("APK", "*.apk"), ("Все файлы", "*.*")],
         )
         if not path:
             return
         try:
             from apk_manifest import read_apk_info
-            from appstore_catalog import detect_flavor_from_filename
 
             info = read_apk_info(path)
-            guessed = detect_flavor_from_filename(Path(path).name) or "default"
+            guessed = detect_flavor_from_filename(Path(path).name) or "ru"
             flavor = self._ask_flavor(guessed)
             if flavor is None:
                 return
-            # Preserve catalog description edits; packageName must match APK.
             form_meta = self._meta_from_form()
             if form_meta.packageName and form_meta.packageName != info.packageName:
                 raise ValueError(
@@ -1379,20 +1462,24 @@ class AppStoreManagerApp:
                 )
             if not form_meta.packageName:
                 form_meta.packageName = info.packageName
-            upsert_meta(self._current_apps_dir(), form_meta)
+            release_apps = self._current_apps_dir()
+            target_apps = self._channel_apps_dir(channel)
+            upsert_meta(release_apps, form_meta)
             allow_cert_change = False
             while True:
                 try:
                     release = set_apk(
-                        self._current_apps_dir(),
+                        target_apps,
                         self.selected_id,
                         Path(path),
-                        # versionCode / versionName / cert / icon — из APK
                         version_code=None,
                         version_name=None,
                         flavor=flavor,
                         remove_other_apks=True,
                         allow_cert_change=allow_cert_change,
+                        extract_icon_from_apk=(channel == "release"),
+                        meta_apps_dir=release_apps,
+                        dual_write=True,
                     )
                     break
                 except CertPinMismatchError as exc:
@@ -1404,33 +1491,35 @@ class AppStoreManagerApp:
                         self.reload()
                         return
                     allow_cert_change = True
-            write_catalog(self._current_apps_dir())
             self._pending_publish = True
             self.reload()
             self._show_status(
-                f"APK [{release.flavor}]: {release.apkFileName} — "
+                f"APK {channel} [{release.flavor}]: {release.apkFileName} — "
                 f"{info.summary()} [{info.source}] · {self.status.get()}",
             )
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
-    def _ask_flavor(self, default: str = "default") -> str | None:
-        """Ask ru / en / default for the APK being added."""
+    def _ask_flavor(self, default: str = "ru") -> str | None:
+        """Ask ru / en for the APK being added."""
         dlg = Toplevel(self.root)
         dlg.title("Язык APK (flavor)")
         dlg.transient(self.root)
         dlg.grab_set()
-        choice = StringVar(value=default if default in ("ru", "en", "default") else "default")
+        try:
+            initial = normalize_flavor(default)
+        except ValueError:
+            initial = "ru"
+        choice = StringVar(value=initial)
         ttk.Label(
             dlg,
             text="Какой flavor записать в version.json?\n"
-            "Для Monitor/Store обычно ru и en (два APK).",
+            "Только ru / en. Если языка нет — Store возьмёт другой.",
             padding=8,
         ).pack(fill=X)
         for value, label in (
             ("ru", "ru — русская сборка"),
             ("en", "en — English build"),
-            ("default", "default — один APK без языков"),
         ):
             ttk.Radiobutton(dlg, text=label, variable=choice, value=value).pack(
                 anchor=W,
@@ -1439,7 +1528,7 @@ class AppStoreManagerApp:
         result: dict[str, str | None] = {"value": None}
 
         def ok() -> None:
-            result["value"] = choice.get().strip() or "default"
+            result["value"] = normalize_flavor(choice.get())
             dlg.destroy()
 
         def cancel() -> None:
@@ -1497,10 +1586,14 @@ class AppStoreManagerApp:
         if self._refuse_if_readonly():
             return
         try:
-            out = write_catalog(self._current_apps_dir())
+            root = self._appstore_root()
+            out, _dev = write_dual_catalogs(root)
             self._pending_publish = True
             self.reload()
-            messagebox.showinfo("catalog.json", f"Обновлён:\n{out}\n\n{self.status.get()}")
+            messagebox.showinfo(
+                "catalog.json",
+                f"Обновлён (release + dev):\n{out}\n\n{self.status.get()}",
+            )
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 
@@ -1612,7 +1705,7 @@ class AppStoreManagerApp:
                 if apk is not None:
                     from appstore_catalog import detect_flavor_from_filename
 
-                    guessed = detect_flavor_from_filename(apk.name) or "default"
+                    guessed = detect_flavor_from_filename(apk.name) or "ru"
                     flavor = self._ask_flavor(guessed)
                     if flavor is None:
                         return

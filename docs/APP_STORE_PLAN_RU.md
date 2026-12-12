@@ -131,29 +131,36 @@ DCLInstall (`tools/dcl_install/`) **не** становится магазино
 AppStore/                         # https://disk.yandex.ru/d/KDaHLxbFtPAjYA
   release/
     apps/
-      catalog.json                # витрина (sections + apps)
+      catalog.json                # витрина (источник истины)
       catalog.meta.json           # менеджер: sections + apps metadata
       tbox-monitor/
         version.json
-        changelog.ru.txt          # опционально, журнал на карточке
+        changelog.ru.txt          # опционально
         changelog.en.txt
+        icon.png                  # карточка: только release
         tbox_monitor-….apk
-      mqtt/
-        version.json
-        tbox_mqtt-….apk
-      camd/
-      dclinstall/
-        files/                    # файлы карточки → Download/<папка>/
-      dcl-launcher/               # кладёт разработчик лаунчера
-      <third-party-id>/
+      …
   dev/
-    apps/…                        # та же схема
+    apps/
+      catalog.json                # dual-write копия release (старые клиенты)
+      tbox-monitor/
+        version.json              # может отличаться от release
+        changelog.*.txt
+        *.apk
+        # icon/files зеркалятся из release при публикации менеджером
 ```
 
+**Карточки** (описание, sections, icon, downloads) — только из **release**.
+Канал development в Store меняет только version/APK/changelog; если в `dev`
+нет манифеста — новый клиент падает на release. Отдельных «dev-карточек» нет.
+
+**Совместимость со старым Store:** менеджер пишет тот же `catalog.json` в
+`dev/apps/`, зеркалит icon/files и при отсутствии `dev/.../version.json`
+копирует release version+APK. Старый клиент на канале «Разработка» продолжает
+видеть витрину.
+
 Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK + `maps/`)
-не трогаем. Зеркало Mail.ru: та же относительная структура. В `catalog.json`
-логические URL вида `yandex-disk:/apps/<id>/version.json`; клиент добавляет
-префикс `/release` или `/dev` по выбранному каналу.
+не трогаем. Зеркало Mail.ru: та же относительная структура.
 
 ### 4.1. `apps/catalog.json` (схема)
 
@@ -218,12 +225,10 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 `sha256`, `apkSizeBytes`, `publishedAt`,
 `minSupportedVersionCode`.
 
-- Приложения с ru/en сборками (Monitor, Store, …): две записи
-  `flavor: "ru"` и `flavor: "en"` (два APK в папке). Клиент Store даёт выбор
-  языка APK (глобально и на карточке).
-- Без языковых сборок: одна запись `flavor: "default"`.
-- Windows-менеджер при «Заменить APK…» спрашивает flavor и **не** удаляет APK
-  другого языка.
+- Flavor только **`ru` / `en`** (два APK или один). Клиент: предпочитаемый
+  язык → другой язык → первая запись. Legacy `default`/`all` читаются как `ru`.
+- Windows-менеджер: «Заменить APK…» (release) и «Загрузка APK dev»; спрашивает
+  ru/en и **не** удаляет APK другого языка.
 
 ### 4.2. Сторонние проверенные приложения
 
@@ -267,7 +272,8 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
    по 10; без бейджа «стороннее».
 2. Карточка: описание, publisher, разделы, размер, changelog, файлы в
    Загрузки, HU, кнопки Скачать / Обновить / Открыть.
-3. Настройки: канал release/dev; позже — источник Яндекс / Mail.ru / авто.
+3. Настройки: канал release/dev (APK/changelog; карточки всегда с release);
+   источник Яндекс / Mail.ru / авто.
 4. Пустое состояние / ошибка сети с понятным текстом (A10: намёк на файрвол).
 5. **«Скачать APK в Загрузки»** у каждого приложения (с 0.1.2): тот же
    download + verify, затем копия в публичные Загрузки (MediaStore на Q+;
@@ -313,13 +319,12 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 ## 6. Публикация и инструменты
 
 1. **GUI наполнения (Windows):** `tools/appstore_manager/` — две локальные
-   sync-папки (Яндекс.Диск и Mail.ru), список приложений, правка meta,
-   разделы витрины, файлы карточки → Загрузки, замена/добавление APK, запись
-   `catalog.meta.json` + `version.json` + `catalog.json` в обе папки
-   (устаревшие файлы удаляются) + одноразовая миграция со старого формата.
-   Инструкция: `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
-2. CLI: `tools/build_apps_catalog.py --apps-dir …/release/apps [--migrate] --write`
-   (та же библиотека `appstore_catalog.py`).
+   sync-папки (Яндекс.Диск и Mail.ru), без channel switcher: карточки из
+   release, dual Changelog/APK, вкладка APKs с cert per APK, dual-write
+   `catalog.json` + миграция `default`→`ru`. Инструкция:
+   `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
+2. CLI: `tools/build_apps_catalog.py --root …/AppStore [--migrate] --write`
+   (dual-write; та же библиотека `appstore_catalog.py`).
 3. Для first-party Gradle-модулей: копировать APK в `apps/<id>/` (GUI или
    вручную), versionCode/versionName в диалоге замены APK.
 4. Для DCLInstall / blank wallpaper: committed APK из `tools/…` / `build.ps1`.
