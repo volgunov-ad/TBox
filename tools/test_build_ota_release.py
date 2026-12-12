@@ -143,6 +143,98 @@ class AppStoreOutputLayoutTest(unittest.TestCase):
             base / "dev" / "apps" / "tbox-monitor",
         )
 
+    def test_legacy_channel_output_dir_is_share_root(self) -> None:
+        base = Path(r"C:\Users\volgu\AndroidStudioProjects\TBM")
+        self.assertEqual(
+            ota.legacy_channel_output_dir(base, ota.CHANNELS["release"]),
+            base / "release",
+        )
+        self.assertEqual(
+            ota.legacy_channel_output_dir(base, ota.CHANNELS["dev"]),
+            base / "dev",
+        )
+
+
+class DualWriteTargetsTest(unittest.TestCase):
+    def test_default_dual_write_lists_store_then_legacy(self) -> None:
+        store = Path(r"D:\YandexDisk\AppStore")
+        legacy = Path(r"C:\TBM")
+        targets = ota.resolve_publish_targets(
+            ota.CHANNELS["release"],
+            store_output_base=store,
+            legacy_output_base=legacy,
+        )
+        self.assertEqual(
+            [(t.label, t.directory) for t in targets],
+            [
+                ("AppStore", store / "release" / "apps" / "tbox-monitor"),
+                ("legacy OTA", legacy / "release"),
+            ],
+        )
+
+    def test_no_legacy_is_store_only(self) -> None:
+        targets = ota.resolve_publish_targets(
+            ota.CHANNELS["dev"],
+            store_output_base=Path("/store"),
+            legacy_output_base=Path("/legacy"),
+            write_legacy=False,
+        )
+        self.assertEqual([t.label for t in targets], ["AppStore"])
+        self.assertEqual(
+            targets[0].directory,
+            Path("/store") / "dev" / "apps" / "tbox-monitor",
+        )
+
+    def test_no_store_is_legacy_only(self) -> None:
+        targets = ota.resolve_publish_targets(
+            ota.CHANNELS["release"],
+            store_output_base=Path("/store"),
+            legacy_output_base=Path("/legacy"),
+            write_store=False,
+        )
+        self.assertEqual([t.label for t in targets], ["legacy OTA"])
+        self.assertEqual(targets[0].directory, Path("/legacy") / "release")
+
+    def test_reject_empty_targets(self) -> None:
+        with self.assertRaises(ValueError):
+            ota.resolve_publish_targets(
+                ota.CHANNELS["release"],
+                store_output_base=Path("/store"),
+                legacy_output_base=Path("/legacy"),
+                write_store=False,
+                write_legacy=False,
+            )
+
+    def test_publish_release_bundle_dual_writes_independent_manifests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store_dir = root / "store" / "release" / "apps" / "tbox-monitor"
+            legacy_dir = root / "legacy" / "release"
+            apk_source = root / "built.apk"
+            apk_source.write_bytes(b"apk-bytes")
+            apk = ota.BuiltApk(
+                flavor="ru",
+                source_path=apk_source,
+                file_name="tbox_monitor-v.1.2.30-ru.apk",
+                sha256="abc",
+                size_bytes=9,
+            )
+            version = ota.AppVersion(version_code=10066, version_name="1.2.30")
+            for destination in (store_dir, legacy_dir):
+                path, kept = ota.publish_release_bundle(
+                    destination_dir=destination,
+                    apks=[apk],
+                    version=version,
+                    changelog="dual",
+                    flavors=("ru",),
+                    min_supported_version_code=0,
+                )
+                self.assertEqual(kept, [])
+                self.assertTrue(path.is_file())
+                self.assertTrue((destination / apk.file_name).is_file())
+                payload = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(payload["releases"][0]["versionName"], "1.2.30")
+
 
 if __name__ == "__main__":
     unittest.main()

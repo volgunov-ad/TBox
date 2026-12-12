@@ -33,7 +33,7 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 | Состав каталога | Приложения экосистемы **и сторонние проверенные** APK |
 | Лаунчер DCL | Пакет `ras.dashing.tbox.launcher` **не собирается** в этом репо; разработчику даём доступ к папке публикации на Диске |
 | DCLInstall | Остаётся отдельным инструментом окружения A9; магазин **раздаёт** его APK, но не повторяет hide SystemUI / dealer mode |
-| OTA Monitor | Читает тот же AppStore share, что Store: `/release\|dev/apps/tbox-monitor/version.json` на Яндексе `KDaHLxbFtPAjYA` + Mail.ru fallback (`UpdateCloudFacade`). Карты — legacy OTA release share (`UPDATE_RELEASE_PUBLIC_KEY`). Публикация APK: `tools/build_ota_release.py` → `<AppStore>/<release\|dev>/apps/tbox-monitor/` |
+| OTA Monitor | Клиент ≥1.2.29 читает AppStore: `/release\|dev/apps/tbox-monitor/version.json` (`KDaHLxbFtPAjYA` + Mail.ru, `UpdateCloudFacade`). **Публикация до cutover флота — dual-write:** `tools/build_ota_release.py` пишет и в legacy OTA root (`…/release\|dev/version.json`), и в AppStore `…/apps/tbox-monitor/` (отключить legacy: `--no-legacy`). Карты — legacy release share (`UPDATE_RELEASE_PUBLIC_KEY`) |
 | Платежи / аккаунты / отзывы | **Вне скоупа** |
 | RuStore | Не цель; свой каталог |
 | День/ночь Compose | С 0.2.5 — Settings ГУ (A9/A10) через `shared/daynight`, как TBM; не `uiMode`. Палитра Store своя; XML `values-night` вторичен |
@@ -162,9 +162,11 @@ AppStore/                         # https://disk.yandex.ru/d/KDaHLxbFtPAjYA
 копирует release version+APK. Старый клиент на канале «Разработка» продолжает
 видеть витрину.
 
-Legacy OTA share (`UPDATE_RELEASE_PUBLIC_KEY` = `v-6n17wSRbVQsw`) остаётся только
-для **карт** (`/maps/…`). Корневые `version.json` / APK на нём клиент Monitor
-больше не читает. Зеркало Mail.ru AppStore: та же относительная структура.
+Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
+**карты** (`/maps/…` на release) и **переходный dual-publish** APK/`version.json`
+в корне `release/` / `dev/` для старых клиентов. Новый клиент Monitor APK с
+этих корней не читает. После cutover флота — только AppStore (`--no-legacy`).
+Зеркало Mail.ru AppStore: та же относительная структура.
 
 ### 4.1. `apps/catalog.json` (схема)
 
