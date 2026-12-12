@@ -329,8 +329,9 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
    release, dual Changelog/APK, вкладка APKs с cert per APK, dual-write
    `catalog.json` + миграция `default`→`ru`. Инструкция:
    `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
-2. CLI: `tools/build_apps_catalog.py --root …/AppStore [--migrate] --write`
-   (dual-write; та же библиотека `appstore_catalog.py`).
+2. CLI: `tools/build_apps_catalog.py --root …/AppStore --migrate` (dry-run) /
+   `--migrate --write` (apply; dual-write; та же библиотека `appstore_catalog.py`).
+   Без `--write` миграция файлы не трогает.
 3. Для first-party Gradle-модулей: копировать APK в `apps/<id>/` (GUI или
    вручную), versionCode/versionName в диалоге замены APK.
 4. Для DCLInstall / blank wallpaper: committed APK из `tools/…` / `build.ps1`.

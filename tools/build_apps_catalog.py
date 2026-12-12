@@ -19,6 +19,7 @@ GUI для наполнения: tools/appstore_manager/ (Запуск.cmd).
 
   python tools/build_apps_catalog.py --apps-dir /path/to/AppStore/release/apps
   python tools/build_apps_catalog.py --apps-dir /path/to/AppStore/release/apps --write
+  python tools/build_apps_catalog.py --root /path/to/AppStore --migrate
   python tools/build_apps_catalog.py --root /path/to/AppStore --migrate --write
 """
 
@@ -58,12 +59,15 @@ def main() -> int:
     parser.add_argument(
         "--write",
         action="store_true",
-        help="Write catalog.json (default: print to stdout)",
+        help="Write catalog.json / apply migration to disk (default: print only)",
     )
     parser.add_argument(
         "--migrate",
         action="store_true",
-        help="Migrate legacy meta / default→ru / dual-channel layout first",
+        help=(
+            "Run channel/legacy migration. Without --write this is a dry-run "
+            "(report only, no file changes). With --write applies migration."
+        ),
     )
     args = parser.parse_args()
     if args.root is None and args.apps_dir is None:
@@ -86,12 +90,34 @@ def main() -> int:
         root = resolve_appstore_root(apps_dir)
 
     if args.migrate:
+        # --migrate alone = dry-run; --migrate --write = apply.
+        dry_run = not args.write
         if root is not None:
-            report = migrate_store_channels(root)
+            report = migrate_store_channels(root, dry_run=dry_run)
         else:
-            report = migrate_legacy_catalog(apps_dir)
+            report = migrate_legacy_catalog(apps_dir, dry_run=dry_run)
         for line in report.summary_lines():
             print(line, file=sys.stderr)
+        if dry_run:
+            print(
+                "hint: re-run with --migrate --write to apply these changes",
+                file=sys.stderr,
+            )
+        elif root is not None:
+            out = root / "release" / "apps" / "catalog.json"
+            if out.is_file():
+                catalog = json.loads(out.read_text(encoding="utf-8"))
+                print(
+                    f"wrote {out} (+dev dual-write, {len(catalog['apps'])} apps)",
+                    file=sys.stderr,
+                )
+            return 0
+        else:
+            out = apps_dir / "catalog.json"
+            if out.is_file():
+                catalog = json.loads(out.read_text(encoding="utf-8"))
+                print(f"wrote {out} ({len(catalog['apps'])} apps)", file=sys.stderr)
+            return 0
 
     if args.write:
         if root is not None:
@@ -106,7 +132,11 @@ def main() -> int:
             catalog = json.loads(out.read_text(encoding="utf-8"))
             print(f"wrote {out} ({len(catalog['apps'])} apps)", file=sys.stderr)
     else:
-        catalog = build_catalog(apps_dir if apps_dir is not None else root / "release" / "apps")
+        catalog_apps = apps_dir if apps_dir is not None else root / "release" / "apps"
+        if not catalog_apps.is_dir():
+            print(f"error: not a directory: {catalog_apps}", file=sys.stderr)
+            return 1
+        catalog = build_catalog(catalog_apps)
         sys.stdout.write(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
     return 0
 

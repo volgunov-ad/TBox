@@ -220,6 +220,7 @@ class DualAppRecord:
 @dataclass
 class MigrationReport:
     changed: bool = False
+    dry_run: bool = False
     removed_keys: dict[str, int] = field(default_factory=dict)
     category_sections: dict[str, list[str]] = field(default_factory=dict)
     unverified_ids: list[str] = field(default_factory=list)
@@ -229,13 +230,18 @@ class MigrationReport:
     changelog_files: list[str] = field(default_factory=list)
     version_json_stripped: list[str] = field(default_factory=list)
     flavors_renamed: list[str] = field(default_factory=list)
+    flavors_deduped: list[str] = field(default_factory=list)
     meta_copied_from_dev: bool = False
+    meta_merged_from_dev: list[str] = field(default_factory=list)
+    seed_apps_added: list[str] = field(default_factory=list)
     dual_catalog_written: bool = False
     assets_mirrored: list[str] = field(default_factory=list)
     dev_fallbacks_filled: list[str] = field(default_factory=list)
 
     def summary_lines(self) -> list[str]:
         lines: list[str] = []
+        if self.dry_run:
+            lines.append("dry-run: файлы не записываются")
         if self.unverified_ids:
             ids = ", ".join(self.unverified_ids)
             lines.append(
@@ -267,8 +273,21 @@ class MigrationReport:
             lines.append(
                 "flavor default/all → ru: " + ", ".join(self.flavors_renamed),
             )
+        if self.flavors_deduped:
+            lines.append(
+                "Убраны дубли flavor ru/en: " + ", ".join(self.flavors_deduped),
+            )
         if self.meta_copied_from_dev:
             lines.append("catalog.meta.json скопирован из dev → release")
+        if self.meta_merged_from_dev:
+            lines.append(
+                "В release meta добавлены карточки только из dev: "
+                + ", ".join(self.meta_merged_from_dev),
+            )
+        if self.seed_apps_added:
+            lines.append(
+                "В meta добавлены seed-приложения: " + ", ".join(self.seed_apps_added),
+            )
         if self.dual_catalog_written:
             lines.append("catalog.json записан в release и в dev (совместимость)")
         if self.assets_mirrored:
@@ -1088,39 +1107,53 @@ def refresh_published_catalogs(apps_dir: Path) -> None:
         write_catalog(apps_dir)
 
 
-def mirror_card_assets(release_folder: Path, dev_folder: Path) -> list[str]:
-    """Copy icon + files/ from release app folder into the matching dev folder."""
+def mirror_card_assets(
+    release_folder: Path,
+    dev_folder: Path,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
+    """Copy icon + files/ from release app folder into the matching dest folder."""
     copied: list[str] = []
     if not release_folder.is_dir():
         return copied
-    dev_folder.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        dev_folder.mkdir(parents=True, exist_ok=True)
     icon = find_icon_file(release_folder)
     if icon is not None:
         dest = dev_folder / icon.name
         if not dest.is_file() or sha256_file(dest) != sha256_file(icon):
-            for old in ICON_NAMES:
-                old_path = dev_folder / old
-                if old_path.is_file() and old_path.resolve() != dest.resolve():
-                    old_path.unlink(missing_ok=True)
-            shutil.copy2(icon, dest)
+            if not dry_run:
+                for old in ICON_NAMES:
+                    old_path = dev_folder / old
+                    if old_path.is_file() and old_path.resolve() != dest.resolve():
+                        old_path.unlink(missing_ok=True)
+                shutil.copy2(icon, dest)
             copied.append(icon.name)
     src_files = release_folder / FILES_DIR_NAME
     if src_files.is_dir():
         dest_files = dev_folder / FILES_DIR_NAME
-        dest_files.mkdir(parents=True, exist_ok=True)
+        if not dry_run:
+            dest_files.mkdir(parents=True, exist_ok=True)
         for src in sorted(src_files.iterdir()):
             if not src.is_file() or src.name.startswith("."):
                 continue
             dest = dest_files / src.name
             if not dest.is_file() or sha256_file(dest) != sha256_file(src):
-                shutil.copy2(src, dest)
+                if not dry_run:
+                    shutil.copy2(src, dest)
                 copied.append(f"{FILES_DIR_NAME}/{src.name}")
     return copied
 
 
-def fill_dev_version_fallback(release_folder: Path, dev_folder: Path) -> bool:
+def fill_dev_version_fallback(
+    release_folder: Path,
+    dev_folder: Path,
+    *,
+    dry_run: bool = False,
+) -> bool:
     """
-    When dev has no version.json, copy release version.json + APKs + changelogs
+    When dest has no version.json, copy source version.json + APKs + changelogs
     so old Store clients on the development channel still resolve the app.
     """
     release_version = release_folder / VERSION_NAME
@@ -1128,6 +1161,8 @@ def fill_dev_version_fallback(release_folder: Path, dev_folder: Path) -> bool:
         return False
     if (dev_folder / VERSION_NAME).is_file():
         return False
+    if dry_run:
+        return True
     dev_folder.mkdir(parents=True, exist_ok=True)
     shutil.copy2(release_version, dev_folder / VERSION_NAME)
     for rel in parse_all_releases(release_version):
@@ -1169,11 +1204,22 @@ def write_dual_catalogs(appstore_root: Path) -> tuple[Path, Path]:
     return release_out, dev_apps / CATALOG_NAME
 
 
-def migrate_flavor_defaults(apps_dir: Path) -> list[str]:
-    """Rename flavor default/all → ru in every version.json. Returns app ids changed."""
-    changed: list[str] = []
+def migrate_flavor_defaults(
+    apps_dir: Path,
+    *,
+    dry_run: bool = False,
+) -> tuple[list[str], list[str]]:
+    """
+    Rename flavor default/all/unknown → ru and collapse duplicate ru/en rows.
+
+    Returns (app ids with flavor rename, app ids with duplicate rows removed).
+    When both default and ru exist, keeps one ru (higher versionCode, then the
+    row that was already ru).
+    """
+    renamed: list[str] = []
+    deduped: list[str] = []
     if not apps_dir.is_dir():
-        return changed
+        return renamed, deduped
     for child in sorted(apps_dir.iterdir()):
         if not child.is_dir() or child.name.startswith("."):
             continue
@@ -1186,21 +1232,48 @@ def migrate_flavor_defaults(apps_dir: Path) -> list[str]:
         releases = raw.get("releases")
         if not isinstance(releases, list):
             continue
-        new_releases: list[dict[str, Any]] = []
-        touched = False
+        normalized: list[tuple[dict[str, Any], bool]] = []
+        renamed_here = False
         for item in releases:
             if not isinstance(item, dict):
                 continue
             item = dict(item)
-            flavor = str(item.get("flavor", "") or "").strip().lower()
-            if flavor in ("", "default", "all"):
+            flavor_raw = str(item.get("flavor", "") or "").strip()
+            flavor = flavor_raw.lower()
+            was_canonical = flavor in LANGUAGE_FLAVORS
+            if flavor in ("", "default", "all") or flavor not in LANGUAGE_FLAVORS:
                 item["flavor"] = "ru"
-                touched = True
-            elif flavor not in LANGUAGE_FLAVORS:
-                item["flavor"] = "ru"
-                touched = True
-            new_releases.append(item)
-        if touched:
+                renamed_here = True
+            elif flavor_raw != flavor:
+                item["flavor"] = flavor
+                renamed_here = True
+            else:
+                item["flavor"] = flavor
+            normalized.append((item, was_canonical))
+
+        by_flavor: dict[str, list[tuple[dict[str, Any], bool]]] = {}
+        for item, was_canonical in normalized:
+            by_flavor.setdefault(str(item["flavor"]), []).append((item, was_canonical))
+
+        new_releases: list[dict[str, Any]] = []
+        deduped_here = False
+        for flavor_key, group in by_flavor.items():
+            if len(group) == 1:
+                new_releases.append(group[0][0])
+                continue
+            deduped_here = True
+            winner_item, _ = max(
+                group,
+                key=lambda pair: (
+                    int(pair[0].get("versionCode") or 0),
+                    1 if pair[1] else 0,
+                ),
+            )
+            new_releases.append(winner_item)
+
+        if not renamed_here and not deduped_here:
+            continue
+        if not dry_run:
             save_json(
                 version_path,
                 {
@@ -1208,8 +1281,11 @@ def migrate_flavor_defaults(apps_dir: Path) -> list[str]:
                     "releases": new_releases,
                 },
             )
-            changed.append(child.name)
-    return changed
+        if renamed_here:
+            renamed.append(child.name)
+        if deduped_here:
+            deduped.append(child.name)
+    return renamed, deduped
 
 
 def upsert_meta(apps_dir: Path, meta: AppMeta) -> None:
@@ -1490,14 +1566,15 @@ def _normalize_legacy_category(raw: Any) -> str:
     return "app"
 
 
-def migrate_legacy_catalog(apps_dir: Path) -> MigrationReport:
+def migrate_legacy_catalog(apps_dir: Path, *, dry_run: bool = False) -> MigrationReport:
     """
     One-time / idempotent migration of catalog.meta.json + version.json
     to the new sections / downloads / no-changelog shape.
     """
-    report = MigrationReport()
+    report = MigrationReport(dry_run=dry_run)
     apps_dir = apps_dir.resolve()
-    apps_dir.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        apps_dir.mkdir(parents=True, exist_ok=True)
     meta_path = apps_dir / META_NAME
 
     raw_apps: list[dict[str, Any]] = []
@@ -1571,15 +1648,23 @@ def migrate_legacy_catalog(apps_dir: Path) -> MigrationReport:
             report.category_sections[sid] = list(used_categories[sid])
 
     if meta_changed:
-        payload: dict[str, Any] = {}
-        if sections:
-            payload["sections"] = [s.to_dict() for s in sections]
-        payload["apps"] = cleaned_apps
-        save_json(meta_path, payload)
+        if not dry_run:
+            payload: dict[str, Any] = {}
+            if sections:
+                payload["sections"] = [s.to_dict() for s in sections]
+            payload["apps"] = cleaned_apps
+            save_json(meta_path, payload)
         report.changed = True
 
     # Sidecar → card files
     metas = load_meta_map(apps_dir)
+    if meta_changed and dry_run:
+        # Preview uses cleaned apps so sidecar targets resolve against post-clean meta.
+        metas = {
+            str(a.get("id", "")).strip(): _meta_from_dict(a, str(a.get("id", "")).strip())
+            for a in cleaned_apps
+            if isinstance(a, dict) and str(a.get("id", "")).strip()
+        }
     for app_id, target_id in sidecars:
         meta = metas.get(app_id)
         if meta is None:
@@ -1605,12 +1690,15 @@ def migrate_legacy_catalog(apps_dir: Path) -> MigrationReport:
             folder_name = target_id
         meta.downloadsFolder = folder_name
         metas[app_id] = meta
-        save_meta_map(apps_dir, metas)
-        added = add_download_files(apps_dir, app_id, sources, replace=True)
-        report.sidecar_files[app_id] = [f.name for f in added]
+        if dry_run:
+            report.sidecar_files[app_id] = [src.name for src in sources]
+        else:
+            save_meta_map(apps_dir, metas)
+            added = add_download_files(apps_dir, app_id, sources, replace=True)
+            report.sidecar_files[app_id] = [f.name for f in added]
+            metas = load_meta_map(apps_dir)
         report.sidecar_sources[app_id] = target_id
         report.changed = True
-        metas = load_meta_map(apps_dir)
 
     # version.json changelog → changelog.<lang>.txt
     if apps_dir.is_dir():
@@ -1637,27 +1725,39 @@ def migrate_legacy_catalog(apps_dir: Path) -> MigrationReport:
                     had_changelog_key = True
                     text = str(item.pop("changelog") or "").strip()
                     if text:
-                        flavor = normalize_flavor(str(item.get("flavor", "ru") or "ru"))
+                        try:
+                            flavor = normalize_flavor(str(item.get("flavor", "ru") or "ru"))
+                        except ValueError:
+                            flavor = "ru"
                         lang = "en" if flavor == "en" else "ru"
                         if lang not in written_langs:
                             existing = read_changelog(child, lang).strip()
                             if not existing:
-                                path = write_changelog(child, lang, text)
-                                report.changelog_files.append(
-                                    f"{child.name}/{path.name}",
-                                )
+                                if not dry_run:
+                                    path = write_changelog(child, lang, text)
+                                    report.changelog_files.append(
+                                        f"{child.name}/{path.name}",
+                                    )
+                                else:
+                                    report.changelog_files.append(
+                                        f"{child.name}/changelog.{lang}.txt",
+                                    )
                                 report.changed = True
                             written_langs.add(lang)
                 new_releases.append(item)
             if had_changelog_key:
-                save_json(
-                    version_path,
-                    {"schemaVersion": int(raw.get("schemaVersion", 1) or 1), "releases": new_releases},
-                )
+                if not dry_run:
+                    save_json(
+                        version_path,
+                        {
+                            "schemaVersion": int(raw.get("schemaVersion", 1) or 1),
+                            "releases": new_releases,
+                        },
+                    )
                 report.version_json_stripped.append(child.name)
                 report.changed = True
 
-    if report.changed:
+    if report.changed and not dry_run:
         refresh_published_catalogs(apps_dir)
 
     return report
@@ -1706,42 +1806,124 @@ def scan_dual_apps(appstore_root: Path) -> list[DualAppRecord]:
     return records
 
 
-def migrate_store_channels(appstore_root: Path) -> MigrationReport:
+def merge_dev_only_meta_into_release(
+    release_apps: Path,
+    dev_apps: Path,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
+    """
+    When both channels have catalog.meta.json, add apps that exist only in dev
+    into release so dual-write does not drop them.
+    """
+    release_meta = release_apps / META_NAME
+    dev_meta = dev_apps / META_NAME
+    if not release_meta.is_file() or not dev_meta.is_file():
+        return []
+    release_map = load_meta_map(release_apps)
+    dev_map = load_meta_map(dev_apps)
+    added_ids = [app_id for app_id in sorted(dev_map) if app_id not in release_map]
+    if not added_ids:
+        return []
+    if dry_run:
+        return added_ids
+
+    release_sections = load_sections(release_apps)
+    seen_sections = {s.id for s in release_sections}
+    for section in load_sections(dev_apps):
+        if section.id not in seen_sections:
+            release_sections.append(section)
+            seen_sections.add(section.id)
+
+    for app_id in added_ids:
+        release_map[app_id] = dev_map[app_id]
+        rel_folder = release_apps / app_id
+        dev_folder = dev_apps / app_id
+        rel_folder.mkdir(parents=True, exist_ok=True)
+        if dev_folder.is_dir():
+            mirror_card_assets(dev_folder, rel_folder, dry_run=False)
+            fill_dev_version_fallback(dev_folder, rel_folder, dry_run=False)
+
+    save_meta_map(release_apps, release_map, sections=release_sections or None)
+    return added_ids
+
+
+def _catalog_fingerprint(data: dict[str, Any] | str) -> str:
+    """Stable catalog comparison that ignores publishedAt timestamps."""
+    if isinstance(data, str):
+        if not data.strip():
+            return ""
+        parsed = json.loads(data)
+    else:
+        parsed = dict(data)
+    if not isinstance(parsed, dict):
+        return ""
+    parsed.pop("publishedAt", None)
+    return json.dumps(parsed, ensure_ascii=False, sort_keys=True)
+
+
+def migrate_store_channels(
+    appstore_root: Path,
+    *,
+    dry_run: bool = False,
+) -> MigrationReport:
     """
     Idempotent migration for the dual-channel layout:
 
     - legacy meta cleanup on release (and on bare apps dir)
-    - flavor default/all → ru on both channels
+    - flavor default/all → ru on both channels (no duplicate ru rows)
     - copy catalog.meta.json from dev → release when release has none
+    - merge dev-only meta apps into release when release meta already exists
     - dual-write catalog.json + mirror icon/files + fill missing dev versions
+
+    dry_run=True computes the report without writing or creating files.
     """
-    report = MigrationReport()
+    report = MigrationReport(dry_run=dry_run)
     root = resolve_appstore_root(appstore_root)
     if root is None:
         apps = resolve_apps_dir(appstore_root)
-        legacy = migrate_legacy_catalog(apps)
+        legacy = migrate_legacy_catalog(apps, dry_run=dry_run)
         report = legacy
-        renamed = migrate_flavor_defaults(apps)
+        report.dry_run = dry_run
+        renamed, deduped = migrate_flavor_defaults(apps, dry_run=dry_run)
         if renamed:
             report.changed = True
             report.flavors_renamed.extend(f"{apps.name}/{app_id}" for app_id in renamed)
+        if deduped:
+            report.changed = True
+            report.flavors_deduped.extend(f"{apps.name}/{app_id}" for app_id in deduped)
         return report
 
     release_apps = root / "release" / "apps"
     dev_apps = root / "dev" / "apps"
-    release_apps.mkdir(parents=True, exist_ok=True)
-    dev_apps.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        release_apps.mkdir(parents=True, exist_ok=True)
+        dev_apps.mkdir(parents=True, exist_ok=True)
 
-    if not (release_apps / META_NAME).is_file() and (dev_apps / META_NAME).is_file():
-        shutil.copy2(dev_apps / META_NAME, release_apps / META_NAME)
+    release_meta = release_apps / META_NAME
+    dev_meta = dev_apps / META_NAME
+    if not release_meta.is_file() and dev_meta.is_file():
+        if not dry_run:
+            release_apps.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dev_meta, release_meta)
         report.meta_copied_from_dev = True
         report.changed = True
+    else:
+        merged = merge_dev_only_meta_into_release(
+            release_apps,
+            dev_apps,
+            dry_run=dry_run,
+        )
+        if merged:
+            report.meta_merged_from_dev = merged
+            report.changed = True
 
-    # Prefer merging seed into release.
-    ensure_seed_meta(release_apps)
+    seeded = ensure_seed_meta(release_apps, dry_run=dry_run)
+    if seeded:
+        report.seed_apps_added = seeded
+        report.changed = True
 
-    legacy = migrate_legacy_catalog(release_apps)
-    # Merge legacy fields into this report.
+    legacy = migrate_legacy_catalog(release_apps, dry_run=dry_run)
     if legacy.changed:
         report.changed = True
     report.removed_keys.update(
@@ -1756,32 +1938,75 @@ def migrate_store_channels(appstore_root: Path) -> MigrationReport:
     report.version_json_stripped.extend(legacy.version_json_stripped)
 
     for channel_name, apps in (("release", release_apps), ("dev", dev_apps)):
-        renamed = migrate_flavor_defaults(apps)
+        renamed, deduped = migrate_flavor_defaults(apps, dry_run=dry_run)
         if renamed:
             report.changed = True
             report.flavors_renamed.extend(f"{channel_name}/{app_id}" for app_id in renamed)
+        if deduped:
+            report.changed = True
+            report.flavors_deduped.extend(f"{channel_name}/{app_id}" for app_id in deduped)
 
-    # Always dual-write after open so old clients and mirrored assets stay aligned.
     before_release = release_apps / CATALOG_NAME
     before_dev = dev_apps / CATALOG_NAME
-    before_release_text = before_release.read_text(encoding="utf-8") if before_release.is_file() else ""
-    before_dev_text = before_dev.read_text(encoding="utf-8") if before_dev.is_file() else ""
+    before_release_fp = (
+        _catalog_fingerprint(before_release.read_text(encoding="utf-8"))
+        if before_release.is_file()
+        else ""
+    )
+    before_dev_fp = (
+        _catalog_fingerprint(before_dev.read_text(encoding="utf-8"))
+        if before_dev.is_file()
+        else ""
+    )
     mirrored: list[str] = []
     filled: list[str] = []
-    for child in sorted(release_apps.iterdir()):
-        if not child.is_dir() or child.name.startswith("."):
-            continue
-        copied = mirror_card_assets(child, dev_apps / child.name)
-        if copied:
-            mirrored.append(child.name)
-        if fill_dev_version_fallback(child, dev_apps / child.name):
-            filled.append(child.name)
-    write_dual_catalogs(root)
-    after_release_text = (release_apps / CATALOG_NAME).read_text(encoding="utf-8")
-    after_dev_text = (dev_apps / CATALOG_NAME).read_text(encoding="utf-8")
-    if after_release_text != before_release_text or after_dev_text != before_dev_text:
-        report.dual_catalog_written = True
-        report.changed = True
+    if release_apps.is_dir():
+        for child in sorted(release_apps.iterdir()):
+            if not child.is_dir() or child.name.startswith("."):
+                continue
+            copied = mirror_card_assets(
+                child,
+                dev_apps / child.name,
+                dry_run=dry_run,
+            )
+            if copied:
+                mirrored.append(child.name)
+            if fill_dev_version_fallback(
+                child,
+                dev_apps / child.name,
+                dry_run=dry_run,
+            ):
+                filled.append(child.name)
+
+    can_build_catalog = release_meta.is_file() or (
+        not dry_run and (release_apps / META_NAME).is_file()
+    )
+    if dry_run:
+        expected_fp = ""
+        if can_build_catalog:
+            try:
+                expected_fp = _catalog_fingerprint(build_catalog(release_apps))
+            except OSError:
+                expected_fp = ""
+        elif report.meta_copied_from_dev or report.seed_apps_added or report.meta_merged_from_dev:
+            # Meta would change enough that catalogs need a rewrite.
+            expected_fp = "__pending_meta__"
+        if expected_fp and (
+            expected_fp != before_release_fp or expected_fp != before_dev_fp
+        ):
+            report.dual_catalog_written = True
+            report.changed = True
+    else:
+        write_dual_catalogs(root)
+        after_release_fp = _catalog_fingerprint(
+            (release_apps / CATALOG_NAME).read_text(encoding="utf-8"),
+        )
+        after_dev_fp = _catalog_fingerprint(
+            (dev_apps / CATALOG_NAME).read_text(encoding="utf-8"),
+        )
+        if after_release_fp != before_release_fp or after_dev_fp != before_dev_fp:
+            report.dual_catalog_written = True
+            report.changed = True
     if mirrored:
         report.assets_mirrored = mirrored
         report.changed = True
@@ -1791,14 +2016,19 @@ def migrate_store_channels(appstore_root: Path) -> MigrationReport:
     return report
 
 
-def ensure_seed_meta(apps_dir: Path, seed_path: Path | None = None) -> bool:
+def ensure_seed_meta(
+    apps_dir: Path,
+    seed_path: Path | None = None,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
     """
     Ensure catalog.meta.json exists and contains all seed apps.
 
     - Missing file → copy full seed (or empty map).
     - Existing file → merge in any seed ids that are absent (e.g. new tbox-store),
       without overwriting curated fields.
-    Returns True if the meta file was created or changed.
+    Returns the list of app ids that were (or would be) added; empty if unchanged.
     """
     target = apps_dir / META_NAME
     if seed_path is None:
@@ -1806,18 +2036,30 @@ def ensure_seed_meta(apps_dir: Path, seed_path: Path | None = None) -> bool:
 
     if not target.is_file():
         if seed_path.is_file():
-            shutil.copy2(seed_path, target)
-            return True
-        save_meta_map(apps_dir, {})
-        return True
+            seed_raw = load_json(seed_path)
+            seed_apps = seed_raw.get("apps", []) if isinstance(seed_raw, dict) else []
+            ids = [
+                str(item.get("id", "")).strip()
+                for item in seed_apps
+                if isinstance(item, dict) and str(item.get("id", "")).strip()
+            ]
+            if not dry_run:
+                apps_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(seed_path, target)
+            return ids or ["*"]
+        if not dry_run:
+            apps_dir.mkdir(parents=True, exist_ok=True)
+            save_meta_map(apps_dir, {})
+        return ["*"]
 
     if not seed_path.is_file():
-        return False
+        return []
 
     seed_raw = load_json(seed_path)
     seed_apps = seed_raw.get("apps", []) if isinstance(seed_raw, dict) else []
     current = load_meta_map(apps_dir)
     sections = load_sections(apps_dir)
+    sections_added = False
     # Also seed sections if the seed defines them and current has none.
     if not sections and isinstance(seed_raw, dict):
         for item in seed_raw.get("sections") or []:
@@ -1825,7 +2067,8 @@ def ensure_seed_meta(apps_dir: Path, seed_path: Path | None = None) -> bool:
                 section = _section_from_dict(item)
                 if section is not None:
                     sections.append(section)
-    added = False
+                    sections_added = True
+    added_ids: list[str] = []
     for item in seed_apps:
         if not isinstance(item, dict):
             continue
@@ -1833,8 +2076,11 @@ def ensure_seed_meta(apps_dir: Path, seed_path: Path | None = None) -> bool:
         if not app_id or app_id in current:
             continue
         current[app_id] = _meta_from_dict(item, app_id)
-        (apps_dir / app_id).mkdir(parents=True, exist_ok=True)
-        added = True
-    if added:
+        added_ids.append(app_id)
+        if not dry_run:
+            (apps_dir / app_id).mkdir(parents=True, exist_ok=True)
+    if (added_ids or sections_added) and not dry_run:
         save_meta_map(apps_dir, current, sections=sections or None)
-    return added
+    if sections_added and not added_ids:
+        return ["*"]
+    return added_ids
