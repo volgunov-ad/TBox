@@ -2,6 +2,7 @@ package vad.dashing.tbox.update
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import vad.dashing.tbox.mailru.MailRuCloudClient
 
 class MailRuCloudClientTest {
     @Test

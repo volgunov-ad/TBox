@@ -514,10 +514,9 @@ class StoreRepository(
         }
         cardFileDownloadInProgress = true
         _cardFileActionState.value = CardFileActionState.Downloading(appId, fileName)
-        val channel = _channel.value
         try {
             val result = withContext(Dispatchers.IO) {
-                downloadOneCardFile(channel, row.entry, appId, fileName)
+                downloadOneCardFile(row.entry, appId, fileName)
             }
             val failure = result.failed.firstOrNull()
             _cardFileActionState.value = if (failure != null && result.readyCount == 0) {
@@ -785,7 +784,6 @@ class StoreRepository(
     )
 
     private suspend fun downloadOneCardFile(
-        channel: UpdateChannel,
         entry: StoreCatalogEntry,
         appId: String,
         fileName: String,
@@ -802,7 +800,7 @@ class StoreRepository(
         )
         val throttle = ProgressThrottle()
         // Card attachments are release-only (same as catalog icon / description).
-        return downloader.saveOne(UpdateChannel.RELEASE, entry, fileName) { fileProgress, downloaded, total ->
+        return downloader.saveOne(entry, fileName) { fileProgress, downloaded, total ->
             if (downloaded == 0L || throttle.shouldEmit(downloaded, total)) {
                 _cardFileActionState.value = CardFileActionState.Downloading(
                     appId = appId,

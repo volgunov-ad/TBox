@@ -3,6 +3,7 @@ package vad.dashing.store.disk
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import vad.dashing.tbox.mailru.MailRuCloudClient
 
 /**
  * Yandex Disk primary, Mail.ru Cloud mirror fallback (or forced source).

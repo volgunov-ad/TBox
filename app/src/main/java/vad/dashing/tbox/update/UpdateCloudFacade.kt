@@ -3,6 +3,7 @@ package vad.dashing.tbox.update
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import vad.dashing.tbox.mailru.MailRuCloudClient
 
 /**
  * Yandex Disk primary, Mail.ru Cloud mirror fallback for Monitor OTA.

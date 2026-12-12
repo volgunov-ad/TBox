@@ -96,9 +96,10 @@ OTA Monitor читает ту же карточку `tbox-monitor` на AppStore
 (`/release|dev/apps/tbox-monitor/version.json`) через `UpdateCloudFacade`
 (Яндекс→Mail.ru). Store читает каталог и все карточки через `StoreCloudFacade`.
 
-Клиентский fallback Store: `StoreCloudFacade` + `MailRuCloudClient` (weblink
-`o49B/3BR5ZvGXA`). В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс /
-только Mail.ru. Monitor OTA всегда в режиме Авто.
+Клиентский fallback Store: `StoreCloudFacade` + общий `MailRuCloudClient`
+(`shared/mailru`, weblink `o49B/3BR5ZvGXA`; тот же класс у Monitor OTA).
+В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс / только Mail.ru.
+Monitor OTA всегда в режиме Авто.
 
 Переиспользовать из Monitor (вынести в общую библиотеку или скопировать тонкий
 слой в `:store` на первом шаге, рефакторинг — следом):
