@@ -17,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +69,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import vad.dashing.camd.ui.theme.CamdTheme
+import vad.dashing.tbox.daynight.rememberIsHeadUnitDarkTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
             },
         )
         setContent {
-            CamdTheme(dark = isSystemInDarkTheme()) {
+            CamdTheme(dark = rememberIsHeadUnitDarkTheme()) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,

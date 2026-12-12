@@ -5,10 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import vad.dashing.store.ui.StoreHomeScreen
 import vad.dashing.store.ui.StoreViewModel
 import vad.dashing.store.ui.theme.TboxStoreTheme
+import vad.dashing.tbox.daynight.rememberIsHeadUnitDarkTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: StoreViewModel by viewModels()
@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            TboxStoreTheme(dark = isSystemInDarkTheme()) {
+            TboxStoreTheme(dark = rememberIsHeadUnitDarkTheme()) {
                 StoreHomeScreen(viewModel = viewModel)
             }
         }

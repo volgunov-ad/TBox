@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `mqtt-<versionName>-<debug|release>.apk`.
 
+0.1.3
+1. Светлая/тёмная палитра следует штатной теме день/ночь ГУ (Settings A9 / A10), как у TBox Monitor — не Android `uiMode` / `isSystemInDarkTheme`.
+
 0.1.2
 1. Своя иконка приложения: антенна с сигналом и надписью MQTT на тёмно-синем фоне (PNG + adaptive) вместо системной иконки синхронизации.
 

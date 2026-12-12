@@ -16,9 +16,9 @@ android {
         applicationId = "vad.dashing.camd"
         minSdk = 28
         targetSdk = 36
-        versionCode = 37
+        versionCode = 38
 
-        versionName = "0.9.19"
+        versionName = "0.9.20"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -52,6 +52,7 @@ android {
     }
     sourceSets.named("main") {
         java.srcDir("../shared/localaccess/java")
+        java.srcDir("../shared/daynight/java")
     }
     externalNativeBuild {
         cmake {
