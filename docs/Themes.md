@@ -37,7 +37,7 @@
 
 Выбор бэкенда ключей в TBM: режим ГУ `HeadUnitCanMode.Android10Vhal` (и/или `SDK_INT >= Q` как запасной признак). Код: `HeadUnitDayNightMapping`, `HeadUnitDayNightRepository`, `ThemeObserver`.
 
-Спутниковые приложения `:camd`, `:mqtt`, `:store` читают те же ключи через shared `shared/daynight/` (`HeadUnitDayNightReader` + Compose `rememberIsHeadUnitDarkTheme`): только follow, без записи Settings и без переключателя «своя тема». Стек A9/A10 там определяется по наличию ключей (`getString != null`), с приоритетом Adayo и запасным `SDK_INT >= Q` — без `UniversalCanRepository`.
+Спутниковые приложения `:camd`, `:mqtt`, `:store` читают те же ключи через shared `shared/daynight/` (`HeadUnitDayNightReader` + Compose `rememberIsHeadUnitDarkTheme`): только follow, без записи Settings и без переключателя «своя тема». Стек A9/A10 там определяется по наличию ключей (`getString != null`), с приоритетом Adayo и запасным `SDK_INT >= Q` — без `UniversalCanRepository`. `HeadUnitDayNightReader` при создании синхронно читает Settings и сразу кладёт нормализованную тему в `StateFlow` (immediate `start` на main тоже публикует in-place), чтобы первый Compose-кадр не мигал светлой палитрой на тёмном ГУ.
 
 На A10 (часто API 28) `ThemeObserver` может стартовать раньше, чем `UniversalCanRepository.mode` станет `Android10Vhal`, и первый deliver читает A9 `DAY_NIGHT_STATUS` (дефолт light). После смены CAN mode и перед первым показом плавающих панелей вызывается `ThemeObserver.resyncFromHeadUnit()` (сброс `lastDeliveredTheme` + повторное чтение `adayo_skin`), чтобы прозрачные floating-плитки не оставались с «чёрным» текстом light-темы на тёмной шкуре ГУ.
 

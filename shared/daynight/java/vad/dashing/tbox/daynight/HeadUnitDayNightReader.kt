@@ -24,13 +24,24 @@ class HeadUnitDayNightReader(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observedUris = observedSettingUris()
 
-    private val _theme = MutableStateFlow(HeadUnitDayNightMapping.THEME_LIGHT)
-    val theme: StateFlow<Int> = _theme.asStateFlow()
+    /**
+     * Seeded synchronously in [init] via [readEffectiveTheme] so Compose can paint the first
+     * frame with the HU palette (no light flash while waiting for a posted [start] deliver).
+     */
+    private val _theme: MutableStateFlow<Int>
+    val theme: StateFlow<Int>
 
     private var observeRefCount = 0
     private var observer: ContentObserver? = null
     private var pendingDelivery: Runnable? = null
     private var lastDelivered: Int? = null
+
+    init {
+        val normalized = HeadUnitDayNightMapping.normalizeTheme(readEffectiveTheme())
+        _theme = MutableStateFlow(normalized)
+        theme = _theme.asStateFlow()
+        lastDelivered = normalized
+    }
 
     fun readEffectiveTheme(): Int {
         return try {
@@ -120,6 +131,12 @@ class HeadUnitDayNightReader(
 
     private fun deliverCurrent(immediate: Boolean) {
         cancelPending()
+        // Immediate + already on main: publish in-place (same idea as ThemeObserver.resyncFromHeadUnit)
+        // so a second client [start] / post-[init] refresh does not wait for another looper pass.
+        if (immediate && Looper.myLooper() == Looper.getMainLooper()) {
+            publishTheme(readEffectiveTheme())
+            return
+        }
         val delivery = Runnable {
             pendingDelivery = null
             publishTheme(readEffectiveTheme())

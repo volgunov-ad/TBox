@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `camd-<versionName>-<debug|release>.apk`.
 
+0.9.21
+1. Первый кадр больше не мигает светлой палитрой на тёмном ГУ: `HeadUnitDayNightReader` синхронно читает Settings до первой отрисовки Compose.
+
 0.9.20
 1. Светлая/тёмная палитра следует штатной теме день/ночь ГУ (Settings A9 `DAY_NIGHT_STATUS` / `night_mode_auto`, A10 `adayo_skin` / `auto_skin`), как у TBox Monitor — не Android `uiMode` / `isSystemInDarkTheme`.
 

@@ -147,6 +147,58 @@ class HeadUnitDayNightReaderTest {
     }
 
     @Test
+    fun reader_seedsThemeFlowSync_fromA9Dark_beforeStart() {
+        HeadUnitDayNightMapping.settingsStackOverride =
+            HeadUnitDayNightMapping.SettingsStack.A9
+        val context = RuntimeEnvironment.getApplication()
+        val resolver = context.contentResolver
+        Settings.Global.putInt(
+            resolver,
+            HeadUnitDayNightMapping.A9_NIGHT_MODE_AUTO_KEY,
+            HeadUnitDayNightMapping.A9_NIGHT_MODE_DARK_MANUAL,
+        )
+
+        val reader = HeadUnitDayNightReader(context)
+        // First Compose frame reads theme.value before DisposableEffect → start().
+        assertEquals(HeadUnitDayNightMapping.THEME_DARK, reader.theme.value)
+        assertEquals(2, reader.readEffectiveTheme())
+    }
+
+    @Test
+    fun reader_seedsThemeFlowSync_fromA10Night_beforeStart() {
+        HeadUnitDayNightMapping.settingsStackOverride =
+            HeadUnitDayNightMapping.SettingsStack.Adayo
+        val context = RuntimeEnvironment.getApplication()
+        Settings.Global.putInt(
+            context.contentResolver,
+            HeadUnitDayNightMapping.A10_SKIN_KEY,
+            HeadUnitDayNightMapping.A10_SKIN_NIGHT,
+        )
+
+        val reader = HeadUnitDayNightReader(context)
+        assertEquals(HeadUnitDayNightMapping.THEME_DARK, reader.theme.value)
+    }
+
+    @Test
+    fun reader_startImmediateOnMain_keepsSeededDark_withoutLightFlash() {
+        HeadUnitDayNightMapping.settingsStackOverride =
+            HeadUnitDayNightMapping.SettingsStack.Adayo
+        val context = RuntimeEnvironment.getApplication()
+        Settings.Global.putInt(
+            context.contentResolver,
+            HeadUnitDayNightMapping.A10_SKIN_KEY,
+            HeadUnitDayNightMapping.A10_SKIN_NIGHT,
+        )
+
+        val reader = HeadUnitDayNightReader(context)
+        assertEquals(HeadUnitDayNightMapping.THEME_DARK, reader.theme.value)
+        reader.start()
+        // Immediate deliver runs in-place on main — must not briefly publish light.
+        assertEquals(HeadUnitDayNightMapping.THEME_DARK, reader.theme.value)
+        reader.stop()
+    }
+
+    @Test
     fun reader_a10_skin() {
         HeadUnitDayNightMapping.settingsStackOverride =
             HeadUnitDayNightMapping.SettingsStack.Adayo

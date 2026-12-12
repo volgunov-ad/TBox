@@ -36,7 +36,7 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 | OTA Monitor | Клиент ≥1.2.29 читает AppStore: `/release\|dev/apps/tbox-monitor/version.json` (`KDaHLxbFtPAjYA` + Mail.ru, `UpdateCloudFacade`). **Публикация до cutover флота — dual-write:** `tools/build_ota_release.py` пишет и в legacy OTA root (`…/release\|dev/version.json`), и в AppStore `…/apps/tbox-monitor/` (отключить legacy: `--no-legacy`). Карты — legacy release share (`UPDATE_RELEASE_PUBLIC_KEY`) |
 | Платежи / аккаунты / отзывы | **Вне скоупа** |
 | RuStore | Не цель; свой каталог |
-| День/ночь Compose | С 0.2.5 — Settings ГУ (A9/A10) через `shared/daynight`, как TBM; не `uiMode`. Палитра Store своя; XML `values-night` вторичен |
+| День/ночь Compose | С 0.2.5 — Settings ГУ (A9/A10) через `shared/daynight`, как TBM; не `uiMode`. С 0.2.7 — sync-seed `StateFlow` до первого кадра (без light-flash). Палитра Store своя; XML `values-night` вторичен |
 
 ---
 

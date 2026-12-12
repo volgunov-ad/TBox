@@ -10,6 +10,9 @@ import androidx.compose.ui.platform.LocalContext
 /**
  * Compose: follow head-unit day/night Settings (not [androidx.compose.foundation.isSystemInDarkTheme]).
  * Starts a shared [HeadUnitDayNightReader] for this process while the composition is active.
+ *
+ * [HeadUnitDayNightReader.obtain] sync-reads Settings on construction (main / before first frame),
+ * so [collectAsState] already has the HU theme for the first paint — no light-flash default.
  */
 @Composable
 fun rememberIsHeadUnitDarkTheme(): Boolean {
@@ -19,6 +22,6 @@ fun rememberIsHeadUnitDarkTheme(): Boolean {
         reader.start()
         onDispose { reader.stop() }
     }
-    val theme by reader.theme.collectAsState()
+    val theme by reader.theme.collectAsState(initial = reader.theme.value)
     return theme == HeadUnitDayNightMapping.THEME_DARK
 }
