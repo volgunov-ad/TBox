@@ -73,6 +73,24 @@ data class StoreAppRow(
 
     val hasLanguageChoice: Boolean get() = languageFlavors.size >= 2
 
+    /**
+     * Language for catalog title/summary: per-app APK flavor picker first,
+     * then [fallback] (global APK language preference), else `ru`.
+     */
+    fun catalogLang(fallback: String = "ru"): String {
+        val selected = selectedFlavor?.lowercase()
+        if (selected == "ru" || selected == "en") return selected
+        val preferred = fallback.lowercase()
+        if (preferred == "ru" || preferred == "en") return preferred
+        return "ru"
+    }
+
+    fun displayTitle(fallbackLang: String = "ru"): String =
+        entry.displayTitle(catalogLang(fallbackLang))
+
+    fun displaySummary(fallbackLang: String = "ru"): String =
+        entry.displaySummary(catalogLang(fallbackLang))
+
     val updateAvailable: Boolean
         get() {
             val remoteCode = remote?.versionCode ?: return false

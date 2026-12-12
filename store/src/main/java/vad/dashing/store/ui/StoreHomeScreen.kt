@@ -248,7 +248,7 @@ fun StoreHomeScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             StoreTopBar(
-                detailTitle = selectedRow?.entry?.title,
+                detailTitle = selectedRow?.displayTitle(apkLanguage.flavor),
                 onBack = { viewModel.selectApp(null) },
                 onRefresh = { viewModel.refresh() },
                 refreshing = listState is StoreListState.Loading,
@@ -345,6 +345,7 @@ fun StoreHomeScreen(
                         ListActionResult(
                             actionState = actionState,
                             rows = readyRows,
+                            apkLang = apkLanguage.flavor,
                             onDismiss = { viewModel.dismissActionResult() },
                         )
                     },
@@ -363,7 +364,10 @@ fun StoreHomeScreen(
                 title = { Text(stringResource(R.string.store_uninstall_confirm_title)) },
                 text = {
                     Text(
-                        stringResource(R.string.store_uninstall_confirm_message, row.entry.title),
+                        stringResource(
+                            R.string.store_uninstall_confirm_message,
+                            row.displayTitle(apkLanguage.flavor),
+                        ),
                         style = MaterialTheme.typography.tboxBody,
                     )
                 },
@@ -850,11 +854,13 @@ private fun CardFileRow(
 private fun ListActionResult(
     actionState: StoreActionState,
     rows: List<StoreAppRow>,
+    apkLang: String,
     onDismiss: () -> Unit,
 ) {
     when (actionState) {
         is StoreActionState.Error -> {
-            val title = rows.firstOrNull { it.entry.id == actionState.appId }?.entry?.title
+            val title = rows.firstOrNull { it.entry.id == actionState.appId }
+                ?.displayTitle(apkLang)
             val message = actionErrorText(actionState.message)
             MessageBanner(
                 kind = MessageKind.ERROR,
@@ -1161,9 +1167,10 @@ private fun AppStoreCard(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val cardTitle = row.displayTitle()
             StoreAppIcon(
                 bitmap = icon,
-                title = row.entry.title,
+                title = cardTitle,
                 contentDescription = null,
                 size = StoreDimens.ListIcon,
                 corner = 18.dp,
@@ -1173,7 +1180,7 @@ private fun AppStoreCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = row.entry.title,
+                    text = cardTitle,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1414,9 +1421,10 @@ private fun AppDetail(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val detailTitle = row.displayTitle()
                     StoreAppIcon(
                         bitmap = icon,
-                        title = row.entry.title,
+                        title = detailTitle,
                         contentDescription = null,
                         size = StoreDimens.DetailIcon,
                         corner = 26.dp,
@@ -1425,7 +1433,7 @@ private fun AppDetail(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(row.entry.title, style = MaterialTheme.typography.headlineMedium)
+                        Text(detailTitle, style = MaterialTheme.typography.headlineMedium)
                         if (row.entry.publisher.isNotBlank()) {
                             Text(
                                 row.entry.publisher,
@@ -1516,9 +1524,10 @@ private fun AppDetail(
                 }
             }
 
-            if (row.entry.summary.isNotBlank()) {
+            val about = row.displaySummary()
+            if (about.isNotBlank()) {
                 DetailCard(title = stringResource(R.string.store_section_about)) {
-                    Text(row.entry.summary, style = MaterialTheme.typography.tboxBody)
+                    Text(about, style = MaterialTheme.typography.tboxBody)
                 }
             }
 

@@ -65,7 +65,8 @@ def main() -> int:
         "--migrate",
         action="store_true",
         help=(
-            "Run channel/legacy migration. Without --write this is a dry-run "
+            "Run channel/legacy migration (incl. fill blank titleEn/summaryEn "
+            "from title/summary). Without --write this is a dry-run "
             "(report only, no file changes). With --write applies migration."
         ),
     )

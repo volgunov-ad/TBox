@@ -85,8 +85,12 @@ class DownloadFile:
 class AppMeta:
     id: str
     packageName: str
+    # title/summary = Russian (default); old Store clients only read these.
     title: str
     summary: str = ""
+    # Optional English; same naming style as section titleEn.
+    titleEn: str = ""
+    summaryEn: str = ""
     publisher: str = "TBox"
     hu: list[str] = field(default_factory=lambda: ["a9", "a10"])
     icon: str = ""
@@ -107,6 +111,10 @@ class AppMeta:
             "publisher": self.publisher,
             "hu": list(self.hu),
         }
+        if self.titleEn:
+            data["titleEn"] = self.titleEn
+        if self.summaryEn:
+            data["summaryEn"] = self.summaryEn
         if self.icon:
             data["icon"] = self.icon
         if self.signingCertSha256:
@@ -140,6 +148,10 @@ class AppMeta:
             "hu": list(self.hu),
             "manifest": f"yandex-disk:/apps/{self.id}/version.json",
         }
+        if self.titleEn:
+            entry["titleEn"] = self.titleEn
+        if self.summaryEn:
+            entry["summaryEn"] = self.summaryEn
         if self.icon:
             entry["icon"] = self.icon
         elif icon_file_name:
@@ -231,6 +243,7 @@ class MigrationReport:
     version_json_stripped: list[str] = field(default_factory=list)
     flavors_renamed: list[str] = field(default_factory=list)
     flavors_deduped: list[str] = field(default_factory=list)
+    locale_fields_filled: list[str] = field(default_factory=list)
     meta_copied_from_dev: bool = False
     meta_merged_from_dev: list[str] = field(default_factory=list)
     seed_apps_added: list[str] = field(default_factory=list)
@@ -276,6 +289,11 @@ class MigrationReport:
         if self.flavors_deduped:
             lines.append(
                 "Убраны дубли flavor ru/en: " + ", ".join(self.flavors_deduped),
+            )
+        if self.locale_fields_filled:
+            lines.append(
+                "titleEn/summaryEn скопированы из ru: "
+                + ", ".join(self.locale_fields_filled),
             )
         if self.meta_copied_from_dev:
             lines.append("catalog.meta.json скопирован из dev → release")
@@ -572,6 +590,8 @@ def _meta_from_dict(raw: dict[str, Any], fallback_id: str) -> AppMeta:
         packageName=str(raw.get("packageName", "")).strip(),
         title=str(raw.get("title", "")).strip() or app_id,
         summary=str(raw.get("summary", "")),
+        titleEn=str(raw.get("titleEn", "") or "").strip(),
+        summaryEn=str(raw.get("summaryEn", "") or ""),
         publisher=str(raw.get("publisher", "TBox")),
         hu=normalize_hu(raw.get("hu", ["a9", "a10"])),
         icon=str(raw.get("icon", "")),
@@ -1288,6 +1308,44 @@ def migrate_flavor_defaults(
     return renamed, deduped
 
 
+def migrate_locale_fields(
+    apps_dir: Path,
+    *,
+    dry_run: bool = False,
+) -> list[str]:
+    """
+    Fill missing English catalog fields from Russian.
+
+    When ``titleEn`` / ``summaryEn`` are blank, copy from ``title`` / ``summary``
+    so Disk catalogs ship both locales. Idempotent: already-set EN values stay.
+    Returns app ids that were (or would be) updated.
+    """
+    filled: list[str] = []
+    meta_path = apps_dir / META_NAME
+    if not meta_path.is_file():
+        return filled
+    metas = load_meta_map(apps_dir)
+    if not metas:
+        return filled
+    changed = False
+    for app_id, meta in metas.items():
+        app_changed = False
+        title_ru = (meta.title or "").strip()
+        summary_ru = meta.summary or ""
+        if not (meta.titleEn or "").strip() and title_ru:
+            meta.titleEn = title_ru
+            app_changed = True
+        if not (meta.summaryEn or "").strip() and summary_ru.strip():
+            meta.summaryEn = summary_ru
+            app_changed = True
+        if app_changed:
+            filled.append(app_id)
+            changed = True
+    if changed and not dry_run:
+        save_meta_map(apps_dir, metas)
+    return filled
+
+
 def upsert_meta(apps_dir: Path, meta: AppMeta) -> None:
     meta.id = validate_app_id(meta.id)
     if not meta.packageName.strip():
@@ -1872,6 +1930,7 @@ def migrate_store_channels(
 
     - legacy meta cleanup on release (and on bare apps dir)
     - flavor default/all → ru on both channels (no duplicate ru rows)
+    - fill blank titleEn/summaryEn from title/summary (ru → en)
     - copy catalog.meta.json from dev → release when release has none
     - merge dev-only meta apps into release when release meta already exists
     - dual-write catalog.json + mirror icon/files + fill missing dev versions
@@ -1892,6 +1951,10 @@ def migrate_store_channels(
         if deduped:
             report.changed = True
             report.flavors_deduped.extend(f"{apps.name}/{app_id}" for app_id in deduped)
+        locale_filled = migrate_locale_fields(apps, dry_run=dry_run)
+        if locale_filled:
+            report.changed = True
+            report.locale_fields_filled.extend(locale_filled)
         return report
 
     release_apps = root / "release" / "apps"
@@ -1945,6 +2008,12 @@ def migrate_store_channels(
         if deduped:
             report.changed = True
             report.flavors_deduped.extend(f"{channel_name}/{app_id}" for app_id in deduped)
+
+    # Card meta lives in release only; fill EN from RU there.
+    locale_filled = migrate_locale_fields(release_apps, dry_run=dry_run)
+    if locale_filled:
+        report.changed = True
+        report.locale_fields_filled.extend(locale_filled)
 
     before_release = release_apps / CATALOG_NAME
     before_dev = dev_apps / CATALOG_NAME

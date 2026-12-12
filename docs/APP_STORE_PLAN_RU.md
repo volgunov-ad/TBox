@@ -184,7 +184,9 @@ Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
       "id": "tbox-monitor",
       "packageName": "vad.dashing.tbox",
       "title": "TBox Monitor",
+      "titleEn": "TBox Monitor",
       "summary": "Телеметрия, поездки, панели, CAN",
+      "summaryEn": "Telemetry, trips, panels, CAN",
       "publisher": "TBox",
       "hu": ["a9", "a10"],
       "sections": ["app"],
@@ -197,7 +199,9 @@ Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
       "id": "dclinstall",
       "packageName": "vad.dashing.dclinstall",
       "title": "DCL Install",
+      "titleEn": "DCL Install",
       "summary": "Окружение DCL на A9",
+      "summaryEn": "DCL environment on A9",
       "publisher": "TBox",
       "hu": ["a9"],
       "sections": ["tool"],
@@ -216,6 +220,8 @@ Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
 | Поле | Смысл |
 |------|--------|
 | `sections` (top-level) | Разделы витрины: `id`, `title`, опционально `titleEn` |
+| `title` / `summary` | Название и описание **на русском** (обязательный смысл для старых клиентов Store; без `title` карточка не парсится) |
+| `titleEn` / `summaryEn` | Опционально: английские название и описание. Старый Store игнорирует. Новый Store выбирает по **выбранному языку APK** карточки (`ru`/`en` picker), не по flavor самого Store: для `en` предпочитает `*En`, иначе fallback на `title`/`summary`; для `ru` — наоборот. Пустое preferred → другое; оба пустые → пустая строка |
 | `hu` | Фильтр по типу ГУ (`a9` / `a10`) |
 | `sections` (per-app) | Id разделов, в которых показывается карточка (можно несколько) |
 | `signingCertSha256` | Белый список отпечатков (lowercase hex); несовпадение → отказ. Менеджер каталога заполняет из APK (`apksigner` / `keytool`); пустой = проверка cert на клиенте выключена |
@@ -223,6 +229,8 @@ Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
 | `downloads` | Опционально: `{folder, files[]}` — файлы карточки из `apps/<id>/files/`; на карточке список + «Скачать» у каждого → `Download/<folder>/` (не авто при установке APK) |
 | `installMode` | `hu` (по умолчанию) — ставить на ГУ; `phone` — карточка на ГУ показывает QR (публичная страница APK) и кнопку «Скачать в Загрузки», без установки на ГУ. Для `:phone` / `vad.dashing.tbox.phone` |
 | changelog-файлы | `apps/<id>/changelog.ru.txt` и `changelog.en.txt` (UTF-8). Store грузит при открытии карточки (язык UI → fallback другой язык) |
+
+Миграция менеджера / `build_apps_catalog.py --migrate`: если `titleEn`/`summaryEn` пусты — копирует из `title`/`summary` (ru→en), dry-run и запись как у channel migrate; dual-write `catalog.json` в release и dev без изменений.
 
 Не пишутся: `origin`, `verified`, `reviewNotes`, `category`,
 `copyApkToDownloadsAppId`, короткий `changelog` в `version.json`.

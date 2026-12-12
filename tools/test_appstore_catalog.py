@@ -46,6 +46,7 @@ from appstore_catalog import (  # noqa: E402
     load_meta_map,
     load_sections,
     migrate_legacy_catalog,
+    migrate_locale_fields,
     migrate_store_channels,
     move_section,
     normalize_flavor,
@@ -1341,8 +1342,53 @@ class AppStoreChannelsRestructureTest(unittest.TestCase):
             demo = next(r for r in dual if r.meta.id == "demo")
             self.assertTrue(demo.has_release_version)
             self.assertTrue(demo.has_dev_version)
+            demo_meta = load_meta_map(release)["demo"]
+            self.assertEqual("Demo", demo_meta.titleEn)
+            self.assertIn("demo", report.locale_fields_filled)
+            catalog_apps = json.loads(
+                (release / "catalog.json").read_text(encoding="utf-8"),
+            )["apps"]
+            self.assertEqual("Demo", catalog_apps[0]["titleEn"])
             report2 = migrate_store_channels(root)
             self.assertFalse(report2.changed)
+
+    def test_migrate_locale_fields_copies_ru_to_en(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            apps = Path(tmp) / "apps"
+            apps.mkdir()
+            save_meta_map(
+                apps,
+                {
+                    "demo": AppMeta(
+                        id="demo",
+                        packageName="vad.dashing.demo",
+                        title="Демо",
+                        summary="Описание",
+                    ),
+                    "done": AppMeta(
+                        id="done",
+                        packageName="vad.dashing.done",
+                        title="Готово",
+                        titleEn="Done",
+                        summary="Текст",
+                        summaryEn="Text",
+                    ),
+                },
+            )
+            preview = migrate_locale_fields(apps, dry_run=True)
+            self.assertEqual(["demo"], preview)
+            still = load_meta_map(apps)["demo"]
+            self.assertEqual("", still.titleEn)
+            self.assertEqual("", still.summaryEn)
+            filled = migrate_locale_fields(apps, dry_run=False)
+            self.assertEqual(["demo"], filled)
+            demo = load_meta_map(apps)["demo"]
+            self.assertEqual("Демо", demo.titleEn)
+            self.assertEqual("Описание", demo.summaryEn)
+            done = load_meta_map(apps)["done"]
+            self.assertEqual("Done", done.titleEn)
+            self.assertEqual("Text", done.summaryEn)
+            self.assertEqual([], migrate_locale_fields(apps, dry_run=False))
 
     def test_migrate_dry_run_does_not_mutate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
