@@ -205,11 +205,11 @@ enum class AutomationSignalId(
      * Prefer per-door ids when the HU path can name the door.
      */
     DOOR_OPEN("door_open", AutomationSignalValueType.STATE),
-    /** Ambient light mode from TBox `0x490` b1 / HU CFG 26: off / on / forced. */
+    /** Ambient light mode: HU CFG 26 (0 backlight / 1 off / 2 forced); TBox `0x490` b1 uses a different 0/1/2 table. */
     ATMO_LIGHT_MODE("atmo_light_mode", AutomationSignalValueType.STATE),
-    /** Ambient brightness raw 0…4 (CFG 27 = raw+1). */
+    /** Ambient brightness screen level 1…8 (HU CFG 27); TBox `0x490` low nibble only reaches 1…5. */
     ATMO_LIGHT_BRIGHTNESS("atmo_light_brightness"),
-    /** Ambient colour raw 0…7 (CFG 28 = raw+1). */
+    /** Ambient colour CFG 28 values 1…8; TBox `0x490` high nibble is CFG − 1. */
     ATMO_LIGHT_COLOR("atmo_light_color"),
     AUDIO_VOLUME_SPEED_MODE("audio_volume_speed_mode", AutomationSignalValueType.STATE),
     AUDIO_KEY_TONE_VOLUME("audio_key_tone_volume"),
@@ -273,8 +273,29 @@ enum class AutomationSignalId(
     DCL_BOTTOM_BAR_VISIBLE("dcl_bottom_bar_visible", AutomationSignalValueType.STATE),
     /** DCL notification / control-center shade expanded (`on`/`off`). */
     DCL_NOTIFICATION_SHADE_EXPANDED("dcl_notification_shade_expanded", AutomationSignalValueType.STATE),
+    /**
+     * DCL settings / Vehicle Settings overlay open (`on`/`off`).
+     * Distinguishes chrome hidden by overlay from fullscreen layout.
+     * Missing `overlayOpen` on older DCL (or no snapshot) → Unavailable, not off.
+     */
+    DCL_OVERLAY_OPEN("dcl_overlay_open", AutomationSignalValueType.STATE),
     /** DCL screen mode: `home` / `single` / `full_width` / `fullscreen` / `split`. */
     DCL_SCREEN_MODE("dcl_screen_mode", AutomationSignalValueType.STATE),
+    /**
+     * Package in the left split pane from DCL UI state (not UsageStats).
+     * Empty / no snapshot → Unavailable.
+     */
+    DCL_LEFT_PACKAGE("dcl_left_package", AutomationSignalValueType.STATE),
+    /**
+     * Package in the right split pane from DCL UI state (not UsageStats).
+     * Empty / no snapshot → Unavailable.
+     */
+    DCL_RIGHT_PACKAGE("dcl_right_package", AutomationSignalValueType.STATE),
+    /**
+     * Foreground package from DCL UI state (`foregroundPackage`).
+     * Prefer this when the DCL source is required; otherwise [FOREGROUND_APP] (UsageStats).
+     */
+    DCL_FOREGROUND_PACKAGE("dcl_foreground_package", AutomationSignalValueType.STATE),
     /** DCL Smart ACC active (`on`/`off`); not CAN `acc_cruise_state`. */
     DCL_SMART_ACC_ACTIVE("dcl_smart_acc_active", AutomationSignalValueType.STATE),
     /** DCL launcher option «Скорость АСС по ограничению» (`on`/`off`). */
@@ -381,6 +402,36 @@ enum class AutomationSignalId(
      * used percent, same as Info «Заполнение» for `/data`). Unavailable when the volume cannot be read.
      */
     DATA_FILL_PERCENT("data_fill_percent"),
+    /**
+     * Seconds since the background service finished its startup pipeline and became Running
+     * ([AutomationEngine] ServiceReady / [AutomationUiSnapshot] ready anchor). Unavailable while
+     * the service is not running. Whole seconds; polled every 1 s.
+     */
+    BACKGROUND_SERVICE_UPTIME_S("background_service_uptime_s"),
+    /**
+     * Seconds since Android boot ([android.os.SystemClock.elapsedRealtime] / 1000).
+     * Always available while the process can read the clock. Whole seconds; polled every 1 s.
+     */
+    ANDROID_UPTIME_S("android_uptime_s"),
+    /**
+     * Whole minutes since the **previous** successful background-service start
+     * (Running / pipeline ready). Prefers [android.os.SystemClock.elapsedRealtime] on the same
+     * boot ([Settings.Global.BOOT_COUNT], else kernel `boot_id`, else wall-minus-elapsed);
+     * after reboot (or legacy epoch-only prefs) falls back to wall-clock delta.
+     * Unavailable until at least one prior successful start was persisted. Polled every 5 s.
+     * See [BackgroundServiceStartHistory].
+     */
+    MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START(
+        "minutes_since_previous_background_service_start",
+    ),
+    /**
+     * Wall-clock Unix epoch **seconds** of the previous successful background-service start.
+     * Unavailable until a prior start exists. Polled every 5 s.
+     * See [BackgroundServiceStartHistory].
+     */
+    PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S(
+        "previous_background_service_start_epoch_s",
+    ),
     /** HFP Client connected to a bonded phone (`on` / `off`). */
     PHONE_HFP_CONNECTED("phone_hfp_connected", AutomationSignalValueType.STATE),
     /**
@@ -463,7 +514,12 @@ enum class AutomationSignalId(
      * STATE `on` = inside settlement, `off` = outside. Enter/leave = on/off edge,
      * same as [ROAD_TUNNEL]. Raises road-match demand without pose correction.
      */
-    ROAD_SETTLEMENT("road_settlement", AutomationSignalValueType.STATE);
+    ROAD_SETTLEMENT("road_settlement", AutomationSignalValueType.STATE),
+    /**
+     * ELM327 metric (Mode 01 / ATRV / Jetour UDS). Pid id in [AutomationTrigger.NumericThreshold.elmPidId]
+     * / condition field — same ids as OBD widget `obdPidId` (`rpm`, `uds:7E0:220108`, …).
+     */
+    ELM327_METRIC("elm327_metric");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationSignalId? =
@@ -740,6 +796,10 @@ sealed interface AutomationTrigger {
          * (required for that signal). Ignored for other signals.
          */
         val mac: String = "",
+        /**
+         * [AutomationSignalId.ELM327_METRIC] pid id (Mode 01 / Jetour UDS). Ignored otherwise.
+         */
+        val elmPidId: String = "",
     ) : AutomationTrigger
 
     data class StateEquals(
@@ -802,6 +862,8 @@ sealed interface AutomationCondition {
          * (required for that signal). Ignored for other signals.
          */
         val mac: String = "",
+        /** [AutomationSignalId.ELM327_METRIC] pid id. Ignored otherwise. */
+        val elmPidId: String = "",
     ) : AutomationCondition
 
     data class State(
@@ -1062,7 +1124,18 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      * Android soft-nav Back (`GLOBAL_ACTION_BACK`).
      * Same accessibility path as the `androidNavBackWidget` tile. No parameters.
      */
-    NAV_BACK("nav_back");
+    NAV_BACK("nav_back"),
+    /**
+     * Show the screensaver overlay (`TYPE_ACCESSIBILITY_OVERLAY`).
+     * Mirrors the `screensaverWidget` tile / [vad.dashing.tbox.ScreensaverActions.showAwait];
+     * no-op if already shown. No parameters.
+     */
+    SCREENSAVER_SHOW("screensaver_show"),
+    /**
+     * Hide the screensaver overlay if it is shown.
+     * Mirrors [vad.dashing.tbox.ScreensaverActions.hideAwait]. No parameters.
+     */
+    SCREENSAVER_HIDE("screensaver_hide");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =
@@ -1215,7 +1288,38 @@ data class AutomationSignalKey(
     val relayId: String? = null,
     /** 0-based mask bit for that board. Ignored for every other signal. */
     val relayChannel: Int = 0,
+    /** [AutomationSignalId.ELM327_METRIC] pid id; null for other signals. */
+    val elmPidId: String? = null,
 )
+
+fun automationElmPidIdOrNull(signal: AutomationSignalId, elmPidId: String): String? {
+    if (signal != AutomationSignalId.ELM327_METRIC) return null
+    val key = elmPidId.trim()
+    if (key.isEmpty()) return null
+    vad.dashing.tbox.obd.ElmMetricCatalog.fromId(key)?.let { return it.id }
+    // Keep Jetour UDS ids before catalog asset load; unknown Mode 01 stays null.
+    if (vad.dashing.tbox.obd.JetourUdsPid.isUdsId(key) &&
+        vad.dashing.tbox.obd.ElmMetricCatalog.jetourPids().isEmpty()
+    ) {
+        return vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(key)
+    }
+    return null
+}
+
+fun elmMetricSignalKey(
+    signal: AutomationSignalId,
+    source: AutomationSignalSource,
+    elmPidId: String,
+): AutomationSignalKey {
+    if (signal != AutomationSignalId.ELM327_METRIC) {
+        return AutomationSignalKey(signal, source)
+    }
+    return AutomationSignalKey(
+        signal = signal,
+        source = source,
+        elmPidId = automationElmPidIdOrNull(signal, elmPidId),
+    )
+}
 
 internal fun bleRelaySignalKey(
     signal: AutomationSignalId,

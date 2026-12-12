@@ -48,6 +48,7 @@ import vad.dashing.tbox.automation.automationGeofenceRearmRadius
 import vad.dashing.tbox.automation.automationWidgetDoubleTapTimeoutMillis
 import vad.dashing.tbox.automation.instant
 import vad.dashing.tbox.automation.sortedByAutomationLabel
+import vad.dashing.tbox.obd.ObdPid
 import vad.dashing.tbox.esp.EspCompanionRepository
 import vad.dashing.tbox.location.GeoCoordinateParse
 import vad.dashing.tbox.mbcan.MbCanHardKeyUiLabels
@@ -446,6 +447,11 @@ private fun NumericTriggerFields(
                     } else {
                         ""
                     },
+                    elmPidId = if (signal == AutomationSignalId.ELM327_METRIC) {
+                        trigger.elmPidId.ifBlank { ObdPid.RPM.id }
+                    } else {
+                        ""
+                    },
                 ),
             )
         },
@@ -456,6 +462,15 @@ private fun NumericTriggerFields(
             label = ruEn("Устройство", "Device"),
             mac = trigger.mac,
             onValueChange = { onChange(trigger.copy(mac = it)) },
+        )
+    }
+    if (trigger.signal == AutomationSignalId.ELM327_METRIC) {
+        val elmParamLabel = stringResource(R.string.obd_metric_pid_title)
+        AutomationElmMetricPicker(
+            label = elmParamLabel,
+            elmPidId = trigger.elmPidId,
+            onValueChange = { onChange(trigger.copy(elmPidId = it)) },
+            dialogTitle = elmParamLabel,
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

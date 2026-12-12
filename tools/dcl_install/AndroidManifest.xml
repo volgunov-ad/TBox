@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="vad.dashing.dclinstall"
-    android:versionCode="30"
-    android:versionName="1.29">
+    android:versionCode="34"
+    android:versionName="1.33">
 
     <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="22" />
 
@@ -14,6 +14,7 @@
     <application
         android:allowBackup="false"
         android:directBootAware="true"
+        android:icon="@mipmap/ic_launcher"
         android:label="Установка DCL">
 
         <activity

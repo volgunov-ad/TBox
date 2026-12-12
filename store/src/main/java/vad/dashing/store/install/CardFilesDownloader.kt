@@ -3,7 +3,9 @@ package vad.dashing.store.install
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import vad.dashing.store.StoreErrorContext
 import vad.dashing.store.StoreErrors
+import vad.dashing.store.StoreUserError
 import vad.dashing.store.catalog.StoreCatalogEntry
 import vad.dashing.store.catalog.StoreDownloadFile
 import vad.dashing.store.catalog.StoreFileNames
@@ -34,6 +36,9 @@ data class CardFilesResult(
 /**
  * Downloads card attachments into public Downloads with sha256 checks.
  * Injected I/O keeps unit tests free of Android / network.
+ *
+ * Card files always come from the release channel (same as catalog icons /
+ * description after #774); APK / version.json still follow the selected channel.
  */
 internal class CardFilesDownloader(
     private val cacheDir: File,
@@ -46,7 +51,6 @@ internal class CardFilesDownloader(
     private val existing: (folder: String, fileName: String) -> File?,
 ) {
     suspend fun saveAll(
-        channel: UpdateChannel,
         entry: StoreCatalogEntry,
         onProgress: (CardFileProgress, Long, Long?) -> Unit,
     ): CardFilesResult {
@@ -62,7 +66,6 @@ internal class CardFilesDownloader(
         val count = files.size
         for ((index, fileMeta) in files.withIndex()) {
             val one = saveFile(
-                channel = channel,
                 entryId = entry.id,
                 folder = folder,
                 fileMeta = fileMeta,
@@ -88,7 +91,6 @@ internal class CardFilesDownloader(
      * Unknown names become a soft failure (no network call).
      */
     suspend fun saveOne(
-        channel: UpdateChannel,
         entry: StoreCatalogEntry,
         fileName: String,
         onProgress: (CardFileProgress, Long, Long?) -> Unit,
@@ -106,7 +108,6 @@ internal class CardFilesDownloader(
             )
         }
         return saveFile(
-            channel = channel,
             entryId = entry.id,
             folder = folder,
             fileMeta = fileMeta,
@@ -117,7 +118,6 @@ internal class CardFilesDownloader(
     }
 
     private suspend fun saveFile(
-        channel: UpdateChannel,
         entryId: String,
         folder: String,
         fileMeta: StoreDownloadFile,
@@ -137,8 +137,9 @@ internal class CardFilesDownloader(
         val cacheFile = File(File(cacheDir, entryId), fileMeta.name)
         cacheFile.parentFile?.mkdirs()
         return try {
+            // Always release: card attachments are not dual-channel.
             download(
-                YandexDiskPath.appFilePath(channel, entryId, fileMeta.name),
+                YandexDiskPath.appFilePath(UpdateChannel.RELEASE, entryId, fileMeta.name),
                 cacheFile,
             ) { downloaded, total ->
                 onProgress(progress, downloaded, total ?: fileMeta.sizeBytes)
@@ -164,8 +165,7 @@ internal class CardFilesDownloader(
                 failed = listOf(
                     CardFileFailure(
                         name = fileMeta.name,
-                        error = error.message?.takeIf { it.isNotBlank() }
-                            ?: StoreErrors.FILE_WRITE_FAILED,
+                        error = StoreUserError.keyOf(error, StoreErrorContext.DOWNLOAD),
                     ),
                 ),
             )

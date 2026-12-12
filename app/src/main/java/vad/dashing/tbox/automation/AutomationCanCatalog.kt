@@ -16,12 +16,14 @@ import vad.dashing.tbox.mbcan.FirmwareVehicleJsonMapper
 import vad.dashing.tbox.mbcan.FollowMeHomeMode
 import vad.dashing.tbox.mbcan.HvacClimateDomain
 import vad.dashing.tbox.mbcan.LdwSensitivity
+import vad.dashing.tbox.mbcan.AmbientLightDomain
 import vad.dashing.tbox.mbcan.BodyComfortWrite
 import vad.dashing.tbox.mbcan.MbCanAudioCommandRegistry
 import vad.dashing.tbox.mbcan.MbCanCommandPolicy
 import vad.dashing.tbox.mbcan.MbCanCommandRegistry
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
 
 data class AutomationCanCatalogEntry(
@@ -74,19 +76,22 @@ data class AutomationCanCatalogEntry(
             else -> allowedValues.firstOrNull() ?: 0
         }
 
-    fun allowedValuesFor(mode: HeadUnitCanMode): List<Int> =
-        if (policy is MbCanCommandPolicy.SetWindowPosition) {
-            BodyComfortWrite.windowValues(mode)
-        } else {
-            allowedValues
-        }
+    fun allowedValuesFor(mode: HeadUnitCanMode): List<Int> = when {
+        policy is MbCanCommandPolicy.SetWindowPosition -> BodyComfortWrite.windowValues(mode)
+        bus == AutomationCanBus.VEHICLE &&
+            propertyId == MbCanOemVehiclePropertyId.BRIGHTNESS ->
+            (AmbientLightDomain.BRIGHTNESS_LEVEL_MIN..AmbientLightDomain.BRIGHTNESS_LEVEL_MAX)
+                .mapNotNull { level ->
+                    AmbientLightDomain.brightnessRawForLevel(
+                        level,
+                        android10 = mode == HeadUnitCanMode.Android10Vhal,
+                    )
+                }
+        else -> allowedValues
+    }
 
     fun defaultValueFor(mode: HeadUnitCanMode): Int =
-        if (policy is MbCanCommandPolicy.SetWindowPosition) {
-            allowedValuesFor(mode).first()
-        } else {
-            defaultValue
-        }
+        allowedValuesFor(mode).firstOrNull() ?: defaultValue
 
     fun isActionAllowed(action: AutomationAction.CanCommand): Boolean {
         if (action.bus != bus || action.propertyId != propertyId) return false
@@ -192,6 +197,9 @@ object AutomationCanCatalog {
         MbCanKnownVehiclePropertyId.WINDOW_FR_POS,
         MbCanKnownVehiclePropertyId.WINDOW_RL_POS,
         MbCanKnownVehiclePropertyId.WINDOW_RR_POS,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT,
+        MbCanOemVehiclePropertyId.BRIGHTNESS,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR,
     )
 
     val entries: List<AutomationCanCatalogEntry> = buildList {
@@ -471,6 +479,32 @@ object AutomationCanCatalog {
             }
         } else {
             "$value %"
+        }
+
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT -> when (value) {
+            AmbientLightDomain.MODE_ON -> ruEn("Подсветка", "Backlight")
+            AmbientLightDomain.MODE_OFF -> ruEn("Выкл", "Off")
+            AmbientLightDomain.MODE_FORCE -> ruEn("Принудительный", "Forced")
+            else -> value.toString()
+        }
+
+        MbCanOemVehiclePropertyId.BRIGHTNESS -> {
+            val android10 = mode == HeadUnitCanMode.Android10Vhal
+            AmbientLightDomain.brightnessLevelFromRaw(value, android10)
+                ?.let { ruEn("Уровень $it", "Level $it") }
+                ?: value.toString()
+        }
+
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR -> when (value) {
+            1 -> ruEn("Синий", "Blue")
+            2 -> ruEn("Голубой", "Cyan")
+            3 -> ruEn("Зелёный", "Green")
+            4 -> ruEn("Жёлтый", "Yellow")
+            5 -> ruEn("Оранжевый", "Orange")
+            6 -> ruEn("Красный", "Red")
+            7 -> ruEn("Розовый", "Pink")
+            8 -> ruEn("Фиолетовый", "Violet")
+            else -> value.toString()
         }
 
         else -> value.toString()

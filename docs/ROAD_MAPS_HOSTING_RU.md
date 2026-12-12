@@ -4,14 +4,17 @@
 
 ## 1. Размещение
 
-Используется тот же публичный корень Яндекс.Диска, что OTA release
-(`BuildConfig.UPDATE_RELEASE_PUBLIC_KEY`). В синхронизированной папке `release`
-создать подпапку:
+Карты живут на **legacy** публичном корне Яндекс.Диска
+(`BuildConfig.UPDATE_RELEASE_PUBLIC_KEY`, share `v-6n17wSRbVQsw`) — **не** на
+AppStore share, с которого новый Monitor и Store качают APK. В синхронизированной
+папке этого share — подпапка `maps/`. До cutover флота `build_ota_release`
+также dual-write’ит сюда корневые `version.json` / APK (старые клиенты OTA);
+новый клиент Monitor их не читает:
 
 ```
-release/
-  version.json
-  tbox_monitor-....apk
+release/          # локальная sync-папка legacy OTA share
+  version.json    # dual-publish до cutover (старые клиенты)
+  tbox_monitor-….apk
   maps/
     catalog.json
     ru-nizhny-novgorod-v4.tboxroads.zip

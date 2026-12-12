@@ -16,10 +16,10 @@ android {
         minSdk = 28
         targetSdk = 36
         // Keep in sync with store/Changelog.dm (bump both on every Disk publish).
-        versionCode = 9
-        versionName = "0.2.3"
+        versionCode = 16
+        versionName = "0.2.10"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Dedicated AppStore shares (release/ + dev/ apps trees). Not the Monitor OTA keys.
+        // Dedicated AppStore shares (release/ + dev/ apps trees). Same keys as Monitor OTA.
         buildConfigField(
             "String",
             "STORE_PUBLIC_KEY",
@@ -77,6 +77,10 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+    sourceSets.named("main") {
+        java.srcDir("../shared/daynight/java")
+        java.srcDir("../shared/mailru/java")
     }
     packaging {
         resources {

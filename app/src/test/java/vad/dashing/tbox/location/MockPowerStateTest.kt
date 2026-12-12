@@ -25,8 +25,8 @@ class MockPowerStateTest {
             MockPowerState.WHEN_NO_FIX.effectiveCanSpeedMode(MockCanSpeedMode.NONE),
         )
         assertEquals(
-            MockCanSpeedMode.ALWAYS,
-            MockPowerState.ALWAYS_ON.effectiveCanSpeedMode(MockCanSpeedMode.ALWAYS),
+            MockCanSpeedMode.CONSTANT,
+            MockPowerState.ALWAYS_ON.effectiveCanSpeedMode(MockCanSpeedMode.CONSTANT),
         )
     }
 
@@ -40,10 +40,17 @@ class MockPowerStateTest {
             MockLocationWidgetCycle.indexOf(MockPowerState.WHEN_NO_FIX, MockCanSpeedMode.NONE),
         )
         assertEquals(
-            MockLocationWidgetCycle.INDEX_ADVANCED,
+            MockLocationWidgetCycle.INDEX_INERTIAL,
             MockLocationWidgetCycle.indexOf(
                 MockPowerState.ALWAYS_ON,
                 MockCanSpeedMode.CONSTANT,
+            ),
+        )
+        assertEquals(
+            MockLocationWidgetCycle.INDEX_INERTIAL,
+            MockLocationWidgetCycle.indexOf(
+                MockPowerState.ALWAYS_ON,
+                MockCanSpeedMode.ALWAYS,
             ),
         )
         val fromNf = MockLocationWidgetCycle.next(
@@ -54,10 +61,10 @@ class MockPowerStateTest {
         val chain = generateSequence(
             MockLocationWidgetCycle.Selection(MockPowerState.OFF, MockCanSpeedMode.NONE),
         ) { MockLocationWidgetCycle.next(it.power, it.mode) }
-            .take(6)
+            .take(5)
             .map { MockLocationWidgetCycle.indexOf(it.power, it.mode) }
             .toList()
-        assertEquals(listOf(0, 1, 2, 3, 4, 0), chain)
+        assertEquals(listOf(0, 1, 2, 3, 0), chain)
     }
 
     @Test

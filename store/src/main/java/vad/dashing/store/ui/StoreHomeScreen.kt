@@ -248,7 +248,7 @@ fun StoreHomeScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             StoreTopBar(
-                detailTitle = selectedRow?.entry?.title,
+                detailTitle = selectedRow?.displayTitle(apkLanguage.flavor),
                 onBack = { viewModel.selectApp(null) },
                 onRefresh = { viewModel.refresh() },
                 refreshing = listState is StoreListState.Loading,
@@ -345,6 +345,7 @@ fun StoreHomeScreen(
                         ListActionResult(
                             actionState = actionState,
                             rows = readyRows,
+                            apkLang = apkLanguage.flavor,
                             onDismiss = { viewModel.dismissActionResult() },
                         )
                     },
@@ -363,7 +364,10 @@ fun StoreHomeScreen(
                 title = { Text(stringResource(R.string.store_uninstall_confirm_title)) },
                 text = {
                     Text(
-                        stringResource(R.string.store_uninstall_confirm_message, row.entry.title),
+                        stringResource(
+                            R.string.store_uninstall_confirm_message,
+                            row.displayTitle(apkLanguage.flavor),
+                        ),
                         style = MaterialTheme.typography.tboxBody,
                     )
                 },
@@ -752,7 +756,7 @@ private fun FilesResultBanners(files: CardFilesResult?) {
             text = stringResource(
                 R.string.store_files_failed,
                 failure.name,
-                knownErrorText(failure.error) ?: failure.error,
+                knownErrorText(failure.error) ?: stringResource(R.string.store_error_generic),
             ),
         )
     }
@@ -850,11 +854,13 @@ private fun CardFileRow(
 private fun ListActionResult(
     actionState: StoreActionState,
     rows: List<StoreAppRow>,
+    apkLang: String,
     onDismiss: () -> Unit,
 ) {
     when (actionState) {
         is StoreActionState.Error -> {
-            val title = rows.firstOrNull { it.entry.id == actionState.appId }?.entry?.title
+            val title = rows.firstOrNull { it.entry.id == actionState.appId }
+                ?.displayTitle(apkLang)
             val message = actionErrorText(actionState.message)
             MessageBanner(
                 kind = MessageKind.ERROR,
@@ -875,9 +881,9 @@ private fun ListActionResult(
 
 @Composable
 private fun actionErrorText(message: String): String =
-    knownErrorText(message) ?: stringResource(R.string.store_error, message)
+    knownErrorText(message) ?: stringResource(R.string.store_error_generic)
 
-/** Localized text for a [StoreErrors] key; null for a raw exception message. */
+/** Localized text for a [StoreErrors] key; null only for an unexpected legacy raw message. */
 @Composable
 private fun knownErrorText(message: String): String? = when (message) {
     StoreErrors.NETWORK_UNAVAILABLE -> stringResource(R.string.store_error_network)
@@ -893,6 +899,14 @@ private fun knownErrorText(message: String): String? = when (message) {
     StoreErrors.CERT_MISMATCH -> stringResource(R.string.store_error_cert_mismatch)
     StoreErrors.CERT_UNREADABLE -> stringResource(R.string.store_error_cert_unreadable)
     StoreErrors.CERT_CONFLICTS_INSTALLED -> stringResource(R.string.store_error_cert_conflicts_installed)
+    StoreErrors.CATALOG_UNAVAILABLE -> stringResource(R.string.store_error_catalog_unavailable)
+    StoreErrors.CATALOG_PARSE -> stringResource(R.string.store_error_catalog_parse)
+    StoreErrors.DOWNLOAD_FAILED -> stringResource(R.string.store_error_download_failed)
+    StoreErrors.DOWNLOAD_TIMEOUT -> stringResource(R.string.store_error_download_timeout)
+    StoreErrors.APP_INFO_UNAVAILABLE -> stringResource(R.string.store_error_app_info_unavailable)
+    StoreErrors.APP_INFO_PARSE -> stringResource(R.string.store_error_app_info_parse)
+    StoreErrors.APP_INFO_EMPTY -> stringResource(R.string.store_error_app_info_empty)
+    StoreErrors.GENERIC -> stringResource(R.string.store_error_generic)
     OPEN_FAILED -> stringResource(R.string.store_error_open_failed)
     else -> null
 }
@@ -964,11 +978,7 @@ private fun CatalogScreen(
                             modifier = Modifier.size(56.dp),
                         )
                         Text(
-                            text = if (listState.message == StoreErrors.NETWORK_UNAVAILABLE) {
-                                stringResource(R.string.store_error_network)
-                            } else {
-                                stringResource(R.string.store_error, listState.message)
-                            },
+                            text = actionErrorText(listState.message),
                             style = MaterialTheme.typography.tboxBody,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center,
@@ -1157,9 +1167,10 @@ private fun AppStoreCard(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val cardTitle = row.displayTitle()
             StoreAppIcon(
                 bitmap = icon,
-                title = row.entry.title,
+                title = cardTitle,
                 contentDescription = null,
                 size = StoreDimens.ListIcon,
                 corner = 18.dp,
@@ -1169,7 +1180,7 @@ private fun AppStoreCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = row.entry.title,
+                    text = cardTitle,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1253,14 +1264,20 @@ private fun ProgressBadge(actionState: StoreActionState) {
 }
 
 @Composable
-private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
+private fun StatusPill(
+    row: StoreAppRow,
+    isSelf: Boolean,
+    isHeadUnit: Boolean,
+    /** List cards embed version in the status; detail uses separate version pills. */
+    includeVersion: Boolean = true,
+) {
     val colors = MaterialTheme.colorScheme
     val text: String
     val container: Color
     val content: Color
     when {
         row.manifestError != null -> {
-            text = stringResource(R.string.store_error, row.manifestError)
+            text = actionErrorText(row.manifestError!!)
             container = colors.errorContainer
             content = colors.onErrorContainer
         }
@@ -1275,13 +1292,19 @@ private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
             content = colors.onSecondaryContainer
         }
         !isHeadUnit -> {
+            // Detail already shows a version pill; skip a second identical "v…" status.
+            if (!includeVersion) return
             val version = row.remote?.versionName.orEmpty()
             text = if (version.isNotBlank()) "v$version" else stringResource(R.string.store_status_not_installed)
             container = colors.surfaceContainerHigh
             content = colors.onSurfaceVariant
         }
         row.updateAvailable && row.installed != null -> {
-            text = statusText(row)
+            text = if (includeVersion) {
+                statusText(row)
+            } else {
+                stringResource(R.string.store_status_update_short)
+            }
             container = colors.tertiaryContainer
             content = colors.onTertiaryContainer
         }
@@ -1291,7 +1314,13 @@ private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
             content = colors.onSurfaceVariant
         }
         else -> {
-            text = statusText(row)
+            text = if (includeVersion) {
+                statusText(row)
+            } else if (row.installed != null) {
+                stringResource(R.string.store_status_installed_short)
+            } else {
+                stringResource(R.string.store_status_not_installed)
+            }
             container = if (row.installed != null) colors.secondaryContainer else colors.surfaceContainerHigh
             content = if (row.installed != null) colors.onSecondaryContainer else colors.onSurfaceVariant
         }
@@ -1392,9 +1421,10 @@ private fun AppDetail(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val detailTitle = row.displayTitle()
                     StoreAppIcon(
                         bitmap = icon,
-                        title = row.entry.title,
+                        title = detailTitle,
                         contentDescription = null,
                         size = StoreDimens.DetailIcon,
                         corner = 26.dp,
@@ -1403,7 +1433,7 @@ private fun AppDetail(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(row.entry.title, style = MaterialTheme.typography.headlineMedium)
+                        Text(detailTitle, style = MaterialTheme.typography.headlineMedium)
                         if (row.entry.publisher.isNotBlank()) {
                             Text(
                                 row.entry.publisher,
@@ -1415,9 +1445,21 @@ private fun AppDetail(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            StatusPill(row = row, isSelf = isSelf, isHeadUnit = isHeadUnit)
+                            StatusPill(
+                                row = row,
+                                isSelf = isSelf,
+                                isHeadUnit = isHeadUnit,
+                                includeVersion = false,
+                            )
                             sectionTitles.forEach { title -> Pill(title) }
-                            row.remote?.versionName?.takeIf { it.isNotBlank() }?.let { Pill("v$it") }
+                            val versions = storeVersionPills(
+                                remoteVersionName = row.remote?.versionName,
+                                installedVersionName = row.installed?.versionName,
+                            )
+                            versions.catalogVersionName?.let { Pill("v$it") }
+                            versions.installedVersionName?.let { name ->
+                                Pill(stringResource(R.string.store_installed_version_pill, name))
+                            }
                             row.remote?.apkSizeBytes?.let { bytes ->
                                 Pill(stringResource(R.string.store_apk_size_mb, formatApkSizeMegabytes(bytes)))
                             }
@@ -1482,16 +1524,17 @@ private fun AppDetail(
                 }
             }
 
-            if (row.entry.summary.isNotBlank()) {
+            val about = row.displaySummary()
+            if (about.isNotBlank()) {
                 DetailCard(title = stringResource(R.string.store_section_about)) {
-                    Text(row.entry.summary, style = MaterialTheme.typography.tboxBody)
+                    Text(about, style = MaterialTheme.typography.tboxBody)
                 }
             }
 
             ChangelogSection(state = changelogState)
 
             row.manifestError?.let { err ->
-                MessageBanner(kind = MessageKind.ERROR, text = stringResource(R.string.store_error, err))
+                MessageBanner(kind = MessageKind.ERROR, text = actionErrorText(err))
             }
         }
     }
@@ -1543,7 +1586,8 @@ private fun ColumnScope.CompileSection(
             CompileErrors.ADB_CONNECT -> stringResource(R.string.store_compile_error_adb)
             CompileErrors.TIMEOUT -> stringResource(R.string.store_compile_error_timeout)
             CompileErrors.TOO_LARGE -> stringResource(R.string.store_compile_too_large)
-            else -> stringResource(R.string.store_compile_error, state.message)
+            CompileErrors.GENERIC -> stringResource(R.string.store_compile_error_generic)
+            else -> stringResource(R.string.store_compile_error_generic)
         } to colors.error
     }
     Row(

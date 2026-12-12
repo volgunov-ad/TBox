@@ -20,6 +20,8 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.TboxRepository
+import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.ObdInterestAggregator
 
 class AutomationEngine(
     context: Context,
@@ -52,7 +54,10 @@ class AutomationEngine(
         data class Definitions(val snapshot: AutomationStoreSnapshot) : EngineEvent
         data class RunFinished(val automationId: String, val runId: String) : EngineEvent
         data class RunNow(val automationId: String) : EngineEvent
-        data class ServiceReady(val elapsedMillis: Long) : EngineEvent
+        data class ServiceReady(
+            val elapsedMillis: Long,
+            val kind: AutomationServiceReadyKind,
+        ) : EngineEvent
         data object Tick : EngineEvent
     }
 
@@ -186,31 +191,57 @@ class AutomationEngine(
     }
 
     suspend fun notifyBackgroundServiceStarted() {
-        if (started && !serviceReadyNotificationQueued) {
-            serviceReadyNotificationQueued = true
-            events.send(EngineEvent.ServiceReady(SystemClock.elapsedRealtime()))
+        queueServiceReady(AutomationServiceReadyKind.Full)
+    }
+
+    /**
+     * Mid-session ensure-engine: sticky Ready for catch-up / intervals without a live
+     * [AutomationSystemEvent.BACKGROUND_SERVICE_STARTED] edge (boot rules must not re-storm).
+     */
+    suspend fun notifyEngineRestoredAfterEnsure() {
+        queueServiceReady(AutomationServiceReadyKind.StickyRestore)
+    }
+
+    private suspend fun queueServiceReady(kind: AutomationServiceReadyKind) {
+        if (!started) {
+            TboxRepository.addLog("WARN", LOG_TAG, "ServiceReady ignored: engine not started")
+            return
         }
+        if (serviceReadyNotificationQueued) {
+            TboxRepository.addLog("INFO", LOG_TAG, "ServiceReady already queued")
+            return
+        }
+        serviceReadyNotificationQueued = true
+        when (kind) {
+            AutomationServiceReadyKind.Full ->
+                TboxRepository.addLog("INFO", LOG_TAG, "ServiceReady queued")
+            AutomationServiceReadyKind.StickyRestore ->
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "ServiceRestored queued (sticky Ready, no BACKGROUND_SERVICE_STARTED edge)",
+                )
+        }
+        events.send(EngineEvent.ServiceReady(SystemClock.elapsedRealtime(), kind))
     }
 
     /** Execute saved actions now: skip trigger matching and top-level conditions. */
     fun requestRunNow(automationId: String) {
         if (!started) {
             TboxRepository.addLog("WARN", LOG_TAG, "Run now ignored: engine not started")
-            AutomationRuntimeState.markRejected(
-                automationId,
-                ruEn("Фоновая служба ещё не готова", "The background service is not ready yet"),
-                System.currentTimeMillis(),
-            )
+            val message = ruEn("Фоновая служба ещё не готова", "The background service is not ready yet")
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(automationId, message, now)
+            recordRunNowRejected(automationId, message, now)
             return
         }
         val sent = events.trySend(EngineEvent.RunNow(automationId))
         if (!sent.isSuccess) {
             TboxRepository.addLog("WARN", LOG_TAG, "Run now dropped: event queue full")
-            AutomationRuntimeState.markRejected(
-                automationId,
-                ruEn("Очередь запусков переполнена", "The run queue is full"),
-                System.currentTimeMillis(),
-            )
+            val message = ruEn("Очередь запусков переполнена", "The run queue is full")
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(automationId, message, now)
+            recordRunNowRejected(automationId, message, now)
         }
     }
 
@@ -225,6 +256,7 @@ class AutomationEngine(
             widgetPressGestures.clear()
             AutomationHardKeyTracking.setInterestRequired(false)
             AutomationRoadMatchTracking.setInterestRequired(false)
+            publishObdAutomationInterest(emptySet())
             AutomationUiSnapshot.setServiceRunning(false)
             dispatchGuard.retain(emptySet())
             loopGuard.clear()
@@ -246,6 +278,7 @@ class AutomationEngine(
         signalProvider.stop()
         AutomationHardKeyTracking.setInterestRequired(false)
         AutomationRoadMatchTracking.setInterestRequired(false)
+        publishObdAutomationInterest(emptySet())
     }
 
     private fun refreshPeriodicTickNeeded() {
@@ -268,6 +301,11 @@ class AutomationEngine(
         AutomationRoadMatchTracking.setInterestRequired(required)
     }
 
+    private fun refreshObdInterest() {
+        runCatching { ElmMetricCatalog.ensureLoaded(appContext) }
+        publishObdAutomationInterest(collectSignalInterests(definitions.values))
+    }
+
     private fun installInitialDefinitions(snapshot: AutomationStoreSnapshot) {
         definitions.clear()
         evaluators.clear()
@@ -281,10 +319,12 @@ class AutomationEngine(
             }
         }
         AutomationRuntimeState.retainAutomationIds(definitions.keys)
+        AutomationLastRunStore.retain(definitions.keys, appContext)
         dispatchGuard.retain(definitions.keys)
         refreshPeriodicTickNeeded()
         refreshHardKeyInterest()
         refreshRoadMatchInterest()
+        refreshObdInterest()
     }
 
     private suspend fun eventLoop() {
@@ -300,7 +340,8 @@ class AutomationEngine(
                     is EngineEvent.Definitions -> handleDefinitionUpdate(event.snapshot)
                     is EngineEvent.RunFinished -> handleRunFinished(event.automationId, event.runId)
                     is EngineEvent.RunNow -> handleRunNow(event.automationId)
-                    is EngineEvent.ServiceReady -> handleServiceReady(event.elapsedMillis)
+                    is EngineEvent.ServiceReady ->
+                        handleServiceReady(event.elapsedMillis, event.kind)
                     EngineEvent.Tick -> handleTick()
                 }
             } catch (cancelled: CancellationException) {
@@ -333,8 +374,24 @@ class AutomationEngine(
         val now = SystemClock.elapsedRealtime()
         definitions.values.forEach { definition ->
             val evaluator = evaluators[definition.id] ?: return@forEach
-            val fire = evaluator.onSystemEvent(event, now) ?: return@forEach
-            dispatch(definition, evaluator, fire)
+            val fire = evaluator.onSystemEvent(event, now)
+            if (fire != null) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} fired " +
+                        "trigger=${fire.triggerId}",
+                )
+                dispatch(definition, evaluator, fire)
+                return@forEach
+            }
+            if (evaluator.hasPendingSystemEventHold(event)) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} hold started",
+                )
+            }
         }
     }
 
@@ -373,21 +430,58 @@ class AutomationEngine(
         }
     }
 
-    private suspend fun handleServiceReady(elapsedMillis: Long) {
+    private suspend fun handleServiceReady(
+        elapsedMillis: Long,
+        kind: AutomationServiceReadyKind,
+    ) {
+        val existingUiReady = AutomationUiSnapshot.serviceReadyElapsedMsOrNull()
+        val uiAlreadyReady = existingUiReady != null
+        val plan = AutomationServiceReadyEffects.plan(kind, uiAlreadyReady = uiAlreadyReady)
+        val anchorElapsed = when (kind) {
+            AutomationServiceReadyKind.Full -> elapsedMillis
+            AutomationServiceReadyKind.StickyRestore -> existingUiReady ?: elapsedMillis
+        }
         serviceReady = true
-        serviceReadyElapsedMillis = elapsedMillis
-        AutomationUiSnapshot.setServiceRunning(true)
-        vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(elapsedMillis)
+        serviceReadyElapsedMillis = anchorElapsed
+        if (plan.overwriteUiReadyAnchor) {
+            AutomationUiSnapshot.setServiceReady(anchorElapsed)
+        }
+        if (plan.recordStartHistory) {
+            // Persist start mark (wall epoch + elapsed + boot id) for "previous launch age".
+            BackgroundServiceStartHistory.recordSuccessfulStart(appContext)
+        }
+        if (plan.markAdbBootReady) {
+            vad.dashing.tbox.adb.LocalhostAdbBootReady.markServiceReady(anchorElapsed)
+        }
+        when (kind) {
+            AutomationServiceReadyKind.Full ->
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "ServiceReady handled elapsed=$anchorElapsed evaluators=${evaluators.size}",
+                )
+            AutomationServiceReadyKind.StickyRestore ->
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "ServiceRestored sticky Ready elapsed=$anchorElapsed " +
+                        "evaluators=${evaluators.size} (no BACKGROUND_SERVICE_STARTED edge)",
+                )
+        }
         val now = SystemClock.elapsedRealtime()
         evaluators.values.forEach { evaluator ->
             evaluator.initializeIntervals(
-                anchorElapsedMillis = elapsedMillis,
+                anchorElapsedMillis = anchorElapsed,
                 nowElapsedMillis = now,
-                skipElapsedBoundaries = false,
+                skipElapsedBoundaries = plan.skipIntervalElapsedBoundaries,
             )
         }
-        handleSystemEvent(AutomationSystemEvent.BACKGROUND_SERVICE_STARTED)
-        signalProvider.replaceInterests(collectSignalInterests(definitions.values))
+        if (plan.emitBackgroundServiceStartedEdge) {
+            handleSystemEvent(AutomationSystemEvent.BACKGROUND_SERVICE_STARTED)
+        }
+        val interests = collectSignalInterests(definitions.values)
+        signalProvider.replaceInterests(interests)
+        publishObdAutomationInterest(interests)
     }
 
     private suspend fun handleTick() {
@@ -395,6 +489,18 @@ class AutomationEngine(
         definitions.values.forEach { definition ->
             val evaluator = evaluators[definition.id] ?: return@forEach
             val fire = evaluator.onTick(now) ?: return@forEach
+            val trigger = definition.triggers.firstOrNull { it.id == fire.triggerId }
+            if (
+                trigger is AutomationTrigger.SystemEvent &&
+                trigger.holdMillis > 0L
+            ) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${trigger.event.storageKey} hold completed " +
+                        "trigger=${fire.triggerId}",
+                )
+            }
             dispatch(definition, evaluator, fire)
         }
     }
@@ -411,18 +517,21 @@ class AutomationEngine(
         }
 
         val nextEvaluators = linkedMapOf<String, AutomationEvaluator>()
+        val catchUpAutomationIds = mutableListOf<String>()
         snapshot.document.automations.forEach { definition ->
             if (!AutomationValidator.isRunnable(definition)) {
                 return@forEach
             }
             val previousDefinition = definitions[definition.id]
             val previousEvaluator = evaluators[definition.id]
-            if (previousDefinition == definition && previousEvaluator != null) {
+            val reused = previousDefinition == definition && previousEvaluator != null
+            if (reused) {
                 nextEvaluators[definition.id] = previousEvaluator
             } else {
                 val evaluator = AutomationEvaluator(
                     definition = definition,
-                    // Enabling/editing always establishes a baseline and never runs immediately.
+                    // Enabling/editing always establishes a baseline and never runs immediately
+                    // for signal triggers; system-event ServiceReady is synthesized below when sticky.
                     allowStartupFire = false,
                 )
                 val now = SystemClock.elapsedRealtime()
@@ -445,6 +554,16 @@ class AutomationEngine(
                     }
                 }
                 nextEvaluators[definition.id] = evaluator
+                if (
+                    AutomationServiceReadyCatchUp.shouldSynthesize(
+                        serviceReady = serviceReady,
+                        reusedExistingEvaluator = false,
+                        definition = definition,
+                        previousDefinition = previousDefinition,
+                    )
+                ) {
+                    catchUpAutomationIds += definition.id
+                }
             }
         }
 
@@ -454,6 +573,7 @@ class AutomationEngine(
         evaluators.clear()
         evaluators.putAll(nextEvaluators)
         AutomationRuntimeState.retainAutomationIds(definitions.keys)
+        AutomationLastRunStore.retain(definitions.keys, appContext)
         dispatchGuard.retain(definitions.keys)
 
         val interests = collectSignalInterests(definitions.values)
@@ -463,6 +583,64 @@ class AutomationEngine(
         }
         refreshHardKeyInterest()
         refreshRoadMatchInterest()
+        refreshObdInterest()
+
+        if (catchUpAutomationIds.isNotEmpty()) {
+            synthesizeBackgroundServiceStartedCatchUp(catchUpAutomationIds)
+        }
+    }
+
+    /**
+     * One-shot ServiceReady already passed; deliver [BACKGROUND_SERVICE_STARTED] to rules that
+     * newly became runnable or newly gained this trigger (including holdMillis) so
+     * enable-after-boot still works. Rewrites of an already-on rule do not re-fire.
+     * Skipped while the vehicle is clearly moving (speed gate) to avoid mid-drive side effects.
+     */
+    private suspend fun synthesizeBackgroundServiceStartedCatchUp(
+        automationIds: List<String>,
+    ) {
+        val now = SystemClock.elapsedRealtime()
+        val event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED
+        val speedKmh = AutomationServiceReadyCatchUpVehicle.speedKmh()
+        val gearMode = AutomationServiceReadyCatchUpVehicle.gearMode()
+        val vehicleAllows = AutomationServiceReadyCatchUp.allowsVehicleStateForCatchUp(
+            speedKmh = speedKmh,
+            gearMode = gearMode,
+        )
+        automationIds.forEach { automationId ->
+            val definition = definitions[automationId] ?: return@forEach
+            val evaluator = evaluators[automationId] ?: return@forEach
+            if (!vehicleAllows) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: skipping ${event.storageKey} catch-up while moving " +
+                        "(speedKmh=${speedKmh ?: "n/a"} gear=${gearMode ?: "n/a"})",
+                )
+                return@forEach
+            }
+            TboxRepository.addLog(
+                "INFO",
+                LOG_TAG,
+                "${definition.name}: synthesizing ${event.storageKey} catch-up after ServiceReady",
+            )
+            val fire = evaluator.onSystemEvent(event, now)
+            if (fire != null) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} fired " +
+                        "trigger=${fire.triggerId} (catch-up)",
+                )
+                dispatch(definition, evaluator, fire)
+            } else if (evaluator.hasPendingSystemEventHold(event)) {
+                TboxRepository.addLog(
+                    "INFO",
+                    LOG_TAG,
+                    "${definition.name}: system event ${event.storageKey} hold started (catch-up)",
+                )
+            }
+        }
     }
 
     private suspend fun dispatch(
@@ -484,6 +662,19 @@ class AutomationEngine(
                 LOG_TAG,
                 "${definition.name}: conditions rejected trigger=${fire.triggerId}",
             )
+            val message = ruEn("Условия не выполнены", "Conditions not met")
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(definition.id, message, now)
+            recordAttempt(
+                definition = definition,
+                fire = fire,
+                context = context,
+                evaluator = evaluator,
+                outcome = AutomationLastRunOutcome.CONDITION_REJECTED,
+                message = message,
+                startedAtEpochMs = context.firedAtEpochMillis,
+                finishedAtEpochMs = now,
+            )
             return
         }
         val state = executionStates.getOrPut(definition.id, ::ExecutionState)
@@ -495,7 +686,24 @@ class AutomationEngine(
                 maxRuns = definition.maxRuns,
             )
         ) {
-            AutomationRunAdmission.SKIP -> return
+            AutomationRunAdmission.SKIP -> {
+                val message = ruEn(
+                    "Пропуск: уже выполняется (режим ${definition.runMode.storageKey})",
+                    "Skipped: already running (mode ${definition.runMode.storageKey})",
+                )
+                val now = System.currentTimeMillis()
+                AutomationRuntimeState.markRejected(definition.id, message, now)
+                recordAttempt(
+                    definition = definition,
+                    fire = fire,
+                    context = context,
+                    evaluator = evaluator,
+                    outcome = AutomationLastRunOutcome.SKIP,
+                    message = message,
+                    startedAtEpochMs = context.firedAtEpochMillis,
+                    finishedAtEpochMs = now,
+                )
+            }
             AutomationRunAdmission.LAUNCH ->
                 launchRun(definition, evaluator, context, state)
             AutomationRunAdmission.ENQUEUE ->
@@ -513,25 +721,35 @@ class AutomationEngine(
         val definition = definitions[automationId]
         val reason = AutomationRunNow.rejection(definition)
         if (reason != null) {
-            AutomationRuntimeState.markRejected(
-                automationId,
-                reason,
-                System.currentTimeMillis(),
-            )
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(automationId, reason, now)
             TboxRepository.addLog(
                 "WARN",
                 LOG_TAG,
                 "${definition?.name ?: automationId}: $reason",
             )
+            recordRunNowRejected(automationId, reason, now, definition)
             return
         }
         val def = requireNotNull(definition)
         if (!loopGuard.tryAcquire(SystemClock.elapsedRealtime())) {
             TboxRepository.addLog("ERROR", LOG_TAG, "Global loop guard blocked ${def.name}")
-            AutomationRuntimeState.markRejected(
-                automationId,
-                ruEn("Слишком много запусков, подождите", "Too many runs, please wait"),
-                System.currentTimeMillis(),
+            val message = ruEn("Слишком много запусков, подождите", "Too many runs, please wait")
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(automationId, message, now)
+            recordAttempt(
+                definition = def,
+                fire = null,
+                context = AutomationTriggerContext(
+                    automationId = def.id,
+                    triggerId = AutomationRunNow.triggerId(def),
+                    firedAtEpochMillis = now,
+                ),
+                evaluator = evaluators[def.id],
+                outcome = AutomationLastRunOutcome.LOOP_GUARD,
+                message = message,
+                startedAtEpochMs = now,
+                finishedAtEpochMs = now,
             )
             return
         }
@@ -539,7 +757,22 @@ class AutomationEngine(
         if (!dispatchGuard.tryAcquire(def.id, nowElapsed)) {
             val message = ruEn("Подождите ${AUTOMATION_MIN_LAUNCH_INTERVAL_MS / 1000} с после предыдущего запуска", "Wait ${AUTOMATION_MIN_LAUNCH_INTERVAL_MS / 1000} s after the previous run")
             TboxRepository.addLog("WARN", LOG_TAG, "${def.name}: $message")
-            AutomationRuntimeState.markRejected(automationId, message, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(automationId, message, now)
+            recordAttempt(
+                definition = def,
+                fire = null,
+                context = AutomationTriggerContext(
+                    automationId = def.id,
+                    triggerId = AutomationRunNow.triggerId(def),
+                    firedAtEpochMillis = now,
+                ),
+                evaluator = evaluators[def.id],
+                outcome = AutomationLastRunOutcome.COOLDOWN,
+                message = message,
+                startedAtEpochMs = now,
+                finishedAtEpochMs = now,
+            )
             return
         }
         val state = executionStates.getOrPut(def.id, ::ExecutionState)
@@ -571,11 +804,29 @@ class AutomationEngine(
         skipConditions: Boolean = false,
         countFailures: Boolean = true,
     ) {
+        val fire = AutomationTriggerFire(
+            triggerId = context.triggerId,
+            oldValue = context.oldValue,
+            newValue = context.newValue,
+        )
         if (!skipGuards && !loopGuard.tryAcquire(SystemClock.elapsedRealtime())) {
             TboxRepository.addLog(
                 "ERROR",
                 LOG_TAG,
                 "Global loop guard blocked ${definition.name}",
+            )
+            val message = ruEn("Слишком много запусков, подождите", "Too many runs, please wait")
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(definition.id, message, now)
+            recordAttempt(
+                definition = definition,
+                fire = fire,
+                context = context,
+                evaluator = evaluator,
+                outcome = AutomationLastRunOutcome.LOOP_GUARD,
+                message = message,
+                startedAtEpochMs = context.firedAtEpochMillis,
+                finishedAtEpochMs = now,
             )
             return
         }
@@ -585,6 +836,22 @@ class AutomationEngine(
                 "WARN",
                 LOG_TAG,
                 ruEn("${definition.name}: skipped, cooldown ${AUTOMATION_MIN_LAUNCH_INTERVAL_MS} мс", "${definition.name}: skipped, cooldown ${AUTOMATION_MIN_LAUNCH_INTERVAL_MS} ms"),
+            )
+            val message = ruEn(
+                "Подождите ${AUTOMATION_MIN_LAUNCH_INTERVAL_MS / 1000} с после предыдущего запуска",
+                "Wait ${AUTOMATION_MIN_LAUNCH_INTERVAL_MS / 1000} s after the previous run",
+            )
+            val now = System.currentTimeMillis()
+            AutomationRuntimeState.markRejected(definition.id, message, now)
+            recordAttempt(
+                definition = definition,
+                fire = fire,
+                context = context,
+                evaluator = evaluator,
+                outcome = AutomationLastRunOutcome.COOLDOWN,
+                message = message,
+                startedAtEpochMs = context.firedAtEpochMillis,
+                finishedAtEpochMs = now,
             )
             return
         }
@@ -602,6 +869,9 @@ class AutomationEngine(
                     if (skipConditions) " (run now)" else "",
             )
             var result: AutomationActionResult? = null
+            var actionSteps: List<AutomationLastRunActionTrace> = emptyList()
+            var waitTrace: AutomationLastRunConditionWaitTrace? = null
+            var conditionTimedOut = false
             var cancelled = false
             try {
                 val conditionsReady = if (skipConditions) {
@@ -610,27 +880,63 @@ class AutomationEngine(
                     val readyEvaluator = requireNotNull(evaluator) {
                         "Automation evaluator required unless skipConditions"
                     }
-                    awaitAutomationConditionWindow(
+                    // Bound in RAM during wait: first + last only (UX #685 ellipsis).
+                    // Poll backs off after long waits; do not append every tick (up to 24 h).
+                    val waitSamples = AutomationWaitSampleBuffer()
+                    fun captureWaitSummary(): String {
+                        val conditions = AutomationRunTraceCapture.captureConditions(
+                            definition = definition,
+                            context = context,
+                            snapshot = latestSamples.toMap(),
+                        )
+                        return AutomationRunTraceCapture.waitSampleSummary(conditions)
+                    }
+                    val ready = awaitAutomationConditionWindow(
                         waitMillis = definition.conditionWaitMillis,
                         isReady = { readyEvaluator.isReadyToRun(context) },
                         nowElapsedMillis = { SystemClock.elapsedRealtime() },
                         delayFor = { delay(it) },
                         pollMillis = TICK_MS,
+                        onSample = { elapsed, sampleReady ->
+                            if (definition.conditionWaitMillis > 0L) {
+                                waitSamples.record(
+                                    elapsedFromWaitStartMs = elapsed,
+                                    ready = sampleReady,
+                                    firstSummary = ::captureWaitSummary,
+                                )
+                            }
+                        },
                     )
+                    if (definition.conditionWaitMillis > 0L) {
+                        waitTrace = AutomationLastRunConditionWaitTrace(
+                            waitMillis = definition.conditionWaitMillis,
+                            timedOut = !ready,
+                            samples = waitSamples.snapshots(lastSummary = ::captureWaitSummary),
+                        )
+                    }
+                    ready
                 }
                 if (!conditionsReady) {
+                    conditionTimedOut = true
                     TboxRepository.addLog(
                         "DEBUG",
                         LOG_TAG,
                         "${definition.name}: condition wait timed out trigger=${context.triggerId}",
                     )
-                    result = AutomationActionResult.ok(ruEn("Условие не выполнилось за время ожидания", "The condition was not met within the wait time"))
+                    result = AutomationActionResult.ok(
+                        ruEn(
+                            "Условие не выполнилось за время ожидания",
+                            "The condition was not met within the wait time",
+                        ),
+                    )
                 } else {
-                    result = actionExecutor.execute(
+                    val report = actionExecutor.executeTraced(
                         actions = definition.actions,
                         context = context,
                         signalSnapshot = { latestSamples.toMap() },
                     )
+                    result = report.result
+                    actionSteps = report.steps
                     TboxRepository.addLog(
                         if (result.success) "DEBUG" else "ERROR",
                         LOG_TAG,
@@ -650,9 +956,9 @@ class AutomationEngine(
                     "${definition.name}: ${result.message}",
                 )
             } finally {
-                val success = result?.success == true
+                val success = result?.success == true && !conditionTimedOut
                 val shouldDisable = when {
-                    cancelled -> false
+                    cancelled || conditionTimedOut -> false
                     countFailures -> dispatchGuard.recordOutcome(definition.id, success)
                     else -> {
                         if (success) {
@@ -667,11 +973,31 @@ class AutomationEngine(
                     cancelled -> result?.message ?: ruEn("Выполнение отменено", "Run cancelled")
                     else -> result?.message.orEmpty()
                 }
+                val finishedAt = System.currentTimeMillis()
                 AutomationRuntimeState.markFinished(
                     automationId = definition.id,
                     success = success,
                     message = message,
-                    finishedAtEpochMillis = System.currentTimeMillis(),
+                    finishedAtEpochMillis = finishedAt,
+                )
+                val outcome = when {
+                    cancelled -> AutomationLastRunOutcome.CANCELLED
+                    conditionTimedOut -> AutomationLastRunOutcome.CONDITION_WAIT_TIMEOUT
+                    success -> AutomationLastRunOutcome.SUCCESS
+                    else -> AutomationLastRunOutcome.ERROR
+                }
+                recordAttempt(
+                    definition = definition,
+                    fire = fire,
+                    context = context,
+                    evaluator = evaluator,
+                    outcome = outcome,
+                    message = message,
+                    startedAtEpochMs = context.firedAtEpochMillis,
+                    finishedAtEpochMs = finishedAt,
+                    runId = runId,
+                    conditionWait = waitTrace,
+                    actions = actionSteps,
                 )
                 if (shouldDisable) {
                     TboxRepository.addLog("ERROR", LOG_TAG, "${definition.name}: $message")
@@ -730,11 +1056,76 @@ class AutomationEngine(
             .flatMap { it.signalInterests().asSequence() }
             .toSet()
 
+    private fun recordRunNowRejected(
+        automationId: String,
+        message: String,
+        now: Long,
+        definition: AutomationDefinition? = definitions[automationId],
+    ) {
+        val def = definition ?: return
+        recordAttempt(
+            definition = def,
+            fire = null,
+            context = AutomationTriggerContext(
+                automationId = automationId,
+                triggerId = AutomationRunNow.triggerId(def),
+                firedAtEpochMillis = now,
+            ),
+            evaluator = evaluators[automationId],
+            outcome = AutomationLastRunOutcome.RUN_NOW_REJECTED,
+            message = message,
+            startedAtEpochMs = now,
+            finishedAtEpochMs = now,
+        )
+    }
+
+    private fun recordAttempt(
+        definition: AutomationDefinition,
+        fire: AutomationTriggerFire?,
+        context: AutomationTriggerContext,
+        evaluator: AutomationEvaluator?,
+        outcome: AutomationLastRunOutcome,
+        message: String,
+        startedAtEpochMs: Long,
+        finishedAtEpochMs: Long,
+        runId: String = UUID.randomUUID().toString(),
+        conditionWait: AutomationLastRunConditionWaitTrace? = null,
+        actions: List<AutomationLastRunActionTrace> = emptyList(),
+    ) {
+        val snapshot = latestSamples.toMap()
+        val matching: (String) -> Boolean = { id ->
+            evaluator?.triggerStillMatching(id) ?: false
+        }
+        val trace = AutomationRunTraceCapture.buildRejectedAttempt(
+            definition = definition,
+            fire = fire,
+            outcome = outcome,
+            message = message,
+            snapshot = snapshot,
+            triggerStillMatching = matching,
+            context = context,
+            startedAtEpochMs = startedAtEpochMs,
+            finishedAtEpochMs = finishedAtEpochMs,
+            runId = runId,
+            conditionWait = conditionWait,
+            actions = actions,
+        )
+        AutomationLastRunStore.record(trace, appContext)
+    }
+
     companion object {
         private const val LOG_TAG = "Automation"
         private const val TICK_MS = 250L
         private const val EVENT_BUFFER_CAPACITY = 256
     }
+}
+
+private fun publishObdAutomationInterest(interests: Set<AutomationSignalKey>) {
+    val pids = interests.asSequence()
+        .filter { it.signal == AutomationSignalId.ELM327_METRIC }
+        .mapNotNull { it.elmPidId }
+        .toSet()
+    ObdInterestAggregator.setSourcePids("automations", pids)
 }
 
 private fun AutomationDefinition.signalInterests(): Set<AutomationSignalKey> = buildSet {
@@ -752,6 +1143,7 @@ private fun AutomationDefinition.signalInterests(): Set<AutomationSignalKey> = b
                         trigger.signal,
                         trigger.source,
                         mac = automationSignalMacOrNull(trigger.signal, trigger.mac),
+                        elmPidId = automationElmPidIdOrNull(trigger.signal, trigger.elmPidId),
                     ),
                 )
 
@@ -797,6 +1189,7 @@ private fun MutableSet<AutomationSignalKey>.addConditionInterests(
                     condition.signal,
                     condition.source,
                     mac = automationSignalMacOrNull(condition.signal, condition.mac),
+                    elmPidId = automationElmPidIdOrNull(condition.signal, condition.elmPidId),
                 ),
             )
 

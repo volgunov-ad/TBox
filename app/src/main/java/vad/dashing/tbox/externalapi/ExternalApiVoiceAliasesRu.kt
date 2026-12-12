@@ -5,6 +5,7 @@ import vad.dashing.tbox.automation.AutomationCanBus
 import vad.dashing.tbox.automation.AutomationSignalId
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 
 /**
  * Russian voice phrases for External API `/v1/catalog` ([voiceAliasesRu]).
@@ -304,6 +305,21 @@ object ExternalApiVoiceAliasesRu {
             "яркость экрана",
             "какая яркость",
         ),
+        AutomationSignalId.ATMO_LIGHT_MODE to listOf(
+            "атмоподсветка",
+            "атмосферная подсветка",
+            "режим подсветки",
+        ),
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS to listOf(
+            "яркость подсветки",
+            "яркость атмосферы",
+            "атмо яркость",
+        ),
+        AutomationSignalId.ATMO_LIGHT_COLOR to listOf(
+            "цвет подсветки",
+            "цвет атмосферы",
+            "атмо цвет",
+        ),
         AutomationSignalId.HU_SOC_TEMPERATURE to listOf(
             "температура soc",
             "температура чипа",
@@ -333,6 +349,26 @@ object ExternalApiVoiceAliasesRu {
             "заполнение диска",
             "сколько занято data",
             "место на диске",
+        ),
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S to listOf(
+            "время работы службы",
+            "аптайм службы",
+            "сколько работает служба",
+        ),
+        AutomationSignalId.ANDROID_UPTIME_S to listOf(
+            "время работы android",
+            "аптайм андроид",
+            "сколько работает система",
+        ),
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START to listOf(
+            "минут с предыдущего запуска",
+            "давность предыдущего запуска службы",
+            "сколько минут с прошлого запуска",
+        ),
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S to listOf(
+            "время предыдущего запуска службы",
+            "когда был предыдущий запуск",
+            "epoch предыдущего запуска",
         ),
         AutomationSignalId.CAMD_SERVICE_LISTENING to listOf(
             "камеры слушают",
@@ -406,9 +442,29 @@ object ExternalApiVoiceAliasesRu {
             "шторка DCL",
             "control center DCL",
         ),
+        AutomationSignalId.DCL_OVERLAY_OPEN to listOf(
+            "оверлей DCL",
+            "настройки DCL открыты",
+            "vehicle settings DCL",
+        ),
         AutomationSignalId.DCL_SCREEN_MODE to listOf(
             "режим экрана DCL",
             "экран DCL",
+        ),
+        AutomationSignalId.DCL_LEFT_PACKAGE to listOf(
+            "пакет слева DCL",
+            "левое окно DCL",
+            "split слева",
+        ),
+        AutomationSignalId.DCL_RIGHT_PACKAGE to listOf(
+            "пакет справа DCL",
+            "правое окно DCL",
+            "split справа",
+        ),
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE to listOf(
+            "пакет на экране DCL",
+            "foreground DCL",
+            "приложение DCL",
         ),
         AutomationSignalId.DCL_SMART_ACC_ACTIVE to listOf(
             "умный acc",
@@ -669,6 +725,8 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC to "Переключить Умный ACC DCL",
         AutomationBuiltinActionType.NAV_HOME to "Домой",
         AutomationBuiltinActionType.NAV_BACK to "Назад",
+        AutomationBuiltinActionType.SCREENSAVER_SHOW to "Заставка — показать",
+        AutomationBuiltinActionType.SCREENSAVER_HIDE to "Заставка — скрыть",
     )
 
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
@@ -681,6 +739,16 @@ object ExternalApiVoiceAliasesRu {
             "назад",
             "кнопка назад",
             "вернись назад",
+        ),
+        AutomationBuiltinActionType.SCREENSAVER_SHOW to listOf(
+            "заставка",
+            "покажи заставку",
+            "включи заставку",
+        ),
+        AutomationBuiltinActionType.SCREENSAVER_HIDE to listOf(
+            "убери заставку",
+            "скрой заставку",
+            "выключи заставку",
         ),
         AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
         AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),
@@ -888,6 +956,21 @@ object ExternalApiVoiceAliasesRu {
         ),
         MbCanKnownVehiclePropertyId.LIGHTCONTROL to listOf("фары", "свет", "режим фар"),
         MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT to listOf("задний туман", "противотуманки"),
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT to listOf(
+            "атмоподсветка",
+            "атмосферная подсветка",
+            "режим подсветки",
+            "включи подсветку",
+            "выключи подсветку",
+        ),
+        MbCanOemVehiclePropertyId.BRIGHTNESS to listOf(
+            "яркость подсветки",
+            "яркость атмосферы",
+        ),
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR to listOf(
+            "цвет подсветки",
+            "цвет атмосферы",
+        ),
     )
 
     private val AUDIO_CAN_EXTRAS: Map<Int, List<String>> = mapOf(

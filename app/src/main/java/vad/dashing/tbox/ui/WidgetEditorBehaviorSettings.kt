@@ -24,6 +24,7 @@ import vad.dashing.tbox.ACC_CRUISE_TARGET_KMH_MIN
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.AUTOMATION_TRIGGER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVG_FUEL_CONSUMPTION_SOURCE_CURRENT_TRIP
 import vad.dashing.tbox.AVG_FUEL_CONSUMPTION_SOURCE_DAILY_TRIP
 import vad.dashing.tbox.AVG_FUEL_CONSUMPTION_SOURCE_MBCAN_VHAL
@@ -267,6 +268,13 @@ internal fun TileBehaviorSettings(
             )
             CamdWindowWidgetSettingsSection(
                 state = state,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            ScreensaverWidgetSettingsSection(
+                state = state,
+                settingsViewModel = settingsViewModel,
+                panelStorageId = tileBackgroundPanelStorageId,
+                widgetIndex = widgetIndex,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
             WidgetButtonBindingSettingsSection(
@@ -718,34 +726,30 @@ internal fun TileBehaviorSettings(
                 val discoveryDone = discoveryAtMs > 0L
                 val unsupportedHint =
                     stringResource(R.string.obd_metric_pid_unsupported_hint)
-                val pidOptions = ObdPid.entries.map { pid ->
-                    val base = stringResource(pid.labelRes)
-                    val mark = when {
-                        pid.mode01Pid == null -> ""
-                        !discoveryDone -> ""
-                        pid.mode01Pid in supportedMode01 -> ""
-                        else -> " — $unsupportedHint"
+                val unsupportedMode01Pids = remember(supportedMode01, discoveryDone) {
+                    if (!discoveryDone) {
+                        emptySet()
+                    } else {
+                        ObdPid.entries
+                            .mapNotNull { pid -> pid.mode01Pid }
+                            .filter { it !in supportedMode01 }
+                            .toSet()
                     }
-                    ObdPidDropdownEntry(
-                        pidId = pid.id,
-                        display = base + mark,
-                    )
                 }
-                val selectedPid = pidOptions.firstOrNull {
-                    it.pidId == ObdPid.normalizeId(state.obdPidId)
-                } ?: pidOptions.first()
-                SettingDropdownGeneric(
-                    selectedValue = selectedPid,
-                    onValueChange = { state.obdPidId = it.pidId },
-                    text = stringResource(R.string.obd_metric_pid_title),
+                val elmParamLabel = stringResource(R.string.obd_metric_pid_title)
+                AutomationElmMetricPicker(
+                    label = elmParamLabel,
+                    elmPidId = state.obdPidId,
+                    onValueChange = { state.obdPidId = it },
+                    enabled = state.togglesEnabled,
                     description = if (discoveryDone) {
                         stringResource(R.string.obd_metric_pid_discovery_hint)
                     } else {
                         ""
                     },
-                    enabled = state.togglesEnabled,
-                    options = pidOptions,
-                    selectorWidth = WidgetDialogObdPidDropdownSelectorWidth,
+                    unsupportedMode01Pids = unsupportedMode01Pids,
+                    unsupportedHint = unsupportedHint,
+                    dialogTitle = elmParamLabel,
                 )
             }
             if (isActiveTripWidgetDataKey(state.selectedDataKey)) {
@@ -933,6 +937,7 @@ internal fun tileHasBehaviorSettings(dataKey: String): Boolean =
         dataKey == HTTP_REQUEST_WIDGET_DATA_KEY ||
         dataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY ||
         dataKey == CAMD_WINDOW_WIDGET_DATA_KEY ||
+        dataKey == SCREENSAVER_WIDGET_DATA_KEY ||
         supportsWidgetButtonBinding(dataKey) ||
         WidgetsRepository.supportsUseMbCanVhal(dataKey) ||
         isAverageFuelConsumptionWidgetDataKey(dataKey) ||

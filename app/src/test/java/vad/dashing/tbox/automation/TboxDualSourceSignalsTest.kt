@@ -14,8 +14,8 @@ import vad.dashing.tbox.ruEn
 
 class TboxDualSourceSignalsTest {
     @Test
-    fun catalogVersion_is16() {
-        assertEquals(16, ExternalApiConstants.CATALOG_VERSION)
+    fun catalogVersion_is22() {
+        assertEquals(22, ExternalApiConstants.CATALOG_VERSION)
     }
 
     @Test
@@ -62,6 +62,8 @@ class TboxDualSourceSignalsTest {
             ruEn("Принудительный", "Forced"),
             AutomationSignalStateEncoding.stateOptionLabel("forced"),
         )
+        val brightnessHint = AutomationSignalCatalog.get(AutomationSignalId.ATMO_LIGHT_BRIGHTNESS).typicalRange
+        assertTrue(brightnessHint.contains("1…8") || brightnessHint.contains("1...8"))
     }
 
     @Test
@@ -72,20 +74,27 @@ class TboxDualSourceSignalsTest {
     }
 
     @Test
-    fun legacyHuClimateWidgets_supportUseMbCanVhalAndDefaultHuWhenKeyAbsent() {
+    fun epb_stillSupportsUseMbCanVhalAndDefaultsHuWhenKeyAbsent() {
+        assertTrue(WidgetsRepository.supportsUseMbCanVhal(EPB_PARK_LAMP_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(EPB_PARK_LAMP_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.preferHuSourceByDefault(EPB_PARK_LAMP_WIDGET_DATA_KEY))
+        assertFalse(WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent("engineRPM"))
+        assertTrue(WidgetsRepository.supportsUseMbCanVhal("engineRPM"))
+    }
+
+    @Test
+    fun climateWidgets_forceHuAndHideUseMbCanVhalToggle() {
         listOf(
-            EPB_PARK_LAMP_WIDGET_DATA_KEY,
             "hvacAcWidget",
             "hvacAirRecirculationWidget",
             "rearWindowMirrorsDefrostWidget",
             HVAC_SYNC_WIDGET_DATA_KEY,
             HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
         ).forEach { key ->
-            assertTrue(key, WidgetsRepository.supportsUseMbCanVhal(key))
+            assertTrue(key, WidgetsRepository.forcesHuCanSource(key))
+            assertFalse(key, WidgetsRepository.supportsUseMbCanVhal(key))
+            assertTrue(key, WidgetsRepository.resolveUseMbCanVhal(key, storedOrUi = false))
             assertTrue(key, WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(key))
-            assertTrue(key, WidgetsRepository.preferHuSourceByDefault(key))
         }
-        assertFalse(WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent("engineRPM"))
-        assertTrue(WidgetsRepository.supportsUseMbCanVhal("engineRPM"))
     }
 }

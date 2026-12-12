@@ -2,7 +2,9 @@ package vad.dashing.tbox.automation
 
 import android.os.SystemClock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.CarDataRepository
@@ -21,6 +23,8 @@ import vad.dashing.tbox.location.GeoDisplayRepository
 import vad.dashing.tbox.location.LocIndicatorState
 import vad.dashing.tbox.mbcan.MbCanAvailability
 import vad.dashing.tbox.mbcan.UniversalCanRepository
+import vad.dashing.tbox.obd.ObdRepository
+import vad.dashing.tbox.obd.ObdValueStaleness
 import vad.dashing.tbox.trip.TripRepository
 import vad.dashing.tbox.ui.estimatePlaybackPositionMs
 
@@ -168,12 +172,19 @@ internal object AutomationSignalReads {
                 AutomationSignalId.FREE_RAM_PERCENT,
                 AutomationSignalId.DATA_FILL_PERCENT,
                 -> huSystemLoadFlow(key.signal)
+                AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
+                AutomationSignalId.ANDROID_UPTIME_S,
+                -> uptimeSignalFlow(key.signal)
+                AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+                AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
+                -> previousBackgroundServiceStartFlow(key.signal)
                 AutomationSignalId.FOREGROUND_APP -> foregroundAppFlow()
                 AutomationSignalId.DCL_ADAS_PANEL_VISIBLE -> dclUiBooleanFlow { it.adasPanelVisible }
                 AutomationSignalId.DCL_TOP_BAR_VISIBLE -> dclUiBooleanFlow { it.topBarVisible }
                 AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE -> dclUiBooleanFlow { it.bottomBarVisible }
                 AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED ->
                     dclUiBooleanFlow { it.notificationShadeExpanded }
+                AutomationSignalId.DCL_OVERLAY_OPEN -> dclUiBooleanFlow { it.overlayOpen }
                 AutomationSignalId.DCL_SCREEN_MODE ->
                     vad.dashing.tbox.dcl.DclLauncherApiRepository.uiState
                         .map { state ->
@@ -185,6 +196,10 @@ internal object AutomationSignalReads {
                             }
                         }
                         .distinctUntilChanged()
+                AutomationSignalId.DCL_LEFT_PACKAGE -> dclUiPackageFlow { it.leftPackage }
+                AutomationSignalId.DCL_RIGHT_PACKAGE -> dclUiPackageFlow { it.rightPackage }
+                AutomationSignalId.DCL_FOREGROUND_PACKAGE ->
+                    dclUiPackageFlow { it.foregroundPackage }
                 AutomationSignalId.DCL_SMART_ACC_ACTIVE ->
                     dclSmartAccBooleanFlow { it.smartAccActive }
                 AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED ->
@@ -250,6 +265,7 @@ internal object AutomationSignalReads {
                     TboxRepository.tboxConnected.map { connected ->
                         AutomationSignalValue.State(if (connected) "on" else "off")
                     }.distinctUntilChanged()
+                AutomationSignalId.ELM327_METRIC -> elmMetricFlow(key.elmPidId)
                 AutomationSignalId.MODEM_SIGNAL_LEVEL ->
                     TboxRepository.netState.map { net ->
                         AutomationSignalValue.Number(net.signalLevel.toDouble())
@@ -473,16 +489,43 @@ internal object AutomationSignalReads {
                 ?: AutomationSignalValue.Unavailable
         }
 
+        // TBox `0x490` low nibble is CFG 27 − 1 (0…4 → screen level 1…5).
         AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> CanDataRepository.tboxBodyStatus.map { status ->
-            status.atmoLightBrightness?.toDouble()?.let(AutomationSignalValue::Number)
+            status.atmoLightBrightness
+                ?.plus(1)
+                ?.takeIf { it in 1..5 }
+                ?.toDouble()
+                ?.let(AutomationSignalValue::Number)
                 ?: AutomationSignalValue.Unavailable
         }
 
+        // TBox `0x490` high nibble is CFG 28 − 1 (0…7 → colour 1…8).
         AutomationSignalId.ATMO_LIGHT_COLOR -> CanDataRepository.tboxBodyStatus.map { status ->
-            status.atmoLightColor?.toDouble()?.let(AutomationSignalValue::Number)
+            status.atmoLightColor
+                ?.plus(1)
+                ?.takeIf { it in 1..8 }
+                ?.toDouble()
+                ?.let(AutomationSignalValue::Number)
                 ?: AutomationSignalValue.Unavailable
         }
 
         else -> null
+    }
+
+    private fun elmMetricFlow(elmPidId: String?): Flow<AutomationSignalValue> {
+        val id = automationElmPidIdOrNull(AutomationSignalId.ELM327_METRIC, elmPidId.orEmpty())
+            ?: return flowOf(AutomationSignalValue.Unavailable)
+        return combine(
+            ObdRepository.connected,
+            ObdRepository.values,
+            ObdRepository.valueAtMs,
+        ) { connected, values, atMs ->
+            if (!connected) return@combine AutomationSignalValue.Unavailable
+            val raw = values[id] ?: return@combine AutomationSignalValue.Unavailable
+            if (!ObdValueStaleness.isFresh(atMs[id], System.currentTimeMillis())) {
+                return@combine AutomationSignalValue.Unavailable
+            }
+            AutomationSignalValue.Number(raw)
+        }.distinctUntilChanged()
     }
 }

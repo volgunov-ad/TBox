@@ -50,6 +50,8 @@ object DclLauncherApiContract {
     const val KEY_FOREGROUND_PACKAGE = "foregroundPackage"
     const val KEY_LEFT_PACKAGE = "leftPackage"
     const val KEY_RIGHT_PACKAGE = "rightPackage"
+    /** Share of left pane width in active VD split (`0…1`); outside split typically `0.5`. */
+    const val KEY_SPLIT_RATIO = "splitRatio"
     const val KEY_TOP_BAR_HEIGHT_PX = "topBarHeightPx"
     const val KEY_BOTTOM_BAR_HEIGHT_PX = "bottomBarHeightPx"
     const val KEY_ADAS_PANEL_BOUNDS = "adasPanelBounds"
@@ -79,6 +81,14 @@ object DclLauncherApiContract {
     const val EXTRA_REQUEST_ID = "requestId"
     const val EXTRA_ACTION = "action"
     const val EXTRA_DISPLAY_ID = "displayId"
+    /**
+     * Optional `launchApp` response: `true` when DCL kept an existing VD split and did not
+     * re-host (gist v1.3 `already_in_split`).
+     */
+    const val KEY_IGNORED = "ignored"
+    /** Optional `launchApp` response reason, e.g. [REASON_ALREADY_IN_SPLIT]. */
+    const val KEY_REASON = "reason"
+    const val REASON_ALREADY_IN_SPLIT = "already_in_split"
     /** Smart ACC set extras / method arg. */
     const val EXTRA_ENABLED = "enabled"
     const val EXTRA_CONFIG_ENABLED = "configEnabled"

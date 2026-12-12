@@ -91,6 +91,7 @@ fun ThemesTabContent(
     var showClearSharedIconsDialog by remember { mutableStateOf(false) }
     var showClearSharedHttpRequestIconsDialog by remember { mutableStateOf(false) }
     var showClearSharedTileBackgroundsDialog by remember { mutableStateOf(false) }
+    var showClearSharedScreensaverBackgroundsDialog by remember { mutableStateOf(false) }
     var includeMainScreenPanels by remember { mutableStateOf(true) }
     var includeMainScreenWallpapers by remember { mutableStateOf(true) }
     var includeTileBackgrounds by remember { mutableStateOf(true) }
@@ -459,6 +460,19 @@ fun ThemesTabContent(
             )
         }
 
+        OutlinedButton(
+            onClick = rememberWrappedOnClick { showClearSharedScreensaverBackgroundsDialog = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+        ) {
+            Text(
+                stringResource(R.string.themes_clear_shared_screensaver_backgrounds),
+                style = MaterialTheme.typography.tboxButton,
+                maxLines = 2,
+            )
+        }
+
         Text(
             text = stringResource(R.string.themes_clear_shared_assets_hint),
             style = MaterialTheme.typography.tboxBody,
@@ -797,6 +811,52 @@ fun ThemesTabContent(
             },
             dismissButton = {
                 OutlinedButton(onClick = rememberWrappedOnClick { showClearSharedTileBackgroundsDialog = false }) {
+                    AppAlertDialogButtonLabel(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showClearSharedScreensaverBackgroundsDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearSharedScreensaverBackgroundsDialog = false },
+            title = {
+                AppAlertDialogTitle(
+                    stringResource(R.string.themes_clear_shared_screensaver_backgrounds_dialog_title),
+                )
+            },
+            text = {
+                AppAlertDialogText(
+                    stringResource(R.string.themes_clear_shared_screensaver_backgrounds_dialog_message),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = rememberWrappedOnClick {
+                        showClearSharedScreensaverBackgroundsDialog = false
+                        scope.launch {
+                            settingsViewModel.clearSharedScreensaverBackgroundsFolder()
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.toast_theme_shared_screensaver_backgrounds_cleared,
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    },
+                ) {
+                    AppAlertDialogButtonLabel(
+                        stringResource(R.string.themes_clear_shared_screensaver_backgrounds_confirm),
+                    )
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = rememberWrappedOnClick {
+                        showClearSharedScreensaverBackgroundsDialog = false
+                    },
+                ) {
                     AppAlertDialogButtonLabel(stringResource(R.string.action_cancel))
                 }
             },

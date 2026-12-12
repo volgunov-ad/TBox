@@ -113,9 +113,10 @@ fun LeftMenuConfigDialog(
     val noTboxConnect by settingsViewModel.noTboxConnect.collectAsStateWithLifecycle()
     val draftRows = remember { mutableStateListOf<LeftMenuLayout.Row>() }
     LaunchedEffect(visible, persisted) {
+        val layout = persisted ?: return@LaunchedEffect
         if (visible) {
             draftRows.clear()
-            draftRows.addAll(persisted.rows)
+            draftRows.addAll(layout.rows)
         }
     }
 

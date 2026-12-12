@@ -1,6 +1,7 @@
 package vad.dashing.tbox
 
 import androidx.annotation.StringRes
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 
 /**
  * Accordion sections for the widget-type picker in [vad.dashing.tbox.ui.WidgetSelectionDialogForm].
@@ -209,6 +210,7 @@ object WidgetTypeSections {
             APP_LIST_WIDGET_DATA_KEY,
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
+            SCREENSAVER_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
@@ -232,6 +234,7 @@ object WidgetTypeSections {
             "espGpioIn3",
             "espRelay0",
             "espRelay1",
+            ESP_BLE_RELAY_WIDGET_DATA_KEY,
             "espBleRelay0",
             "espBleRelay1",
         )

@@ -238,6 +238,21 @@ internal fun dclUiBooleanFlow(
         }
         .distinctUntilChanged()
 
+/** Package name from DCL UI state; empty / no snapshot → Unavailable. */
+internal fun dclUiPackageFlow(
+    read: (vad.dashing.tbox.dcl.DclUiState) -> String,
+): Flow<AutomationSignalValue> =
+    vad.dashing.tbox.dcl.DclLauncherApiRepository.uiState
+        .map { state ->
+            val pkg = state?.let(read)?.trim().orEmpty()
+            if (pkg.isEmpty()) {
+                AutomationSignalValue.Unavailable
+            } else {
+                AutomationSignalValue.State(pkg)
+            }
+        }
+        .distinctUntilChanged()
+
 internal fun dclSmartAccBooleanFlow(
     read: (vad.dashing.tbox.dcl.DclSmartAccState) -> Boolean?,
 ): Flow<AutomationSignalValue> =
@@ -435,6 +450,46 @@ internal fun huSystemLoadPercentValue(percent: Float?): AutomationSignalValue =
         ?: AutomationSignalValue.Unavailable
 
 /**
+ * Age / epoch of the previous successful background-service start.
+ * Minutes prefer elapsedRealtime on the same boot (BOOT_COUNT / boot_id / wall mark);
+ * epoch stays wall-clock.
+ * First emission is immediate so a one-shot `GET /v1/signals` already gets a number or Unavailable.
+ */
+internal fun previousBackgroundServiceStartValue(number: Double?): AutomationSignalValue =
+    number?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+internal fun previousBackgroundServiceStartFlow(
+    signal: AutomationSignalId,
+    nowEpochMs: () -> Long = { System.currentTimeMillis() },
+    nowElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
+    minutesSincePrevious: (epochMs: Long, elapsedMs: Long) -> Double? = { epoch, elapsed ->
+        BackgroundServiceStartHistory.minutesSincePreviousStart(
+            nowEpochMs = epoch,
+            nowElapsedMs = elapsed,
+        )
+    },
+    previousEpochSeconds: () -> Double? = {
+        BackgroundServiceStartHistory.previousStartEpochSeconds()
+    },
+    periodMs: Long = BackgroundServiceStartHistory.SAMPLE_PERIOD_MS,
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        val value = when (signal) {
+            AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
+                previousBackgroundServiceStartValue(
+                    minutesSincePrevious(nowEpochMs(), nowElapsedMs()),
+                )
+            AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
+                previousBackgroundServiceStartValue(previousEpochSeconds())
+            else -> AutomationSignalValue.Unavailable
+        }
+        emit(value)
+        delay(periodMs)
+    }
+}.distinctUntilChanged()
+
+/**
  * One CPU % from two snapshots. Returns null when either read fails or the counters do not move.
  * The gap is inside this call, so the first emission of [huSystemLoadFlow] is already a number.
  */
@@ -464,6 +519,39 @@ internal fun huSystemLoadFlow(
                 huSystemLoadPercentValue(readFreeRamPercent())
             AutomationSignalId.DATA_FILL_PERCENT ->
                 huSystemLoadPercentValue(readDataFillPercent())
+            else -> AutomationSignalValue.Unavailable
+        }
+        emit(value)
+        delay(periodMs)
+    }
+}.distinctUntilChanged()
+
+/**
+ * Background-service and Android uptime for automations / External API.
+ * Whole seconds; polled at [UptimeSignals.SAMPLE_PERIOD_MS]. First emission is immediate
+ * so a one-shot `GET /v1/signals` already gets a number (or Unavailable).
+ */
+internal object UptimeSignals {
+    const val SAMPLE_PERIOD_MS = 1_000L
+}
+
+internal fun uptimeSecondsValue(seconds: Double?): AutomationSignalValue =
+    seconds?.takeIf(Double::isFinite)?.let(AutomationSignalValue::Number)
+        ?: AutomationSignalValue.Unavailable
+
+internal fun uptimeSignalFlow(
+    signal: AutomationSignalId,
+    nowElapsedMs: () -> Long = { SystemClock.elapsedRealtime() },
+    serviceUptimeSeconds: (Long) -> Double? = AutomationUiSnapshot::serviceUptimeSeconds,
+    periodMs: Long = UptimeSignals.SAMPLE_PERIOD_MS,
+): Flow<AutomationSignalValue> = flow {
+    while (true) {
+        val now = nowElapsedMs()
+        val value = when (signal) {
+            AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S ->
+                uptimeSecondsValue(serviceUptimeSeconds(now))
+            AutomationSignalId.ANDROID_UPTIME_S ->
+                uptimeSecondsValue((now.coerceAtLeast(0L) / 1000L).toDouble())
             else -> AutomationSignalValue.Unavailable
         }
         emit(value)

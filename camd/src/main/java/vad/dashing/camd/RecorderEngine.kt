@@ -44,6 +44,8 @@ internal class RecorderEngine(
     private val segmentMs: () -> Long = { RecorderFiles.SEGMENT_MS },
     /** Records every [fpsDivisor]-th sensor frame ([RecorderFps]). */
     private val fpsDivisor: Int = 1,
+    /** Shared OSD settings + Monitor telemetry; burned into the encode surface only. */
+    private val osdHub: RecorderOsdHub? = null,
 ) : Thread("camd-rec-$inputId") {
 
     private val frameMs = RecorderFps.frameMs(fpsDivisor)
@@ -56,6 +58,8 @@ internal class RecorderEngine(
 
     /** Frames are copied into the shared [AhbFrameTexture]; off after the first failure. */
     private var ahbAllowed = true
+
+    private val osdOverlay = if (osdHub != null) RecorderOsdOverlay() else null
 
     /**
      * Set by the emergency save ([RecorderController.requestEmergencySave]): the current
@@ -383,6 +387,11 @@ internal class RecorderEngine(
         GLES20.glVertexAttribPointer(gl.aPos, 2, GLES20.GL_FLOAT, false, 0, gl.quad)
         GLES20.glEnableVertexAttribArray(gl.aPos)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        val hub = osdHub
+        val overlay = osdOverlay
+        if (hub != null && overlay != null && hub.settings.anyEnabled) {
+            overlay.draw(hub, slot.width, slot.height)
+        }
         if (gl.activeTexture == gl.ahbTexture) gl.ahb?.fenceAfterDraw()
         EGL14.eglSwapBuffers(gl.display, gl.currentSurface)
     }
@@ -542,6 +551,7 @@ internal class RecorderEngine(
 
     private fun release(gl: Gl) {
         runCatching {
+            osdOverlay?.release()
             gl.ahb?.release()
             gl.ahb = null
             GLES20.glDeleteTextures(2, intArrayOf(gl.texture, gl.ahbTexture), 0)

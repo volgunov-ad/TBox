@@ -159,7 +159,12 @@
 
 `holdMillis` (опционально, по умолчанию `0`): непрерывная выдержка после события —
 соответствующее состояние (служба / главный экран / меню) должно оставаться истинным
-`0..86400000` мс. Старые JSON без поля ведут себя как `0` (сразу на ребре).
+`0..86400000` мс (выдержка, не «успеть за N с с запуска»). Старые JSON без поля ведут
+себя как `0` (сразу на ребре). Если правило с `background_service_started` включили уже
+после Ready (или добавили этот триггер к runnable-правилу), движок догоняет событие;
+повторное сохранение уже включённого правила догон не повторяет. Догон пропускается
+при явной скорости > 1 км/ч вне P (enable за рулём); стоянка / скорость ≤ 1 / неизвестная
+скорость — догон как раньше.
 
 ### Нажатие виджета-триггера
 
@@ -767,6 +772,8 @@
 | ADB force-stop | `adb_force_stop` | `stringValue`: имя пакета. Выполняет `am force-stop <package>` через localhost ADB с той же семантикой восстановления TCP, что `adb_shell`. Гарантии остановки нет |
 | Домой | `nav_home` | без параметров. `GLOBAL_ACTION_HOME` через службу доступности, тот же путь, что плитка «Домой». Если служба не подключена, действие включает её и ждёт до 3 с. Класс `confirm` |
 | Назад | `nav_back` | без параметров. `GLOBAL_ACTION_BACK`, тот же путь, что плитка «Назад». Класс `confirm` |
+| Заставка — показать | `screensaver_show` | без параметров. Fullscreen `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (настройки с первой такой плитки или дефолты). Повторный show при уже открытой — no-op. Класс `confirm` |
+| Заставка — скрыть | `screensaver_hide` | без параметров. Снимает overlay заставки. Класс `confirm` |
 | Яркость экрана ГУ | `set_hu_screen_brightness` | `intValue`: `1..10` (как Car Settings → Экраны; не HUD/ICM) |
 | Автояркость экрана ГУ | `set_hu_screen_auto_brightness` | `boolValue`: включить/выключить |
 | Короткий Toast | `show_toast` | `stringValue`: непустой текст до 1000 символов |
@@ -874,6 +881,10 @@ TCP :5555 включают только если порт ещё не слуша
 | `cpu_usage_percent` | `app` | %, 0…100, загрузка CPU ГУ. Два снимка `/proc/stat` внутри одного замера (пауза 200 мс), разовый запрос уже получает число. Нечитаемый файл или нулевая дельта — значения нет. Дальше раз в 4 с |
 | `free_ram_percent` | `app` | %, 0…100, свободная RAM / всего. Нечитаемая память — значения нет. Опрос раз в 4 с |
 | `data_fill_percent` | `app` | %, 0…100, насколько заполнен `/data`. Нечитаемый том — значения нет. Опрос раз в 4 с |
+| `background_service_uptime_s` | `app` | с, целые секунды с успешного Running фоновой службы (pipeline / ServiceReady). Пока служба не запущена — значения нет. Опрос раз в 1 с |
+| `android_uptime_s` | `app` | с, целые секунды с загрузки Android (`SystemClock.elapsedRealtime` / 1000). Опрос раз в 1 с |
+| `minutes_since_previous_background_service_start` | `app` | мин, целые минуты с предыдущего успешного Running службы (pipeline / ServiceReady; якорь — старт до первого Ready в процессе, повторный Ready не сбрасывает): в той же загрузке — `elapsedRealtime` (same-boot: `BOOT_COUNT` / kernel `boot_id` / wall−elapsed fallback), после ребута — wall-clock. До первого сохранённого старта — значения нет. Опрос раз в 5 с |
+| `previous_background_service_start_epoch_s` | `app` | с, Unix epoch предыдущего успешного Running службы (тот же якорь previous, что у минут). До первого сохранённого старта — значения нет. Опрос раз в 5 с |
 | `esp_ble_battery` | `app` | %, 0..100 — батарея Shelly Blu; обязателен `mac` в триггере/условии |
 | `overspeed_alarm` | `head_unit` | км/ч, 30..230 с шагом 5 |
 | `audio_key_tone_volume` | `head_unit` | 0..3, только A9/mbCAN |
@@ -987,6 +998,7 @@ TCP :5555 включают только если порт ещё не слуша
 | `dcl_top_bar_visible` | `app` | `on` / `off` — верхний бар DCL |
 | `dcl_bottom_bar_visible` | `app` | `on` / `off` — нижний бар DCL |
 | `dcl_notification_shade_expanded` | `app` | `on` / `off` — шторка уведомлений / control center DCL |
+| `dcl_overlay_open` | `app` | `on` / `off` — оверлей настроек DCL / Vehicle Settings; нет ключа / нет снимка — значения нет (не `off`) |
 | `dcl_smart_acc_active` | `app` | `on` / `off` — Умный ACC DCL активен |
 | `dcl_smart_acc_config_enabled` | `app` | `on` / `off` — опция «Скорость АСС по ограничению» |
 | `dcl_smart_acc_cruise_state` | `app` | `Off` / `Standby` / `Active` / `Override` / `Fault` (не CAN `acc_cruise_state`) |
@@ -994,6 +1006,9 @@ TCP :5555 включают только если порт ещё не слуша
 | `dcl_smart_acc_speed_offset` | `app` | км/ч — оффсет АСС |
 | `dcl_smart_acc_target_speed` | `app` | км/ч — целевая скорость (limit + offset) |
 | `dcl_screen_mode` | `app` | `home`, `single`, `full_width`, `fullscreen`, `split` — режим экрана DCL |
+| `dcl_left_package` | `app` | точный package name левой панели split (DCL); пустой / нет снимка — нет значения |
+| `dcl_right_package` | `app` | точный package name правой панели split (DCL); пустой / нет снимка — нет значения |
+| `dcl_foreground_package` | `app` | точный package name из DCL `foregroundPackage`; не UsageStats `foreground_app` |
 | `app_theme_mode` | `app` | `manual_day`, `manual_night`, `auto_day`, `auto_night` (режим и текущее разрешение: ручной день/ночь или авто день/ночь ГУ) |
 | `app_theme` | `app` | `day`, `night` (эффективная тема сейчас: ручная или разрешённая авто-режимом) |
 | `hu_screen_auto_brightness` | `app` | `on`, `off` — автояркость экрана ГУ (Car Settings → Экраны) |
@@ -1023,7 +1038,7 @@ TCP :5555 включают только если порт ещё не слуша
 | Источник | `signal` |
 |---|---|
 | `head_unit` | `steering_wheel_heat`, `wiper_maintenance`, `rain_detected`, `parking_radar`, `rear_fog`, `avh`, `hdc`, `esp_off`, `tja_ica`, `hma`, `high_beam`, `hazard`, `drl`, `epb_park_lamp`, `engine_oil_pressure`, `brake_fluid`, `hvac_ac_max`, `hvac_power`, `hvac_auto`, `hvac_recirculation`, `hvac_sync`, `reverse_gear`, `door_auto_lock`, `door_ignoff_unlock`, `rear_wiper`, `mirror_auto_fold`, `blind_spot_detection`, `door_open_warning`, `fcw`, `front_windscreen_heat`, `hvac_rear_defroster`, `hvac_ac_clean_when_locked`, `hvac_anion_purify`, `fragrance`, `hvac_first_blowing`, `bt_reduce_fan`, `hvac_auto_ventilation`, `hvac_front_off`, `hud`, `hud_auto_brightness`, `tsr_switch` |
-| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
+| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_overlay_open`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
 
 `foreground_app` требует разрешение на статистику использования. Состояния ESP доступны только
 при подключённом USB-компаньоне. `fragrance`, `fragrance_smell` и

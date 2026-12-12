@@ -26,13 +26,15 @@ Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetu
 | Freeform / VD / stock | UI disable для **нового** выбора; сохранённые конфиги работают |
 | API Unavailable / missing capability / `unsupported`/`internal` | raw `startActivity` + toast/journal; toggle **не** сбрасывается |
 | DCL process dead / package missing (conservative process-list check) | skip Binder → same raw `startActivity`; clear cached caps/`available` so next launch does not wait on a hung provider |
-| Binder `DeadObjectException` / any provider exception | treated as Unavailable → raw fallback; Main cold redirect always `completeNormalOnCreate` on failure |
+| Binder `DeadObjectException` / any provider exception | treated as Unavailable → raw fallback (IntentHelper / ярлыки); Main **не** делает self-redirect |
 | `busy` / `not_installed` / target errors | toast only (no raw fallback) |
 | Main `app_area` | DCL `app_area` → иначе Adayo stock → иначе fullscreen |
 | Main `full_width` | DCL `full_width` → иначе `app_area` → Adayo → fullscreen |
 | Main `fullscreen` | DCL `fullscreen` если capability есть, иначе raw fullscreen |
 
-**Первый open после install/update:** cold redirect из `MainActivity` в DCL/Adayo **можно пропустить** (fullscreen допустим) — `PostUpdateMainLaunchGate` / `MY_PACKAGE_REPLACED` + stamp `versionCode`. **Со второго open** (в т.ч. `onNewIntent` у живого `singleTask`) — повторный `launchApp` с выбранным mode **без** `finish()` (анти-husk после #546). `MainActivityIntentHelper` (панели, boot, виджеты, broadcast, ярлык DCL→Main) всегда уважает mode/boolean; gate на него не действует. Adayo `LAUNCH_APP` по-прежнему finish (хост на virtual display).
+**Main не переоткрывает себя:** `MainActivity` **не** вызывает DCL/Adayo `launchApp` из `onCreate` / `onNewIntent`. Dock / лаунчер сами выбирают layout (в т.ч. `DEFAULT_FULL_WIDTH_PACKAGES` → `FULL_WIDTH`). Настройка Main DCL mode / «окно приложений» применяется **только** через `MainActivityIntentHelper` (виджеты, boot/автозапуск, broadcast «показать Main», открытие плитки floating). Автоматизации `LaunchApplication` для **сторонних** пакетов — через env routing; keep-split `ignored`/`already_in_split` по-прежнему на стороне DCL.
+
+**Не путать** с режимом дилера в `tools/dcl_install` (hide DCL / unhide `wt.launcher3` + SystemUI): env-toggle в Monitor только меняет маршрутизацию launch, не прячет лаунчер.
 
 Bulk-convert в Settings: freeform/VD/stock на ярлыках (legacy dashboard + main panels + floating) и в `LaunchApplication` → «Обычный». Не трогает Main, App List, уже-Обычный / DCL full_width / DCL fullscreen.
 
@@ -48,7 +50,11 @@ Bulk-convert в Settings: freeform/VD/stock на ярлыках (legacy dashboar
 | `dcl_top_bar_visible` | STATE on/off | `topBarVisible` |
 | `dcl_bottom_bar_visible` | STATE on/off | `bottomBarVisible` |
 | `dcl_notification_shade_expanded` | STATE on/off | `notificationShadeExpanded` |
+| `dcl_overlay_open` | STATE on/off | `overlayOpen` (настройки DCL / Vehicle Settings); нет ключа / нет снимка → Unavailable (не off) |
 | `dcl_screen_mode` | STATE home/single/full_width/fullscreen/split | `screenMode` |
+| `dcl_left_package` | STATE package | `leftPackage` (split; пустой → нет значения) |
+| `dcl_right_package` | STATE package | `rightPackage` (split; пустой → нет значения) |
+| `dcl_foreground_package` | STATE package | `foregroundPackage` (источник DCL; не UsageStats `foreground_app`) |
 | `dcl_smart_acc_active` | STATE on/off | `smartAccActive` (Smart ACC) |
 | `dcl_smart_acc_config_enabled` | STATE on/off | `smartAccConfigEnabled` |
 | `dcl_smart_acc_cruise_state` | STATE Off/Standby/Active/Override/Fault | `cruiseState` (не CAN `acc_cruise_state`) |

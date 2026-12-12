@@ -30,6 +30,9 @@ class AutomationViewModel(application: Application) : AndroidViewModel(applicati
     val runtimeStatuses: StateFlow<Map<String, AutomationRuntimeStatus>> =
         AutomationRuntimeState.statuses
 
+    val lastRunTraces: StateFlow<Map<String, AutomationLastRunTrace>> =
+        AutomationLastRunStore.traces
+
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 

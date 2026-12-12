@@ -28,23 +28,38 @@ data class AppReleaseManifest(
     fun hasLanguageChoice(): Boolean = languageFlavors().size >= 2
 
     /**
-     * Prefers [preferredFlavor], then `default`/`all`, then the first release.
-     * Companion apps usually publish a single `default` (or `ru`) entry.
+     * Prefers [preferredFlavor] (`ru`/`en`), then the other language, then the first
+     * release. Legacy `default`/`all` entries are treated as `ru` at parse time.
      */
     fun preferredRelease(preferredFlavor: String? = null): AppReleaseInfo? {
         if (releases.isEmpty()) return null
-        if (!preferredFlavor.isNullOrBlank()) {
-            releases.firstOrNull { it.flavor.equals(preferredFlavor, ignoreCase = true) }
+        val preferred = preferredFlavor?.lowercase()?.takeIf { it == "ru" || it == "en" }
+        if (preferred != null) {
+            releases.firstOrNull { it.flavor.equals(preferred, ignoreCase = true) }
+                ?.let { return it }
+            val other = if (preferred == "ru") "en" else "ru"
+            releases.firstOrNull { it.flavor.equals(other, ignoreCase = true) }
                 ?.let { return it }
         }
-        releases.firstOrNull {
-            it.flavor.equals("default", ignoreCase = true) ||
-                it.flavor.equals("all", ignoreCase = true)
-        }?.let { return it }
+        releases.firstOrNull { it.flavor.equals("ru", ignoreCase = true) }?.let { return it }
+        releases.firstOrNull { it.flavor.equals("en", ignoreCase = true) }?.let { return it }
         return releases.first()
     }
 
     companion object {
+        fun normalizeFlavor(raw: String?): String {
+            val value = raw?.trim().orEmpty()
+            return when {
+                value.equals("en", ignoreCase = true) -> "en"
+                value.equals("ru", ignoreCase = true) -> "ru"
+                // Legacy single-APK entries and blank → ru.
+                value.isBlank() ||
+                    value.equals("default", ignoreCase = true) ||
+                    value.equals("all", ignoreCase = true) -> "ru"
+                else -> value.lowercase()
+            }
+        }
+
         fun parse(json: String): AppReleaseManifest {
             val root = JSONObject(json)
             val schemaVersion = root.optInt("schemaVersion", 1)
@@ -54,7 +69,7 @@ data class AppReleaseManifest(
                     val item = releasesArray.optJSONObject(index) ?: continue
                     val versionCode = item.optLong("versionCode", -1L)
                     val versionName = item.optString("versionName")
-                    val flavor = item.optString("flavor").ifBlank { "default" }
+                    val flavor = normalizeFlavor(item.optString("flavor"))
                     val apkFileName = item.optString("apkFileName")
                     val sha256 = item.optString("sha256").lowercase()
                     val apkSizeBytes = item.optLong("apkSizeBytes", -1L).takeIf { it > 0L }

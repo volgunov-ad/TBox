@@ -72,20 +72,22 @@ class UdaProtocolTest {
     }
 
     @Test
-    fun crtVctrl_openClose_useVpLockTypeAndParamAtOffset1() {
-        val off = CrtVctrlProtocol.buildLockClose()
-        val on = CrtVctrlProtocol.buildLockOpen()
-        assertEquals(CrtVctrlProtocol.VP_LOCK, off[0].toInt() and 0xFF)
-        assertEquals(0, off[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
-        assertEquals(CrtVctrlProtocol.VP_LOCK, on[0].toInt() and 0xFF)
-        assertEquals(1, on[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
+    fun crtVctrl_openClose_paramAtByte9_lockIsOppositeOfProvenUnlock() {
+        val lock = CrtVctrlProtocol.buildLockClose()
+        val unlock = CrtVctrlProtocol.buildLockOpen()
+        assertEquals(9, CrtVctrlProtocol.VP_OFF_PARAM0)
+        assertEquals(CrtVctrlProtocol.VP_LOCK, lock[0].toInt() and 0xFF)
+        assertEquals(1, lock[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
+        assertEquals(0, lock[1].toInt())
+        assertEquals(CrtVctrlProtocol.VP_LOCK, unlock[0].toInt() and 0xFF)
+        assertEquals(0, unlock[CrtVctrlProtocol.VP_OFF_PARAM0].toInt())
         assertEquals(CrtVctrlProtocol.VP_LOCK_VAL_LOCK, CrtVctrlProtocol.VP_LOCK_VAL_UNLOCK + 1)
         assertEquals("LOCK", CrtVctrlProtocol.nameOf(CrtVctrlProtocol.LOCK))
         assertEquals("ENGINE", CrtVctrlProtocol.nameOf(CrtVctrlProtocol.ENGINE))
     }
 
     @Test
-    fun crtVctrl_vpEngine_paramAtOffset1() {
+    fun crtVctrl_vpEngine_paramAtByte9() {
         val on = CrtVctrlProtocol.buildVpEngine(on = true)
         val off = CrtVctrlProtocol.buildVpEngine(on = false)
         assertEquals(CrtVctrlProtocol.VP_ENGINE, on[0].toInt() and 0xFF)

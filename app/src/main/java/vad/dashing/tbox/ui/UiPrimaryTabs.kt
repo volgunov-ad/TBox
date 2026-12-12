@@ -95,13 +95,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import vad.dashing.tbox.TboxViewModel
 import vad.dashing.tbox.adb.HuAdbControl
-import vad.dashing.tbox.adb.HuRebootAdb
+import vad.dashing.tbox.adb.HuReboot
 import vad.dashing.tbox.adb.HuRebootResult
 import vad.dashing.tbox.update.UpdateChannel
 import vad.dashing.tbox.update.UpdateViewModel
 import vad.dashing.tbox.mbcan.MbCanAvailability
 import vad.dashing.tbox.mbcan.MbCanDiagnostics
-import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.valueToString
@@ -234,6 +233,26 @@ fun ModemTabContent(
                             sourceLabel,
                         )
                     }
+                    if (modemSource == ModemSource.WIFI_HTTP) {
+                        item {
+                            val linkLabel = when (wifiModemLinkStatus) {
+                                WifiModemLinkStatus.IDLE ->
+                                    stringResource(R.string.wifi_modem_link_idle)
+                                WifiModemLinkStatus.OK ->
+                                    stringResource(R.string.wifi_modem_link_ok)
+                                WifiModemLinkStatus.AUTH_FAILED ->
+                                    stringResource(R.string.wifi_modem_link_auth_failed)
+                                WifiModemLinkStatus.UNREACHABLE ->
+                                    stringResource(R.string.wifi_modem_link_unreachable)
+                                WifiModemLinkStatus.ERROR ->
+                                    stringResource(R.string.wifi_modem_link_error)
+                            }
+                            StatusRow(
+                                stringResource(R.string.status_wifi_modem_link),
+                                linkLabel,
+                            )
+                        }
+                    }
                     item { StatusHeader(stringResource(R.string.hu_internet_header)) }
                     item {
                         val statusLabel = when (huInternetStatus) {
@@ -337,27 +356,30 @@ fun ModemTabContent(
                         )
                     }
 
-                    item { StatusHeader(stringResource(R.string.status_apn_2_header)) }
-                    item {
-                        StatusRow(
-                            stringResource(R.string.status_apn2_value),
-                            valueToString(
-                                apn2State.apnStatus,
-                                booleanTrue = connectedLabel,
-                                booleanFalse = disconnectedLabel,
-                            ),
-                        )
-                    }
-                    item { StatusRow(stringResource(R.string.status_apn2_type), apn2State.apnType) }
-                    item { StatusRow(stringResource(R.string.status_ip_apn2), apn2State.apnIP) }
-                    item { StatusRow(stringResource(R.string.status_apn2_gateway), apn2State.apnGate) }
-                    item { StatusRow(stringResource(R.string.status_dns1_apn2), apn2State.apnDNS1) }
-                    item { StatusRow(stringResource(R.string.status_dns2_apn2), apn2State.apnDNS2) }
-                    item {
-                        StatusRow(
-                            stringResource(R.string.status_change_time),
-                            formattedAPN2ChangeTime,
-                        )
+                    // Wi‑Fi MiFi is single-WAN; APN2 is always empty noise (audit L1).
+                    if (modemSource != ModemSource.WIFI_HTTP) {
+                        item { StatusHeader(stringResource(R.string.status_apn_2_header)) }
+                        item {
+                            StatusRow(
+                                stringResource(R.string.status_apn2_value),
+                                valueToString(
+                                    apn2State.apnStatus,
+                                    booleanTrue = connectedLabel,
+                                    booleanFalse = disconnectedLabel,
+                                ),
+                            )
+                        }
+                        item { StatusRow(stringResource(R.string.status_apn2_type), apn2State.apnType) }
+                        item { StatusRow(stringResource(R.string.status_ip_apn2), apn2State.apnIP) }
+                        item { StatusRow(stringResource(R.string.status_apn2_gateway), apn2State.apnGate) }
+                        item { StatusRow(stringResource(R.string.status_dns1_apn2), apn2State.apnDNS1) }
+                        item { StatusRow(stringResource(R.string.status_dns2_apn2), apn2State.apnDNS2) }
+                        item {
+                            StatusRow(
+                                stringResource(R.string.status_change_time),
+                                formattedAPN2ChangeTime,
+                            )
+                        }
                     }
                 }
 
@@ -1046,119 +1068,6 @@ fun SettingsTabContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        val dclSmartAcc by
-            vad.dashing.tbox.dcl.DclLauncherApiRepository.smartAccState.collectAsStateWithLifecycle()
-        var smartAccBusy by remember { mutableStateOf(false) }
-        val smartAccControlsEnabled = dclApiAvailable && !smartAccBusy
-        val naLabel = stringResource(R.string.settings_dcl_smart_acc_value_na)
-        fun kmhOrNa(value: Int?): String =
-            if (value == null) {
-                naLabel
-            } else {
-                resources.getString(R.string.settings_dcl_smart_acc_kmh, value)
-            }
-        SettingsTitle(stringResource(R.string.settings_dcl_smart_acc_title))
-        Text(
-            text = stringResource(R.string.settings_dcl_smart_acc_desc),
-            style = MaterialTheme.typography.tboxBody,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-        if (!dclApiAvailable) {
-            Text(
-                text = stringResource(R.string.settings_dcl_smart_acc_unavailable),
-                style = MaterialTheme.typography.tboxCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        } else {
-            SettingSwitch(
-                dclSmartAcc?.smartAccActive == true,
-                { enabled ->
-                    if (smartAccBusy) return@SettingSwitch
-                    smartAccBusy = true
-                    coroutineScope.launch {
-                        val result = vad.dashing.tbox.dcl.DclLauncherApiRepository.setSmartAcc(
-                            enabled = enabled,
-                            context = context,
-                        )
-                        smartAccBusy = false
-                        if (result !is vad.dashing.tbox.dcl.DclCallResult.Ok) {
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.settings_dcl_smart_acc_error),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                },
-                stringResource(R.string.settings_dcl_smart_acc_active),
-                "",
-                smartAccControlsEnabled,
-            )
-            SettingSwitch(
-                dclSmartAcc?.smartAccConfigEnabled == true,
-                { enabled ->
-                    if (smartAccBusy) return@SettingSwitch
-                    smartAccBusy = true
-                    coroutineScope.launch {
-                        val currentActive = dclSmartAcc?.smartAccActive == true
-                        val result = vad.dashing.tbox.dcl.DclLauncherApiRepository.setSmartAcc(
-                            enabled = currentActive,
-                            configEnabled = enabled,
-                            context = context,
-                        )
-                        smartAccBusy = false
-                        if (result !is vad.dashing.tbox.dcl.DclCallResult.Ok) {
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.settings_dcl_smart_acc_error),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                },
-                stringResource(R.string.settings_dcl_smart_acc_config),
-                stringResource(R.string.settings_dcl_smart_acc_config_desc),
-                smartAccControlsEnabled,
-            )
-            Text(
-                text = stringResource(
-                    R.string.settings_dcl_smart_acc_cruise_state,
-                    dclSmartAcc?.cruiseState?.takeIf { it.isNotBlank() } ?: naLabel,
-                ),
-                style = MaterialTheme.typography.tboxCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            Text(
-                text = stringResource(
-                    R.string.settings_dcl_smart_acc_limit,
-                    kmhOrNa(dclSmartAcc?.effectiveSpeedLimit),
-                ),
-                style = MaterialTheme.typography.tboxCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            Text(
-                text = stringResource(
-                    R.string.settings_dcl_smart_acc_offset,
-                    kmhOrNa(dclSmartAcc?.adasAccSpeedOffset),
-                ),
-                style = MaterialTheme.typography.tboxCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-            Text(
-                text = stringResource(
-                    R.string.settings_dcl_smart_acc_target,
-                    kmhOrNa(dclSmartAcc?.targetSpeed),
-                ),
-                style = MaterialTheme.typography.tboxCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
         var showBulkConvertConfirm by remember { mutableStateOf(false) }
         var bulkConvertBusy by remember { mutableStateOf(false) }
         OutlinedButton(
@@ -1915,30 +1824,28 @@ fun SettingsTabContent(
                 onClick = rememberWrappedOnClick {
                     if (huRebootButtonEnabled) {
                         huRebootButtonEnabled = false
-                        when (headUnitCanMode) {
-                            HeadUnitCanMode.Android9MbCan -> sendSetMbCanProperty(
-                                context,
-                                MbCanKnownVehiclePropertyId.SYSTEM_REBOOT,
-                                MbCanKnownVehiclePropertyId.SYSTEM_REBOOT_VALUE,
-                            )
-                            HeadUnitCanMode.Android10Vhal -> coroutineScope.launch {
-                                val message = when (val result = HuRebootAdb.reboot(context)) {
-                                    HuRebootResult.Sent -> null
-                                    HuRebootResult.NoSu -> huRebootErrorNoSu
-                                    is HuRebootResult.Failed -> huRebootErrorFailed.format(result.detail)
-                                }
-                                if (message != null) {
-                                    huRebootButtonEnabled = true
-                                    showAlertDialog(huRebootErrorTitle, message, context)
-                                }
+                        coroutineScope.launch {
+                            val result = when (headUnitCanMode) {
+                                HeadUnitCanMode.Android9MbCan ->
+                                    HuReboot.rebootAndroid9(context, mbCanAvailable)
+                                HeadUnitCanMode.Android10Vhal ->
+                                    HuReboot.rebootAndroid10(context)
+                            }
+                            val message = when (result) {
+                                HuRebootResult.Sent -> null
+                                HuRebootResult.NoSu -> huRebootErrorNoSu
+                                is HuRebootResult.Failed ->
+                                    huRebootErrorFailed.format(result.detail)
+                            }
+                            if (message != null) {
+                                huRebootButtonEnabled = true
+                                showAlertDialog(huRebootErrorTitle, message, context)
                             }
                         }
                     }
                 },
-                enabled = huRebootButtonEnabled && when (headUnitCanMode) {
-                    HeadUnitCanMode.Android9MbCan -> mbCanAvailable
-                    HeadUnitCanMode.Android10Vhal -> true
-                },
+                // A9: soft path via rootsvc does not need mbCAN; mbCAN is fallback only.
+                enabled = huRebootButtonEnabled,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
@@ -2760,7 +2667,6 @@ fun LocationTabContent(
     val mockHeadingSource by settingsViewModel.mockHeadingSource.collectAsStateWithLifecycle()
     val mockJunkFixFilter by settingsViewModel.mockJunkFixFilter.collectAsStateWithLifecycle()
     val constantAutoCalibEnabled by settingsViewModel.constantAutoCalibEnabled.collectAsStateWithLifecycle()
-    val onlineYawCalibEnabled by settingsViewModel.onlineYawCalibEnabled.collectAsStateWithLifecycle()
     val idleYawBiasCalibEnabled by settingsViewModel.idleYawBiasCalibEnabled.collectAsStateWithLifecycle()
     val mockConsiderReverse by settingsViewModel.mockConsiderReverse.collectAsStateWithLifecycle()
     val drSensor by DrSensorRepository.snapshot.collectAsStateWithLifecycle()
@@ -3531,13 +3437,11 @@ fun LocationTabContent(
                     val modes = listOf(
                         vad.dashing.tbox.location.MockCanSpeedMode.NONE,
                         vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST,
-                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
                         vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
                     )
                     val modeLabels = listOf(
                         stringResource(R.string.settings_mock_can_speed_direct_short),
                         stringResource(R.string.settings_mock_can_speed_when_fix_lost_short),
-                        stringResource(R.string.settings_mock_can_speed_always_short),
                         stringResource(R.string.settings_mock_can_speed_constant_short),
                     )
                     Text(
@@ -3554,16 +3458,30 @@ fun LocationTabContent(
                             settingsViewModel.saveMockCanSpeedModeSetting(modes[index])
                         },
                     )
+                    val modeTitle = when (mockCanSpeedMode) {
+                        vad.dashing.tbox.location.MockCanSpeedMode.NONE ->
+                            stringResource(R.string.settings_mock_can_speed_direct_full)
+                        vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST ->
+                            stringResource(R.string.settings_mock_can_speed_when_fix_lost_full)
+                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
+                        vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
+                        -> stringResource(R.string.settings_mock_can_speed_constant_full)
+                    }
                     val modeDesc = when (mockCanSpeedMode) {
                         vad.dashing.tbox.location.MockCanSpeedMode.NONE ->
                             stringResource(R.string.settings_mock_can_speed_direct_desc)
-                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS ->
-                            stringResource(R.string.settings_mock_can_speed_always_desc)
                         vad.dashing.tbox.location.MockCanSpeedMode.WHEN_FIX_LOST ->
                             stringResource(R.string.settings_mock_can_speed_when_fix_lost_desc)
-                        vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT ->
-                            stringResource(R.string.settings_mock_can_speed_constant_desc)
+                        vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS,
+                        vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT,
+                        -> stringResource(R.string.settings_mock_can_speed_constant_desc)
                     }
+                    Text(
+                        text = modeTitle,
+                        style = MaterialTheme.typography.tboxBody,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Text(
                         text = modeDesc,
                         style = MaterialTheme.typography.tboxBody,
@@ -3581,6 +3499,16 @@ fun LocationTabContent(
                 val huGyroOk = DrSensorRepository.isHuGyroAvailable(huCanMode, drSensor)
                 val unavailHalSuffix = if (!huGyroOk) {
                     " (${stringResource(R.string.settings_mock_heading_source_unavailable_hal)})"
+                } else {
+                    ""
+                }
+                val companionInfo by vad.dashing.tbox.esp.EspCompanionRepository.deviceInfo
+                    .collectAsStateWithLifecycle()
+                val companionConnected by vad.dashing.tbox.esp.EspCompanionRepository.connected
+                    .collectAsStateWithLifecycle()
+                val companionMagOk = companionConnected && companionInfo.mag
+                val companionCompassSuffix = if (!companionMagOk) {
+                    " (${stringResource(R.string.settings_mock_heading_source_companion_unavailable)})"
                 } else {
                     ""
                 }
@@ -3616,6 +3544,11 @@ fun LocationTabContent(
                     HeadingSourceOption(
                         vad.dashing.tbox.location.MockHeadingSource.PHONE_GYRO_COMPASS,
                         stringResource(R.string.settings_mock_heading_source_phone_gyro_compass),
+                    ),
+                    HeadingSourceOption(
+                        vad.dashing.tbox.location.MockHeadingSource.COMPANION_COMPASS,
+                        stringResource(R.string.settings_mock_heading_source_companion_compass) +
+                            companionCompassSuffix,
                     ),
                 )
                 val selectedHeading = headingOptions.firstOrNull { it.source == mockHeadingSource }
@@ -3764,15 +3697,6 @@ fun LocationTabContent(
                         text = stringResource(R.string.settings_mock_idle_yaw_bias_calib_title),
                         description = stringResource(R.string.settings_mock_idle_yaw_bias_calib_desc),
                         enabled = effectiveMockCanSpeedMode.isConstantCalc,
-                    )
-                    SettingSwitch(
-                        isChecked = onlineYawCalibEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsViewModel.saveOnlineYawCalibEnabledSetting(enabled)
-                        },
-                        text = stringResource(R.string.settings_mock_online_yaw_calib_title),
-                        description = stringResource(R.string.settings_mock_online_yaw_calib_desc),
-                        enabled = headingEnabled,
                     )
                     SettingSwitch(
                         isChecked = mockRoadMatchEnabled && roadMatchToggleEnabled,

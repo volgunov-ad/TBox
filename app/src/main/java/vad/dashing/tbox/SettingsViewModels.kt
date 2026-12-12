@@ -1011,12 +1011,16 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = emptyMap(),
         )
 
-    val leftMenuLayout = settingsManager.leftMenuLayoutJsonFlow
+    /**
+     * `null` until the first DataStore emission. Do not treat [LeftMenuLayout.default] as
+     * loaded — that default has logs off and would race a persisted `selected_tab=logs`.
+     */
+    val leftMenuLayout: StateFlow<LeftMenuLayout?> = settingsManager.leftMenuLayoutJsonFlow
         .map { LeftMenuLayout.parse(it) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = LeftMenuLayout.default(),
+            initialValue = null,
         )
 
     val mainScreenSettingsButtonPosition = settingsManager.mainScreenSettingsButtonFlow
@@ -1972,6 +1976,20 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     fun resetPhoneCompassCalibration() {
         viewModelScope.launch {
             settingsManager.resetPhoneCompassCalibration()
+        }
+    }
+
+    fun saveCompanionCompassCalibration(
+        calibration: vad.dashing.tbox.location.CompanionCompassCalibration,
+    ) {
+        viewModelScope.launch {
+            settingsManager.saveCompanionCompassCalibration(calibration)
+        }
+    }
+
+    fun resetCompanionCompassCalibration() {
+        viewModelScope.launch {
+            settingsManager.resetCompanionCompassCalibration()
         }
     }
 
@@ -3114,6 +3132,10 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         settingsManager.clearSharedTileBackgroundsFolder()
     }
 
+    suspend fun clearSharedScreensaverBackgroundsFolder() {
+        settingsManager.clearSharedScreensaverBackgroundsFolder()
+    }
+
     fun setTileBackgroundImageFromUri(
         panelStorageId: String,
         widgetIndex: Int,
@@ -3142,6 +3164,22 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             val (r, path) = settingsManager.setPanelBackgroundImageFromUri(
                 panelStorageId = panelStorageId,
                 darkTheme = darkTheme,
+                sourceUri = sourceUri,
+            )
+            onResult(r, path)
+        }
+    }
+
+    fun setScreensaverBackgroundImageFromUri(
+        panelStorageId: String,
+        widgetIndex: Int,
+        sourceUri: Uri?,
+        onResult: (SetTileBackgroundImageResult, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val (r, path) = settingsManager.setScreensaverBackgroundImageFromUri(
+                panelStorageId = panelStorageId,
+                widgetIndex = widgetIndex,
                 sourceUri = sourceUri,
             )
             onResult(r, path)

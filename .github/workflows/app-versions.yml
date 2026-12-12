@@ -1,11 +1,14 @@
-# App versions and release tooling, no Gradle.
+# App / firmware versions and release tooling, no Gradle.
 #
 # - versionName is the top block of each app's Changelog.dm
 # - every application module is listed in tools/app_releases.py with its apkSlug
 # - versionCode never goes down; a new versionName needs a higher versionCode
 #   (pull request: against the target branch; push: against the previous commit)
-# - unit tests of tools/check_app_versions.py, build_app_release.py,
-#   build_ota_release.py, the app store catalog and its icon preview helpers
+# - ESP32 firmwares: #define version string matches top Changelog.dm block
+#   (tools/check_fw_versions.py / tools/fw_releases.py)
+# - unit tests of tools/check_app_versions.py, check_fw_versions.py,
+#   build_app_release.py, build_ota_release.py, the app store catalog and its
+#   icon preview helpers
 
 name: App versions
 
@@ -58,13 +61,15 @@ jobs:
           set -euo pipefail
           if [ -n "${{ steps.base.outputs.ref }}" ]; then
             python tools/check_app_versions.py --base "${{ steps.base.outputs.ref }}"
+            python tools/check_fw_versions.py --base "${{ steps.base.outputs.ref }}"
           else
             python tools/check_app_versions.py
+            python tools/check_fw_versions.py
           fi
 
       - name: Tool tests
         working-directory: tools
-        run: python -m unittest -v test_check_app_versions test_build_app_release test_build_ota_release test_appstore_catalog test_appstore_icon_preview
+        run: python -m unittest -v test_check_app_versions test_check_fw_versions test_build_app_release test_build_ota_release test_appstore_catalog test_appstore_icon_preview
 
       - name: Set up JDK for DclInstall
         uses: actions/setup-java@v4

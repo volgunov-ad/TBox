@@ -45,6 +45,29 @@ class AllowlistTest {
     }
 
     @Test
+    fun dclGetsVdCapsWithoutAdmin() {
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_DCL), RootSvcProtocol.CMD_VD_USE))
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_DCL), RootSvcProtocol.CMD_VD_LAUNCH))
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_DCL), RootSvcProtocol.CMD_VD_INPUT))
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_DCL), RootSvcProtocol.CMD_VD_ENSURE_AGENT))
+        assertFalse(Allowlist.allows(listOf(Allowlist.PKG_DCL), RootSvcProtocol.CMD_VD_ADMIN))
+    }
+
+    @Test
+    fun dclGetsWmForceStop() {
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_DCL), RootSvcProtocol.CMD_WM_FORCE_STOP))
+        assertTrue(Allowlist.allKnownCommands().contains(RootSvcProtocol.CMD_WM_FORCE_STOP))
+    }
+
+    @Test
+    fun camdGetsVdUseButNotVdAdmin() {
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_CAMD), RootSvcProtocol.CMD_VD_USE))
+        assertTrue(Allowlist.allows(listOf(Allowlist.PKG_CAMD), RootSvcProtocol.CMD_VD_ENSURE_AGENT))
+        assertFalse(Allowlist.allows(listOf(Allowlist.PKG_CAMD), RootSvcProtocol.CMD_VD_ADMIN))
+        assertFalse(Allowlist.allows(listOf(Allowlist.PKG_CAMD), RootSvcProtocol.CMD_VD_LAUNCH))
+    }
+
+    @Test
     fun pingAlwaysAllowed() {
         assertTrue(Allowlist.allows(emptyList(), RootSvcProtocol.CMD_PING))
         assertTrue(Allowlist.allows(listOf("com.unknown.app"), RootSvcProtocol.CMD_PING))

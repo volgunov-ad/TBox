@@ -92,10 +92,25 @@ jobs:
           } > "$OUT/README.txt"
           ls -la "$OUT"
 
+      # GitHub artifact finalize occasionally returns HTML/upstream errors
+      # ("FinalizeArtifact … not valid JSON"). Retry once so a green build
+      # is not marked failed by a transient upload flake.
       - name: Upload firmware artifact
+        id: upload_fw
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: esp32-companion-${{ github.sha }}
           path: companion-fw-out/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Retry firmware artifact upload
+        if: steps.upload_fw.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-companion-${{ github.sha }}
+          path: companion-fw-out/*
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true

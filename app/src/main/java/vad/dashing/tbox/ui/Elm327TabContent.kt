@@ -1552,6 +1552,7 @@ private fun quickCommands(): List<QuickCommand> = listOf(
     QuickCommand("ATSH 7DF", stringResource(R.string.elm327_quick_atsh_7df)),
     QuickCommand("10 03", stringResource(R.string.elm327_quick_1003)),
     QuickCommand("10 01", stringResource(R.string.elm327_quick_1001)),
+    QuickCommand("22 D0 09", stringResource(R.string.elm327_quick_22d009)),
     QuickCommand("22 DE AD", stringResource(R.string.elm327_quick_22dead)),
     QuickCommand("27 03", stringResource(R.string.elm327_quick_2703)),
     QuickCommand("27 01", stringResource(R.string.elm327_quick_2701)),

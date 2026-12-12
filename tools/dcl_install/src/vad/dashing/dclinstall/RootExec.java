@@ -52,9 +52,9 @@ final class RootExec {
                 return;
             }
             String detail = result.msg == null ? result.err : result.msg;
-            throw new IllegalStateException(
-                    "rootsvc reboot failed: " + result.kind
-                            + (detail == null ? "" : " " + detail));
+            Log.e(TAG, "rootsvc reboot failed: " + result.kind
+                    + (detail == null ? "" : " " + detail));
+            throw new IllegalStateException("rootsvc reboot failed");
         }
         Log.i(TAG, "power.reboot fallback: " + result.kind
                 + (result.reason == null ? "" : " " + result.reason));
@@ -90,12 +90,12 @@ final class RootExec {
             }
             if (result.kind == RootSvcResult.Kind.FAILED) {
                 writeSideFiles(result);
-                throw new IllegalStateException(
-                        "rootsvc script failed: "
-                                + (result.msg == null ? result.err : result.msg));
+                Log.e(TAG, "rootsvc script failed: "
+                        + (result.msg == null ? result.err : result.msg));
+                throw new IllegalStateException("rootsvc script failed");
             }
-            throw new IllegalStateException(
-                    "rootsvc rejected: " + result.err + " " + result.msg);
+            Log.e(TAG, "rootsvc rejected: " + result.err + " " + result.msg);
+            throw new IllegalStateException("rootsvc rejected");
         }
         Log.i(TAG, "script.run fallback: " + result.kind
                 + (result.reason == null ? "" : " " + result.reason));

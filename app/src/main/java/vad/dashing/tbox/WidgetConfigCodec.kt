@@ -318,6 +318,29 @@ fun serializeWidgetConfigsToJsonArray(
             }
             if (config.camdWindowCircle) obj.put("camdWindowCircle", true)
         }
+        if (config.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            if (config.screensaverBgColor != SCREENSAVER_BG_COLOR_DEFAULT) {
+                obj.put("screensaverBgColor", config.screensaverBgColor)
+            }
+            config.screensaverBgImageRelPath?.let {
+                if (ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)) {
+                    obj.put("screensaverBgImageRelPath", it)
+                }
+            }
+            if (config.screensaverClockMode != ScreensaverClockMode.DEFAULT) {
+                obj.put("screensaverClockMode", config.screensaverClockMode.storageKey)
+            }
+            if (config.screensaverClockColor != SCREENSAVER_CLOCK_COLOR_DEFAULT) {
+                obj.put("screensaverClockColor", config.screensaverClockColor)
+            }
+            val clockScale = normalizeScreensaverClockSizeScale(config.screensaverClockSizeScale)
+            if (clockScale != SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT) {
+                obj.put("screensaverClockSizeScale", clockScale.toDouble())
+            }
+            if (config.screensaverDismissMode != ScreensaverDismissMode.DEFAULT) {
+                obj.put("screensaverDismissMode", config.screensaverDismissMode.storageKey)
+            }
+        }
         if (supportsWidgetButtonBinding(config.dataKey)) {
             normalizeWidgetButtonBinding(config.buttonBinding)?.let { binding ->
                 obj.put("buttonBinding", encodeWidgetButtonBinding(binding))
@@ -350,7 +373,10 @@ fun serializeWidgetConfigsToJsonArray(
                 obj.put("selectedDriveModes", JSONArray(selectedDriveModes))
             }
         }
-        obj.put("useMbCanVhal", config.useMbCanVhal)
+        obj.put(
+            "useMbCanVhal",
+            WidgetsRepository.resolveUseMbCanVhal(config.dataKey, config.useMbCanVhal),
+        )
         if (config.stepperAdjustIconStyle != STEPPER_ADJUST_ICON_PLUS_MINUS) {
             obj.put(
                 "stepperAdjustIconStyle",
@@ -400,7 +426,7 @@ fun serializeWidgetConfigsToJsonArray(
             }
         }
         if (isObdMetricWidgetDataKey(config.dataKey)) {
-            val pidId = vad.dashing.tbox.obd.ObdPid.normalizeId(config.obdPidId)
+            val pidId = vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(config.obdPidId)
             if (pidId != vad.dashing.tbox.obd.ObdPid.RPM.id) {
                 obj.put("obdPidId", pidId)
             }
@@ -622,6 +648,8 @@ private fun parseWidgetConfigsFromJsonArray(
                     .takeIf { TileBackgroundImageStorage.isAllowedStoredRelPath(it) }
                 val tileDark = item.optString("tileBackgroundImageRelPathDark", "").trim()
                     .takeIf { TileBackgroundImageStorage.isAllowedStoredRelPath(it) }
+                val screensaverBgImage = item.optString("screensaverBgImageRelPath", "").trim()
+                    .takeIf { ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it) }
                 val widgetScales = parseWidgetScaleTriplet(item)
                 val camdGeometry = if (dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
                     normalizeCamdWindowGeometry(
@@ -924,7 +952,11 @@ private fun parseWidgetConfigsFromJsonArray(
                             emptyList()
                         },
                         useMbCanVhal = when {
-                            item.has("useMbCanVhal") -> item.getBoolean("useMbCanVhal")
+                            item.has("useMbCanVhal") ->
+                                WidgetsRepository.resolveUseMbCanVhal(
+                                    dataKey,
+                                    item.getBoolean("useMbCanVhal"),
+                                )
                             WidgetsRepository.defaultsUseMbCanVhalWhenKeyAbsent(dataKey) -> true
                             else -> false
                         },
@@ -968,7 +1000,7 @@ private fun parseWidgetConfigsFromJsonArray(
                             "distance"
                         },
                         obdPidId = if (isObdMetricWidgetDataKey(dataKey)) {
-                            vad.dashing.tbox.obd.ObdPid.normalizeId(
+                            vad.dashing.tbox.obd.ElmMetricCatalog.normalizeId(
                                 item.optString("obdPidId", vad.dashing.tbox.obd.ObdPid.RPM.id),
                             )
                         } else {
@@ -1176,6 +1208,43 @@ private fun parseWidgetConfigsFromJsonArray(
                             decodeWidgetButtonBinding(item.optJSONObject("buttonBinding"))
                         } else {
                             null
+                        },
+                        screensaverBgColor = if (dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                            item.optInt("screensaverBgColor", SCREENSAVER_BG_COLOR_DEFAULT)
+                        } else {
+                            SCREENSAVER_BG_COLOR_DEFAULT
+                        },
+                        screensaverBgImageRelPath = if (dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                            screensaverBgImage
+                        } else {
+                            null
+                        },
+                        screensaverClockMode = if (dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                            normalizeScreensaverClockMode(item.optString("screensaverClockMode", ""))
+                        } else {
+                            ScreensaverClockMode.DEFAULT
+                        },
+                        screensaverClockColor = if (dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                            item.optInt("screensaverClockColor", SCREENSAVER_CLOCK_COLOR_DEFAULT)
+                        } else {
+                            SCREENSAVER_CLOCK_COLOR_DEFAULT
+                        },
+                        screensaverClockSizeScale = if (dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                            normalizeScreensaverClockSizeScale(
+                                item.optDouble(
+                                    "screensaverClockSizeScale",
+                                    SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT.toDouble(),
+                                ).toFloat(),
+                            )
+                        } else {
+                            SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+                        },
+                        screensaverDismissMode = if (dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                            normalizeScreensaverDismissMode(
+                                item.optString("screensaverDismissMode", ""),
+                            )
+                        } else {
+                            ScreensaverDismissMode.DEFAULT
                         },
                     )
                 )

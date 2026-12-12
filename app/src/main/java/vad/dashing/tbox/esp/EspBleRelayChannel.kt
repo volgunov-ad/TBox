@@ -45,8 +45,20 @@ object EspBleRelayIds {
     }
 }
 
+/** Canonical BLE relay tile. Board id + channel live in tile settings. */
+const val ESP_BLE_RELAY_WIDGET_DATA_KEY = "espBleRelay"
+
+/**
+ * Pre-unify slot keys. Themes / panels that still store them keep working;
+ * the add-widget picker offers only [ESP_BLE_RELAY_WIDGET_DATA_KEY].
+ */
+val ESP_BLE_RELAY_LEGACY_WIDGET_DATA_KEYS = setOf("espBleRelay0", "espBleRelay1")
+
 fun isEspBleRelayWidgetDataKey(dataKey: String): Boolean =
-    dataKey == "espBleRelay0" || dataKey == "espBleRelay1"
+    dataKey == ESP_BLE_RELAY_WIDGET_DATA_KEY || dataKey in ESP_BLE_RELAY_LEGACY_WIDGET_DATA_KEYS
+
+fun isEspBleRelayLegacyPickerAlias(dataKey: String): Boolean =
+    dataKey in ESP_BLE_RELAY_LEGACY_WIDGET_DATA_KEYS
 
 /** Old tiles named the board by slot. Forget shifts that slot, so it is only a migration hint. */
 fun espBleRelayLegacyIndex(dataKey: String): Int? = when (dataKey) {

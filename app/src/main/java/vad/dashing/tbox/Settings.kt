@@ -283,7 +283,8 @@ data class FloatingDashboardWidgetConfig(
      */
     val tripMetricFieldId: String = "distance",
     /**
-     * PID id for [OBD_METRIC_WIDGET_DATA_KEY] ([vad.dashing.tbox.obd.ObdPid.id]).
+     * ELM metric id for [OBD_METRIC_WIDGET_DATA_KEY]
+     * ([vad.dashing.tbox.obd.ObdPid.id] or Jetour UDS `uds:HDR:CMD`).
      * Ignored for other data keys.
      */
     val obdPidId: String = "rpm",
@@ -303,13 +304,14 @@ data class FloatingDashboardWidgetConfig(
      */
     val fuelLitersDisplayMode: Int = FUEL_LITERS_DISPLAY_REMAINING,
     /**
-     * Companion relay tile mode ([espRelay0]/[espRelay1]): [EspRelayWidgetMode.BUTTON] or
-     * [EspRelayWidgetMode.RELAY]. Ignored for other data keys.
+     * Companion relay tile mode (GPIO [espRelay0]/[espRelay1] and BLE
+     * [vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY] / legacy aliases):
+     * [EspRelayWidgetMode.BUTTON] or [EspRelayWidgetMode.RELAY]. Ignored for other data keys.
      */
     val espRelayMode: EspRelayWidgetMode = EspRelayWidgetMode.DEFAULT,
     /**
-     * Paired BLE relay id for [espBleRelay0]/[espBleRelay1]. Empty means the tile
-     * has not been migrated off the old slot in the data key.
+     * Paired BLE relay id for BLE relay tiles. Empty means the tile has not
+     * been assigned a board (legacy slots used the data-key index as a hint).
      */
     val espBleRelayId: String = "",
     /**
@@ -425,6 +427,31 @@ data class FloatingDashboardWidgetConfig(
      * Unsupported for multi-zone tiles — see [supportsWidgetButtonBinding].
      */
     val buttonBinding: WidgetButtonBinding? = null,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: solid background ARGB when no image is set.
+     * Default black ([SCREENSAVER_BG_COLOR_DEFAULT]).
+     */
+    val screensaverBgColor: Int = SCREENSAVER_BG_COLOR_DEFAULT,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: optional background image under [ScreensaverBackgroundImageStorage.DIR_NAME].
+     * When null / unresolved, [screensaverBgColor] is used.
+     */
+    val screensaverBgImageRelPath: String? = null,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: clock face — none / digital / analog (XOR).
+     */
+    val screensaverClockMode: ScreensaverClockMode = ScreensaverClockMode.DEFAULT,
+    /** [SCREENSAVER_WIDGET_DATA_KEY]: clock hands / digital text ARGB. */
+    val screensaverClockColor: Int = SCREENSAVER_CLOCK_COLOR_DEFAULT,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: clock size scale (same clamp as [textScale]).
+     */
+    val screensaverClockSizeScale: Float = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT,
+    /**
+     * [SCREENSAVER_WIDGET_DATA_KEY]: dismiss gesture on the overlay
+     * (single / double / long-press anywhere).
+     */
+    val screensaverDismissMode: ScreensaverDismissMode = ScreensaverDismissMode.DEFAULT,
 )
 
 /** Normalized top-left of the MainScreen settings button: x,y in [0,1] vs usable width/height. */
@@ -989,6 +1016,20 @@ class SettingsManager(private val context: Context) {
             longPreferencesKey("${KEY_PREFIX}wheel_heading_calib_at_ms")
         private val WHEEL_HEADING_ARC_COUNT_KEY =
             intPreferencesKey("${KEY_PREFIX}wheel_heading_arc_count")
+        private val COMPANION_COMPASS_CX_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_cx_ut")
+        private val COMPANION_COMPASS_CY_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_cy_ut")
+        private val COMPANION_COMPASS_FIELD_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_field_ut")
+        private val COMPANION_COMPASS_HARD_IRON_KEY =
+            booleanPreferencesKey("${KEY_PREFIX}companion_compass_hard_iron")
+        private val COMPANION_COMPASS_YAW_KEY =
+            floatPreferencesKey("${KEY_PREFIX}companion_compass_yaw_deg")
+        private val COMPANION_COMPASS_YAW_READY_KEY =
+            booleanPreferencesKey("${KEY_PREFIX}companion_compass_yaw_ready")
+        private val COMPANION_COMPASS_AT_MS_KEY =
+            longPreferencesKey("${KEY_PREFIX}companion_compass_at_ms")
         private val PHONE_GYRO_BIAS_KEY =
             floatPreferencesKey("${KEY_PREFIX}phone_gyro_bias_deg_s")
         private val PHONE_GYRO_SCALE_L_KEY =
@@ -1518,8 +1559,12 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[CONSTANT_AUTO_CALIB_ENABLED_KEY] ?: false }
         .distinctUntilChanged()
 
+    /**
+     * Online arc yaw scale is removed from the UI. The flow stays so
+     * [vad.dashing.tbox.location.MockLocationJob] compiles, but it is forced off.
+     */
     val onlineYawCalibEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[ONLINE_YAW_CALIB_ENABLED_KEY] ?: false }
+        .map { false }
         .distinctUntilChanged()
 
     val idleYawBiasCalibEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
@@ -2635,7 +2680,12 @@ class SettingsManager(private val context: Context) {
         context.settingsDataStore.edit { preferences ->
             writeMockPowerState(preferences, power)
             if (mode != null && power == vad.dashing.tbox.location.MockPowerState.ALWAYS_ON) {
-                preferences[MOCK_CAN_SPEED_MODE_KEY] = mode.name
+                val stored = if (mode == vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS) {
+                    vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT
+                } else {
+                    mode
+                }
+                preferences[MOCK_CAN_SPEED_MODE_KEY] = stored.name
             }
         }
     }
@@ -2654,8 +2704,29 @@ class SettingsManager(private val context: Context) {
     }
 
     suspend fun saveMockCanSpeedModeSetting(mode: vad.dashing.tbox.location.MockCanSpeedMode) {
+        val stored = if (mode == vad.dashing.tbox.location.MockCanSpeedMode.ALWAYS) {
+            vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT
+        } else {
+            mode
+        }
         context.settingsDataStore.edit { preferences ->
-            preferences[MOCK_CAN_SPEED_MODE_KEY] = mode.name
+            preferences[MOCK_CAN_SPEED_MODE_KEY] = stored.name
+        }
+    }
+
+    /**
+     * One-shot: old «Всегда» becomes continuous inertial; online arc-yaw toggle is cleared.
+     */
+    suspend fun migrateGeoMenuSettings() {
+        context.settingsDataStore.edit { preferences ->
+            val rawMode = preferences[MOCK_CAN_SPEED_MODE_KEY]
+            if (rawMode.equals("ALWAYS", ignoreCase = true)) {
+                preferences[MOCK_CAN_SPEED_MODE_KEY] =
+                    vad.dashing.tbox.location.MockCanSpeedMode.CONSTANT.name
+            }
+            if (preferences[ONLINE_YAW_CALIB_ENABLED_KEY] == true) {
+                preferences[ONLINE_YAW_CALIB_ENABLED_KEY] = false
+            }
         }
     }
 
@@ -2677,9 +2748,11 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    /** Online arc yaw stays forced off; writes always clear the preference. */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun saveOnlineYawCalibEnabledSetting(enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
-            preferences[ONLINE_YAW_CALIB_ENABLED_KEY] = enabled
+            preferences[ONLINE_YAW_CALIB_ENABLED_KEY] = false
         }
     }
 
@@ -3000,6 +3073,38 @@ class SettingsManager(private val context: Context) {
             preferences[WHEEL_HEADING_ARC_COUNT_KEY] = calibration.arcCount
         }
         vad.dashing.tbox.location.WheelHeadingCalibrationStore.update(calibration)
+    }
+
+    suspend fun loadCompanionCompassCalibration(): vad.dashing.tbox.location.CompanionCompassCalibration {
+        val prefs = context.settingsDataStore.data.first()
+        return vad.dashing.tbox.location.CompanionCompassCalibration(
+            hardIronCxUt = prefs[COMPANION_COMPASS_CX_KEY] ?: 0f,
+            hardIronCyUt = prefs[COMPANION_COMPASS_CY_KEY] ?: 0f,
+            fieldRefUt = prefs[COMPANION_COMPASS_FIELD_KEY] ?: 0f,
+            hardIronReady = prefs[COMPANION_COMPASS_HARD_IRON_KEY] ?: false,
+            yawOffsetDeg = prefs[COMPANION_COMPASS_YAW_KEY] ?: 0f,
+            yawOffsetReady = prefs[COMPANION_COMPASS_YAW_READY_KEY] ?: false,
+            calibratedAtEpochMs = prefs[COMPANION_COMPASS_AT_MS_KEY] ?: 0L,
+        )
+    }
+
+    suspend fun saveCompanionCompassCalibration(
+        calibration: vad.dashing.tbox.location.CompanionCompassCalibration,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[COMPANION_COMPASS_CX_KEY] = calibration.hardIronCxUt
+            preferences[COMPANION_COMPASS_CY_KEY] = calibration.hardIronCyUt
+            preferences[COMPANION_COMPASS_FIELD_KEY] = calibration.fieldRefUt
+            preferences[COMPANION_COMPASS_HARD_IRON_KEY] = calibration.hardIronReady
+            preferences[COMPANION_COMPASS_YAW_KEY] = calibration.yawOffsetDeg
+            preferences[COMPANION_COMPASS_YAW_READY_KEY] = calibration.yawOffsetReady
+            preferences[COMPANION_COMPASS_AT_MS_KEY] = calibration.calibratedAtEpochMs
+        }
+        vad.dashing.tbox.location.CompanionCompassCalibrationStore.update(calibration)
+    }
+
+    suspend fun resetCompanionCompassCalibration() {
+        saveCompanionCompassCalibration(vad.dashing.tbox.location.CompanionCompassCalibration())
     }
 
     suspend fun resetWheelHeadingCalibration() {
@@ -3588,6 +3693,11 @@ class SettingsManager(private val context: Context) {
     private fun resolveModemSource(
         preferences: Preferences,
     ): vad.dashing.tbox.wifimodem.ModemSource {
+        // noTboxConnect cannot use TBox MDC modem; force WIFI_HTTP even if DataStore
+        // still has a stale TBOX value (audit L5).
+        if (preferences[NO_TBOX_CONNECT_KEY] ?: false) {
+            return vad.dashing.tbox.wifimodem.ModemSource.WIFI_HTTP
+        }
         return vad.dashing.tbox.wifimodem.ModemSource.fromStorage(
             preferences[MODEM_SOURCE_KEY]
         )
@@ -4524,6 +4634,12 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    suspend fun clearSharedScreensaverBackgroundsFolder() {
+        withContext(Dispatchers.IO) {
+            ScreensaverBackgroundImageStorage.clearSharedDir(context.filesDir)
+        }
+    }
+
     /**
      * Removes on-disk assets that are not part of the JSON backup (main-screen wallpaper copies).
      * Custom launcher icons and per-tile background files under `filesDir` are **not** deleted so
@@ -4744,6 +4860,84 @@ class SettingsManager(private val context: Context) {
             }
             decoded.recycle()
             bumpTileBackgroundImageRevision()
+            Pair(SetTileBackgroundImageResult.Success, rel)
+        }
+    }
+
+    /**
+     * Copies an image into the active theme cache (when panels are in apply targets)
+     * or shared [ScreensaverBackgroundImageStorage.DIR_NAME]. [sourceUri] `null` removes the file.
+     */
+    suspend fun setScreensaverBackgroundImageFromUri(
+        panelStorageId: String,
+        widgetIndex: Int,
+        sourceUri: Uri?,
+    ): Pair<SetTileBackgroundImageResult, String?> {
+        return withContext(Dispatchers.IO) {
+            val rel = ScreensaverBackgroundImageStorage.relativePathFor(panelStorageId, widgetIndex)
+            val lookup = launcherAppIconLookup()
+            val dest = ScreensaverBackgroundImageStorage.destinationFile(context.filesDir, rel, lookup)
+                ?: return@withContext Pair(SetTileBackgroundImageResult.CopyFailed, null)
+            dest.parentFile?.mkdirs()
+            if (sourceUri == null) {
+                if (ScreensaverBackgroundImageStorage.themeTargetsIncludeScreensaverBackgrounds(lookup) &&
+                    ScreensaverBackgroundImageStorage.deleteThemeCacheFile(
+                        context.filesDir,
+                        rel,
+                        lookup.activeThemeCacheKey,
+                    )
+                ) {
+                    bumpPanelBackgroundImageRevision()
+                    val stillVisible = ScreensaverBackgroundImageStorage.hasResolvableFile(
+                        context.filesDir,
+                        rel,
+                        lookup,
+                    )
+                    return@withContext Pair(
+                        SetTileBackgroundImageResult.Success,
+                        if (stillVisible) rel else null,
+                    )
+                }
+                if (ScreensaverBackgroundImageStorage.deleteSharedFile(context.filesDir, rel)) {
+                    bumpPanelBackgroundImageRevision()
+                }
+                return@withContext Pair(SetTileBackgroundImageResult.Success, null)
+            }
+            val bounds = runCatching {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, opts)
+                }
+                opts
+            }.getOrNull() ?: return@withContext Pair(SetTileBackgroundImageResult.NotImageOrUnreadable, null)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return@withContext Pair(SetTileBackgroundImageResult.NotImageOrUnreadable, null)
+            }
+            if (bounds.outWidth > MAX_TILE_BACKGROUND_EDGE_PX ||
+                bounds.outHeight > MAX_TILE_BACKGROUND_EDGE_PX
+            ) {
+                return@withContext Pair(SetTileBackgroundImageResult.DimensionsTooLarge, null)
+            }
+            val copiedOk = runCatching {
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                dest.exists() && dest.length() > 0L && dest.length() <= MAX_TILE_BACKGROUND_BYTES
+            }.getOrElse {
+                if (dest.exists()) dest.delete()
+                false
+            }
+            if (!copiedOk) {
+                if (dest.exists()) dest.delete()
+                return@withContext Pair(SetTileBackgroundImageResult.CopyFailed, null)
+            }
+            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
+            if (decoded == null) {
+                dest.delete()
+                return@withContext Pair(SetTileBackgroundImageResult.NotImageOrUnreadable, null)
+            }
+            decoded.recycle()
+            bumpPanelBackgroundImageRevision()
             Pair(SetTileBackgroundImageResult.Success, rel)
         }
     }

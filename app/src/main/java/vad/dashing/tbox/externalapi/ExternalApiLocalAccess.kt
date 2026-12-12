@@ -9,6 +9,7 @@ object ExternalApiLocalClients {
     private val names = mapOf(
         "vad.dashing.mqtt" to "TBox MQTT",
         "vad.dashing.voice" to "VAD Voice",
+        "vad.dashing.camd" to "Камеры ГУ",
         DclLauncherApiContract.LAUNCHER_PACKAGE to "Dashing Club Launcher",
     )
 

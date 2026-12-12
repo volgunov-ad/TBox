@@ -1,7 +1,10 @@
 #include "board_bsp.h"
 #include "board_pins.h"
 
+#include <string.h>
+
 #include "driver/gpio.h"
+#include "esp_cache.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
 #include "esp_lcd_panel_io.h"
@@ -17,6 +20,34 @@ static const char *TAG = "board_bsp";
 static i2c_master_bus_handle_t s_i2c_bus = NULL;
 static i2c_master_dev_handle_t s_ch422g_mode_dev = NULL;
 static i2c_master_dev_handle_t s_ch422g_set_dev = NULL;
+static bool s_can_mode = false;
+static bool s_sd_selected = false;
+/* Off until boot has mirrored FBs and the RGB stream has settled. */
+static bool s_backlight_on = false;
+
+static esp_err_t i2c_bus_init(void);
+static esp_err_t ch422g_write(i2c_master_dev_handle_t dev, uint8_t value);
+
+static uint8_t ch422g_out_byte(void)
+{
+    uint8_t value = BOARD_CH422G_EXIO_BASE_NO_BL;
+    if (s_backlight_on) {
+        value |= BOARD_CH422G_EXIO_BACKLIGHT;
+    }
+    if (s_can_mode) {
+        value |= BOARD_CH422G_EXIO_USB_CAN;
+    }
+    if (!s_sd_selected) {
+        value |= BOARD_CH422G_EXIO_SD_CS;
+    }
+    return value;
+}
+
+static esp_err_t ch422g_apply_outputs(void)
+{
+    ESP_RETURN_ON_ERROR(i2c_bus_init(), TAG, "I2C bus init failed");
+    return ch422g_write(s_ch422g_set_dev, ch422g_out_byte());
+}
 
 static esp_err_t ch422g_add_device(uint16_t address, i2c_master_dev_handle_t *out_dev)
 {
@@ -66,7 +97,15 @@ static esp_err_t touch_reset_dance(void)
     esp_rom_delay_us(100 * 1000);
     ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_set_dev, BOARD_CH422G_TP_RESET_RELEASE), TAG, "CH422G set write failed");
     esp_rom_delay_us(200 * 1000);
+    /* Wiki: GPIO4 is TP_IRQ, an input. Leaving it driven fights the GT911. */
+    ESP_RETURN_ON_ERROR(gpio_set_direction(BOARD_TP_DANCE_GPIO, GPIO_MODE_INPUT), TAG, "TP IRQ input");
+    ESP_RETURN_ON_ERROR(gpio_set_pull_mode(BOARD_TP_DANCE_GPIO, GPIO_PULLUP_ONLY), TAG, "TP IRQ pull-up");
     return ESP_OK;
+}
+
+static size_t frame_bytes(void)
+{
+    return BOARD_LCD_H_RES * BOARD_LCD_V_RES * (BOARD_LCD_RGB_BITS_PER_PIXEL / 8);
 }
 
 static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
@@ -112,11 +151,72 @@ static esp_err_t panel_init(esp_lcd_panel_handle_t *out_panel)
             .flags.pclk_active_neg = 1,
         },
         .num_fbs = 2,
+        /* The field is pixels. Waveshare's LVGL 9 demo assigns a byte count
+         * (800 * 10 lines * 2), so the driver actually keeps 20 lines in SRAM.
+         * Ten lines underrun while the first screen is painted; 20 was the
+         * earlier floor. 30 gives more EOF ISR margin on 40 MHz PSRAM under
+         * CAN+LVGL load (IDFGH-18722 underrun path). Do not invalidate cache
+         * here: LVGL writes the same FBs, bounce refill copies via DCache. */
+        .bounce_buffer_size_px = BOARD_LCD_H_RES * 30,
         .flags.fb_in_psram = 1,
+        .flags.bb_invalidate_cache = 0,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_rgb_panel(&panel_cfg, out_panel), TAG, "RGB panel create failed");
-    ESP_RETURN_ON_ERROR(esp_lcd_panel_init(*out_panel), TAG, "RGB panel init failed");
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(*out_panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    const size_t fb_bytes = frame_bytes();
+    memset(fb0, 0, fb_bytes);
+    memset(fb1, 0, fb_bytes);
+    const int sync_flags = ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED;
+    ESP_RETURN_ON_ERROR(esp_cache_msync(fb0, fb_bytes, sync_flags), TAG, "fb0 sync");
+    ESP_RETURN_ON_ERROR(esp_cache_msync(fb1, fb_bytes, sync_flags), TAG, "fb1 sync");
+    /* Scanout starts later, after LVGL has drawn both screens. */
     return ESP_OK;
+}
+
+esp_err_t board_bsp_panel_start(esp_lcd_panel_handle_t panel)
+{
+    /* The only call to esp_lcd_panel_init. In stream mode that is what runs
+     * lcd_rgb_panel_start_transmission. refresh_on_demand is off, so nothing
+     * else (draw_bitmap, esp_lcd_rgb_panel_refresh) will start the clock. */
+    ESP_RETURN_ON_FALSE(panel != NULL, ESP_ERR_INVALID_ARG, TAG, "panel");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel), TAG, "RGB panel init failed");
+    ESP_LOGI(TAG, "RGB stream started");
+    return ESP_OK;
+}
+
+esp_err_t board_bsp_sync_memory(void *addr, size_t bytes)
+{
+    if (addr == NULL || bytes == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return esp_cache_msync(addr, bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+}
+
+esp_err_t board_bsp_sync_framebuffer(void *fb)
+{
+    return board_bsp_sync_memory(fb, frame_bytes());
+}
+
+esp_err_t board_bsp_sync_framebuffers(esp_lcd_panel_handle_t panel)
+{
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    ESP_RETURN_ON_ERROR(board_bsp_sync_framebuffer(fb0), TAG, "fb0 sync");
+    ESP_RETURN_ON_ERROR(board_bsp_sync_framebuffer(fb1), TAG, "fb1 sync");
+    return ESP_OK;
+}
+
+esp_err_t board_bsp_mirror_framebuffers(esp_lcd_panel_handle_t panel)
+{
+    void *fb0 = NULL;
+    void *fb1 = NULL;
+    ESP_RETURN_ON_FALSE(panel != NULL, ESP_ERR_INVALID_ARG, TAG, "panel");
+    ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &fb0, &fb1), TAG, "frame buffer");
+    memcpy(fb1, fb0, frame_bytes());
+    return board_bsp_sync_framebuffers(panel);
 }
 
 static esp_err_t touch_init(esp_lcd_touch_handle_t *out_touch)
@@ -145,15 +245,34 @@ static esp_err_t touch_init(esp_lcd_touch_handle_t *out_touch)
 
 esp_err_t board_bsp_init(esp_lcd_panel_handle_t *out_panel, esp_lcd_touch_handle_t *out_touch)
 {
-    ESP_RETURN_ON_ERROR(panel_init(out_panel), TAG, "panel init failed");
+    /* I2C + backlight off first: panel_init takes hundreds of ms while CH422G
+     * still has POR EXIO2 high (blank blue on cold start with 0.2.13). */
     ESP_RETURN_ON_ERROR(i2c_bus_init(), TAG, "I2C bus init failed");
+    s_backlight_on = false;
+    ESP_RETURN_ON_ERROR(ch422g_write(s_ch422g_mode_dev, BOARD_CH422G_MODE_OUTPUT), TAG, "CH422G mode");
+    ESP_RETURN_ON_ERROR(ch422g_apply_outputs(), TAG, "backlight off early");
+    ESP_RETURN_ON_ERROR(panel_init(out_panel), TAG, "panel init failed");
     ESP_RETURN_ON_ERROR(touch_reset_dance(), TAG, "touch reset failed");
+    /* Dance overwrote the set register; restore mux/BL/SD state. */
+    ESP_RETURN_ON_ERROR(ch422g_apply_outputs(), TAG, "restore EXIO after TP dance");
     ESP_RETURN_ON_ERROR(touch_init(out_touch), TAG, "touch init failed");
     return ESP_OK;
 }
 
 esp_err_t board_bsp_mux_set_can(bool can_mode)
 {
-    ESP_RETURN_ON_ERROR(i2c_bus_init(), TAG, "I2C bus init failed");
-    return ch422g_write(s_ch422g_set_dev, can_mode ? BOARD_CH422G_SET_CAN_MODE : BOARD_CH422G_SET_USB_MODE);
+    s_can_mode = can_mode;
+    return ch422g_apply_outputs();
+}
+
+esp_err_t board_bsp_set_backlight(bool on)
+{
+    s_backlight_on = on;
+    return ch422g_apply_outputs();
+}
+
+esp_err_t board_bsp_sd_select(bool select)
+{
+    s_sd_selected = select;
+    return ch422g_apply_outputs();
 }

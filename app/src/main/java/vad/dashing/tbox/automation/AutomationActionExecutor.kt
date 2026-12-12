@@ -2,7 +2,6 @@ package vad.dashing.tbox.automation
 
 import vad.dashing.tbox.ruEn
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.CancellationException
@@ -18,6 +17,9 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AdayoStockAppWindow
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.androidNavWidgetDataKey
+import vad.dashing.tbox.ScreensaverActions
+import vad.dashing.tbox.ScreensaverShowResult
+import vad.dashing.tbox.resolveScreensaverDisplaySnapshot
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.AppLauncherLaunchMode
 import vad.dashing.tbox.CAMD_ACTION_CLOSE
@@ -101,53 +103,153 @@ class AutomationActionExecutor(
         actions: List<AutomationAction>,
         context: AutomationTriggerContext,
         signalSnapshot: () -> Map<AutomationSignalKey, AutomationSignalValue>,
-    ): AutomationActionResult {
+    ): AutomationActionResult = executeTraced(actions, context, signalSnapshot).result
+
+    suspend fun executeTraced(
+        actions: List<AutomationAction>,
+        context: AutomationTriggerContext,
+        signalSnapshot: () -> Map<AutomationSignalKey, AutomationSignalValue>,
+        depth: Int = 0,
+    ): AutomationActionExecutionReport {
+        val steps = ArrayList<AutomationLastRunActionTrace>(actions.size)
         actions.forEachIndexed { index, action ->
-            val result = executeOne(action, context, signalSnapshot)
-            if (!result.success) {
-                return AutomationActionResult.failure(
-                    ruEn("Действие ${index + 1}: ${result.message}", "Action ${index + 1}: ${result.message}"),
+            val traced = executeOneTraced(action, index, context, signalSnapshot, depth)
+            steps += traced.step
+            if (!traced.result.success) {
+                return AutomationActionExecutionReport(
+                    result = AutomationActionResult.failure(
+                        ruEn(
+                            "Действие ${index + 1}: ${traced.result.message}",
+                            "Action ${index + 1}: ${traced.result.message}",
+                        ),
+                    ),
+                    steps = steps,
                 )
             }
         }
-        return AutomationActionResult.ok(ruEn("Выполнено действий: ${actions.size}", "Actions completed: ${actions.size}"))
+        return AutomationActionExecutionReport(
+            result = AutomationActionResult.ok(
+                ruEn("Выполнено действий: ${actions.size}", "Actions completed: ${actions.size}"),
+            ),
+            steps = steps,
+        )
     }
+
+    private data class TracedOne(
+        val result: AutomationActionResult,
+        val step: AutomationLastRunActionTrace,
+    )
+
+    private suspend fun executeOneTraced(
+        action: AutomationAction,
+        index: Int,
+        context: AutomationTriggerContext,
+        signalSnapshot: () -> Map<AutomationSignalKey, AutomationSignalValue>,
+        depth: Int,
+    ): TracedOne {
+        val kind = AutomationRunTraceCapture.actionKind(action)
+        val summary = AutomationRunTraceCapture.actionSummary(action)
+        return try {
+            when (action) {
+                is AutomationAction.Delay -> {
+                    delay(action.durationMillis)
+                    val result = AutomationActionResult.ok()
+                    TracedOne(
+                        result,
+                        AutomationLastRunActionTrace(
+                            index = index,
+                            kind = kind,
+                            summary = summary,
+                            ran = true,
+                            success = true,
+                        ),
+                    )
+                }
+
+                is AutomationAction.IfThenElse -> {
+                    val gatePassed = AutomationEvaluator.evaluateCondition(
+                        action.condition,
+                        context,
+                        signalSnapshot(),
+                    )
+                    val branchActions = if (gatePassed) action.thenActions else action.elseActions
+                    val branchName = if (gatePassed) "then" else "else"
+                    val nested = if (depth < AutomationLastRunTraceLimits.MAX_ACTION_DEPTH) {
+                        executeTraced(branchActions, context, signalSnapshot, depth + 1)
+                    } else {
+                        AutomationActionExecutionReport(
+                            result = execute(branchActions, context, signalSnapshot),
+                            steps = emptyList(),
+                        )
+                    }
+                    TracedOne(
+                        nested.result,
+                        AutomationLastRunActionTrace(
+                            index = index,
+                            kind = kind,
+                            summary = summary,
+                            ran = true,
+                            success = nested.result.success,
+                            message = nested.result.message,
+                            gateSummary = AutomationRunTraceCapture.conditionSummary(action.condition),
+                            gatePassed = gatePassed,
+                            branch = branchName,
+                            nested = nested.steps,
+                        ),
+                    )
+                }
+
+                is AutomationAction.CanCommand -> {
+                    val result = executeCan(action)
+                    TracedOne(result, actionStep(index, kind, summary, result))
+                }
+                is AutomationAction.LaunchApplication -> {
+                    val result = launchApplication(action)
+                    TracedOne(result, actionStep(index, kind, summary, result))
+                }
+                is AutomationAction.OpenMainScreen -> {
+                    val result = openMainScreen(action)
+                    TracedOne(result, actionStep(index, kind, summary, result))
+                }
+                is AutomationAction.HttpRequest -> {
+                    val result = executeHttp(action)
+                    TracedOne(result, actionStep(index, kind, summary, result))
+                }
+                is AutomationAction.Builtin -> {
+                    val result = executeBuiltin(action)
+                    TracedOne(result, actionStep(index, kind, summary, result))
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val result = AutomationActionResult.failure(
+                error.message ?: error.javaClass.simpleName,
+            )
+            TracedOne(result, actionStep(index, kind, summary, result))
+        }
+    }
+
+    private fun actionStep(
+        index: Int,
+        kind: String,
+        summary: String,
+        result: AutomationActionResult,
+    ): AutomationLastRunActionTrace =
+        AutomationLastRunActionTrace(
+            index = index,
+            kind = kind,
+            summary = summary,
+            ran = true,
+            success = result.success,
+            message = result.message,
+        )
 
     private suspend fun executeOne(
         action: AutomationAction,
         context: AutomationTriggerContext,
         signalSnapshot: () -> Map<AutomationSignalKey, AutomationSignalValue>,
-    ): AutomationActionResult = try {
-        when (action) {
-            is AutomationAction.Delay -> {
-                delay(action.durationMillis)
-                AutomationActionResult.ok()
-            }
-
-            is AutomationAction.IfThenElse -> {
-                val branch = if (
-                    AutomationEvaluator.evaluateCondition(action.condition, context, signalSnapshot())
-                ) {
-                    action.thenActions
-                } else {
-                    action.elseActions
-                }
-                execute(branch, context, signalSnapshot)
-            }
-
-            is AutomationAction.CanCommand -> executeCan(action)
-            is AutomationAction.LaunchApplication -> launchApplication(action)
-            is AutomationAction.OpenMainScreen -> openMainScreen(action)
-            is AutomationAction.HttpRequest -> executeHttp(action)
-            is AutomationAction.Builtin -> executeBuiltin(action)
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        AutomationActionResult.failure(
-            error.message ?: error.javaClass.simpleName,
-        )
-    }
+    ): AutomationActionResult = executeOneTraced(action, 0, context, signalSnapshot, 0).result
 
     private suspend fun executeCan(action: AutomationAction.CanCommand): AutomationActionResult {
         // mbCAN OEM JNI aborts if get/set runs on the main thread. MbCanRepository.execute already
@@ -929,6 +1031,9 @@ class AutomationActionExecutor(
         AutomationBuiltinActionType.NAV_HOME,
         AutomationBuiltinActionType.NAV_BACK,
         -> executeAndroidNav(action.type)
+
+        AutomationBuiltinActionType.SCREENSAVER_SHOW -> executeScreensaverShow()
+        AutomationBuiltinActionType.SCREENSAVER_HIDE -> executeScreensaverHide()
     }
 
     private suspend fun executeAndroidNav(
@@ -952,6 +1057,38 @@ class AutomationActionExecutor(
                 ),
             )
         }
+    }
+
+    private suspend fun executeScreensaverShow(): AutomationActionResult {
+        val snapshot = resolveScreensaverDisplaySnapshot(
+            dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
+            floatingPanels = settingsManager.floatingDashboardsFlow.first(),
+            mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
+        )
+        return when (ScreensaverActions.showAwaitResult(appContext, snapshot)) {
+            ScreensaverShowResult.Shown,
+            ScreensaverShowResult.AlreadyShown,
+            -> AutomationActionResult.ok(ruEn("Заставка", "Screensaver"))
+            ScreensaverShowResult.AccessibilityUnavailable ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Заставка недоступна: служба доступности не подключена",
+                        "Screensaver unavailable: the accessibility service is not connected",
+                    ),
+                )
+            ScreensaverShowResult.Failed ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Не удалось показать заставку",
+                        "Could not show the screensaver",
+                    ),
+                )
+        }
+    }
+
+    private suspend fun executeScreensaverHide(): AutomationActionResult {
+        ScreensaverActions.hideAwait()
+        return AutomationActionResult.ok(ruEn("Заставка скрыта", "Screensaver hidden"))
     }
 
     private suspend fun executeDclSetSmartAcc(
@@ -1134,14 +1271,8 @@ class AutomationActionExecutor(
         }
     }
 
-    private fun bringMainActivityToFront(): Boolean = runCatching {
-        val intent = MainActivityIntentHelper.createBringToFrontIntent(appContext)
-        if (appContext !is Activity) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        appContext.startActivity(intent)
-        true
-    }.getOrDefault(false)
+    private fun bringMainActivityToFront(): Boolean =
+        MainActivityIntentHelper.bringToFront(appContext)
 
     private suspend fun awaitAfterWindowModeExit(action: () -> Boolean): Boolean =
         windowActionMutex.withLock {

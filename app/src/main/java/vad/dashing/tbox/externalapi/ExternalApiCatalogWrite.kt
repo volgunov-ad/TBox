@@ -15,6 +15,7 @@ import vad.dashing.tbox.automation.AutomationSignalDescriptor
 import vad.dashing.tbox.automation.AutomationSignalId
 import vad.dashing.tbox.automation.AutomationSignalStateEncoding
 import vad.dashing.tbox.automation.AutomationSignalValueType
+import vad.dashing.tbox.mbcan.AmbientLightDomain
 import vad.dashing.tbox.mbcan.BodyComfortDomain
 import vad.dashing.tbox.mbcan.BodyComfortWrite
 import vad.dashing.tbox.mbcan.CarSettingsHudDomain
@@ -22,6 +23,7 @@ import vad.dashing.tbox.mbcan.HvacClimateDomain
 import vad.dashing.tbox.mbcan.MbCanCommandPolicy
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
 import java.util.Locale
 import kotlin.math.abs
@@ -229,6 +231,14 @@ object ExternalApiCatalogWrite {
     }
 
     private fun numberOptions(entry: AutomationCanCatalogEntry): List<WriteOption>? {
+        if (entry.propertyId == MbCanOemVehiclePropertyId.BRIGHTNESS) {
+            // Portable screen levels 1…8 (A9 raw = level, A10 raw = level − 1).
+            return (AmbientLightDomain.BRIGHTNESS_LEVEL_MIN..AmbientLightDomain.BRIGHTNESS_LEVEL_MAX)
+                .map { level ->
+                    val key = AutomationCanValueCodec.brightnessLevelKey(level) ?: return null
+                    WriteOption(key, key)
+                }
+        }
         val raws = entry.allowedValues.sorted()
         if (raws.isEmpty()) return null
         return when (entry.propertyId) {
@@ -305,6 +315,8 @@ object ExternalApiCatalogWrite {
             -> seatState(raw, front = false)
             id.SUNSHADE_POS -> shadeState(raw, allowTilt = false)
             id.SUNROOF_CONTROL -> shadeState(raw, allowTilt = true)
+            MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT ->
+                AutomationSignalStateEncoding.atmoLightModeFromHuRaw(raw)
             else -> null
         }
     }
@@ -455,6 +467,9 @@ object ExternalApiCatalogWrite {
         vehicle(id.WINDOW_FR_POS, AutomationSignalId.WINDOW_FRONT_RIGHT)
         vehicle(id.WINDOW_RL_POS, AutomationSignalId.WINDOW_REAR_LEFT)
         vehicle(id.WINDOW_RR_POS, AutomationSignalId.WINDOW_REAR_RIGHT)
+        vehicle(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT, AutomationSignalId.ATMO_LIGHT_MODE)
+        vehicle(MbCanOemVehiclePropertyId.BRIGHTNESS, AutomationSignalId.ATMO_LIGHT_BRIGHTNESS)
+        vehicle(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR, AutomationSignalId.ATMO_LIGHT_COLOR)
         audio(MbCanKnownAudioPropertyId.VOLUME_SPEED, AutomationSignalId.AUDIO_VOLUME_SPEED_MODE)
         audio(MbCanKnownAudioPropertyId.VOLUME_KEY, AutomationSignalId.AUDIO_KEY_TONE_VOLUME)
         audio(MbCanKnownAudioPropertyId.VOLUME_RADAR, AutomationSignalId.AUDIO_RADAR_ALARM_VOLUME)

@@ -34,6 +34,7 @@ import vad.dashing.tbox.wifimodem.simStatusLabel
 import vad.dashing.tbox.createDateTimeWidgetDateFormat
 import vad.dashing.tbox.fuelLitersForDisplay
 import vad.dashing.tbox.esp.ESP_BLE_RELAY_UNSET_VALUE_KEY
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 import vad.dashing.tbox.esp.EspBleRelayChannel
 import vad.dashing.tbox.esp.EspBleRelayIds
 import vad.dashing.tbox.esp.EspCompanionRepository
@@ -500,7 +501,7 @@ class TboxDataProvider(
             "espRelay1" -> vad.dashing.tbox.esp.EspCompanionRepository.relayMask.mapState {
                 valueToString((it and 2) != 0, booleanTrue = yesLabel, booleanFalse = noLabel)
             }
-            "espBleRelay0", "espBleRelay1" ->
+            ESP_BLE_RELAY_WIDGET_DATA_KEY, "espBleRelay0", "espBleRelay1" ->
                 MutableStateFlow(context.getString(R.string.widget_esp_ble_relay_choose)).asStateFlow()
             else -> emptyFlow
         }

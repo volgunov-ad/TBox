@@ -92,7 +92,10 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/USER_GUIDE_RU.md](docs/USER_GUIDE_RU.md) / [PDF](docs/USER_GUIDE_RU.pdf) | Руководство пользователя (единый документ: интерфейс, панели, шаги) |
 | [docs/ESP32_COMPANION_FLASH_PC_RU.md](docs/ESP32_COMPANION_FLASH_PC_RU.md) | Прошивка компаньона ESP32-S3 с компьютера |
 | [docs/ESP32_COMPANION_WIRING_RU.md](docs/ESP32_COMPANION_WIRING_RU.md) | Схема подключений устройств компаньона (GNSS, компас, CAN, GPIO) |
-| [docs/TBOX_PROXY_RU.md](docs/TBOX_PROXY_RU.md) | Обмен с TBox по UDP через tbox-proxy, протокол, модули |
+| [docs/TBOX_PROXY_RU.md](docs/TBOX_PROXY_RU.md) | Обмен с TBox по UDP через tbox-proxy; оболочка через ADB ГУ; USIM, eSIM нет |
+| [docs/TBOX_VP_FIRMWARE_RU.md](docs/TBOX_VP_FIRMWARE_RU.md) | Прошивка VP: образы, почему flash не читается, прямой UART DAS на COM21 |
+| [docs/TBOX_VCTRL_CAN_BUSES_RU.md](docs/TBOX_VCTRL_CAN_BUSES_RU.md) | VCTRL: какой CAN-ID и на какую из трёх шин TBox уходит каждая команда |
+| [docs/TBOX_FOTA_MQTT_RU.md](docs/TBOX_FOTA_MQTT_RU.md) | Как TBox качает прошивки: MQTT Chery `foat-emq`, protobuf `OTA.MsgTop`, curl и `ldr` |
 | [docs/CAN_BACKENDS_RU.md](docs/CAN_BACKENDS_RU.md) | mbCAN (Android 9) и VHAL (Android 10), `UniversalCanRepository` |
 | [docs/RAW_VALUE_FORMULAS_RU.md](docs/RAW_VALUE_FORMULAS_RU.md) | Формулы пересчёта сырых значений TBox / mbCAN / VHAL |
 | [docs/PANELS_AND_WIDGETS_RU.md](docs/PANELS_AND_WIDGETS_RU.md) | Плитки: вкладка «Плитки», главный экран, плавающие панели, новый виджет |
@@ -112,6 +115,7 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md) | Камеры A9: чистый кадр `ais_server`, XML-окна `qcarcam_test`, запрет сокета (только root) |
 | [docs/CAMD_RU.md](docs/CAMD_RU.md) | Приложение «Камеры ГУ» (`:camd`): описание, план, что сделано и чего нет |
 | [docs/DCL_CAMD_CAMERA_API_FOR_VENDOR_RU.md](docs/DCL_CAMD_CAMERA_API_FOR_VENDOR_RU.md) | API окон `camd` для вендора DCL: TCP `127.0.0.1:8770`, команды OPEN/CLOSE/AVM/STATUS |
+| [docs/MB_DAEMON_USB_FLAGS_RU.md](docs/MB_DAEMON_USB_FLAGS_RU.md) | mb_daemon A9: флаги на флешке `mblog/wifiport` (ADB по сети) и `mblog/adbenable` (USB host→device), FTDI/CH340-адаптеры |
 | [AGENTS.md](AGENTS.md) (`:camview`) | «Тест камер ГУ (Mengbo)» (`:camview`): тестовое приложение превью камер AVM/OMS/DMS через Mengbo SDK и `*_sharecamera` на A9 |
 | [docs/Trips.md](docs/Trips.md) | Логика поездок: split, parking, перезапуск службы, топливо |
 | [docs/Themes.md](docs/Themes.md) | Темы: `.tboxtheme`, кэш материализации, режимы вождения |

@@ -47,30 +47,20 @@ object ThemeOpenRequestBus {
 }
 
 /**
- * Brings an existing [MainActivity] (singleTask) to the front when possible.
+ * Programmatic open of [MainActivity] (widgets, boot/autostart, broadcasts).
  *
- * Uses [Intent.FLAG_ACTIVITY_CLEAR_TOP], [Intent.FLAG_ACTIVITY_SINGLE_TOP], and
- * [Intent.FLAG_ACTIVITY_REORDER_TO_FRONT]. [Intent.FLAG_ACTIVITY_NEW_TASK] is added only when
- * [context] is not an [Activity], because starting an activity from a non-Activity context
- * requires it (e.g. [android.app.Service], [Application], app widget [Context]).
+ * This is the **only** place that applies Main DCL mode / stock-window settings.
+ * [MainActivity] itself never calls DCL `launchApp` on its own package (dock/launcher owns
+ * that layout).
  *
- * When DCL environment is ON, programmatic opens use the Main-only DCL mode picker
- * ([MainDclLaunchMode]). When OFF, the legacy Adayo/DCL app_area boolean applies.
- * Prefer DCL `launchApp` with the selected mode while keeping the activity alive (no
- * finish-after-reuse husks).
+ * Fallback intents use [Intent.FLAG_ACTIVITY_CLEAR_TOP], [Intent.FLAG_ACTIVITY_SINGLE_TOP],
+ * and [Intent.FLAG_ACTIVITY_REORDER_TO_FRONT]; [Intent.FLAG_ACTIVITY_NEW_TASK] only when
+ * [context] is not an [Activity].
  */
 object MainActivityIntentHelper {
 
     const val EXTRA_FLOATING_DASHBOARD_PANEL_ID = "extra_floating_dashboard_panel_id"
     const val EXTRA_FLOATING_DASHBOARD_WIDGET_INDEX = "extra_floating_dashboard_widget_index"
-
-    /**
-     * When true, [MainActivity] skips cold external redirect into DCL/Adayo app window.
-     * Reserved for launches that already came from DCL (or tests); sticky process flag
-     * covers A9 display-0 loops when the vendor does not forward this extra.
-     */
-    const val EXTRA_SKIP_EXTERNAL_STOCK_WINDOW_REDIRECT =
-        "vad.dashing.tbox.extra.SKIP_EXTERNAL_STOCK_WINDOW_REDIRECT"
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -125,7 +115,10 @@ object MainActivityIntentHelper {
             putExtra(EXTRA_FLOATING_DASHBOARD_WIDGET_INDEX, widgetIndex)
         }
 
-    /** Programmatic bring-to-front; honors Main DCL mode / A10 stock app-window setting. */
+    /**
+     * Programmatic bring-to-front; honors Main DCL mode / A10 stock app-window setting.
+     * Used by widgets, boot/autostart, and broadcasts — not by [MainActivity] self-reopen.
+     */
     fun bringToFront(context: Context): Boolean =
         launchMain(context, createBringToFrontIntent(context))
 

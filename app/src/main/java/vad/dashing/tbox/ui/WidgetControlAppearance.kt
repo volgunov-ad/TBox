@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import vad.dashing.tbox.ACC_CRUISE_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVH_WIDGET_DATA_KEY
 import vad.dashing.tbox.CRUISE_STATUS_WIDGET_DATA_KEY
 import vad.dashing.tbox.DAY_NIGHT_THEME_WIDGET_DATA_KEY
@@ -178,6 +179,7 @@ fun controlAppearanceKindForDataKey(dataKey: String): ControlAppearanceKind {
         MIRROR_FOLD_WIDGET_DATA_KEY,
         ANDROID_NAV_BACK_WIDGET_DATA_KEY,
         ANDROID_NAV_HOME_WIDGET_DATA_KEY,
+        SCREENSAVER_WIDGET_DATA_KEY,
         ACC_CRUISE_WIDGET_DATA_KEY,
         CRUISE_STATUS_WIDGET_DATA_KEY,
         ROAD_MATCH_MAP_WIDGET_DATA_KEY,

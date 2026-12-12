@@ -219,6 +219,58 @@ class StoreCatalogTest {
     }
 
     @Test
+    fun parse_and_display_titleSummaryLocales() {
+        val json = """
+            {
+              "schemaVersion": 1,
+              "apps": [
+                {
+                  "id": "camd",
+                  "packageName": "vad.dashing.camd",
+                  "title": "Камеры ГУ",
+                  "titleEn": "HU Cameras",
+                  "summary": "Окна камер A9",
+                  "summaryEn": "A9 camera windows"
+                },
+                {
+                  "id": "legacy",
+                  "packageName": "vad.dashing.legacy",
+                  "title": "Только RU",
+                  "summary": "Без EN"
+                }
+              ]
+            }
+        """.trimIndent()
+        val catalog = StoreCatalog.parse(json)
+        val camd = catalog.apps.first { it.id == "camd" }
+        assertEquals("HU Cameras", camd.titleEn)
+        assertEquals("A9 camera windows", camd.summaryEn)
+        assertEquals("Камеры ГУ", camd.displayTitle("ru"))
+        assertEquals("HU Cameras", camd.displayTitle("en"))
+        assertEquals("Окна камер A9", camd.displaySummary("ru"))
+        assertEquals("A9 camera windows", camd.displaySummary("en"))
+
+        val legacy = catalog.apps.first { it.id == "legacy" }
+        assertEquals("", legacy.titleEn)
+        assertEquals("Только RU", legacy.displayTitle("en"))
+        assertEquals("Без EN", legacy.displaySummary("en"))
+        assertEquals("Только RU", legacy.displayTitle("ru"))
+
+        val blankRu = StoreCatalogEntry(
+            id = "x",
+            packageName = "p",
+            title = "",
+            titleEn = "English Title",
+            summary = "",
+            summaryEn = "English summary",
+        )
+        assertEquals("English Title", blankRu.displayTitle("ru"))
+        assertEquals("English summary", blankRu.displaySummary("ru"))
+        assertEquals("English Title", blankRu.displayTitle("en"))
+        assertEquals("", StoreCatalogEntry(id = "e", packageName = "p", title = "").displayTitle("en"))
+    }
+
+    @Test
     fun parse_downloads() {
         val goodSha = "a".repeat(64)
         val json = """

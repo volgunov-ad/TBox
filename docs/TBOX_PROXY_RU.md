@@ -6,6 +6,8 @@
 
 Пользовательские сценарии (модем, перезагрузки, настройки) — в [USER_GUIDE_RU.md](USER_GUIDE_RU.md). CAN с шины ГУ (mbCAN / VHAL) — отдельный путь, см. [CAN_BACKENDS_RU.md](CAN_BACKENDS_RU.md).
 
+OEM-проводка штатного модуля TBOX ↔ IHU (питание RF16/RF24, Audio D, video `I-067`, ACC/KL15): [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md). Семейства шин автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md).
+
 ---
 
 ## Роли компонентов
@@ -77,6 +79,45 @@ TBox — **составное** USB-устройство: системный **R
 - DETACH учитывается и во время CONNECTING (`activeUsbDeviceId`); `bulkTransfer`/`claimInterface` обёрнуты в `runCatching`; протухший park не `close()`-ится.
 
 TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell на самом ГУ; к TBox по USB используйте USB-режим.
+
+### Оболочка TBox с ПК через ГУ (12.12.2026)
+
+Штатный `adb` на ГУ до TBox не доходит: узел `/dev/bus/usb` имеет режим `0660` и группу `usb`, uid оболочки `2000` в эту группу не входит, `su` на ГУ нет. По сети `usb0` адрес `192.168.225.1` пингуется, а TCP `22`, `5555` и `80` на нём закрыты. Рабочий путь — уже запущенный TBox Monitor: у него есть разрешение USB на Neoway, и он сам открывает интерфейс `FF/42/01` через `AdbRepository.connectUsb`.
+
+Цепочка в тот день:
+
+1. С ПК `adb connect 192.168.1.128:5555`. ГУ в этой сессии — `sm6150_au` / `X50`, serial `72f6f7b4`. Адрес ГУ в LAN раньше встречался и как `192.168.1.7`.
+2. Пакет `vad.dashing.tbox` был debuggable и `testOnly` (сборка `1.2.20-ru`, `versionCode` 10056, uid `10107` / `u0_a107`, SELinux `untrusted_app`). `run-as vad.dashing.tbox` с этой оболочки работает. Разрешение на `VID 0x2949` / `PID 0x7252` (serial `123456789ABCD`, в списке USB это `vendorId=10569`) у этого uid уже было.
+3. `adb forward tcp:8700 jdwp:<pid процесса vad.dashing.tbox>`. Если процесс перезапустился, forward нужно поставить заново.
+4. С ПК к `127.0.0.1:8700` цепляется JDWP. Вызов идёт не из отладчика напрямую: ставится breakpoint на `android.os.Handler.dispatchMessage`, и уже в этом потоке вызываются методы живого `AdbRepository.INSTANCE`.
+
+Порядок вызовов внутри процесса:
+
+1. `ActivityThread.currentApplication()`.
+2. `initialize(context)`, затем `refreshUsbDevices()`.
+3. Из `getUsbCandidates()` берётся `deviceId` записи с `vendorId=10569`. Номер USB на ГУ в сессии прыгал (`1054` … `1057`): после переподключения TBox его читают заново.
+4. `connectUsb(deviceId)` и опрос `getState()`, пока фаза не станет `CONNECTED`.
+5. `clearLog()`, затем `execute(команда)`. Ответ читается из `getConsoleLog()`.
+
+Одноразовый клиент этого сеанса лежал вне репозитория (`JdiUsb.java` во временном каталоге ПК). В аргументе команды префикс `@` означает «прочитать текст команды из файла»: в PowerShell символы `>` и `&` в аргументе `java` до процесса не доходят. `PEEK` пропускает `clearLog` и `execute` и только печатает консоль. Перед новым заходом снимаются зависшие suspend (`thaw`).
+
+Повторный сеанс 12.12.2026 (оболочка для чтения `yds_app_stm.conf` реального блока, см. `TBOX_FOTA_MQTT_RU.md` §3.2) — клиент на **готовом JDI** (`com.sun.jdi` из JBR Android Studio, `SocketAttach` на `127.0.0.1:8700`), не на самодельном JDWP: сырой клиент упёрся в нестандартную раскладку ответов ART (в `IdSizes` приходило 5 int, id 4/8 байт), а JDI это пережёвывает сам. Клиент сохранён в репозитории: `tools/tbox_hu_shell/` (`Запуск.cmd` / `start.ps1` / `JdiUsb3.java`, инструкция там же). Выводы сеанса:
+
+- **На машине два adb-сервера** (`D:\Tools\platform-tools` 37.0.1 и SDK `AppData\Local\Android\Sdk\platform-tools` 36.0.0). Порт `8700` слушает тот сервер, который поднялся раньше, а `forward` надо ставить **тем же бинарём**, чей сервер держит порт: иначе команда создаёт форвард «в другом» сервере и соединение висит.
+- **Invoke только в потоке, остановленном на breakpoint** `android.os.Handler.dispatchMessage` (`SUSPEND_EVENT_THREAD`). `vm.suspend()` и `thread.suspend()` дают `IncompatibleThreadStateException` (поток main в `nativePollOnce` — не на байткод-границе). До первого события — ждать (`eq.remove(timeout)`), приложение само что-то постит в Handler постоянно. Ссылку на `ThreadReference` из `BreakpointEvent` можно переиспользовать для серии invoke-ов, пока не сделан `EventSet.resume()`.
+- Фаза `ERROR` («USB device disconnected» — номер `/dev/bus/usb/…` устарел после переподключения TBox) сбрасывается вызовом `AdbRepository.disconnect()` — она приводит state к `DISCONNECTED`, дальше штатный `connectUsb`.
+- Маркер конца команды в консоли сравнивать **точным равенством строки** (`equals("] PDID_DONE")`): эхо команды `$ …; echo ] PDID_DONE` тоже оканчивается маркером, `endsWith` срабатывает на эхе и обрывает ожидание до вывода.
+- Успешный прогон: `connectUsb(1078)` → CONNECTED за ~4 с; `id`, `md5sum`, `ls --color=never`, `dd | hexdump` на TBox отработали.
+
+Отдельный процесс `app_process`, который сам звал `UsbManager`, интерфейс `FF/42/01` захватывал, но на первом bulk `CNXN` получал `SIGKILL` (код 137). Закрытие `UsbDeviceConnection` у этого композита отвязывает системный RNDIS. Поэтому оболочку открывает тот процесс, который уже держит вкладку ADB, и его usbfs FD не закрывают.
+
+Консоль вкладки хранит 500 строк. Маркер вроде `] DONE_VP_B64`, оставшийся от прошлой команды, срабатывает сразу. Одна огромная строка base64 при чтении через JDWP давала `ObjectCollectedException`. Перед `execute` лог очищают и ждут свой маркер в конце команды (в той сессии — `] OTA2_END`).
+
+Оболочка на TBox — OpenWrt 21.02, busybox, `uid=0`. Нет `setsid`, `nohup`, `base64`, `od`. Есть `openssl`, `hexdump`, `lua` 5.1, `start-stop-daemon`. `nc` только клиент (`nc IP PORT`), слушать им нельзя. `ls` красит вывод и без tty: в командах нужен `--color=never`. `/tmp` пропадает при перезагрузке.
+
+Файл с ГУ на TBox передавался так. На ГУ `toybox nc -l -p ПОРТ -q 5 < файл` (в stdin именно файл: пустой stdin обрывал передачу на нескольких килобайтах). На TBox `nc <IPv4 usb0 ГУ> ПОРТ > назначение`. Адрес `usb0` на ГУ в сессии менялся (`192.168.225.241`, затем `.168`, затем `.192`); перед копированием его читают заново (`ip -4 -o addr show usb0`). После копии сверяют MD5.
+
+`start-stop-daemon -S -b -a /bin/sh` на этом образе отвечает, что `/bin/sh` уже запущен. Фоновый скрипт запускали как `-S -b -x /tmp/скрипт.sh`.
 
 ### Подключение TBox к ПК по USB (диагностика 01.12.2026)
 
@@ -163,11 +204,12 @@ TCP-режим (`127.0.0.1:5555` и т.п.) — отдельно, для shell �
    с ПК: кадры SWD VERSION / GATE VERSION / CRT `0x10`/`0x14`/`0x16` и GetDid `0x47` — ответов нет
    (пакеты до `gate` не доходят). Отправить UDP **с самого TBox** тоже нечем: busybox `nc` там только
    TCP (`nc IPADDR PORT`), `lua` 5.1 без LuaSocket/nixio, `python`/`socat` нет (`udpsvd` — сервер).
-   Поэтому CRT-чтение с этого стенда в конфигурации ECM не проходит. Вкладка «Эксперименты» → hex-поле шлёт
-   только vctrl: ровно 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`). GetDid `0x47`
-   туда не кладётся — три байта `01 02 20` оставляют «Отправить» выключенной. На CRT 3.3.9 этого блока
-   cmd `0x47` ещё и invalid (`TBOX_REMOTE_CONTROL_RU.md` §4.2): `tbox_crt_did_probe.py --did 220`
-   ответа не получает даже при живом UDP. Значение `0x220` видно в mculog после vctrl, если keystate ON.
+   Поэтому CRT-чтение с этого стенда в конфигурации ECM не проходит. Вкладка «Эксперименты»:
+   поле VCTRL по-прежнему шлёт только кадр 45 байт, CRT `0x26` (`parseVctrlHexFrame` / `crtVctrlSend`).
+   Поле «Команда CRT» шлёт произвольный cmd (`parseCrtCommand` / `crtRawSend`): `47 01 02 20` уходит
+   как cmd `0x47`. На CRT 3.3.9 этого блока cmd `0x47` invalid (`TBOX_REMOTE_CONTROL_RU.md` §4.2):
+   `tbox_crt_did_probe.py --did 220` ответа не получает даже при живом UDP. Значение `0x220` видно
+   в mculog после vctrl, если keystate ON. Рабочий GetDid этой прошивки — cmd `0x12` (8-битные DID).
 
 **RNDIS на стенде `96071A5F` / `PID_8401` (02.12.2026, вечер).** Пока гаджет в `ecm,serial,ffs,diag,rmnet`,
 шина называет `MI_00` CDC ECM (`Class_02&SubClass_06`), а Windows вешает `usbrndis6` (`oem163.inf`) —
@@ -260,7 +302,7 @@ Windows 11 22H2; пакеты Neoway/Qualcomm `41xxx-45xxx` в `Downloads` пу�
 | `0x01` | `0x81` | VERSION — тело ответа это сама строка `__UDA_VERSION__: …` (без префикса `00 00 00 00`, как у CRT/MDC) |
 | `0x02`/`0x03`/`0x04` | `0x82`… | SUSPEND / RESUME / STOP |
 | `0x05` | `0x85` (+ async `0x86`/`0x8a`/`0x8b`) | **DiagReq** (ReadDtc / ClearDtc / ReadDid / WriteDid) |
-| `0x07` | `0x87` (+ `0x88`) | FotaReq |
+| `0x07` | `0x87` (+ `0x88`) | FotaReq. Откуда берётся zip и как устроен MQTT Chery: [TBOX_FOTA_MQTT_RU.md](TBOX_FOTA_MQTT_RU.md) |
 | `0x09` | `0x89` | AbortReq |
 | `0x28`/`0x29` | — | CanTP PassThrough / Ctrl |
 
@@ -397,13 +439,12 @@ state machine — `FUN_000a054c` (JT `@0xa0580`, 9 состояний). Полн
 | ComIPduHandleId | **`0x39`** | поле record+0 |
 | Bit layout | start **10**, end **11**, len **2** | record+8…+12 |
 | CAN ID / DLC | **`0x315`**, DLC **8** | Com IPdu table `@0x6307c` entry `[0x39]` (+28 = CanId) |
-| Values | `[1]=1`→**`0x183←1` (UNLOCK)**, `[1]=0`→**`0x183←2` (LOCK)**; затем `0x18b ← ~v` | EXEC `local_34[0]` = кадр `[1]` |
+| Values | байт 9 = 1 → **`0x183←1`**, байт 9 = 0 → **`0x183←2`** (10.12.2026 это открыло замки); затем `0x18b ← ~v` | EXEC читает байт 9 |
 
 **Внимание:** в protobuf-таблице третьей прошивки (tbox_bot) `0x02` = `FRONT_LIGHT`, но в **нашем**
 образе APP `case 0x2` читает `LockParameter`, а VP трактует тип `0x02` как **LOCK** — TSP и VP здесь
 согласованы. Исторические Monitor `ACTION_OPEN`/`ACTION_CLOSE` (`frame[9]=1`/`0`) реально управляют
-**центральным замком** (unlock/lock), а не светом: VP читает параметр из `frame[1]`, а в `frame[9]`
-попадал `0` → обе команды уходили как LOCK. CHECK ждёт DID `0xe6` (состояние замков).
+**центральным замком** (unlock/lock), а не светом. VP сравнивает байт 9 (`0xfebf6789`). Пока параметр лежал в байте 1, байт 9 был 0 и обе команды писали DID `0x183=2`. CHECK ждёт DID `0xe6`.
 
 Соседи того же IPdu `0x39` / CAN `0x315` (другие VCTL Com ids): `0x181…0x18b`
 (биты 3…63). IPdu `0x38` → CAN `0x301` (только `0x180`); `0x3A` → CAN `0x320`.
@@ -530,7 +571,22 @@ onDataReceived → поток tbox-packet-processor → responseWork(packet)
 Network): пакеты к TSP уходят в сеть оператора и доходят до `10.2.x.x` только изнутри неё;
 из интернета эти адреса недоступны, и с ГУ/ПК до них пути нет. APN по умолчанию на модуле —
 `cmnet` (`/etc/config/wan_default`, `auto_apn 1`), плюс профили `ims` и `chl_agent`; на стенде
-(без SIM) все `ccinet` `down`, маршрут только `192.168.225.0/24 dev br-lan`.
+(без SIM) все `ccinet` `down`, маршрут только `192.168.225.0/24 dev br-lan`. Почему
+профиль eSIM на модуль не записывается — следующий раздел.
+
+### SIM модуля: USIM, не eSIM (живой блок, 12.12.2026)
+
+Проверено оболочкой root на TBox, открытой через ГУ (раздел «Оболочка TBox с ПК через ГУ»).
+
+Модем — одна обычная USIM. В ядре поток `usim0`, драйвер платформы `usim1`. В работающем
+`/ydsapp/run/mdc` строк `euicc`, `esim` и `SM-DP` нет (`grep -a -c` дал 0). Программы,
+которая принимает QR-профиль оператора, на блоке нет. Слот `sim[1]` модем не читает
+(`N720 get sim[1] info failed`). Порт `/dev/citty0` занят (`Resource temporarily unavailable`).
+`/dev/ttymodem0` открывается, на `AT+CPIN?`, `AT+CIMI` и `AT+CCID` ответа не было.
+
+Точки, которые `mdc` записывает в модем (`mdc_apn_set_n720`, 19.11.2025): профиль 1
+`CMIOT`, профиль 7 `CMIOTQRSYC.AH`. Новый профиль оператора по QR на этот модуль
+записать нельзя: чип в прошивке виден как USIM, не как eUICC.
 
 ---
 

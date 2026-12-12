@@ -63,6 +63,7 @@ public final class HelperRegistry {
             write(verFile, version);
             chmod(verFile.getAbsolutePath(), "644");
             Process process;
+            File logFile = new File(RootSvcProtocol.HELPERS_DIR + "/" + name + ".log");
             if ("dex".equals(kind)) {
                 ProcessBuilder pb = new ProcessBuilder(
                         "/system/bin/app_process",
@@ -70,14 +71,16 @@ public final class HelperRegistry {
                         mainClass);
                 pb.environment().put("CLASSPATH", dest.getAbsolutePath());
                 pb.redirectErrorStream(true);
-                pb.redirectOutput(new File(RootSvcProtocol.HELPERS_DIR + "/" + name + ".log"));
+                pb.redirectOutput(logFile);
                 process = pb.start();
             } else {
                 ProcessBuilder pb = new ProcessBuilder(dest.getAbsolutePath());
                 pb.redirectErrorStream(true);
-                pb.redirectOutput(new File(RootSvcProtocol.HELPERS_DIR + "/" + name + ".log"));
+                pb.redirectOutput(logFile);
                 process = pb.start();
             }
+            // Same as helpers/*.ver: world-readable for camd / camdbench without su.
+            chmod(logFile.getAbsolutePath(), "644");
             helpers.put(name, new Helper(name, process, version));
             JSONObject o = new JSONObject();
             o.put("ok", true);

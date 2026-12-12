@@ -76,8 +76,17 @@ object StoreFileNames {
 data class StoreCatalogEntry(
     val id: String,
     val packageName: String,
+    /**
+     * Russian (default) title. Kept as [title] for old Store clients that ignore
+     * [titleEn]. Same pattern as section [StoreSection.title] / [StoreSection.titleEn].
+     */
     val title: String,
+    /** English title; optional — old catalogs omit it. */
+    val titleEn: String = "",
+    /** Russian (default) description for the «About» block. */
     val summary: String = "",
+    /** English description; optional. */
+    val summaryEn: String = "",
     val publisher: String = "",
     val hu: Set<String> = setOf("a9", "a10"),
     val iconUrl: String = "",
@@ -99,6 +108,17 @@ data class StoreCatalogEntry(
     val isPhoneDistribution: Boolean get() = installMode == StoreInstallMode.PHONE
 
     val hasDownloadFiles: Boolean get() = downloads?.files?.isNotEmpty() == true
+
+    /**
+     * Locale-aware title for the catalog UI.
+     * [lang] is the user-selected APK language for this app (`ru` / `en`), not the
+     * Store APK product flavor alone. Preferred locale first; if blank → the other;
+     * both blank → empty string.
+     */
+    fun displayTitle(lang: String): String = localizedText(lang, title, titleEn)
+
+    /** Same resolution rules as [displayTitle] for the About summary. */
+    fun displaySummary(lang: String): String = localizedText(lang, summary, summaryEn)
 
     fun supportsHu(huTag: String?): Boolean {
         if (huTag.isNullOrBlank() || huTag == "unknown") return true
@@ -142,6 +162,19 @@ data class StoreCatalogEntry(
         val tag = if (preferEn) "en" else "ru"
         return "/apps/$id/changelog.$tag.txt"
     }
+
+    companion object {
+        /**
+         * `en` prefers [en], else [ru]; `ru` prefers [ru], else [en].
+         * Blank primary falls back to the other locale.
+         */
+        fun localizedText(lang: String, ru: String, en: String): String {
+            val preferEn = lang.equals("en", ignoreCase = true)
+            val primary = if (preferEn) en else ru
+            val secondary = if (preferEn) ru else en
+            return primary.ifBlank { secondary }
+        }
+    }
 }
 
 data class StoreCatalog(
@@ -180,7 +213,9 @@ data class StoreCatalog(
                             id = id,
                             packageName = packageName,
                             title = title,
+                            titleEn = item.optString("titleEn").trim(),
                             summary = item.optString("summary"),
+                            summaryEn = item.optString("summaryEn"),
                             publisher = item.optString("publisher"),
                             hu = hu,
                             iconUrl = item.optString("icon"),

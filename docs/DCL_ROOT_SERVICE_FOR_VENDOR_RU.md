@@ -141,6 +141,7 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | `usb.unlock` | `setLockScreenShown(false)` + vold secure-keyguard off |
 | `wm.list` / `wm.resize` / `wm.minimize` / `wm.dismiss` | окна (поглощение `dclwm`) |
 | `wm.move_to_back` / `wm.set_windowing_mode` / `wm.restore_freeform` | режимы кнопки «домой» (с 1.0.5) |
+| `wm.force_stop` | остановить сторонний пакет (с 1.1.2; DCL → `"err":"forbidden","msg":"launcher"`; rootsvc/stock launcher/system → `"err":"forbidden"`) |
 | `helper.ensure` | запуск/проверка помощника по `path` + SHA-256 + версия |
 | `settings.a11y.add` / `settings.a11y.remove` | дописать/убрать component в `enabled_accessibility_services` |
 | `pkg.appops` | `appops set <package> <op> <mode>` |
@@ -160,7 +161,7 @@ DCL с `script.run` и так имеет полный root; это не повы
 
 ## 5. Команды окон `wm.*`
 
-Переносят сценарий `dclwm` (`LIST` / `RESIZE` / `MINIMIZE` / `DISMISS`). Семантика окон, freeform и кнопка «домой» — [DCL_WINDOW_HELPER_RU.md](DCL_WINDOW_HELPER_RU.md). Свои задачи пакета `ras.dashing.tbox.launcher` служба **не** двигает → `"err":"forbidden"` (msg про launcher).
+Переносят сценарий `dclwm` (`LIST` / `RESIZE` / `MINIMIZE` / `DISMISS`). Семантика окон, freeform и кнопка «домой» — [DCL_WINDOW_HELPER_RU.md](DCL_WINDOW_HELPER_RU.md). Свои задачи пакета `ras.dashing.tbox.launcher` служба **не** двигает → `"err":"forbidden","msg":"launcher"`. `wm.force_stop` не останавливает DCL (тот же `"err":"forbidden","msg":"launcher"`), `vad.dashing.rootsvc`, stock/launcher3 и критические system-пакеты (`android`, SystemUI, IME, `com.android.system*`, …) → `"err":"forbidden"`.
 
 Порядок кнопки «домой» **не меняется**:
 
@@ -346,7 +347,7 @@ DCL с `script.run` и так имеет полный root; это не повы
 Фактически в v1:
 
 - **параллельность:** один `script.run` одновременно (семафор); остальные команды — пул из 4 потоков с очередью 8 (`busy` при переполнении);
-- **журнал службы:** пишутся uid, команда, `ok`/`err` — **тело скрипта в лог не пишется**;
+- **журнал службы:** uid, команда, `ok`/`err` идут в stderr демона (redirect супервизора в `rootsvc.log`) — **тело скрипта в лог не пишется**;
 - служба обрезает `stdout`/`stderr` до 4 КиБ с хвоста; клиентский `LINE_LIMIT` = 16 КиБ. Болтливый вывод всё же лучше перенаправлять в файл на устройстве.
 
 

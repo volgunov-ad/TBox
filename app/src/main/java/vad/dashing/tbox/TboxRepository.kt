@@ -487,14 +487,22 @@ object TboxRepository {
         _gateVersion.setIfChanged(value)
     }
 
-    // Метод для сброса всех данных (при переподключении)
-    fun resetConnectionData() {
+    /**
+     * Reset TBox connection-side state (e.g. UDP disconnect / «Не подключаться к TBox»).
+     *
+     * When [preserveWifiModemMirror] is true (active [vad.dashing.tbox.wifimodem.ModemSource.WIFI_HTTP]),
+     * leave shared net/APN sinks and [wifiModemLinkStatus] alone — the Wi‑Fi HTTP poller owns them
+     * and a TBox-side disconnect must not flash empty «Модем → Данные» / wipe link.
+     */
+    fun resetConnectionData(preserveWifiModemMirror: Boolean = false) {
         _tboxConnected.value = false
-        _netState.value = NetState()
-        _apnState.value = APNState()
-        _apn2State.value = APNState()
-        _apnStatus.value = false
-        _wifiModemLinkStatus.value = WifiModemLinkStatus.IDLE
+        if (!preserveWifiModemMirror) {
+            _netState.value = NetState()
+            _apnState.value = APNState()
+            _apn2State.value = APNState()
+            _apnStatus.value = false
+            _wifiModemLinkStatus.value = WifiModemLinkStatus.IDLE
+        }
         _huInternetStatus.value = HuInternetStatus.UNKNOWN
         _preventRestartSend.value = false
         _tboxAppSuspended.value = false

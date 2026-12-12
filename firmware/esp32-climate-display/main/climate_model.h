@@ -17,13 +17,17 @@ typedef enum {
     CLIMATE_MODE_DEFROST,
 } climate_mode_t;
 
-/* Snapshot of every TBox CAN field the firmware shows.
- * Temperatures are 0.1 °C (c10). Formulas live in can_decode.c and match
- * CanFramesProcess.kt. Fields stay unchanged until a frame that owns them arrives.
- * front_defrost has no bit in the decoded frames; the screen does not show it. */
+/* Snapshot of climate + vehicle fields the firmware shows.
+ * Climate temps are 0.1 °C (c10) from MCU IHU_5 / CEM_IPM (°C×2).
+ * Vehicle fields follow HU MCU CanRx + DWARF bitfields only (same bus as the
+ * head unit). Where the MCU IL has no physical scale, the value is the raw
+ * signal (see climate_view labels). Fields stay unchanged until their frame
+ * arrives. front_defrost has no bit in the decoded frames. */
 typedef struct {
     int16_t temp_left_c10;
+    bool temp_left_known;
     int16_t temp_right_c10;
+    bool temp_right_known;
     uint8_t fan_speed;
     bool fan_known;
     bool fan_auto;
@@ -119,6 +123,16 @@ typedef struct {
     uint8_t seat_right;
     bool win_known;
     bool win_locked;
+
+    /* IHU_7 (0x453) wall clock from the head unit. Freshness is tracked
+     * outside the snapshot (can_map); UI hides the label when stale. */
+    bool clock_known;
+    uint8_t clock_hour;
+    uint8_t clock_minute;
+    uint8_t clock_second;
+    uint8_t clock_day;
+    uint8_t clock_month;
+    uint16_t clock_year;
 } climate_state_t;
 
 typedef void (*climate_change_cb_t)(const climate_state_t *state);
@@ -130,8 +144,9 @@ void climate_model_get(climate_state_t *out_state);
 
 void climate_model_set(const climate_state_t *state);
 
-/* Apply a partial update under the model lock. fn must not call back into the model. */
-void climate_model_edit(climate_edit_fn fn, void *user);
+/* Apply a partial update under the model lock. fn must not call back into the model.
+ * notify=false updates the snapshot without waking the UI (vehicle telemetry). */
+void climate_model_edit(climate_edit_fn fn, void *user, bool notify);
 
 void climate_model_set_change_cb(climate_change_cb_t cb);
 

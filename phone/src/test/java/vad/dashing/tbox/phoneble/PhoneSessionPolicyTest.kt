@@ -151,6 +151,36 @@ class PhoneSessionPolicyTest {
     }
 
     @Test
+    fun reopenConnect_ignoresUiClearedSnapClock() {
+        // Command / tab switch zeros the UI freshness clock (0L) while the link still
+        // has a sealed answer from earlier. Reopen must use the per-link snap time.
+        val linkedAt = 1_000L
+        val linkSnapAt = 5_000L
+        val uiClearedSnapAt = 0L
+        val now = linkedAt + PhoneBleLinkPolicy.NO_SNAP_REOPEN_MS + 1_000L
+        assertTrue(
+            PhoneBleLinkPolicy.shouldReopenConnectPage(
+                linkUp = true,
+                lastSnapAtMs = uiClearedSnapAt,
+                linkedAtMs = linkedAt,
+                nowMs = now,
+                alreadyReopened = false,
+            ),
+            "a zeroed UI clock alone would falsely reopen Connect",
+        )
+        assertFalse(
+            PhoneBleLinkPolicy.shouldReopenConnectPage(
+                linkUp = true,
+                lastSnapAtMs = linkSnapAt,
+                linkedAtMs = linkedAt,
+                nowMs = now,
+                alreadyReopened = false,
+            ),
+            "per-link snap after linkedAt must keep the current page",
+        )
+    }
+
+    @Test
     fun scanStart_staysUnderFourPerThirtySeconds() {
         val starts = listOf(0L, 1_000L, 2_000L, 3_000L)
         assertEquals(0L, PhoneBleLinkPolicy.scanStartDelayMs(nowMs = 31_000L, startTimesMs = starts))

@@ -62,6 +62,7 @@ import vad.dashing.tbox.isSeatHeatVentSingleWidgetDataKey
 import vad.dashing.tbox.isActiveTripWidgetDataKey
 import vad.dashing.tbox.isTripMetricWidgetDataKey
 import vad.dashing.tbox.isObdMetricWidgetDataKey
+import vad.dashing.tbox.obd.ElmMetricCatalog
 import vad.dashing.tbox.obd.ObdPid
 import vad.dashing.tbox.usesTripWidgetSource
 import vad.dashing.tbox.normalizeTripWidgetSource
@@ -105,6 +106,14 @@ import vad.dashing.tbox.CAMD_WINDOW_DEFAULT_W
 import vad.dashing.tbox.CAMD_WINDOW_DEFAULT_X
 import vad.dashing.tbox.CAMD_WINDOW_DEFAULT_Y
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_BG_COLOR_DEFAULT
+import vad.dashing.tbox.SCREENSAVER_CLOCK_COLOR_DEFAULT
+import vad.dashing.tbox.SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
+import vad.dashing.tbox.ScreensaverBackgroundImageStorage
+import vad.dashing.tbox.ScreensaverClockMode
+import vad.dashing.tbox.ScreensaverDismissMode
+import vad.dashing.tbox.normalizeScreensaverClockSizeScale
 import vad.dashing.tbox.HTTP_REQUEST_WIDGET_DATA_KEY
 import vad.dashing.tbox.PHONE_DIAL_WIDGET_DATA_KEY
 import vad.dashing.tbox.normalizeAutomationTriggerId
@@ -171,8 +180,6 @@ import kotlin.math.roundToInt
 
 /** Width of value dropdowns in the tile / panel settings dialog. */
 val WidgetDialogDropdownSelectorWidth = 300.dp
-/** Wider selector for long OBD PID labels (+ discovery hints) in Additional. */
-val WidgetDialogObdPidDropdownSelectorWidth = 480.dp
 
 /** Label + stored value for the per-tile numeric accuracy dropdown ([SettingDropdownGeneric] uses [toString]). */
 internal data class ValueAccuracyDropdownEntry(
@@ -219,13 +226,6 @@ internal data class HvacTempStepDropdownEntry(
 
 internal data class TripWidgetSourceDropdownEntry(
     val source: Int,
-    val display: String,
-) {
-    override fun toString(): String = display
-}
-
-internal data class ObdPidDropdownEntry(
-    val pidId: String,
     val display: String,
 ) {
     override fun toString(): String = display
@@ -927,6 +927,50 @@ internal class WidgetSelectionDialogState(
     var camdWindowCircle by mutableStateOf(
         initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY && initialConfig.camdWindowCircle,
     )
+    var screensaverBgColor by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverBgColor
+        } else {
+            SCREENSAVER_BG_COLOR_DEFAULT
+        },
+    )
+    var screensaverBgImageRelPath by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverBgImageRelPath?.takeIf {
+                ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)
+            }
+        } else {
+            null
+        },
+    )
+    var screensaverClockMode by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverClockMode
+        } else {
+            ScreensaverClockMode.DEFAULT
+        },
+    )
+    var screensaverClockColor by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverClockColor
+        } else {
+            SCREENSAVER_CLOCK_COLOR_DEFAULT
+        },
+    )
+    var screensaverClockSizeScale by mutableFloatStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            normalizeScreensaverClockSizeScale(initialConfig.screensaverClockSizeScale)
+        } else {
+            SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+        },
+    )
+    var screensaverDismissMode by mutableStateOf(
+        if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            initialConfig.screensaverDismissMode
+        } else {
+            ScreensaverDismissMode.DEFAULT
+        },
+    )
     var buttonBinding by mutableStateOf(
         if (supportsWidgetButtonBinding(initialConfig.dataKey)) {
             normalizeWidgetButtonBinding(initialConfig.buttonBinding)
@@ -965,7 +1009,7 @@ internal class WidgetSelectionDialogState(
         TripMetricFormatter.normalizeFieldId(initialConfig.tripMetricFieldId),
     )
     var obdPidId by mutableStateOf(
-        ObdPid.normalizeId(initialConfig.obdPidId),
+        ElmMetricCatalog.normalizeId(initialConfig.obdPidId),
     )
     var avgFuelConsumptionSource by mutableIntStateOf(
         if (isAverageFuelConsumptionWidgetDataKey(initialConfig.dataKey)) {
@@ -1144,7 +1188,9 @@ internal class WidgetSelectionDialogState(
         if (!WidgetsRepository.supportsSingleLineDualMetrics(key)) {
             singleLineDualMetrics = false
         }
-        if (!WidgetsRepository.supportsUseMbCanVhal(key)) {
+        if (WidgetsRepository.forcesHuCanSource(key)) {
+            useMbCanVhal = true
+        } else if (!WidgetsRepository.supportsUseMbCanVhal(key)) {
             useMbCanVhal = false
         } else if (preferUseMbCanVhalDefault) {
             useMbCanVhal = true
@@ -1258,6 +1304,8 @@ internal class WidgetSelectionDialogState(
 
     val isCamdWindowWidgetSelected: Boolean
         get() = selectedDataKey == CAMD_WINDOW_WIDGET_DATA_KEY
+    val isScreensaverWidgetSelected: Boolean
+        get() = selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY
 
     val isExternalAppWidgetSelected: Boolean
         get() = selectedDataKey == WidgetsRepository.EXTERNAL_WIDGET_DATA_KEY
@@ -1564,7 +1612,7 @@ internal class WidgetSelectionDialogState(
             } else {
                 emptyList()
             },
-            useMbCanVhal = WidgetsRepository.supportsUseMbCanVhal(selectedDataKey) && useMbCanVhal,
+            useMbCanVhal = WidgetsRepository.resolveUseMbCanVhal(selectedDataKey, useMbCanVhal),
             stepperAdjustIconStyle = if (WidgetsRepository.supportsStepperAdjustIconStyle(selectedDataKey)) {
                 normalizeStepperAdjustIconStyle(stepperAdjustIconStyle)
             } else {
@@ -1604,7 +1652,8 @@ internal class WidgetSelectionDialogState(
                 ActiveTripCustomWidgetField.DISTANCE.id
             },
             obdPidId = if (isObdMetricWidgetDataKey(selectedDataKey)) {
-                ObdPid.normalizeId(obdPidId)
+                // Mode 01 + Jetour UDS (`uds:HDR:CMD`); ObdPid.normalizeId would map UDS → rpm.
+                ElmMetricCatalog.normalizeId(obdPidId)
             } else {
                 ObdPid.RPM.id
             },
@@ -1723,6 +1772,38 @@ internal class WidgetSelectionDialogState(
                 normalizeWidgetButtonBinding(buttonBinding)
             } else {
                 null
+            },
+            screensaverBgColor = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverBgColor
+            } else {
+                SCREENSAVER_BG_COLOR_DEFAULT
+            },
+            screensaverBgImageRelPath = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverBgImageRelPath?.takeIf {
+                    ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)
+                }
+            } else {
+                null
+            },
+            screensaverClockMode = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverClockMode
+            } else {
+                ScreensaverClockMode.DEFAULT
+            },
+            screensaverClockColor = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverClockColor
+            } else {
+                SCREENSAVER_CLOCK_COLOR_DEFAULT
+            },
+            screensaverClockSizeScale = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                normalizeScreensaverClockSizeScale(screensaverClockSizeScale)
+            } else {
+                SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+            },
+            screensaverDismissMode = if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                screensaverDismissMode
+            } else {
+                ScreensaverDismissMode.DEFAULT
             },
         )
     }
@@ -1853,8 +1934,10 @@ internal class WidgetSelectionDialogState(
                 null
             },
         )
-        useMbCanVhal = WidgetsRepository.supportsUseMbCanVhal(selectedDataKey) &&
-            (cfg.useMbCanVhal || preferUseMbCanVhalDefault)
+        useMbCanVhal = WidgetsRepository.resolveUseMbCanVhal(
+            selectedDataKey,
+            cfg.useMbCanVhal || preferUseMbCanVhalDefault,
+        )
         stepperAdjustIconStyle = if (WidgetsRepository.supportsStepperAdjustIconStyle(selectedDataKey)) {
             normalizeStepperAdjustIconStyle(cfg.stepperAdjustIconStyle)
         } else {
@@ -2014,6 +2097,23 @@ internal class WidgetSelectionDialogState(
             camdWindowPresetName = ""
             camdWindowCircle = false
         }
+        if (selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+            screensaverBgColor = cfg.screensaverBgColor
+            screensaverBgImageRelPath = cfg.screensaverBgImageRelPath?.takeIf {
+                ScreensaverBackgroundImageStorage.isAllowedStoredRelPath(it)
+            }
+            screensaverClockMode = cfg.screensaverClockMode
+            screensaverClockColor = cfg.screensaverClockColor
+            screensaverClockSizeScale = normalizeScreensaverClockSizeScale(cfg.screensaverClockSizeScale)
+            screensaverDismissMode = cfg.screensaverDismissMode
+        } else {
+            screensaverBgColor = SCREENSAVER_BG_COLOR_DEFAULT
+            screensaverBgImageRelPath = null
+            screensaverClockMode = ScreensaverClockMode.DEFAULT
+            screensaverClockColor = SCREENSAVER_CLOCK_COLOR_DEFAULT
+            screensaverClockSizeScale = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+            screensaverDismissMode = ScreensaverDismissMode.DEFAULT
+        }
         buttonBinding = if (supportsWidgetButtonBinding(selectedDataKey)) {
             normalizeWidgetButtonBinding(cfg.buttonBinding)
         } else {
@@ -2043,7 +2143,7 @@ internal class WidgetSelectionDialogState(
             ActiveTripCustomWidgetField.DISTANCE.id
         }
         obdPidId = if (isObdMetricWidgetDataKey(selectedDataKey)) {
-            ObdPid.normalizeId(cfg.obdPidId)
+            ElmMetricCatalog.normalizeId(cfg.obdPidId)
         } else {
             ObdPid.RPM.id
         }

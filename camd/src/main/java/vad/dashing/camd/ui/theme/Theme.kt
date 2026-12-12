@@ -1,6 +1,5 @@
 package vad.dashing.camd.ui.theme
 
-import android.content.res.Configuration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -13,9 +12,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Day/night for camd mirrors companion apps (`:mqtt`, `:dataresize`, …):
- * system [Configuration.UI_MODE_NIGHT_MASK] / Compose [androidx.compose.foundation.isSystemInDarkTheme].
- * On the HU that tracks the same night flag Monitor follows when “follow system” is on.
+ * Material palette for camd. Day/night follows head-unit Settings
+ * ([vad.dashing.tbox.daynight.rememberIsHeadUnitDarkTheme]), not Android UiMode /
+ * [androidx.compose.foundation.isSystemInDarkTheme] — same keys as TBM ThemeObserver
+ * (A9 `DAY_NIGHT_STATUS` / `night_mode_auto`, A10 `adayo_skin` / `auto_skin`).
  * Palette and type sizes match Monitor settings cards ([vad.dashing.tbox.ui.theme]).
  */
 
@@ -72,10 +72,6 @@ internal val CamdTypography = Typography(
     bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 24.sp, lineHeight = 31.sp),
     labelLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 24.sp, lineHeight = 31.sp),
 )
-
-/** True when [uiMode] has night bit set — same mask Compose [isSystemInDarkTheme] uses. */
-fun camdDarkFromUiMode(uiMode: Int): Boolean =
-    (uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
 fun camdColorScheme(dark: Boolean): ColorScheme =
     if (dark) CamdDarkColors else CamdLightColors

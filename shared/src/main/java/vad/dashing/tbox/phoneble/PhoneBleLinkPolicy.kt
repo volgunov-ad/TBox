@@ -197,6 +197,14 @@ object PhoneBleLinkPolicy {
         staleAfterMs: Long = SNAP_STALE_MS,
     ): Boolean = confirmed && snapAgeMs >= 0L && snapAgeMs <= staleAfterMs
 
+    /**
+     * Re-open Connect once per link when no sealed answer arrived since [linkedAtMs].
+     *
+     * [lastSnapAtMs] must be the last snap/ACK time for **this link**, not a UI
+     * freshness clock that commands and tab switches clear to 0: a zeroed UI clock
+     * is always `< linkedAtMs` and would bounce to Connect on every tap after
+     * [reopenAfterMs] of link age while RFCOMM was still up.
+     */
     fun shouldReopenConnectPage(
         linkUp: Boolean,
         lastSnapAtMs: Long,

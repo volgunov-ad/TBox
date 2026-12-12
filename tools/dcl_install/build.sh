@@ -37,8 +37,11 @@ javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -d "$b/plan-test" \
   "$here/src/vad/dashing/dclinstall/InstallPlan.java" \
   "$here/src/vad/dashing/dclinstall/MbDaemon.java" \
   "$here/src/vad/dashing/dclinstall/RootRun.java" \
-  "$here/test/InstallPlanTest.java"
+  "$here/src/vad/dashing/dclinstall/UserFacingErrors.java" \
+  "$here/test/InstallPlanTest.java" \
+  "$here/test/UserFacingErrorsTest.java"
 java -cp "$b/plan-test" vad.dashing.dclinstall.InstallPlanTest
+java -cp "$b/plan-test" vad.dashing.dclinstall.UserFacingErrorsTest
 
 echo "Building :rootsvc release APK for assets…"
 ( cd "$repo" && ./gradlew :rootsvc:assembleRelease --quiet )

@@ -1185,6 +1185,37 @@ class MockLocationJob(
                     applyFallbackWheelsOrSteer(nose, source, "phone_compass_rejected", now)
                 }
             }
+            MockHeadingSource.COMPANION_COMPASS -> {
+                YawIntegrator.discardThrough(now)
+                PhoneTelemetryRepository.discardGyro()
+                val compassDeg = CompanionCompassHeading.calibratedHeadingDeg(now)
+                if (compassDeg != null) {
+                    val stepDelta = if (WheelHeadingIntegrator.isFresh(now)) {
+                        SteerHeadingIntegrator.discardThrough(now)
+                        WheelHeadingIntegrator.consumeDeltaDeg()
+                    } else {
+                        WheelHeadingIntegrator.discardThrough(now)
+                        flushSteerDeltaNow(now)
+                    }
+                    val stepped = applyYawDeltaToBearing(nose, stepDelta)
+                    val pull = DriveCalibrationMath.wrapDeltaDeg(stepped, compassDeg) *
+                        CompanionCompassMath.HEADING_PULL
+                    val totalDelta = stepDelta + pull
+                    HeadingFallbackStatusRepository.publish(
+                        source,
+                        MockHeadingSource.COMPANION_COMPASS,
+                        null,
+                    )
+                    if (kotlin.math.abs(totalDelta) > 0.01f) {
+                        applyYawDeltaToBearing(nose, totalDelta) to true
+                    } else {
+                        nose to false
+                    }
+                } else {
+                    val reason = CompanionCompassHeading.rejectReasonNow(now) ?: "companion_compass_rejected"
+                    applyFallbackWheelsOrSteer(nose, source, reason, now)
+                }
+            }
             MockHeadingSource.PHONE_GYRO_COMPASS -> {
                 YawIntegrator.discardThrough(now)
                 val gyroOk = PhoneTelemetryRepository.isGyroFresh(now)
@@ -1252,6 +1283,24 @@ class MockLocationJob(
     }
 
     /**
+     * On a stop, companion compass may retarget the nose without moving the point.
+     */
+    private fun parkedCompanionCompassNose(noseIn: Float, now: Long): Float? {
+        if (headingSource.value != MockHeadingSource.COMPANION_COMPASS) return null
+        val heading = CompanionCompassHeading.calibratedHeadingDeg(now) ?: return null
+        HeadingFallbackStatusRepository.publish(
+            MockHeadingSource.COMPANION_COMPASS,
+            MockHeadingSource.COMPANION_COMPASS,
+            null,
+        )
+        YawIntegrator.discardThrough(now)
+        SteerHeadingIntegrator.discardThrough(now)
+        WheelHeadingIntegrator.discardThrough(now)
+        PhoneTelemetryRepository.discardGyro()
+        return if (heading.isFinite()) heading else noseIn
+    }
+
+    /**
      * Shared DR motion step: heading and distance share the same gate so a
      * parked car cannot turn, but a crawl with real metres can. Braking tail
      * still steps on pending path. Path length is projected on the mid-course
@@ -1307,6 +1356,11 @@ class MockLocationJob(
             gate = classifyDrMotion(speedKmh, pending, dtSec)
         }
         if (gate == DrMotionGate.DISCARD) {
+            val parkedNose = parkedCompanionCompassNose(noseIn, now)
+            if (parkedNose != null) {
+                refreshSpeedIntegratorWhileGated(now, canKmh.takeIf { useCan })
+                return Triple(parkedNose, false, 0.0)
+            }
             applyHeadingDelta(noseIn, headingSource.value, allowIntegrate = false, now = now)
             refreshSpeedIntegratorWhileGated(now, canKmh.takeIf { useCan })
             return Triple(noseIn, false, 0.0)
@@ -1324,6 +1378,11 @@ class MockLocationJob(
         if (distanceM <= 0.0) {
             // A noisy gyro, steering sample, or GNSS course must not rotate a parked
             // vehicle. Retire samples through now so they cannot be replayed at pull-away.
+            // Companion compass may still update the nose (the point does not move).
+            val parkedNose = parkedCompanionCompassNose(noseIn, now)
+            if (parkedNose != null) {
+                return Triple(parkedNose, false, 0.0)
+            }
             applyHeadingDelta(noseIn, headingSource.value, allowIntegrate = false, now = now)
             return Triple(noseIn, false, 0.0)
         }

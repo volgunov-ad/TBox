@@ -53,9 +53,11 @@ import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.EMPTY_TILE_WIDGET_DATA_KEY
 import vad.dashing.tbox.EspRelayWidgetMode
 import vad.dashing.tbox.esp.ESP_BLE_RELAY_UNSET_VALUE_KEY
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 import vad.dashing.tbox.esp.EspBleRelayChannel
 import vad.dashing.tbox.esp.EspBleRelayIds
 import vad.dashing.tbox.esp.espBleRelayValueKey
@@ -838,7 +840,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -853,7 +854,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -868,7 +868,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -925,7 +924,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -942,7 +940,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -959,7 +956,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -977,7 +973,6 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -995,7 +990,6 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1013,7 +1007,6 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1031,7 +1024,6 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 stepperAdjustIconStyle = widgetConfig.stepperAdjustIconStyle,
                 hvacTempStepTenths = widgetConfig.hvacTempStepTenths,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1048,7 +1040,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1065,7 +1056,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1082,7 +1072,6 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
-                useMbCan = widgetConfig.useMbCanVhal,
             )
         }
 
@@ -1394,6 +1383,24 @@ fun DashboardWidgetRenderer(
                 defaultTitleRes = R.string.data_title_android_nav_home_widget,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
+            )
+        }
+
+        SCREENSAVER_WIDGET_DATA_KEY -> {
+            DashboardAndroidNavWidgetItem(
+                iconRes = R.drawable.ic_widget_screensaver,
+                defaultTitleRes = R.string.data_title_screensaver_widget,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                // Single or double physical-button binding both show the screensaver.
+                onDoubleClick = onClick,
                 elevation = elevation,
                 shape = shape,
                 textColor = widgetTextColor,
@@ -2505,7 +2512,7 @@ fun DashboardWidgetRenderer(
             )
         }
 
-        "espBleRelay0", "espBleRelay1" -> {
+        ESP_BLE_RELAY_WIDGET_DATA_KEY, "espBleRelay0", "espBleRelay1" -> {
             val context = androidx.compose.ui.platform.LocalContext.current
             val relayId = EspBleRelayIds.normalize(widgetConfig.espBleRelayId)
             val channel = widgetConfig.espBleRelayChannel

@@ -4,6 +4,7 @@ import vad.dashing.tbox.ruEn
 
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 
 /**
  * Shared Russian labels for automation signal and CAN action catalogs.
@@ -97,6 +98,9 @@ object AutomationParameterLabels {
         MbCanKnownVehiclePropertyId.WINDOW_FR_POS -> ruEn("Стекло переднее правое", "Front right window")
         MbCanKnownVehiclePropertyId.WINDOW_RL_POS -> ruEn("Стекло заднее левое", "Rear left window")
         MbCanKnownVehiclePropertyId.WINDOW_RR_POS -> ruEn("Стекло заднее правое", "Rear right window")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT -> ruEn("Атмоподсветка: режим", "Ambient light: mode")
+        MbCanOemVehiclePropertyId.BRIGHTNESS -> ruEn("Атмоподсветка: яркость", "Ambient light: brightness")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR -> ruEn("Атмоподсветка: цвет", "Ambient light: colour")
         else -> ruEn("CAN-параметр $propertyId", "CAN property $propertyId")
     }
 
@@ -247,9 +251,9 @@ object AutomationParameterLabels {
         AutomationSignalId.DOOR_REAR_LEFT -> ruEn("Дверь: задняя левая", "Door: rear left")
         AutomationSignalId.DOOR_REAR_RIGHT -> ruEn("Дверь: задняя правая", "Door: rear right")
         AutomationSignalId.DOOR_OPEN -> ruEn("Дверь открыта (любая)", "Door open (any)")
-        AutomationSignalId.ATMO_LIGHT_MODE -> ruEn("Атмоподсветка: режим", "Ambient light: mode")
-        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> ruEn("Атмоподсветка: яркость", "Ambient light: brightness")
-        AutomationSignalId.ATMO_LIGHT_COLOR -> ruEn("Атмоподсветка: цвет", "Ambient light: colour")
+        AutomationSignalId.ATMO_LIGHT_MODE -> vehicleLabel(MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT)
+        AutomationSignalId.ATMO_LIGHT_BRIGHTNESS -> vehicleLabel(MbCanOemVehiclePropertyId.BRIGHTNESS)
+        AutomationSignalId.ATMO_LIGHT_COLOR -> vehicleLabel(MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR)
         AutomationSignalId.AUDIO_VOLUME_SPEED_MODE -> audioLabel(MbCanKnownAudioPropertyId.VOLUME_SPEED)
         AutomationSignalId.AUDIO_KEY_TONE_VOLUME -> audioLabel(MbCanKnownAudioPropertyId.VOLUME_KEY)
         AutomationSignalId.AUDIO_RADAR_ALARM_VOLUME -> audioLabel(MbCanKnownAudioPropertyId.VOLUME_RADAR)
@@ -286,7 +290,11 @@ object AutomationParameterLabels {
         AutomationSignalId.DCL_TOP_BAR_VISIBLE -> ruEn("DCL: верхняя панель", "DCL: top bar")
         AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE -> ruEn("DCL: нижняя панель", "DCL: bottom bar")
         AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED -> ruEn("DCL: шторка уведомлений", "DCL: notification shade")
+        AutomationSignalId.DCL_OVERLAY_OPEN -> ruEn("DCL: оверлей открыт", "DCL: overlay open")
         AutomationSignalId.DCL_SCREEN_MODE -> ruEn("DCL: режим экрана", "DCL: screen mode")
+        AutomationSignalId.DCL_LEFT_PACKAGE -> ruEn("DCL: пакет слева", "DCL: left package")
+        AutomationSignalId.DCL_RIGHT_PACKAGE -> ruEn("DCL: пакет справа", "DCL: right package")
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE -> ruEn("DCL: пакет на экране", "DCL: foreground package")
         AutomationSignalId.DCL_SMART_ACC_ACTIVE -> ruEn("DCL: Умный ACC", "DCL: Smart ACC")
         AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED -> ruEn("DCL: АСС по ограничению (настройка)", "DCL: ACC by speed limit (setting)")
         AutomationSignalId.DCL_SMART_ACC_CRUISE_STATE -> ruEn("DCL: состояние круиза (Smart ACC)", "DCL: cruise state (Smart ACC)")
@@ -322,6 +330,20 @@ object AutomationParameterLabels {
         AutomationSignalId.CPU_USAGE_PERCENT -> ruEn("Загрузка CPU ГУ", "HU CPU usage")
         AutomationSignalId.FREE_RAM_PERCENT -> ruEn("Свободная RAM ГУ", "HU free RAM")
         AutomationSignalId.DATA_FILL_PERCENT -> ruEn("Заполнение /data", "/data fill")
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S ->
+            ruEn("Время работы фоновой службы", "Background service uptime")
+        AutomationSignalId.ANDROID_UPTIME_S ->
+            ruEn("Время работы Android", "Android uptime")
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
+            ruEn(
+                "Минут с предыдущего запуска службы",
+                "Minutes since previous service start",
+            )
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
+            ruEn(
+                "Предыдущий запуск службы (epoch, с)",
+                "Previous service start (epoch, s)",
+            )
         AutomationSignalId.TBOX_CONNECTED -> ruEn("TBox на связи", "TBox connected")
         AutomationSignalId.MODEM_SIGNAL_LEVEL -> ruEn("Модем: уровень сигнала", "Modem: signal level")
         AutomationSignalId.MODEM_RSSI_DBM -> ruEn("Модем: RSSI, дБм", "Modem: RSSI, dBm")
@@ -348,5 +370,6 @@ object AutomationParameterLabels {
         AutomationSignalId.ROAD_SPEED_LIMIT_KMH -> ruEn("Дорога: лимит по карте (OSM), км/ч", "Road: map limit (OSM), km/h")
         AutomationSignalId.ROAD_TUNNEL -> ruEn("Дорога: тоннель", "Road: tunnel")
         AutomationSignalId.ROAD_SETTLEMENT -> ruEn("Дорога: населённый пункт", "Road: settlement")
+        AutomationSignalId.ELM327_METRIC -> ruEn("ELM327: метрика OBD/UDS", "ELM327: OBD/UDS metric")
     }
 }

@@ -44,7 +44,7 @@ catalog/signals/invoke/run, ручной токен, `voiceAliasesRu`, клие�
 
 | Клиент | Типичный доступ |
 |--------|-----------------|
-| TBox MQTT / VAD Voice / Dashing Club Launcher на том же ГУ | `http://127.0.0.1:<port>` + токен/порт через локальный провайдер `content://vad.dashing.tbox.localaccess` |
+| TBox MQTT / VAD Voice / Камеры ГУ / Dashing Club Launcher на том же ГУ | `http://127.0.0.1:<port>` + токен/порт через локальный провайдер `content://vad.dashing.tbox.localaccess` |
 | Веб-панель / внешний клиент в LAN | `http://<ip_гу>:<port>` в той же Wi‑Fi / hotspot |
 
 Типичный голосовой цикл (без подписки на поток):
@@ -149,6 +149,7 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
    - Разрешены только известные пакеты из `ExternalApiLocalClients`:
      - `vad.dashing.mqtt` → имя `"TBox MQTT"`, `clientId = "local:vad.dashing.mqtt"`;
      - `vad.dashing.voice` → имя `"VAD Voice"`, `clientId = "local:vad.dashing.voice"`;
+     - `vad.dashing.camd` → имя `"Камеры ГУ"`, `clientId = "local:vad.dashing.camd"`;
      - `ras.dashing.tbox.launcher` → имя `"Dashing Club Launcher"`, `clientId = "local:ras.dashing.tbox.launcher"`.
    - Для пакета вычисляется SHA-256 сертификата подписи APK (`PackageManager.GET_SIGNING_CERTIFICATES` → `certSha256`, lowercase hex без двоеточий). Сертификат в `ExternalApiLocalClients` не прошивается: при первом «Разрешить» Monitor запоминает digest вызвавшего APK. Эталонный digest релизной подписи DCL (`launcher-ru-release.apk`, apksigner): `c78bcd6ff57fa4ea119cae592e145c0ec6b8bc2222b36ec7320972a40544a512` (ранее фигурировал `55c85c…` от другого артефакта/ключа — в allowlist не используется).
 2. **Однократное подтверждение пользователем (`getAccess`, `interactive = true`):**
@@ -242,7 +243,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   телеметрия и команды недоступны.
 - Локальный провайдер (`content://vad.dashing.tbox.localaccess`) проверяет вызывающий пакет через
   `Binder.getCallingUid()`, разрешает только пакеты из `ExternalApiLocalClients`
-  (`vad.dashing.mqtt`, `vad.dashing.voice`, `ras.dashing.tbox.launcher`), требует
+  (`vad.dashing.mqtt`, `vad.dashing.voice`, `vad.dashing.camd`, `ras.dashing.tbox.launcher`), требует
   однократного подтверждения пользователем на ГУ и фиксирует SHA-256 сертификата подписи (`certSha256`).
 - Лимиты HTTP-сервера (`ExternalApiConstants` / `ExternalApiHttpServer`): пул до `8` параллельных
   клиентов (`MAX_CONCURRENT_CLIENTS = 8`), сокет-таймаут `30 с`, стартовая строка до `8 КБ`
@@ -278,7 +279,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 16,
+  "catalogVersion": 22,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -336,7 +337,22 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **15** — отдельные окна камер `camd_window_8` / `9` / `4` / `5` /
+- `catalogVersion` (сейчас **22** — builtin `screensaver_show` / `screensaver_hide`
+  (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»);
+  **21** — ELM327 metric / OBD catalog bump;
+  **20** — DCL UI: `dcl_overlay_open`,
+  `dcl_left_package` / `dcl_right_package` / `dcl_foreground_package`
+  (`app`, снимок лаунчера; у `dcl_overlay_open` нет ключа → значения нет);
+  Monitor **1.2.10** публикует каталог **20** одной APK (прыжок **17→20** для клиентов, если пропускали mid-day сборки);
+  **19** — предыдущий запуск службы
+  `minutes_since_previous_background_service_start` /
+  `previous_background_service_start_epoch_s` (`app`, опрос 5 с; минуты — elapsed на same-boot
+  по `BOOT_COUNT` / kernel `boot_id` / wall−elapsed, иначе wall-clock; epoch — wall-clock);
+  **18** — аптайм `background_service_uptime_s` /
+  `android_uptime_s` (целые секунды, `app`, опрос 1 с);
+  **17** — запись атмосферной подсветки `atmo_light_*` и шкалы
+  сигналов как у ГУ CFG 26/27/28; **16** — dual-source климат/ручник/подсветка/`door_open`;
+  **15** — отдельные окна камер `camd_window_8` / `9` / `4` / `5` /
   `0` / `1` / `3` (`on`, если этот id есть в STATUS `windows=`);
   **14** — загрузка ГУ `cpu_usage_percent` / `free_ram_percent` /
   `data_fill_percent` (опрос 4 с), действия `nav_home` / `nav_back` (класс `confirm`, тот же
@@ -519,6 +535,9 @@ UI правил и HTTP API получали их одновременно. Су
 | Свет / кузов | `hazard`, `drl`, `high_beam`, `rain_detected`, `wiper_sts` | аварийка, ДХО, дальний свет, датчик дождя, режим дворников, `head_unit` | **в каталоге** |
 | ГУ | `hu_soc_temperature`, `hu_cpu_temperature`, `hu_gpu_temperature` | температуры SoC/CPU/GPU головного устройства, °C, `app`; на Android 10 CPU и GPU значения нет | **в каталоге** (`catalogVersion` **13**) |
 | ГУ | `cpu_usage_percent`, `free_ram_percent`, `data_fill_percent` | загрузка CPU (два снимка `/proc/stat` внутри замера, разовый запрос получает число), свободная RAM и заполнение `/data`, %, `app`; нечитаемый источник — значения нет; дальше опрос 4 с | **в каталоге** (`catalogVersion` **14**) |
+| ГУ | `background_service_uptime_s`, `android_uptime_s` | аптайм фоновой службы (с успешного Running / pipeline ready) и Android (`SystemClock.elapsedRealtime`), целые секунды, `app`; пока служба не запущена — у первого значения нет; опрос 1 с | **в каталоге** (`catalogVersion` **18**) |
+| ГУ | `minutes_since_previous_background_service_start`, `previous_background_service_start_epoch_s` | возраст предыдущего успешного Running службы (якорь — старт до первого Ready в процессе; целые минуты: same-boot `elapsedRealtime`, иначе wall-clock) и его Unix epoch (с), `app`; до первого сохранённого старта — значения нет; опрос 5 с | **в каталоге** (`catalogVersion` **19**) |
+| DCL | `dcl_overlay_open`, `dcl_left_package`, `dcl_right_package`, `dcl_foreground_package` | оверлей настроек on/off (нет ключа `overlayOpen` у старого DCL / нет снимка — значения нет, не «off»); пакеты left/right split и foreground из снимка DCL (не UsageStats); пустой пакет / нет снимка — значения нет; `app` | **в каталоге** (`catalogVersion` **20**; Monitor **1.2.10** / `versionCode` 10040 — один Disk-блок с прыжком каталога **17→20**, MQTT/API клиенты обновляют каталог после установки) |
 | Камеры | `camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` | служба слушает, удержание AVM, `running`/`stopped`, список окон (`none` или `4,8`; условие — вхождение id) и `on`/`off` на каждый вход 8/9/4/5/0/1/3; опрос STATUS 5 с, службу не будит | **в каталоге** (`catalogVersion` **15**) |
 
 **Обогащение гео/модема** (отдельные id, `catalogVersion` **5**, read-only): см. таблицу в §7.4
@@ -552,7 +571,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
 | `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
-| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
+| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
 | `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop` | только если в Monitor включён тумблер опасных команд |
 
 Точная разметка `safety` по каждому builtin/can_command — в `ExternalApiActionSafety.kt` + поле `safety` в `/v1/catalog`.
@@ -619,7 +638,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 | 5 | Pairing + token store + revoke **в разделе API** | Чужой без pairing не читает сигналы | **сделано** (код) |
 | 5a | Ручная генерация токена в UI | Телефон/Tasker без pair/request | **сделано** |
 | 5b | Пользовательская инструкция | `docs/EXTERNAL_API_USER_GUIDE_RU.md` | **сделано** |
-| 5c | Локальный провайдер `content://vad.dashing.tbox.localaccess` | Автоподключение `:mqtt`, `:voice` и DCL (`ras.dashing.tbox.launcher`) на ГУ с 1 окном подтверждения и автообновлением токена/порта | **сделано** |
+| 5c | Локальный провайдер `content://vad.dashing.tbox.localaccess` | Автоподключение `:mqtt`, `:voice`, `:camd` и DCL (`ras.dashing.tbox.launcher`) на ГУ с 1 окном подтверждения и автообновлением токена/порта | **сделано** |
 | 6 | `GET /catalog`, `GET /signals` | Snapshot совпадает с каталогом автоматизаций | **сделано** (код) |
 | 7 | `POST /actions/invoke` → validator + executor; тумблер dangerous в разделе API | Safe-команды работают; dangerous закрыты | **сделано** (код) |
 | 8 | `GET /automations`, `POST .../run` → `requestRunNow` | Паритет с кнопкой UI | **сделано** (код) |

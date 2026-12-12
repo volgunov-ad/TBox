@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.Locale
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
+import vad.dashing.tbox.esp.isEspBleRelayLegacyPickerAlias
 import vad.dashing.tbox.ui.theme.DARK_THEME_ON_SURFACE_COLOR_INT
 import vad.dashing.tbox.ui.theme.LIGHT_THEME_ON_SURFACE_COLOR_INT
 import vad.dashing.tbox.utils.GEARBOX_MODE_CURRENT_GEAR_DATA_KEY
@@ -568,6 +570,7 @@ object WidgetsRepository {
         APP_LIST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_app_list_widget),
         ANDROID_NAV_BACK_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_back_widget),
         ANDROID_NAV_HOME_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_home_widget),
+        SCREENSAVER_WIDGET_DATA_KEY to DataTitle(R.string.data_title_screensaver_widget),
         HTTP_REQUEST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_http_request_widget),
         PHONE_DIAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_phone_dial_widget),
         AUTOMATION_TRIGGER_WIDGET_DATA_KEY to DataTitle(
@@ -586,8 +589,9 @@ object WidgetsRepository {
         "espGpioIn3" to DataTitle(R.string.data_title_esp_gpio_in_3),
         "espRelay0" to DataTitle(R.string.data_title_esp_relay_0),
         "espRelay1" to DataTitle(R.string.data_title_esp_relay_1),
-        "espBleRelay0" to DataTitle(R.string.data_title_esp_ble_relay_0),
-        "espBleRelay1" to DataTitle(R.string.data_title_esp_ble_relay_1),
+        ESP_BLE_RELAY_WIDGET_DATA_KEY to DataTitle(R.string.data_title_esp_ble_relay),
+        "espBleRelay0" to DataTitle(R.string.data_title_esp_ble_relay),
+        "espBleRelay1" to DataTitle(R.string.data_title_esp_ble_relay),
         EXTERNAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_external_app_widget),
         HIDE_FLOATING_PANELS_WIDGET_DATA_KEY to DataTitle(R.string.data_title_hide_floating_panels_widget),
         TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY to DataTitle(
@@ -1009,6 +1013,10 @@ object WidgetsRepository {
             R.string.widget_desc_android_nav_home,
             R.string.widget_actions_android_nav_home,
         ),
+        SCREENSAVER_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_screensaver,
+            R.string.widget_actions_screensaver,
+        ),
         HTTP_REQUEST_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_http_request,
             R.string.widget_actions_http_request,
@@ -1049,6 +1057,7 @@ object WidgetsRepository {
         "espGpioIn3" to WidgetDescription(R.string.widget_desc_esp_gpio),
         "espRelay0" to WidgetDescription(R.string.widget_desc_esp_relay),
         "espRelay1" to WidgetDescription(R.string.widget_desc_esp_relay),
+        ESP_BLE_RELAY_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_esp_ble_relay),
         "espBleRelay0" to WidgetDescription(R.string.widget_desc_esp_ble_relay),
         "espBleRelay1" to WidgetDescription(R.string.widget_desc_esp_ble_relay),
         EXTERNAL_WIDGET_DATA_KEY to WidgetDescription(
@@ -1099,6 +1108,7 @@ object WidgetsRepository {
     ): List<String> {
         val keys = dataKeyTitlesWidgets.keys.toList()
             .filterNot { isSpeedLimiterHiddenFromWidgetPicker(it) }
+            .filterNot { isEspBleRelayLegacyPickerAlias(it) }
             .filterNot { isClimateWidgetHiddenFromPicker(it, climateType) }
             .filterNot { isCruiseWidgetHiddenFromPicker(it, cruiseType) }
         if (!noTboxConnect) return keys
@@ -1205,6 +1215,7 @@ object WidgetsRepository {
             APP_LIST_WIDGET_DATA_KEY,
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
+            SCREENSAVER_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,
             MUSIC_WIDGET_DATA_KEY,
             MUSIC_COVER_WIDGET_DATA_KEY,
@@ -1264,6 +1275,7 @@ object WidgetsRepository {
             APP_LIST_WIDGET_DATA_KEY,
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
+            SCREENSAVER_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
@@ -1355,44 +1367,48 @@ object WidgetsRepository {
     fun supportsDateTimeFormat(dataKey: String): Boolean = isDateTimeWidgetDataKey(dataKey)
 
     /**
-     * Former HU-only climate/EPB tiles that gained a TBox decode path.
-     * JSON without `useMbCanVhal` and first select in the editor keep HU (`true`)
-     * so existing dashboards do not silently switch display to TBox.
+     * Former HU-only tiles that still offer a TBox vs HU display choice
+     * (EPB park lamp). Climate keys from 1.2.7 dual-source are HU-forced —
+     * see [HU_FORCED_CLIMATE_WIDGET_DATA_KEYS].
      */
     private val legacyHuDualSourceWidgetDataKeys: Set<String> = setOf(
         EPB_PARK_LAMP_WIDGET_DATA_KEY,
-        "hvacAcWidget",
-        "hvacAirRecirculationWidget",
-        "rearWindowMirrorsDefrostWidget",
-        HVAC_SYNC_WIDGET_DATA_KEY,
-        HVAC_FAN_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_FAN_WIDGET_VERTICAL_DATA_KEY,
-        HVAC_TEMP_LEFT_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_TEMP_LEFT_WIDGET_VERTICAL_DATA_KEY,
-        HVAC_TEMP_RIGHT_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_TEMP_RIGHT_WIDGET_VERTICAL_DATA_KEY,
-        HVAC_BLOW_MODE_CYCLE_WIDGET_DATA_KEY,
-        HVAC_BLOW_MODE_PANEL_WIDGET_HORIZONTAL_DATA_KEY,
-        HVAC_BLOW_MODE_PANEL_WIDGET_VERTICAL_DATA_KEY,
     )
 
-    /** True when absent `useMbCanVhal` in saved JSON should load as HU (`true`). */
+    /** Climate tiles always use HU; Behavior toggle is not offered. */
+    fun forcesHuCanSource(dataKey: String): Boolean =
+        isHuForcedClimateWidgetDataKey(dataKey)
+
+    /**
+     * True when absent `useMbCanVhal` in saved JSON should load as HU (`true`).
+     * Includes climate keys so pre-1.2.7 dashboards stay on the head unit.
+     */
     fun defaultsUseMbCanVhalWhenKeyAbsent(dataKey: String): Boolean =
-        dataKey in legacyHuDualSourceWidgetDataKeys
+        dataKey in legacyHuDualSourceWidgetDataKeys || forcesHuCanSource(dataKey)
 
     /**
      * When the editor switches onto this key from one that did not support the flag,
-     * prefer HU so interactive climate/EPB tiles keep writing/reading the head unit
-     * until the user opts into TBox.
+     * prefer HU (EPB dual-source default).
      */
     fun preferHuSourceByDefault(dataKey: String): Boolean =
-        dataKey in legacyHuDualSourceWidgetDataKeys
+        dataKey in legacyHuDualSourceWidgetDataKeys || forcesHuCanSource(dataKey)
+
+    /**
+     * Effective `useMbCanVhal` for load/save/editor: climate keys always HU even when
+     * saved JSON still has `useMbCanVhal=false` from 1.2.7 dual-source.
+     */
+    fun resolveUseMbCanVhal(dataKey: String, storedOrUi: Boolean): Boolean {
+        if (forcesHuCanSource(dataKey)) return true
+        return supportsUseMbCanVhal(dataKey) && storedOrUi
+    }
 
     /**
      * Widget types where [FloatingDashboardWidgetConfig.useMbCanVhal] is available in widget settings.
+     * Climate tiles are excluded (always HU).
      */
     fun supportsUseMbCanVhal(dataKey: String): Boolean {
         if (dataKey.isBlank()) return false
+        if (forcesHuCanSource(dataKey)) return false
         return dataKey in setOf(
             ENGINE_RPM_WIDGET_DATA_KEY,
             ENGINE_TEMPERATURE_WIDGET_DATA_KEY,

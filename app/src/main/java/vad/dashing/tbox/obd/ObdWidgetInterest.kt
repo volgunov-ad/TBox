@@ -4,12 +4,12 @@ import vad.dashing.tbox.FloatingDashboardWidgetConfig
 import vad.dashing.tbox.isObdMetricWidgetDataKey
 
 /**
- * Collect Mode 01 / ATRV PID ids currently shown on a dashboard surface.
+ * Collect ELM metric ids (Mode 01 / ATRV / Jetour UDS) shown on a dashboard surface.
  */
 fun collectObdPidIdsFromConfigs(configs: List<FloatingDashboardWidgetConfig>): Set<String> =
     configs.asSequence()
         .filter { isObdMetricWidgetDataKey(it.dataKey) }
-        .map { ObdPid.normalizeId(it.obdPidId) }
+        .map { ElmMetricCatalog.normalizeId(it.obdPidId) }
         .toSet()
 
 fun publishObdInterest(sourceId: String, configs: List<FloatingDashboardWidgetConfig>) {

@@ -53,6 +53,8 @@ object ExternalApiActionSafetyRules {
         AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC,
         AutomationBuiltinActionType.NAV_HOME,
         AutomationBuiltinActionType.NAV_BACK,
+        AutomationBuiltinActionType.SCREENSAVER_SHOW,
+        AutomationBuiltinActionType.SCREENSAVER_HIDE,
         -> ExternalApiActionSafety.CONFIRM
 
         else -> ExternalApiActionSafety.SAFE

@@ -28,8 +28,8 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /**
- * Owns ELM327 Bluetooth lifecycle, Mode 01 polling for interested PIDs,
- * and on-demand Mode 02 / 03 / 04 / 07 / 09 / 0A requests.
+ * Owns ELM327 Bluetooth lifecycle, Mode 01 + selective Jetour UDS polling for
+ * interested metric ids, and on-demand Mode 02 / 03 / 04 / 07 / 09 / 0A requests.
  */
 class Elm327Manager(
     private val context: Context,
@@ -49,8 +49,9 @@ class Elm327Manager(
         private const val RAW_AT_TIMEOUT_MS = 4_000L
         private const val RAW_OBD_TIMEOUT_MS = 10_000L
 
-        /** Full UDS payload: `62 DE AD` header + 38 config bytes. */
-        private const val MCU_CONFIG_PAYLOAD_BYTES = 41
+        /** Full UDS payload: `62 D0 09` header + 32 SoftwareConfiguration bytes. */
+        private const val MCU_CONFIG_DATA_BYTES = 32
+        private const val MCU_CONFIG_PAYLOAD_BYTES = 3 + MCU_CONFIG_DATA_BYTES
     }
 
     /** Transact timed out / got no prompt repeatedly — the RFCOMM link is silently dead. */
@@ -133,6 +134,7 @@ class Elm327Manager(
         running = true
         ObdRepository.setLastError(null)
         ObdRepository.setStatus("starting")
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
         loopJob = scope.launch(Dispatchers.IO + ElmLoopGen(generation)) {
             runLoop(generation)
         }
@@ -175,7 +177,8 @@ class Elm327Manager(
     }
 
     fun setInterestedPids(pidIds: Set<String>) {
-        interestedPidIds.set(pidIds.map { ObdPid.normalizeId(it) }.toSet())
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
+        interestedPidIds.set(pidIds.map { ElmMetricCatalog.normalizeId(it) }.toSet())
     }
 
     fun requestStoredDtcs() {
@@ -255,17 +258,17 @@ class Elm327Manager(
     }
 
     /**
-     * Full read of the MCU software configuration (UDS `22 DE AD` on the
-     * functional address). Mirrors the proven manual sequence: configure the
-     * clone ELM flow control first (`ATFC SH 74A` / `ATFC SD 300000` /
-     * `ATFC SM 1` — the clone ships in `ATFC SM 0` and never sends flow
-     * control, so ISO-TP multiframes are cut off after the first frame
-     * regardless of the request header), physically open the diagnostic
-     * session on the tester ID pair (`ATSH 74A` → `ATCRA 75A` → `10 03`),
-     * switch to the functional `ATSH 7DF` and run the functional `22 DE AD`
-     * read. Tight chain without UI-paced gaps: the MCU S3 session times out
-     * in ~5 s. Assembles the ISO-TP multiframe (`62 DE AD` + 38 bytes) and
-     * stores the result.
+     * Full read of the MCU SoftwareConfiguration (UDS `22 D0 09`). Mirrors the
+     * proven manual sequence: configure the clone ELM flow control first
+     * (`ATFC SH 74A` / `ATFC SD 300000` / `ATFC SM 1` — the clone ships in
+     * `ATFC SM 0` and never sends flow control, so ISO-TP multiframes are cut
+     * off after the first frame), open the diagnostic session on the physical
+     * tester ID (`ATSH 74A` → `ATCRA 75A` → `10 03`) and keep `ATSH 74A` for
+     * `22 D0 09`. A live button dump that switched to functional `ATSH 7DF`
+     * before the read got UDS `7F 22 22` (conditionsNotCorrect); the earlier
+     * positive first-frame dump stayed physical (`22 DE AD` → `7F 22 31`).
+     * Tight chain without UI-paced gaps: MCU S3 ~5 s. Assembles the ISO-TP
+     * multiframe (`62 D0 09` + 32 bytes). (`22 DE AD` is MCU_Error_Record_1.)
      */
     fun requestMcuConfig() {
         if (!ObdRepository.connected.value) {
@@ -599,7 +602,11 @@ class Elm327Manager(
             if (interestedPidIds.get().isEmpty()) noDataStreak = 0
             return
         }
-        for (id in ids) {
+        runCatching { ElmMetricCatalog.ensureLoaded(context) }
+        val metrics = ids.mapNotNull { ElmMetricCatalog.fromId(it) }
+        val mode01 = metrics.filterIsInstance<ElmMetric.Mode01>()
+        val uds = metrics.filterIsInstance<ElmMetric.JetourUds>()
+        for (metric in mode01) {
             if (!running || hasHighPriorityRequest()) {
                 return
             }
@@ -607,7 +614,7 @@ class Elm327Manager(
                 noDataStreak = 0
                 return
             }
-            val pid = ObdPid.fromId(id) ?: continue
+            val pid = metric.pid
             withContext(Dispatchers.IO) {
                 when (pid) {
                     ObdPid.ADAPTER_VOLTAGE -> {
@@ -641,7 +648,125 @@ class Elm327Manager(
             }
             delay(BETWEEN_PIDS_MS)
         }
+        if (uds.isNotEmpty()) {
+            pollJetourUds(sess, uds.map { it.pid })
+            if (running && coroutineContext.isActive) {
+                restoreObdAdapterDefaults(sess)
+            }
+        }
     }
+
+    /**
+     * Selective Jetour UDS reads for widget/automation interest. Groups by HDR,
+     * applies BCM once per group, then ACM / [restoreObdAdapterDefaults] after.
+     */
+    private suspend fun pollJetourUds(
+        sess: Elm327BluetoothSession,
+        pids: List<JetourUdsPid>,
+    ) {
+        if (pids.isEmpty()) return
+        val byHdr = pids.groupBy { it.hdr }
+        withContext(Dispatchers.IO) {
+            val sp6 = timedTransact(sess, "ATSP6", timeoutMs = RAW_AT_TIMEOUT_MS)
+            if (Elm327Protocol.isElmError(sp6)) return@withContext
+        }
+        for ((hdr, group) in byHdr) {
+            if (!running || hasHighPriorityRequest()) return
+            val sample = group.first()
+            val resp = jetourResponseId(sample)
+            suspend fun atOk(cmd: String): Boolean {
+                val raw = timedTransact(sess, cmd, timeoutMs = RAW_AT_TIMEOUT_MS)
+                return !Elm327Protocol.isElmError(raw)
+            }
+            if (!atOk("ATSH $hdr")) continue
+            if (!atOk("ATCRA $resp")) continue
+            for (step in sample.bcmSteps()) {
+                if (step.equals("1001", ignoreCase = true) ||
+                    step.equals("10 01", ignoreCase = true)
+                ) {
+                    timedTransact(sess, "10 01", timeoutMs = RAW_OBD_TIMEOUT_MS)
+                } else if (step.startsWith("AT", ignoreCase = true)) {
+                    // Catalog uses ATFCSH720 / ATFCSD300000 / ATFCSM1 compact forms.
+                    timedTransact(sess, normalizeAtCommand(step), timeoutMs = RAW_AT_TIMEOUT_MS)
+                } else {
+                    timedTransact(sess, step, timeoutMs = RAW_OBD_TIMEOUT_MS)
+                }
+            }
+            for (pid in group) {
+                if (!running || hasHighPriorityRequest()) return
+                if (pid.id !in interestedPidIds.get()) continue
+                val req = spacedHex(pid.udsRequestHex())
+                val raw = timedTransact(sess, req, timeoutMs = RAW_OBD_TIMEOUT_MS)
+                val joined = Elm327Protocol.normalizeResponse(raw)
+                val nrc = Elm327Protocol.formatUdsNegativeResponseCode(joined)
+                val payload = if (nrc == null) {
+                    Elm327Protocol.parseIsoTpMultiframe(raw)
+                } else {
+                    null
+                }
+                // Positive RDBI: 62 + DID(2) + data…
+                val didHi = pid.cmd.substring(2, 4).toIntOrNull(16)
+                val didLo = pid.cmd.substring(4, 6).toIntOrNull(16)
+                val data = if (
+                    payload != null &&
+                    payload.size >= 3 &&
+                    payload[0] == 0x62 &&
+                    didHi != null &&
+                    didLo != null &&
+                    payload[1] == didHi &&
+                    payload[2] == didLo
+                ) {
+                    payload.drop(3)
+                } else {
+                    null
+                }
+                val value = data?.let { JetourUdsPidCodec.decodeValue(pid, it) }
+                if (value != null) {
+                    ObdRepository.putValue(pid.id, value)
+                }
+                noDataStreak = ObdPollBackoff.nextStreak(
+                    noDataStreak,
+                    noDataOrUnable = value == null && ObdPollBackoff.isNoDataOrUnable(raw),
+                    goodData = value != null,
+                )
+                delay(BETWEEN_PIDS_MS)
+            }
+            for (step in sample.acmSteps()) {
+                timedTransact(sess, normalizeAtCommand(step), timeoutMs = RAW_AT_TIMEOUT_MS)
+            }
+        }
+    }
+
+    private fun jetourResponseId(pid: JetourUdsPid): String {
+        val cra = pid.bcmSteps().firstOrNull {
+            it.startsWith("ATCRA", ignoreCase = true)
+        }?.removePrefix("ATCRA")?.removePrefix("atcra")?.trim()?.uppercase()
+        if (!cra.isNullOrEmpty()) return cra
+        val hdr = pid.hdr.toIntOrNull(16) ?: return pid.hdr
+        val delta = when (pid.hdr) {
+            "7E0", "7E1" -> 0x08
+            else -> 0x10
+        }
+        return "%03X".format(hdr + delta)
+    }
+
+    private fun normalizeAtCommand(cmd: String): String {
+        val u = cmd.trim().uppercase()
+        return when {
+            u.startsWith("ATFCSH") -> "ATFC SH " + u.removePrefix("ATFCSH")
+            u.startsWith("ATFCSD") -> "ATFC SD " + u.removePrefix("ATFCSD")
+            u.startsWith("ATFCSM") -> "ATFC SM " + u.removePrefix("ATFCSM")
+            u.startsWith("ATCRA") && u.length > 5 && u[5] != ' ' ->
+                "ATCRA " + u.removePrefix("ATCRA")
+            u.startsWith("ATSH") && u.length > 4 && u[4] != ' ' ->
+                "ATSH " + u.removePrefix("ATSH")
+            else -> cmd.trim()
+        }
+    }
+
+    private fun spacedHex(compact: String): String =
+        compact.chunked(2).joinToString(" ")
+
 
     /**
      * [ObdPollBackoff.BACKOFF_MS] in [ObdPollBackoff.LOOP_IDLE_MS] slices.
@@ -994,20 +1119,18 @@ class Elm327Manager(
     }
 
     /**
-     * MCU software configuration read: configure the clone ELM ISO-TP flow
+     * MCU SoftwareConfiguration read: configure the clone ELM ISO-TP flow
      * control (`ATFC SH 74A` — FC frames from the physical tester ID; `ATFC SD
      * 300000` — BS 0 / ST 0; `ATFC SM 1` — auto-FC on First Frame; the clone
      * ships in SM 0 and never sends FC, so multiframe answers are cut off
-     * after the first frame regardless of the request header), then open the
-     * UDS session physically (`ATSP6` → `ATSH 74A` → `ATCRA 75A` → `10 03`),
-     * switch to the functional `ATSH 7DF` and send `22 DE AD` (S3 timeout ~5 s
-     * forbids UI-paced gaps), ISO-TP multiframe assembly, per-line raw log into
-     * the terminal. `ATSP6` is required: the app init leaves `ATSP0` (auto
-     * search) and the clone ELM answers UNABLE TO CONNECT on the quiet bus
-     * without the explicit protocol. UDS payload: `62 DE AD` + 38 bytes;
-     * anything shorter is a truncated transfer, not a success.
-     * Every exit, including errors, restores OBD defaults (`ATCRA`, `ATFC SM 0`,
-     * `ATSH 7DF`, `ATSP0`) so Mode 01/09 polling is not left on the MCU filter.
+     * after the first frame), open the UDS session physically
+     * (`ATSP6` → `ATSH 74A` → `ATCRA 75A` → `10 03`) and keep `ATSH 74A` for
+     * `22 D0 09`. Live dumps: physical read returns `023 0:62D009…`; switching
+     * to functional `ATSH 7DF` before the DID got `7F 22 22`. S3 ~5 s forbids
+     * UI-paced gaps. UDS payload `62 D0 09` + 32 bytes; shorter = truncated.
+     * `ATSP6` is required (init leaves `ATSP0`). Every exit restores OBD
+     * defaults (`ATAR`, `ATFC SM 0`, `ATSH 7DF`, `ATSP0`) — bare `ATCRA` is
+     * `?` on this clone and left the 75A filter stuck.
      */
     private suspend fun runReadMcuConfig(sess: Elm327BluetoothSession) {
         ObdRepository.setMcuConfigReading(true)
@@ -1050,25 +1173,24 @@ class Elm327Manager(
                     return
                 }
             }
-            // Functional read: the MCU replies on 75A regardless of the request
-            // header, but flow control must come from the physical tester ID.
-            val switchHeader = withContext(Dispatchers.IO) {
-                timedTransact(sess, "ATSH 7DF", timeoutMs = RAW_AT_TIMEOUT_MS)
-            }
-            ObdRepository.appendRawLog("> ATSH 7DF")
-            ObdRepository.appendRawLog(Elm327Protocol.normalizeResponse(switchHeader).ifBlank { "(no response)" })
+            // Stay on physical ATSH 74A (set in setup). Functional 7DF → NRC 0x22.
             val rawLines = withContext(Dispatchers.IO) {
-                sess.transactLines("22 DE AD", timeoutMs = RAW_OBD_TIMEOUT_MS)
+                sess.transactLines("22 D0 09", timeoutMs = RAW_OBD_TIMEOUT_MS)
             }
-            ObdRepository.appendRawLog("> 22 DE AD")
+            ObdRepository.appendRawLog("> 22 D0 09")
             for (line in rawLines) ObdRepository.appendRawLog(line)
             val joined = rawLines.joinToString("\n")
             if (Elm327Protocol.isElmError(joined)) {
                 ObdRepository.setMcuConfigError("read_failed")
                 return
             }
+            val nrc = Elm327Protocol.formatUdsNegativeResponseCode(joined)
+            if (nrc != null) {
+                ObdRepository.setMcuConfigError(nrc)
+                return
+            }
             val payload = Elm327Protocol.parseIsoTpMultiframe(joined)
-            if (payload == null || payload.size < 3 || payload[0] != 0x62 || payload[1] != 0xDE || payload[2] != 0xAD) {
+            if (payload == null || payload.size < 3 || payload[0] != 0x62 || payload[1] != 0xD0 || payload[2] != 0x09) {
                 ObdRepository.setMcuConfigError("unexpected_response")
                 return
             }
@@ -1077,7 +1199,7 @@ class Elm327Manager(
                 ObdRepository.setMcuConfigError("truncated_response")
                 return
             }
-            val configBytes = payload.drop(3)
+            val configBytes = payload.drop(3).take(MCU_CONFIG_DATA_BYTES)
             ObdRepository.setMcuConfigSuccess(configBytes.map { it.toByte() }.toByteArray())
         } catch (e: CancellationException) {
             throw e
@@ -1096,7 +1218,8 @@ class Elm327Manager(
 
     /** Clear the MCU receive filter and flow-control header left by [runReadMcuConfig]. */
     private suspend fun restoreObdAdapterDefaults(sess: Elm327BluetoothSession) {
-        val steps = listOf("ATCRA", "ATFC SM 0", "ATSH 7DF", "ATSP0")
+        // ATAR: this clone rejects bare ATCRA with `?` and leaves CRA 75A stuck.
+        val steps = listOf("ATAR", "ATFC SM 0", "ATSH 7DF", "ATSP0")
         for (cmd in steps) {
             if (!running) return
             val raw = withContext(Dispatchers.IO) {
@@ -1297,7 +1420,8 @@ internal fun sourcesAfterUpdate(
     if (pidIds.isEmpty()) {
         next.remove(sourceId)
     } else {
-        next[sourceId] = pidIds.map { ObdPid.normalizeId(it) }.toSet()
+        // Preserve Jetour UDS ids (`uds:…`); ObdPid.normalizeId maps unknowns to rpm.
+        next[sourceId] = pidIds.map { ElmMetricCatalog.normalizeId(it) }.toSet()
     }
     return next
 }

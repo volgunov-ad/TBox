@@ -106,6 +106,21 @@ object Elm327Protocol {
             .trim()
 
     /**
+     * Compact UDS negative response `7FSIDNRC` (e.g. `7F2222`) when [raw] carries
+     * one, else null. Accepts spaced/`0:`-prefixed clone forms. Callers can pass
+     * the string straight to UI error mapping (`7F..22` → conditions not correct).
+     */
+    fun formatUdsNegativeResponseCode(raw: String): String? {
+        val compact = raw.uppercase()
+            .replace(Regex("""[^0-9A-F]"""), "")
+        // Prefer SID 0x22 (RDBI) when several 7F blobs appear; otherwise first hit.
+        val matches = Regex("""7F([0-9A-F]{2})([0-9A-F]{2})""").findAll(compact).toList()
+        if (matches.isEmpty()) return null
+        val preferred = matches.firstOrNull { it.groupValues[1] == "22" } ?: matches.first()
+        return "7F" + preferred.groupValues[1] + preferred.groupValues[2]
+    }
+
+    /**
      * OBD payload bytes with ELM CAN framing removed.
      *
      * Drops a standalone length-marker line (`014`, `00A`) after using it to
@@ -245,9 +260,15 @@ object Elm327Protocol {
         for (line in lines) {
             // Standalone total-length marker (`026` = 38 bytes) some clones print.
             if (Regex("^\\d{3}$").matches(line)) continue
+            // Some clones glue the length marker onto the first indexed line:
+            // `023 0:62D009FFFFFFF` (live D0 09 dump). Peel the marker and keep
+            // the indexed payload — otherwise the ATH1 branch misreads `023` as
+            // a CAN ID and drops the line → unexpected_response.
+            val gluedMarker = Regex("^([0-9A-F]{3})\\s+([0-9A-F]:.+)$").find(line)
+            val effectiveLine = if (gluedMarker != null) gluedMarker.groupValues[2] else line
             // `0:62DEAD…` / `1:0000…` — indexed lines without spaces after the
             // index (real clone shape); same payload-only semantics as spaced form.
-            val nospace = Regex("^([0-9A-F]):(.+)$").find(line)
+            val nospace = Regex("^([0-9A-F]):(.+)$").find(effectiveLine)
             if (nospace != null) {
                 val data = nospace.groupValues[2]
                     .replace(" ", "")
@@ -258,7 +279,7 @@ object Elm327Protocol {
                 if (data.isNotEmpty()) lines2 += Line(null, data)
                 continue
             }
-            val tokens = line.split(" ", "\t").filter { it.isNotEmpty() }
+            val tokens = effectiveLine.split(" ", "\t").filter { it.isNotEmpty() }
             if (tokens.isEmpty()) continue
             val first = tokens.first()
             if (first.length == 2 && first.endsWith(":") && first[0] in '0'..'F') {

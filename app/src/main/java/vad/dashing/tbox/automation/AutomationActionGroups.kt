@@ -4,6 +4,7 @@ import vad.dashing.tbox.ruEn
 
 import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
 
 /**
  * User-facing group headers for the merged «Действия» picker (builtin + CAN).
@@ -52,9 +53,12 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.ESP_RELAY_SET -> emptyList()
     AutomationBuiltinActionType.ESP_RELAY_TOGGLE -> listOf("реле", "канал", "эсп")
     AutomationBuiltinActionType.ESP_RELAY_PULSE -> listOf("реле", "канал", "импульс", "эсп")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_SET -> listOf("реле", "ble", "бле", "замкнуть", "эсп")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_TOGGLE -> listOf("реле", "ble", "бле", "эсп")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_PULSE -> listOf("реле", "ble", "бле", "импульс", "эсп")
+    AutomationBuiltinActionType.ESP_BLE_RELAY_SET ->
+        listOf("реле", "ble", "бле", "замкнуть", "эсп", "espBleRelay", "плитка")
+    AutomationBuiltinActionType.ESP_BLE_RELAY_TOGGLE ->
+        listOf("реле", "ble", "бле", "эсп", "espBleRelay", "плитка")
+    AutomationBuiltinActionType.ESP_BLE_RELAY_PULSE ->
+        listOf("реле", "ble", "бле", "импульс", "эсп", "espBleRelay", "плитка")
     AutomationBuiltinActionType.MEDIA_PREVIOUS -> listOf("трек", "музыка", "назад")
     AutomationBuiltinActionType.MEDIA_PLAY_PAUSE -> listOf("трек", "музыка", "пауза", "старт")
     AutomationBuiltinActionType.MEDIA_PLAY -> listOf("трек", "музыка", "старт", "играть")
@@ -127,6 +131,10 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
         listOf("dcl", "умный", "круиз", "acc", "переключить")
     AutomationBuiltinActionType.NAV_HOME -> listOf("домой", "главный", "экран", "home")
     AutomationBuiltinActionType.NAV_BACK -> listOf("назад", "вернуться", "back")
+    AutomationBuiltinActionType.SCREENSAVER_SHOW ->
+        listOf("заставка", "screensaver", "экран отдыха", "показать заставку")
+    AutomationBuiltinActionType.SCREENSAVER_HIDE ->
+        listOf("убрать заставку", "скрыть заставку", "screensaver hide")
 }
 
 fun canActionKeywords(bus: AutomationCanBus, propertyId: Int): List<String> = when (bus) {
@@ -153,6 +161,12 @@ fun canActionKeywords(bus: AutomationCanBus, propertyId: Int): List<String> = wh
         MbCanKnownVehiclePropertyId.ESP_OFF_SWITCH -> listOf("esp", "стабилизация", "занос")
         MbCanKnownVehiclePropertyId.LIGHTCONTROL -> listOf("фары", "свет", "режим", "габариты")
         MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT -> listOf("фонарь", "противотуманный", "свет")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT ->
+            listOf("атмо", "подсветка", "атмосферная", "режим")
+        MbCanOemVehiclePropertyId.BRIGHTNESS ->
+            listOf("атмо", "подсветка", "атмосферная", "яркость")
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR ->
+            listOf("атмо", "подсветка", "атмосферная", "цвет")
         MbCanKnownVehiclePropertyId.DOOR_AUTO_LOCK -> listOf("замки", "двери", "запирание")
         MbCanKnownVehiclePropertyId.DOOR_IGNOFF_UNLOCK ->
             listOf("замки", "двери", "отпирание", "зажигание")
@@ -370,6 +384,8 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.TOGGLE_FLOATING_PANELS_ENABLED,
     AutomationBuiltinActionType.NAV_HOME,
     AutomationBuiltinActionType.NAV_BACK,
+    AutomationBuiltinActionType.SCREENSAVER_SHOW,
+    AutomationBuiltinActionType.SCREENSAVER_HIDE,
     -> AutomationActionGroup.SCREEN
 
     AutomationBuiltinActionType.SHOW_TOAST,
@@ -417,6 +433,9 @@ fun canActionGroup(bus: AutomationCanBus, propertyId: Int): AutomationActionGrou
         MbCanKnownVehiclePropertyId.HIGHBEAM_ADJUST,
         MbCanKnownVehiclePropertyId.TURN_FLASH_COUNT,
         MbCanKnownVehiclePropertyId.CHG_WIRELESS_SWITCH,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_BRIGHT,
+        MbCanOemVehiclePropertyId.BRIGHTNESS,
+        MbCanOemVehiclePropertyId.ATMO_LIGHT_COLOR,
         -> AutomationActionGroup.CAN_LIGHTS_LOCKS
 
         MbCanKnownVehiclePropertyId.FRONT_LEFT_SEAT_HEAT_VENT_SWITCH,

@@ -172,10 +172,10 @@ object UdaProtocol {
  *
  * ## Monitor OPEN/CLOSE
  *
- * Historical `ACTION_CLOSE` / `ACTION_OPEN` used opcode **`0x02`** (FRONT_LIGHT in the
- * tbox_bot table, LOCK in our APP and in VP) with `frame[9]=0` / `1`. VP reads the
- * parameter from `frame[1]`, so both intents left as LOCK (`frame[1]=0`); since 1.2.7 they
- * are `buildVpLock(false/true)` — `frame[1]=0` / `1` (`0x183←2` / `0x183←1`).
+ * Historical `ACTION_CLOSE` / `ACTION_OPEN` used opcode **`0x02`**. The parameter byte
+ * EXEC actually compares is **`frame[9]`** (the copy in `FUN_0009dfc6` starts at
+ * `0xfebf6789`). A 1.2.7 build put that byte at `frame[1]`, so `frame[9]` stayed 0 and
+ * every lock/engine press took the `== 0` arm.
  *
  * ## MCU (`TBOX_VP.bin`, RH850F1K)
  *
@@ -186,14 +186,18 @@ object UdaProtocol {
  * (JT `@0x9e008`), CHECK `FUN_0009ec5c`, RESULT `FUN_0009fbde`, state machine
  * `FUN_000a054c`. See docs/TBOX_REMOTE_CONTROL_RU.md.
  *
- * - **LOCK (`0x02`)**: `[1]=1` → DID `0x183←1` (UNLOCK), `[1]=0` → `0x183←2` (LOCK),
- *   then `0x18b←~v`. CHECK waits DID `0xe6`.
- * - **ENGINE (`0x00`)**: `[1]=1` → DID `0x189←1` (ON), else `0x189←2` (OFF). CHECK waits `0x33`.
- * - Gate before EXEC: CAN NM wakeup → voltage → **Remote Mode (DID `0x220` ∈ {1,2})**,
- *   else `CTRL_NOREMOTEMODE` (`0x6f`).
+ * - **LOCK (`0x02`)**: `frame[9]==1` → DID `0x183←1`, `frame[9]==0` → `0x183←2`,
+ *   then `0x18b←~v`. On the car (2026-12-10) value 2 opened the locks, so the
+ *   unlock button sends 0 and the lock button sends 1. CHECK waits DID `0xe6`
+ *   (`== 1` or `== 0` matching the parameter).
+ * - **ENGINE (`0x00`)**: `frame[9]==1` → DID `0x189←1` (ON), else `0x189←2` (OFF).
+ *   CHECK waits DID `0x33` (`== 1` or `== 0`).
+ * - Gate before EXEC, only when keystate is not OFF: DID `0x220` must be 1 or 2,
+ *   else `CTRL_NOREMOTEMODE` (`0x6f`). The image reads `0x220` once (`0x9dbe2`) and
+ *   never writes it; the bits are CAN `0xBF` byte 0 bits 4–5.
  *
- * So LOCK/ENGINE must be sent as raw CRT `0x26` with **VP types** (`0x02`/`0x00`)
- * and the param at `frame[1]` — APP's `0x14`/`0x20` never reach the MCU.
+ * LOCK/ENGINE from the HU are raw CRT `0x26` with VP types `0x02`/`0x00` and the
+ * parameter at `frame[9]`. APP types `0x14`/`0x20` never reach the MCU.
  */
 object CrtVctrlProtocol {
     const val CRT_CMD_VCTRL: Byte = 0x26
@@ -202,8 +206,11 @@ object CrtVctrlProtocol {
     /** Primary parameter byte used by many simple cmds (FRONT_LIGHT, WINDOWS, POWER_ON_OFF, …). */
     const val OFF_PARAM0 = 9
 
-    /** VP-side parameter byte: EXEC reads the frame with offset 1 (`local_34[0]` = frame `[1]`). */
-    const val VP_OFF_PARAM0 = 1
+    /**
+     * Byte EXEC compares (`FUN_0009dfc6` copies the frame from `0xfebf6789`, which is
+     * byte 9, into the local the switch arms read).
+     */
+    const val VP_OFF_PARAM0 = 9
 
     // --- RemoteControlCmdType (frame[0]) ---
     const val WINDOWS = 0x00
@@ -430,20 +437,20 @@ object CrtVctrlProtocol {
             it[OFF_PARAM0 + 2] = param2.toByte()
         }
 
-    /**
-     * VP-side simple command: the VP EXEC switch reads its parameter from **frame[1]**
-     * (`local_34[0]` in `FUN_0009dfc6`), not from `frame[9]` like the APP packing.
-     */
+    /** VP command: type at [0], parameter at [VP_OFF_PARAM0] (byte 9). */
     fun buildVpSimple(vpType: Int, param: Int): ByteArray {
         require(param in 0..0xFF)
         return buildFrame(vpType).also { it[VP_OFF_PARAM0] = param.toByte() }
     }
 
-    /** VP LOCK (`0x02`): `unlock=true` → `frame[1]=1` → DID `0x183←1`; else `0x183←2`. */
+    /**
+     * VP LOCK (`0x02`). `frame[9]==0` writes DID `0x183=2`, which opened the locks on the
+     * car (2026-12-10). `frame[9]==1` writes `0x183=1`, the other arm.
+     */
     fun buildVpLock(unlock: Boolean): ByteArray =
-        buildVpSimple(VP_LOCK, if (unlock) 1 else 0)
+        buildVpSimple(VP_LOCK, if (unlock) 0 else 1)
 
-    /** VP ENGINE (`0x00`): `on=true` → `frame[1]=1` → DID `0x189←1`; else `0x189←2`. */
+    /** VP ENGINE (`0x00`): `on=true` → `frame[9]=1` → DID `0x189←1`; else `0x189←2`. */
     fun buildVpEngine(on: Boolean): ByteArray =
         buildVpSimple(VP_ENGINE, if (on) 1 else 0)
 
@@ -455,8 +462,7 @@ object CrtVctrlProtocol {
 
     /**
      * Historical aliases for [BackgroundService] ACTION_CLOSE / ACTION_OPEN.
-     * Wire type is `0x02` which **VP interprets as LOCK** (not FRONT_LIGHT), and VP
-     * reads the parameter from `frame[1]`. Kept for callers; see [buildVpLock].
+     * Wire type is `0x02`, which VP interprets as LOCK. The parameter is at [VP_OFF_PARAM0].
      */
     fun buildLockClose(): ByteArray = buildVpLock(unlock = false)
 

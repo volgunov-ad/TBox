@@ -3,8 +3,8 @@
 Статус: **в разработке** (MVP: модуль `:store`, каталог, установка Intent, кнопка из Monitor OTA).
 
 Отдельное Android-приложение — витрина и установщик экосистемы TBox на ГУ Jetour
-Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндекс.Диск** (те же каналы
-`release` / `dev`, что OTA Monitor) с **зеркалом на облаке Mail.ru**.
+Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндекс.Диск** AppStore
+(каналы `release` / `dev`, те же пути что OTA Monitor) с **зеркалом на облаке Mail.ru**.
 
 Связанные документы:
 
@@ -26,25 +26,28 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 | Форма | **Отдельный APK**, не вкладка внутри Monitor |
 | Имя / package | **Dashing Store** / `vad.dashing.store` (модуль `:store`) |
 | Каналы | Имена **release / development** как у OTA Monitor; отдельный share AppStore |
-| Public key магазина | `https://disk.yandex.ru/d/KDaHLxbFtPAjYA` (`BuildConfig.STORE_PUBLIC_KEY`) — **не** ключи OTA Monitor |
+| Public key магазина | `https://disk.yandex.ru/d/KDaHLxbFtPAjYA` (`BuildConfig.STORE_PUBLIC_KEY`) — тот же, что OTA Monitor (APK); карты на legacy OTA share |
 | Зеркало Mail.ru | `https://cloud.mail.ru/public/o49B/3BR5ZvGXA` (`STORE_MAILRU_PUBLIC_URL`, weblink `o49B/3BR5ZvGXA`) |
 | Раскладка на share | `/release/apps/…`, `/dev/apps/…` (каталог: `/release/apps/catalog.json`) — **одинаково** на Яндексе и Mail.ru |
 | Хостинг | Яндекс.Диск primary; Mail.ru Cloud — **зеркало 1:1** той же раскладки |
 | Состав каталога | Приложения экосистемы **и сторонние проверенные** APK |
 | Лаунчер DCL | Пакет `ras.dashing.tbox.launcher` **не собирается** в этом репо; разработчику даём доступ к папке публикации на Диске |
 | DCLInstall | Остаётся отдельным инструментом окружения A9; магазин **раздаёт** его APK, но не повторяет hide SystemUI / dealer mode |
-| OTA Monitor | На переходный период **сохраняется**; позже может читать тот же `apps/tbox-monitor/version.json` или открывать магазин |
+| OTA Monitor | Клиент ≥1.2.29 читает AppStore: `/release\|dev/apps/tbox-monitor/version.json` (`KDaHLxbFtPAjYA` + Mail.ru, `UpdateCloudFacade`). **Публикация до cutover флота — dual-write:** `tools/build_ota_release.py` пишет и в legacy OTA root (`…/release\|dev/version.json`), и в AppStore `…/apps/tbox-monitor/` (отключить legacy: `--no-legacy`). Карты — legacy release share (`UPDATE_RELEASE_PUBLIC_KEY`) |
 | Платежи / аккаунты / отзывы | **Вне скоупа** |
 | RuStore | Не цель; свой каталог |
+| День/ночь Compose | С 0.2.5 — Settings ГУ (A9/A10) через `shared/daynight`, как TBM; не `uiMode`. С 0.2.7 — sync-seed `StateFlow` до первого кадра (без light-flash). Палитра Store своя; XML `values-night` вторичен |
 
 ---
 
 ## 1. Зачем отдельное приложение
 
-Сейчас Monitor обновляется сам через `/version.json` на Яндекс.Диске
-(`app/.../update/`: `UpdateRepository`, `YandexDiskClient`, `ApkInstaller` через
-`Intent` + FileProvider). MQTT, camd, voice, DCLInstall, утилиты A10 — только
-сайдлоад. Картпакеты уже живут рядом в `release/maps/catalog.json`.
+Monitor обновляется сам через вкладку OTA (`UpdateRepository`,
+`UpdateCloudFacade` / `YandexDiskClient` + `MailRuCloudClient`, `ApkInstaller`
+через `Intent` + FileProvider), читая `version.json` карточки `tbox-monitor` на
+AppStore share. MQTT, camd, voice, DCLInstall, утилиты A10 — только сайдлоад
+или через Store. Картпакеты остаются на **legacy** OTA release share
+(`/maps/catalog.json`, не AppStore).
 
 Магазин закрывает разрыв: один UI для списка, скачивания, проверки и установки
 нескольких пакетов + проверенных сторонних, без раздувания Monitor и без
@@ -64,7 +67,6 @@ Dashing (A9 mbCAN / A10 VHAL). Хостинг артефактов: **Яндек
 
 Вне MVP (фаза 2+):
 
-- автоматический fallback на Mail.ru при сбое Яндекса (зеркало готовить можно раньше);
 - voice, dataresize, usbaudio, fwunlock, winpatch в витрине;
 - тихие фоновые проверки обновлений;
 - свёртка OTA-вкладки Monitor в «открыть магазин»;
@@ -90,12 +92,14 @@ Mail.ru Cloud ── https://cloud.mail.ru/public/o49B/3BR5ZvGXA
                `GET https://cloud.mail.ru/api/v2/folder?weblink=…`)
 ```
 
-OTA Monitor по-прежнему на своих public key (`version.json` в корне `release/` /
-`dev/` синхронизации TBM). Магазин их не читает.
+OTA Monitor читает ту же карточку `tbox-monitor` на AppStore share
+(`/release|dev/apps/tbox-monitor/version.json`) через `UpdateCloudFacade`
+(Яндекс→Mail.ru). Store читает каталог и все карточки через `StoreCloudFacade`.
 
-Клиентский fallback: `StoreCloudFacade` + `MailRuCloudClient` (weblink
-`o49B/3BR5ZvGXA`). В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс /
-только Mail.ru.
+Клиентский fallback Store: `StoreCloudFacade` + общий `MailRuCloudClient`
+(`shared/mailru`, weblink `o49B/3BR5ZvGXA`; тот же класс у Monitor OTA).
+В UI магазина источник: Авто (Яндекс→Mail.ru) / только Яндекс / только Mail.ru.
+Monitor OTA всегда в режиме Авто.
 
 Переиспользовать из Monitor (вынести в общую библиотеку или скопировать тонкий
 слой в `:store` на первом шаге, рефакторинг — следом):
@@ -125,35 +129,45 @@ DCLInstall (`tools/dcl_install/`) **не** становится магазино
 
 ## 4. Раскладка на Диске
 
-Отдельный публичный корень **AppStore** (не папка OTA Monitor):
+Публичный корень **AppStore** (Monitor OTA APK + витрина Store; карты — на legacy share):
 
 ```text
 AppStore/                         # https://disk.yandex.ru/d/KDaHLxbFtPAjYA
   release/
     apps/
-      catalog.json                # витрина (sections + apps)
+      catalog.json                # витрина (источник истины)
       catalog.meta.json           # менеджер: sections + apps metadata
       tbox-monitor/
         version.json
-        changelog.ru.txt          # опционально, журнал на карточке
+        changelog.ru.txt          # опционально
         changelog.en.txt
+        icon.png                  # карточка: только release
         tbox_monitor-….apk
-      mqtt/
-        version.json
-        tbox_mqtt-….apk
-      camd/
-      dclinstall/
-        files/                    # файлы карточки → Download/<папка>/
-      dcl-launcher/               # кладёт разработчик лаунчера
-      <third-party-id>/
+      …
   dev/
-    apps/…                        # та же схема
+    apps/
+      catalog.json                # dual-write копия release (старые клиенты)
+      tbox-monitor/
+        version.json              # может отличаться от release
+        changelog.*.txt
+        *.apk
+        # icon/files зеркалятся из release при публикации менеджером
 ```
 
-Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK + `maps/`)
-не трогаем. Зеркало Mail.ru: та же относительная структура. В `catalog.json`
-логические URL вида `yandex-disk:/apps/<id>/version.json`; клиент добавляет
-префикс `/release` или `/dev` по выбранному каналу.
+**Карточки** (описание, sections, icon, downloads) — только из **release**.
+Канал development в Store меняет только version/APK/changelog; если в `dev`
+нет манифеста — новый клиент падает на release. Отдельных «dev-карточек» нет.
+
+**Совместимость со старым Store:** менеджер пишет тот же `catalog.json` в
+`dev/apps/`, зеркалит icon/files и при отсутствии `dev/.../version.json`
+копирует release version+APK. Старый клиент на канале «Разработка» продолжает
+видеть витрину.
+
+Legacy OTA shares (`v-6n17wSRbVQsw` release / `yuvH_9cdzyOoBg` development):
+**карты** (`/maps/…` на release) и **переходный dual-publish** APK/`version.json`
+в корне `release/` / `dev/` для старых клиентов. Новый клиент Monitor APK с
+этих корней не читает. После cutover флота — только AppStore (`--no-legacy`).
+Зеркало Mail.ru AppStore: та же относительная структура.
 
 ### 4.1. `apps/catalog.json` (схема)
 
@@ -170,7 +184,9 @@ Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK
       "id": "tbox-monitor",
       "packageName": "vad.dashing.tbox",
       "title": "TBox Monitor",
+      "titleEn": "TBox Monitor",
       "summary": "Телеметрия, поездки, панели, CAN",
+      "summaryEn": "Telemetry, trips, panels, CAN",
       "publisher": "TBox",
       "hu": ["a9", "a10"],
       "sections": ["app"],
@@ -183,7 +199,9 @@ Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK
       "id": "dclinstall",
       "packageName": "vad.dashing.dclinstall",
       "title": "DCL Install",
+      "titleEn": "DCL Install",
       "summary": "Окружение DCL на A9",
+      "summaryEn": "DCL environment on A9",
       "publisher": "TBox",
       "hu": ["a9"],
       "sections": ["tool"],
@@ -202,6 +220,8 @@ Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK
 | Поле | Смысл |
 |------|--------|
 | `sections` (top-level) | Разделы витрины: `id`, `title`, опционально `titleEn` |
+| `title` / `summary` | Название и описание **на русском** (обязательный смысл для старых клиентов Store; без `title` карточка не парсится) |
+| `titleEn` / `summaryEn` | Опционально: английские название и описание. Старый Store игнорирует. Новый Store выбирает по **выбранному языку APK** карточки (`ru`/`en` picker), не по flavor самого Store: для `en` предпочитает `*En`, иначе fallback на `title`/`summary`; для `ru` — наоборот. Пустое preferred → другое; оба пустые → пустая строка |
 | `hu` | Фильтр по типу ГУ (`a9` / `a10`) |
 | `sections` (per-app) | Id разделов, в которых показывается карточка (можно несколько) |
 | `signingCertSha256` | Белый список отпечатков (lowercase hex); несовпадение → отказ. Менеджер каталога заполняет из APK (`apksigner` / `keytool`); пустой = проверка cert на клиенте выключена |
@@ -209,6 +229,8 @@ Legacy OTA Monitor (`UPDATE_*_PUBLIC_KEY`, корневые `version.json` + APK
 | `downloads` | Опционально: `{folder, files[]}` — файлы карточки из `apps/<id>/files/`; на карточке список + «Скачать» у каждого → `Download/<folder>/` (не авто при установке APK) |
 | `installMode` | `hu` (по умолчанию) — ставить на ГУ; `phone` — карточка на ГУ показывает QR (публичная страница APK) и кнопку «Скачать в Загрузки», без установки на ГУ. Для `:phone` / `vad.dashing.tbox.phone` |
 | changelog-файлы | `apps/<id>/changelog.ru.txt` и `changelog.en.txt` (UTF-8). Store грузит при открытии карточки (язык UI → fallback другой язык) |
+
+Миграция менеджера / `build_apps_catalog.py --migrate`: если `titleEn`/`summaryEn` пусты — копирует из `title`/`summary` (ru→en), dry-run и запись как у channel migrate; dual-write `catalog.json` в release и dev без изменений.
 
 Не пишутся: `origin`, `verified`, `reviewNotes`, `category`,
 `copyApkToDownloadsAppId`, короткий `changelog` в `version.json`.
@@ -218,12 +240,10 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 `sha256`, `apkSizeBytes`, `publishedAt`,
 `minSupportedVersionCode`.
 
-- Приложения с ru/en сборками (Monitor, Store, …): две записи
-  `flavor: "ru"` и `flavor: "en"` (два APK в папке). Клиент Store даёт выбор
-  языка APK (глобально и на карточке).
-- Без языковых сборок: одна запись `flavor: "default"`.
-- Windows-менеджер при «Заменить APK…» спрашивает flavor и **не** удаляет APK
-  другого языка.
+- Flavor только **`ru` / `en`** (два APK или один). Клиент: предпочитаемый
+  язык → другой язык → первая запись. Legacy `default`/`all` читаются как `ru`.
+- Windows-менеджер: «Заменить APK…» (release) и «Загрузка APK dev»; спрашивает
+  ru/en и **не** удаляет APK другого языка.
 
 ### 4.2. Сторонние проверенные приложения
 
@@ -267,7 +287,8 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
    по 10; без бейджа «стороннее».
 2. Карточка: описание, publisher, разделы, размер, changelog, файлы в
    Загрузки, HU, кнопки Скачать / Обновить / Открыть.
-3. Настройки: канал release/dev; позже — источник Яндекс / Mail.ru / авто.
+3. Настройки: канал release/dev (APK/changelog; карточки всегда с release);
+   источник Яндекс / Mail.ru / авто.
 4. Пустое состояние / ошибка сети с понятным текстом (A10: намёк на файрвол).
 5. **«Скачать APK в Загрузки»** у каждого приложения (с 0.1.2): тот же
    download + verify, затем копия в публичные Загрузки (MediaStore на Q+;
@@ -313,13 +334,13 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 ## 6. Публикация и инструменты
 
 1. **GUI наполнения (Windows):** `tools/appstore_manager/` — две локальные
-   sync-папки (Яндекс.Диск и Mail.ru), список приложений, правка meta,
-   разделы витрины, файлы карточки → Загрузки, замена/добавление APK, запись
-   `catalog.meta.json` + `version.json` + `catalog.json` в обе папки
-   (устаревшие файлы удаляются) + одноразовая миграция со старого формата.
-   Инструкция: `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
-2. CLI: `tools/build_apps_catalog.py --apps-dir …/release/apps [--migrate] --write`
-   (та же библиотека `appstore_catalog.py`).
+   sync-папки (Яндекс.Диск и Mail.ru), без channel switcher: карточки из
+   release, dual Changelog/APK, вкладка APKs с cert per APK, dual-write
+   `catalog.json` + миграция `default`→`ru`. Инструкция:
+   `tools/appstore_manager/ИНСТРУКЦИЯ.md`.
+2. CLI: `tools/build_apps_catalog.py --root …/AppStore --migrate` (dry-run) /
+   `--migrate --write` (apply; dual-write; та же библиотека `appstore_catalog.py`).
+   Без `--write` миграция файлы не трогает.
 3. Для first-party Gradle-модулей: копировать APK в `apps/<id>/` (GUI или
    вручную), versionCode/versionName в диалоге замены APK.
 4. Для DCLInstall / blank wallpaper: committed APK из `tools/…` / `build.ps1`.
@@ -408,5 +429,5 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 На A9 и A10 (где применимо): магазин ставится один раз с USB, открывает
 `apps/catalog.json` с канала release, ставит MQTT (или другое лёгкое
 first-party) поверх, показывает статус «установлено», предлагает обновление
-после поднятия `versionCode` на Диске. Legacy OTA Monitor из корня `release/`
-продолжает работать.
+после поднятия `versionCode` на Диске. OTA Monitor и Store читают одну и ту же
+карточку `tbox-monitor` на AppStore share.

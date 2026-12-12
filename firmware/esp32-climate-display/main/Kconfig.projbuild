@@ -1,9 +1,5 @@
 menu "Climate display"
 
-    config CLIMATE_UI_SIM
-        bool "Simulate climate data while CAN is offline"
-        default y
-
     config CLIMATE_CAN_MODE
         bool "Route EXIO5 to onboard CAN transceiver (off = USB)"
         default y

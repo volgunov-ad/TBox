@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,6 +41,12 @@ class WifiModemPoller(
     private var lastPollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
     /** Elapsed realtime until which post-reboot downtime should not clear mirrored net data. */
     private var recoveryUntilElapsedMs: Long = 0L
+    /**
+     * Cleared synchronously in [stop] so an in-flight [pollOnceLocked] cannot [publish]
+     * after WIFI→TBOX (audit M1).
+     */
+    @Volatile
+    private var publishEnabled: Boolean = false
 
     val isRunning: Boolean
         get() = job?.isActive == true
@@ -52,8 +59,33 @@ class WifiModemPoller(
     ) {
         scope.launch {
             mutex.withLock {
-                stopLocked()
                 val effectiveHost = host.trim().ifBlank { model.defaultHost }
+                val interval = pollIntervalMs.coerceIn(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS)
+                val sameEndpoint = job?.isActive == true &&
+                    activeModel == model &&
+                    lastHost == effectiveHost &&
+                    lastPassword == password
+                if (sameEndpoint && lastPollIntervalMs == interval) {
+                    return@withLock
+                }
+                if (sameEndpoint) {
+                    // Interval-only re-apply: keep clients/snapshot/link (audit M4).
+                    job?.cancel()
+                    job = null
+                    lastPollIntervalMs = interval
+                    publishEnabled = true
+                    job = scope.launch {
+                        TboxRepository.addLog(
+                            "INFO",
+                            "Wi‑Fi modem",
+                            "Интервал опроса ${interval / 1000} с",
+                        )
+                        runPollLoop()
+                    }
+                    return@withLock
+                }
+
+                stopLocked()
                 when (model) {
                     WifiModemModel.ZTE_MF79U -> {
                         zteClient = ZteGoformClient(host = effectiveHost, password = password)
@@ -75,10 +107,10 @@ class WifiModemPoller(
                 previousSnapshot = null
                 consecutiveFailures = 0
                 recoveryUntilElapsedMs = 0L
-                val interval = pollIntervalMs.coerceIn(MIN_POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS)
                 lastHost = effectiveHost
                 lastPassword = password
                 lastPollIntervalMs = interval
+                publishEnabled = true
                 job = scope.launch {
                     TboxRepository.updateWifiModemLinkStatus(WifiModemLinkStatus.IDLE)
                     TboxRepository.addLog(
@@ -86,17 +118,27 @@ class WifiModemPoller(
                         "Wi‑Fi modem",
                         "Опрос ${model.displayName} @ $effectiveHost",
                     )
-                    while (isActive) {
-                        // Serialize with reboot/data control so client recreation is race-free.
-                        mutex.withLock { pollOnceLocked() }
-                        delay(interval)
-                    }
+                    runPollLoop()
                 }
             }
         }
     }
 
+    /**
+     * Poll loop: normal interval after OK / unreachable / error; after auth-failed wait
+     * at least 30 s (never shorter than [lastPollIntervalMs]) so repeated LOGIN does not
+     * lock ZTE/Olax. Empty password that the modem accepts is a successful poll and keeps
+     * [lastPollIntervalMs].
+     */
+    private suspend fun runPollLoop() {
+        while (currentCoroutineContext().isActive) {
+            val delayMs = mutex.withLock { pollOnceLocked() }
+            delay(delayMs)
+        }
+    }
+
     fun stop() {
+        publishEnabled = false
         scope.launch {
             mutex.withLock { stopLocked() }
         }
@@ -246,6 +288,7 @@ class WifiModemPoller(
         SystemClock.elapsedRealtime() < recoveryUntilElapsedMs
 
     private fun stopLocked() {
+        publishEnabled = false
         job?.cancel()
         job = null
         zteClient?.invalidateSession()
@@ -260,41 +303,51 @@ class WifiModemPoller(
         TboxRepository.updateWifiModemLinkStatus(WifiModemLinkStatus.IDLE)
     }
 
-    private fun pollOnceLocked() {
-        val model = activeModel ?: return
+    /**
+     * @return delay until the next poll (auth-failed → max(30 s, [lastPollIntervalMs]);
+     * otherwise [lastPollIntervalMs]).
+     */
+    private fun pollOnceLocked(): Long {
+        if (!publishEnabled) return lastPollIntervalMs
+        val model = activeModel ?: return lastPollIntervalMs
         val unbind = bindProcessToWifiNetwork()
         try {
             val snap = when (model) {
                 WifiModemModel.ZTE_MF79U -> {
-                    val active = zteClient ?: return
+                    val active = zteClient ?: return lastPollIntervalMs
                     val fields = try {
                         active.fetchStatus()
                     } catch (first: ZteGoformException) {
+                        // Wrong password: do not LOGIN again in the same tick.
+                        if (WifiModemFailureClassifier.isAuthFailure(first)) throw first
                         active.invalidateSession()
                         active.fetchStatus()
                     }
                     ZteReqprocStatusMapper.map(fields, previousSnapshot)
                 }
                 WifiModemModel.HUAWEI_E3372 -> {
-                    val active = huaweiClient ?: return
+                    val active = huaweiClient ?: return lastPollIntervalMs
                     try {
                         active.fetchStatus(previousSnapshot)
                     } catch (first: HuaweiHilinkException) {
+                        if (WifiModemFailureClassifier.isAuthFailure(first)) throw first
                         active.invalidateSession()
                         active.fetchStatus(previousSnapshot)
                     }
                 }
                 WifiModemModel.OLAX_F95 -> {
-                    val active = olaxClient ?: return
+                    val active = olaxClient ?: return lastPollIntervalMs
                     val fields = try {
                         active.fetchStatus()
                     } catch (first: OlaxReqprocException) {
+                        if (WifiModemFailureClassifier.isAuthFailure(first)) throw first
                         active.invalidateSession()
                         active.fetchStatus()
                     }
                     ZteReqprocStatusMapper.map(fields, previousSnapshot)
                 }
             }
+            if (!publishEnabled) return lastPollIntervalMs
             previousSnapshot = snap
             consecutiveFailures = 0
             if (inRebootRecovery()) {
@@ -307,58 +360,56 @@ class WifiModemPoller(
             }
             TboxRepository.updateWifiModemLinkStatus(WifiModemLinkStatus.OK)
             publish(snap)
+            // Blank password accepted by the modem lands here (OK) — normal interval.
+            return lastPollIntervalMs
         } catch (e: Exception) {
+            if (!publishEnabled) return lastPollIntervalMs
             consecutiveFailures += 1
+            val linkStatus = WifiModemFailureClassifier.classify(e)
             Log.w(TAG, "poll failed ($consecutiveFailures): ${e.message}")
             // Drop stale sessions after any failure (reboot / AP flap); ConnectException
             // otherwise leaves tokens that block recovery until a full source switch.
             zteClient?.invalidateSession()
             huaweiClient?.invalidateSession()
             olaxClient?.invalidateSession()
-            if (inRebootRecovery() || consecutiveFailures <= 2) {
+            // Auth-failed: keep the client (password is wrong); recreate only helps sockets.
+            if (linkStatus != WifiModemLinkStatus.AUTH_FAILED &&
+                (inRebootRecovery() || consecutiveFailures <= 2)
+            ) {
                 // Recreate OkHttp clients to flush dead keep-alive sockets after reboot.
                 recreateClientsLocked()
             }
-            TboxRepository.updateWifiModemLinkStatus(classifyFailure(e))
+            TboxRepository.updateWifiModemLinkStatus(linkStatus)
             // Outside reboot grace: drop stale net/APN after CLEAR_AFTER_FAILURES misses.
             val clearAllowed = !inRebootRecovery()
             if (clearAllowed && consecutiveFailures >= CLEAR_AFTER_FAILURES) {
                 clearNetMirror()
             }
-            if (consecutiveFailures == 1 || consecutiveFailures % 6 == 0) {
+            val nextDelayMs =
+                WifiModemFailureClassifier.nextPollDelayMs(linkStatus, lastPollIntervalMs)
+            if (consecutiveFailures == 1 ||
+                consecutiveFailures % 6 == 0 ||
+                linkStatus == WifiModemLinkStatus.AUTH_FAILED
+            ) {
                 TboxRepository.addLog(
                     "WARN",
                     "Wi‑Fi modem",
-                    "Ошибка опроса: ${e.message ?: e.javaClass.simpleName}",
+                    if (linkStatus == WifiModemLinkStatus.AUTH_FAILED) {
+                        "Ошибка входа (повтор через ${nextDelayMs / 1000} с): " +
+                            (e.message ?: e.javaClass.simpleName)
+                    } else {
+                        "Ошибка опроса: ${e.message ?: e.javaClass.simpleName}"
+                    },
                 )
             }
+            return nextDelayMs
         } finally {
             unbind()
         }
     }
 
-    private fun classifyFailure(e: Exception): WifiModemLinkStatus {
-        val msg = e.message.orEmpty().lowercase()
-        return when {
-            "login rejected" in msg ||
-                "wrong password" in msg ||
-                ("auth" in msg && "fail" in msg) -> WifiModemLinkStatus.AUTH_FAILED
-            msg.contains("failed to connect") ||
-                msg.contains("timeout") ||
-                msg.contains("unreachable") ||
-                msg.contains("unable to resolve") ||
-                msg.contains("network is unreachable") ||
-                msg.contains("econnrefused") ||
-                msg.contains("socket") -> WifiModemLinkStatus.UNREACHABLE
-            e is java.net.UnknownHostException ||
-                e is java.net.ConnectException ||
-                e is java.net.SocketTimeoutException ||
-                e is java.io.InterruptedIOException -> WifiModemLinkStatus.UNREACHABLE
-            else -> WifiModemLinkStatus.ERROR
-        }
-    }
-
     private fun publish(snap: WifiModemSnapshot) {
+        if (!publishEnabled) return
         TboxRepository.updateNetState(snap.netState)
         TboxRepository.updateNetValues(snap.netValues)
         TboxRepository.updateAPNState(snap.apnState)
@@ -367,6 +418,7 @@ class WifiModemPoller(
     }
 
     private fun clearNetMirror() {
+        if (!publishEnabled) return
         TboxRepository.updateNetState(NetState())
         TboxRepository.updateNetValues(NetValues())
         TboxRepository.updateAPNState(APNState())
@@ -419,5 +471,7 @@ class WifiModemPoller(
         private const val CLEAR_AFTER_FAILURES = 2
         /** Typical MiFi reboot + Wi‑Fi reassociation window. */
         private const val REBOOT_RECOVERY_GRACE_MS = 120_000L
+        /** @see WifiModemFailureClassifier.AUTH_FAILED_BACKOFF_MS */
+        const val AUTH_FAILED_BACKOFF_MS = WifiModemFailureClassifier.AUTH_FAILED_BACKOFF_MS
     }
 }

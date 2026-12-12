@@ -59,13 +59,15 @@ typedef struct {
     size_t text_len;  /* 0 when there is no title and no artist */
 } phone_media_t;
 
-#define PHONE_SNAP_VALS 25
+#define PHONE_SNAP_VALS 26
 
 /**
  * vals: left, right, fan, mode, auto, blow, sync, seat0..3, vol, window FL/FR/RL/RR
  * (0..100, 0xFE between stops), sunroof (0..100, 102 tilt), sunshade, head unit 9/10,
  * outside and cabin temperature in tenths of °C, recirculation, front climate, A/C
- * (1 on, 0 off), climate layout (0 ordinary / 1 single-zone / 2 dual-zone).
+ * (1 on, 0 off), climate layout (0 ordinary / 1 single-zone / 2 dual-zone),
+ * glass heat packed byte (low nibble = front windscreen electrical heat 0/1,
+ * high nibble = rear window+mirrors 0/1; nibble 0xF = missing).
  * Front climate 1 means the front section is running.
  * Missing fields have the corresponding mask bit clear. media may be NULL.
  */

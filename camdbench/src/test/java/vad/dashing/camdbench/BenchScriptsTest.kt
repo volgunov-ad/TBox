@@ -16,6 +16,8 @@ class BenchScriptsTest {
         assertTrue(script.contains("cp ${BenchScripts.SAMPLER_STAGED} ${BenchScripts.SAMPLER}"))
         assertTrue(script.contains("sh ${BenchScripts.RUN} ab12cd34 660 ${BenchScripts.INTERVAL_MS} > "))
         assertTrue(script.contains("< /dev/null &"))
+        assertTrue(script.contains(": >> ${BenchScripts.RUN_LOG}"))
+        assertTrue(script.contains("chmod 644 ${BenchScripts.RUN_LOG}"))
         assertTrue(script.contains("echo ab12cd34 > ${BenchScripts.ARM}"))
         assertTrue(script.trimEnd().endsWith("exit 0"))
     }

@@ -53,6 +53,9 @@ import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.isAndroidNavWidgetDataKey
+import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
+import vad.dashing.tbox.ScreensaverActions
+import vad.dashing.tbox.screensaverDisplaySnapshotOf
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY
@@ -572,6 +575,11 @@ fun MainDashboardTab(
                                                 openAppListDialog(context)
                                             } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
                                                 AndroidNavActions.perform(context, cfg.dataKey)
+                                            } else if (cfg?.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                                                ScreensaverActions.show(
+                                                    context,
+                                                    screensaverDisplaySnapshotOf(cfg),
+                                                )
                                             } else if (cfg?.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
                                                 val selectedMode = resolveDriveModeWidgetOption(
                                                     cfg.selectedDriveMode

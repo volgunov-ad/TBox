@@ -342,6 +342,9 @@ public final class InstallPlanTest {
         if (keep < 0 || fail < 0 || fail < keep) {
             return "missing-package install must still fail rootsvc";
         }
+        if (!setup.contains("am broadcast -a vad.dashing.rootsvc.ENSURE -p vad.dashing.rootsvc")) {
+            return "setup does not kick EnsureDaemon";
+        }
         String listeners = InstallPlan.bootListenersOnlyScript();
         if (!listeners.contains(InstallPlan.DCL_ACCESSIBILITY)) return "listeners script lost DCL a11y";
         if (!listeners.contains(InstallPlan.ROOTSVC_A11Y)) return "listeners script lost rootsvc a11y";
@@ -358,6 +361,9 @@ public final class InstallPlanTest {
             return "rootsvc-only script does not grant storage";
         }
         if (!script.contains(InstallPlan.ROOTSVC_A11Y)) return "rootsvc-only script skips a11y";
+        if (!script.contains("am broadcast -a vad.dashing.rootsvc.ENSURE -p vad.dashing.rootsvc")) {
+            return "rootsvc-only script does not kick EnsureDaemon";
+        }
         if (script.contains("pm path " + InstallPlan.DCL_PACKAGE)) {
             return "rootsvc-only script requires DCL";
         }

@@ -190,6 +190,12 @@ object UiIconCatalog {
             R.string.data_title_android_nav_home_widget,
             R.drawable.ic_widget_nav_home,
         )
+        addIcon(
+            "dashboard.system.screensaver",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_screensaver_widget,
+            R.drawable.ic_widget_screensaver,
+        )
         addIcon("dashboard.vehicle.avh", UiIconCategory.VEHICLE, R.string.data_title_avh_widget, R.drawable.ic_widget_avh)
         addIcon("dashboard.vehicle.hdc", UiIconCategory.VEHICLE, R.string.data_title_hdc_widget, R.drawable.ic_widget_hdc)
         addIcon(
@@ -337,6 +343,7 @@ object UiIconCatalog {
             Triple("ac_clean_when_locked", R.drawable.ic_widget_hvac_ac_clean_when_locked, "A/C CLEAN"),
             Triple("auto", R.drawable.ic_widget_hvac_auto, "AUTO"),
             Triple("recirculation", R.drawable.ic_widget_hvac_air_recirculation, "RECIRCULATION"),
+            Triple("recirculation_off", R.drawable.ic_widget_hvac_air_recirculation_off, "RECIRCULATION + OFF"),
             Triple("defrost_front", R.drawable.ic_widget_hvac_defroster_front, "DEFROST"),
             Triple("sync", R.drawable.ic_widget_hvac_sync, "SYNC"),
             Triple("fan", R.drawable.ic_widget_hvac_fan, "FAN"),

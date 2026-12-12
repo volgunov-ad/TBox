@@ -35,6 +35,8 @@ from appstore_catalog import (  # noqa: E402
     add_download_files,
     add_section,
     build_catalog,
+    copy_channel_apks,
+    copy_channel_changelogs,
     delete_app,
     delete_section,
     detect_flavor_from_filename,
@@ -46,7 +48,10 @@ from appstore_catalog import (  # noqa: E402
     load_meta_map,
     load_sections,
     migrate_legacy_catalog,
+    migrate_locale_fields,
+    migrate_store_channels,
     move_section,
+    normalize_flavor,
     normalize_hu,
     parse_all_releases,
     read_changelog,
@@ -54,6 +59,7 @@ from appstore_catalog import (  # noqa: E402
     resolve_apps_dir,
     save_meta_map,
     scan_apps,
+    scan_dual_apps,
     set_apk,
     set_icon,
     update_section,
@@ -62,6 +68,7 @@ from appstore_catalog import (  # noqa: E402
     validate_downloads_folder,
     write_catalog,
     write_changelog,
+    write_dual_catalogs,
 )
 
 DCL_APK = ROOT / "tools" / "dcl_install" / "DclInstall.apk"
@@ -335,7 +342,7 @@ class AppStoreCatalogTest(unittest.TestCase):
                             {
                                 "versionCode": 1,
                                 "versionName": "1",
-                                "flavor": "default",
+                                "flavor": "ru",
                                 "apkFileName": "x.apk",
                                 "sha256": "abc",
                             }
@@ -669,7 +676,7 @@ class AppStoreCatalogTest(unittest.TestCase):
                                 {
                                     "versionCode": 1,
                                     "versionName": "1",
-                                    "flavor": "default",
+                                    "flavor": "ru",
                                     "apkFileName": apk.name,
                                     "sha256": "c" * 64,
                                 }
@@ -942,7 +949,7 @@ class AppStoreDualRootTest(unittest.TestCase):
                 first,
                 version_code=1,
                 version_name="1",
-                flavor="default",
+                flavor="ru",
                 extract_icon_from_apk=False,
             )
             apply_catalog_to_roots(yandex_apps, [yandex_apps.parent.parent, mail_root])
@@ -954,7 +961,7 @@ class AppStoreDualRootTest(unittest.TestCase):
                 second,
                 version_code=2,
                 version_name="2",
-                flavor="default",
+                flavor="ru",
                 extract_icon_from_apk=False,
             )
             self.assertFalse((yandex_apps / "demo" / "demo-1.apk").exists())
@@ -1268,6 +1275,685 @@ class AppStoreDualRootTest(unittest.TestCase):
             apply_appstore_root(yandex, [yandex, mail])
             self.assertFalse((published / "monitor" / "version.json").exists())
             self.assertEqual('{"n":1}\n', (published / "catalog.json").read_text(encoding="utf-8"))
+
+
+
+class AppStoreChannelsRestructureTest(unittest.TestCase):
+    def test_normalize_flavor(self) -> None:
+        self.assertEqual("ru", normalize_flavor("default"))
+        self.assertEqual("ru", normalize_flavor("all"))
+        self.assertEqual("ru", normalize_flavor(""))
+        self.assertEqual("ru", normalize_flavor("ru"))
+        self.assertEqual("en", normalize_flavor("EN"))
+        with self.assertRaises(ValueError):
+            normalize_flavor("zh")
+
+    def test_migrate_default_flavor_and_dual_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            dev = root / "dev" / "apps"
+            release.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            meta = {
+                "apps": [
+                    {
+                        "id": "demo",
+                        "packageName": "vad.dashing.demo",
+                        "title": "Demo",
+                        "hu": ["a9", "a10"],
+                    }
+                ]
+            }
+            (release / "catalog.meta.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            folder = release / "demo"
+            folder.mkdir()
+            (folder / "version.json").write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "releases": [
+                            {
+                                "versionCode": 1,
+                                "versionName": "1.0",
+                                "flavor": "default",
+                                "apkFileName": "demo.apk",
+                                "sha256": "abcd",
+                            }
+                        ],
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (folder / "demo.apk").write_bytes(b"apk")
+            (folder / "icon.png").write_bytes(b"png")
+            report = migrate_store_channels(root)
+            self.assertTrue(report.changed)
+            releases = parse_all_releases(folder / "version.json")
+            self.assertEqual(["ru"], [r.flavor for r in releases])
+            self.assertTrue((dev / "catalog.json").is_file())
+            self.assertTrue((release / "catalog.json").is_file())
+            self.assertTrue((dev / "demo" / "version.json").is_file())
+            self.assertTrue((dev / "demo" / "icon.png").is_file())
+            dual = scan_dual_apps(root)
+            demo = next(r for r in dual if r.meta.id == "demo")
+            self.assertTrue(demo.has_release_version)
+            self.assertTrue(demo.has_dev_version)
+            demo_meta = load_meta_map(release)["demo"]
+            self.assertEqual("Demo", demo_meta.titleEn)
+            self.assertIn("demo", report.locale_fields_filled)
+            catalog_apps = json.loads(
+                (release / "catalog.json").read_text(encoding="utf-8"),
+            )["apps"]
+            self.assertEqual("Demo", catalog_apps[0]["titleEn"])
+            report2 = migrate_store_channels(root)
+            self.assertFalse(report2.changed)
+
+    def test_migrate_locale_fields_copies_ru_to_en(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            apps = Path(tmp) / "apps"
+            apps.mkdir()
+            save_meta_map(
+                apps,
+                {
+                    "demo": AppMeta(
+                        id="demo",
+                        packageName="vad.dashing.demo",
+                        title="Демо",
+                        summary="Описание",
+                    ),
+                    "done": AppMeta(
+                        id="done",
+                        packageName="vad.dashing.done",
+                        title="Готово",
+                        titleEn="Done",
+                        summary="Текст",
+                        summaryEn="Text",
+                    ),
+                },
+            )
+            preview = migrate_locale_fields(apps, dry_run=True)
+            self.assertEqual(["demo"], preview)
+            still = load_meta_map(apps)["demo"]
+            self.assertEqual("", still.titleEn)
+            self.assertEqual("", still.summaryEn)
+            filled = migrate_locale_fields(apps, dry_run=False)
+            self.assertEqual(["demo"], filled)
+            demo = load_meta_map(apps)["demo"]
+            self.assertEqual("Демо", demo.titleEn)
+            self.assertEqual("Описание", demo.summaryEn)
+            done = load_meta_map(apps)["done"]
+            self.assertEqual("Done", done.titleEn)
+            self.assertEqual("Text", done.summaryEn)
+            self.assertEqual([], migrate_locale_fields(apps, dry_run=False))
+
+    def test_migrate_dry_run_does_not_mutate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            dev = root / "dev" / "apps"
+            release.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            meta = {
+                "apps": [
+                    {
+                        "id": "demo",
+                        "packageName": "vad.dashing.demo",
+                        "title": "Demo",
+                        "hu": ["a9", "a10"],
+                    }
+                ]
+            }
+            (release / "catalog.meta.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            folder = release / "demo"
+            folder.mkdir()
+            version_payload = {
+                "schemaVersion": 1,
+                "releases": [
+                    {
+                        "versionCode": 1,
+                        "versionName": "1.0",
+                        "flavor": "default",
+                        "apkFileName": "demo.apk",
+                        "sha256": "abcd",
+                    }
+                ],
+            }
+            (folder / "version.json").write_text(
+                json.dumps(version_payload, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            (folder / "demo.apk").write_bytes(b"apk")
+            (folder / "icon.png").write_bytes(b"png")
+
+            def snapshot() -> dict[str, bytes]:
+                out: dict[str, bytes] = {}
+                for path in sorted(root.rglob("*")):
+                    if path.is_file():
+                        out[str(path.relative_to(root))] = path.read_bytes()
+                return out
+
+            before = snapshot()
+            preview = migrate_store_channels(root, dry_run=True)
+            self.assertTrue(preview.dry_run)
+            self.assertTrue(preview.changed)
+            self.assertIn("release/demo", preview.flavors_renamed)
+            self.assertEqual(before, snapshot())
+            self.assertFalse((dev / "catalog.json").exists())
+            self.assertEqual(
+                "default",
+                json.loads((folder / "version.json").read_text(encoding="utf-8"))[
+                    "releases"
+                ][0]["flavor"],
+            )
+
+            applied = migrate_store_channels(root, dry_run=False)
+            self.assertFalse(applied.dry_run)
+            self.assertTrue(applied.changed)
+            self.assertNotEqual(before, snapshot())
+            self.assertEqual(
+                ["ru"],
+                [r.flavor for r in parse_all_releases(folder / "version.json")],
+            )
+
+    def test_migrate_flavor_dedupes_duplicate_ru(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            (root / "dev" / "apps").mkdir(parents=True)
+            release.mkdir(parents=True)
+            (release / "catalog.meta.json").write_text(
+                json.dumps(
+                    {
+                        "apps": [
+                            {
+                                "id": "demo",
+                                "packageName": "vad.demo",
+                                "title": "Demo",
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            folder = release / "demo"
+            folder.mkdir()
+            (folder / "version.json").write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "releases": [
+                            {
+                                "versionCode": 1,
+                                "versionName": "1.0",
+                                "flavor": "default",
+                                "apkFileName": "demo-old.apk",
+                                "sha256": "a" * 64,
+                            },
+                            {
+                                "versionCode": 2,
+                                "versionName": "2.0",
+                                "flavor": "ru",
+                                "apkFileName": "demo-ru.apk",
+                                "sha256": "b" * 64,
+                            },
+                            {
+                                "versionCode": 3,
+                                "versionName": "3.0",
+                                "flavor": "zh",
+                                "apkFileName": "demo-zh.apk",
+                                "sha256": "c" * 64,
+                            },
+                        ],
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (folder / "demo-old.apk").write_bytes(b"old")
+            (folder / "demo-ru.apk").write_bytes(b"ru")
+            (folder / "demo-zh.apk").write_bytes(b"zh")
+            report = migrate_store_channels(root)
+            self.assertTrue(report.changed)
+            self.assertTrue(
+                any(x.endswith("/demo") for x in report.flavors_deduped)
+                or any(x.endswith("/demo") for x in report.flavors_renamed),
+            )
+            releases = parse_all_releases(folder / "version.json")
+            flavors = [r.flavor for r in releases]
+            self.assertEqual(1, flavors.count("ru"))
+            self.assertNotIn("default", flavors)
+            self.assertNotIn("zh", flavors)
+            # Highest versionCode among colliding ru rows wins (zh→ru vc=3).
+            self.assertEqual(3, releases[0].versionCode)
+
+    def test_migrate_merges_dev_only_meta_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            dev = root / "dev" / "apps"
+            release.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            (release / "catalog.meta.json").write_text(
+                json.dumps(
+                    {
+                        "apps": [
+                            {
+                                "id": "keep",
+                                "packageName": "vad.keep",
+                                "title": "Keep",
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (dev / "catalog.meta.json").write_text(
+                json.dumps(
+                    {
+                        "apps": [
+                            {
+                                "id": "keep",
+                                "packageName": "vad.keep",
+                                "title": "Keep",
+                            },
+                            {
+                                "id": "tob-only",
+                                "packageName": "vad.tob",
+                                "title": "Tob Only",
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            for apps, app_id, pkg in (
+                (release, "keep", "vad.keep"),
+                (dev, "keep", "vad.keep"),
+                (dev, "tob-only", "vad.tob"),
+            ):
+                folder = apps / app_id
+                folder.mkdir(parents=True, exist_ok=True)
+                apk = folder / f"{app_id}.apk"
+                apk.write_bytes(b"apk")
+                (folder / "version.json").write_text(
+                    json.dumps(
+                        {
+                            "schemaVersion": 1,
+                            "releases": [
+                                {
+                                    "versionCode": 1,
+                                    "versionName": "1.0",
+                                    "flavor": "ru",
+                                    "apkFileName": apk.name,
+                                    "sha256": "d" * 64,
+                                }
+                            ],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                (folder / "icon.png").write_bytes(b"png")
+
+            preview = migrate_store_channels(root, dry_run=True)
+            self.assertIn("tob-only", preview.meta_merged_from_dev)
+            self.assertNotIn(
+                "tob-only",
+                {m.id for m in load_meta_map(release).values()},
+            )
+
+            report = migrate_store_channels(root, dry_run=False)
+            self.assertIn("tob-only", report.meta_merged_from_dev)
+            release_ids = {m.id for m in load_meta_map(release).values()}
+            self.assertIn("keep", release_ids)
+            self.assertIn("tob-only", release_ids)
+            self.assertTrue((release / "tob-only" / "version.json").is_file())
+            catalog = json.loads((release / "catalog.json").read_text(encoding="utf-8"))
+            catalog_ids = {a["id"] for a in catalog["apps"]}
+            self.assertIn("tob-only", catalog_ids)
+            # Dual-write must keep tob-only in the shared catalog (not drop it).
+            self.assertEqual(
+                catalog,
+                json.loads((dev / "catalog.json").read_text(encoding="utf-8")),
+            )
+
+    def test_cli_migrate_without_write_is_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            (root / "dev" / "apps").mkdir(parents=True)
+            release.mkdir(parents=True)
+            (release / "catalog.meta.json").write_text(
+                json.dumps(
+                    {
+                        "apps": [
+                            {
+                                "id": "demo",
+                                "packageName": "vad.demo",
+                                "title": "Demo",
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            folder = release / "demo"
+            folder.mkdir()
+            (folder / "version.json").write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "releases": [
+                            {
+                                "versionCode": 1,
+                                "versionName": "1.0",
+                                "flavor": "default",
+                                "apkFileName": "demo.apk",
+                                "sha256": "abcd",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (folder / "demo.apk").write_bytes(b"apk")
+
+            before = {
+                str(p.relative_to(root)): p.read_bytes()
+                for p in root.rglob("*")
+                if p.is_file()
+            }
+            import subprocess
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "build_apps_catalog.py"),
+                    "--root",
+                    str(root),
+                    "--migrate",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, proc.returncode, proc.stderr)
+            self.assertIn("dry-run", proc.stderr)
+            self.assertIn("--migrate --write", proc.stderr)
+            after = {
+                str(p.relative_to(root)): p.read_bytes()
+                for p in root.rglob("*")
+                if p.is_file()
+            }
+            self.assertEqual(before, after)
+            self.assertEqual(
+                "default",
+                json.loads((folder / "version.json").read_text(encoding="utf-8"))[
+                    "releases"
+                ][0]["flavor"],
+            )
+
+            proc2 = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "build_apps_catalog.py"),
+                    "--root",
+                    str(root),
+                    "--migrate",
+                    "--write",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, proc2.returncode, proc2.stderr)
+            self.assertNotIn("dry-run: файлы не записываются", proc2.stderr)
+            self.assertEqual(
+                "ru",
+                json.loads((folder / "version.json").read_text(encoding="utf-8"))[
+                    "releases"
+                ][0]["flavor"],
+            )
+
+    def test_set_apk_dev_keeps_release_meta(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            dev = root / "dev" / "apps"
+            release.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            add_app(
+                release,
+                AppMeta(id="demo", packageName="vad.demo", title="Demo"),
+                apk_source=None,
+            )
+            apk = Path(tmp) / "demo-ru.apk"
+            apk.write_bytes(b"apk-bytes")
+            set_apk(
+                release,
+                "demo",
+                apk,
+                version_code=2,
+                version_name="2.0",
+                flavor="ru",
+                dual_write=True,
+                meta_apps_dir=release,
+            )
+            apk2 = Path(tmp) / "demo-dev-ru.apk"
+            apk2.write_bytes(b"apk-dev")
+            set_apk(
+                dev,
+                "demo",
+                apk2,
+                version_code=3,
+                version_name="3.0-dev",
+                flavor="ru",
+                dual_write=True,
+                meta_apps_dir=release,
+                extract_icon_from_apk=False,
+            )
+            rel = parse_all_releases(release / "demo" / "version.json")
+            dev_rel = parse_all_releases(dev / "demo" / "version.json")
+            self.assertEqual(2, rel[0].versionCode)
+            self.assertEqual(3, dev_rel[0].versionCode)
+            catalog = json.loads((release / "catalog.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                catalog,
+                json.loads((dev / "catalog.json").read_text(encoding="utf-8")),
+            )
+
+    def test_copy_channel_apks_all_flavors_and_stale_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            dev = root / "dev" / "apps"
+            release.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            add_app(
+                release,
+                AppMeta(
+                    id="demo",
+                    packageName="vad.demo",
+                    title="Demo",
+                    signingCertSha256=["aabb"],
+                ),
+                apk_source=None,
+            )
+            for flavor, code, name, payload in (
+                ("ru", 10, "demo-1.0-ru-release.apk", b"rel-ru"),
+                ("en", 10, "demo-1.0-en-release.apk", b"rel-en"),
+            ):
+                apk = Path(tmp) / name
+                apk.write_bytes(payload)
+                set_apk(
+                    release,
+                    "demo",
+                    apk,
+                    version_code=code,
+                    version_name="1.0",
+                    flavor=flavor,
+                    dual_write=False,
+                    meta_apps_dir=release,
+                    extract_icon_from_apk=False,
+                    sync_cert_from_apk=False,
+                )
+            # Stale single-flavor APK already on dest.
+            stale = Path(tmp) / "demo-old-ru-dev.apk"
+            stale.write_bytes(b"stale-dev")
+            set_apk(
+                dev,
+                "demo",
+                stale,
+                version_code=1,
+                version_name="0.1-dev",
+                flavor="ru",
+                dual_write=False,
+                meta_apps_dir=release,
+                extract_icon_from_apk=False,
+                sync_cert_from_apk=False,
+            )
+            meta_before = load_meta_map(release)["demo"]
+            report = copy_channel_apks(
+                root,
+                "demo",
+                source_channel="release",
+                dest_channel="dev",
+                refresh=True,
+            )
+            self.assertIn("version.json", report.copied_files)
+            self.assertIn("demo-1.0-ru-release.apk", report.copied_files)
+            self.assertIn("demo-1.0-en-release.apk", report.copied_files)
+            self.assertIn("demo-old-ru-dev.apk", report.removed_files)
+            self.assertFalse((dev / "demo" / "demo-old-ru-dev.apk").exists())
+            self.assertEqual(
+                b"rel-ru",
+                (dev / "demo" / "demo-1.0-ru-release.apk").read_bytes(),
+            )
+            self.assertEqual(
+                b"rel-en",
+                (dev / "demo" / "demo-1.0-en-release.apk").read_bytes(),
+            )
+            self.assertEqual(
+                [r.flavor for r in parse_all_releases(dev / "demo" / "version.json")],
+                ["ru", "en"],
+            )
+            # Card meta (incl. cert pin) stays release-only — copy does not rewrite it.
+            meta_after = load_meta_map(release)["demo"]
+            self.assertEqual(meta_before.signingCertSha256, meta_after.signingCertSha256)
+            self.assertEqual(meta_before.title, meta_after.title)
+            catalog = json.loads((release / "catalog.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                catalog,
+                json.loads((dev / "catalog.json").read_text(encoding="utf-8")),
+            )
+
+            # Reverse: overwrite release APKs from a newer single-flavor dev set.
+            new_dev = Path(tmp) / "demo-2.0-ru-dev.apk"
+            new_dev.write_bytes(b"new-dev-ru")
+            set_apk(
+                dev,
+                "demo",
+                new_dev,
+                version_code=20,
+                version_name="2.0-dev",
+                flavor="ru",
+                dual_write=False,
+                meta_apps_dir=release,
+                extract_icon_from_apk=False,
+                sync_cert_from_apk=False,
+            )
+            # Keep en on release until reverse copy replaces with only ru from this
+            # simplified fixture: set_apk keeps other flavors, so drop en in version
+            # by rewriting via a one-flavor copy of the current release folder state
+            # after deleting en from the destination version manually is overkill —
+            # copy_channel_apks copies whatever is on source; source now has ru+en.
+            # Remove en from source first to assert stale cleanup on release.
+            en_apk = dev / "demo" / "demo-1.0-en-release.apk"
+            if en_apk.is_file():
+                en_apk.unlink()
+            version = json.loads(
+                (dev / "demo" / "version.json").read_text(encoding="utf-8"),
+            )
+            version["releases"] = [
+                item
+                for item in version["releases"]
+                if item.get("flavor") == "ru"
+            ]
+            (dev / "demo" / "version.json").write_text(
+                json.dumps(version, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            back = copy_channel_apks(
+                root,
+                "demo",
+                source_channel="dev",
+                dest_channel="release",
+                refresh=True,
+            )
+            self.assertIn("demo-2.0-ru-dev.apk", back.copied_files)
+            self.assertIn("demo-1.0-en-release.apk", back.removed_files)
+            self.assertEqual(
+                b"new-dev-ru",
+                (release / "demo" / "demo-2.0-ru-dev.apk").read_bytes(),
+            )
+            self.assertFalse((release / "demo" / "demo-1.0-en-release.apk").exists())
+            self.assertEqual(
+                ["ru"],
+                [r.flavor for r in parse_all_releases(release / "demo" / "version.json")],
+            )
+
+    def test_copy_channel_changelogs_both_langs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "AppStore"
+            release = root / "release" / "apps"
+            dev = root / "dev" / "apps"
+            release.mkdir(parents=True)
+            dev.mkdir(parents=True)
+            add_app(
+                release,
+                AppMeta(id="demo", packageName="vad.demo", title="Demo"),
+                apk_source=None,
+            )
+            write_changelog(release / "demo", "ru", "release ru")
+            write_changelog(release / "demo", "en", "release en")
+            write_changelog(dev / "demo", "ru", "old dev ru")
+            write_changelog(dev / "demo", "en", "old dev en")
+            report = copy_channel_changelogs(
+                root,
+                "demo",
+                source_channel="release",
+                dest_channel="dev",
+                refresh=True,
+            )
+            self.assertEqual(
+                {"changelog.ru.txt", "changelog.en.txt"},
+                set(report.copied_files),
+            )
+            self.assertEqual("release ru", read_changelog(dev / "demo", "ru").strip())
+            self.assertEqual("release en", read_changelog(dev / "demo", "en").strip())
+
+            # Missing source lang removes dest file.
+            (release / "demo" / "changelog.en.txt").unlink()
+            back = copy_channel_changelogs(
+                root,
+                "demo",
+                source_channel="release",
+                dest_channel="dev",
+                refresh=True,
+            )
+            self.assertIn("changelog.ru.txt", back.copied_files)
+            self.assertIn("changelog.en.txt", back.removed_files)
+            self.assertIsNone(find_changelog_file(dev / "demo", "en"))
+            self.assertEqual("release ru", read_changelog(dev / "demo", "ru").strip())
 
 
 if __name__ == "__main__":

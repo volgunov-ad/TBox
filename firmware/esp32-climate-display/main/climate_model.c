@@ -1,18 +1,12 @@
 #include "climate_model.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-static climate_state_t s_state = {
-    .temp_left_c10 = 220,
-    .temp_right_c10 = 220,
-    .fan_speed = 3,
-    .fan_known = true,
-    .ac_on = true,
-    .mode = CLIMATE_MODE_FACE_FEET,
-};
+static climate_state_t s_state;
 
 static SemaphoreHandle_t s_lock = NULL;
 static climate_change_cb_t s_cb = NULL;
@@ -77,25 +71,44 @@ void climate_model_set(const climate_state_t *state)
     if (state == NULL || s_lock == NULL) {
         return;
     }
+    climate_state_t next = *state;
+    next.temp_left_c10 = clamp_temp_c10(next.temp_left_c10);
+    next.temp_right_c10 = clamp_temp_c10(next.temp_right_c10);
+    next.fan_speed = clamp_fan(next.fan_speed);
+    next.mode = clamp_mode(next.mode);
+    bool changed = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_state = *state;
-    s_state.temp_left_c10 = clamp_temp_c10(s_state.temp_left_c10);
-    s_state.temp_right_c10 = clamp_temp_c10(s_state.temp_right_c10);
-    s_state.fan_speed = clamp_fan(s_state.fan_speed);
-    s_state.mode = clamp_mode(s_state.mode);
+    if (memcmp(&s_state, &next, sizeof(s_state)) != 0) {
+        s_state = next;
+        changed = true;
+    }
     xSemaphoreGive(s_lock);
-    emit_change();
+    if (changed) {
+        emit_change();
+    }
 }
 
-void climate_model_edit(climate_edit_fn fn, void *user)
+void climate_model_edit(climate_edit_fn fn, void *user, bool notify)
 {
     if (fn == NULL || s_lock == NULL) {
         return;
     }
+    bool changed = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    climate_state_t before = s_state;
     fn(&s_state, user);
+    s_state.temp_left_c10 = clamp_temp_c10(s_state.temp_left_c10);
+    s_state.temp_right_c10 = clamp_temp_c10(s_state.temp_right_c10);
+    s_state.fan_speed = clamp_fan(s_state.fan_speed);
+    s_state.mode = clamp_mode(s_state.mode);
+    changed = memcmp(&before, &s_state, sizeof(s_state)) != 0;
+    if (!changed) {
+        s_state = before;
+    }
     xSemaphoreGive(s_lock);
-    emit_change();
+    if (changed && notify) {
+        emit_change();
+    }
 }
 
 void climate_model_set_change_cb(climate_change_cb_t cb)
@@ -109,13 +122,23 @@ void climate_model_adjust_temp(bool left, int delta_c10)
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_state.temp_left_known) {
+        s_state.temp_left_c10 = 220;
+    }
+    if (!s_state.temp_right_known) {
+        s_state.temp_right_c10 = s_state.temp_left_c10;
+    }
     if (s_state.sync_on) {
         s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
         s_state.temp_right_c10 = s_state.temp_left_c10;
+        s_state.temp_left_known = true;
+        s_state.temp_right_known = true;
     } else if (left) {
         s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
+        s_state.temp_left_known = true;
     } else {
         s_state.temp_right_c10 = clamp_temp_c10((int)s_state.temp_right_c10 + delta_c10);
+        s_state.temp_right_known = true;
     }
     xSemaphoreGive(s_lock);
     emit_change();
@@ -183,6 +206,7 @@ void climate_model_toggle_sync(void)
     s_state.sync_on = !s_state.sync_on;
     if (s_state.sync_on) {
         s_state.temp_right_c10 = s_state.temp_left_c10;
+        s_state.temp_right_known = s_state.temp_left_known;
     }
     xSemaphoreGive(s_lock);
     emit_change();

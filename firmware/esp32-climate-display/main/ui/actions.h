@@ -20,6 +20,7 @@ extern void action_sync(lv_event_t *e);
 extern void action_mode(lv_event_t *e);
 extern void action_recirc(lv_event_t *e);
 extern void action_rear(lv_event_t *e);
+extern void action_can_log_toggle(lv_event_t *e);
 
 #ifdef __cplusplus
 }

@@ -2,7 +2,6 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
-#include "esp_random.h"
 
 #include "driver/twai.h"
 #include "esp_lvgl_port.h"
@@ -13,6 +12,7 @@
 #include "board_bsp.h"
 #include "board_pins.h"
 #include "can_link.h"
+#include "can_log.h"
 #include "can_map.h"
 #include "climate_model.h"
 #include "climate_view.h"
@@ -21,6 +21,30 @@
 static const char *TAG = "main";
 
 static TaskHandle_t s_ui_task_handle = NULL;
+static TaskHandle_t s_boot_done = NULL;
+static esp_lcd_panel_handle_t s_panel = NULL;
+static lv_display_t *s_disp = NULL;
+static lv_display_flush_cb_t s_panel_flush;
+
+/* app_main's stack is 3584 bytes. A direct-mode refresh does not fit there, and
+ * a stack-canary panic reboots before esp_lcd_panel_init, so the RGB clock
+ * never starts. Draw on this stack instead, then start the stream once. */
+#define BOOT_DRAW_STACK_BYTES 16384
+
+static void boot_draw_task(void *arg);
+
+/* Used only while the RGB stream is stopped, so a refresh cannot wait for VSYNC. */
+static void flush_ready_only(lv_display_t *drv, const lv_area_t *area, uint8_t *px_map)
+{
+    (void)area;
+    (void)px_map;
+    lv_display_flush_ready(drv);
+}
+
+/* After the RGB stream is running, restore the stock esp_lvgl_port flush.
+ * Do NOT wrap it with esp_cache_msync: bounce refill copies FB→DRAM through
+ * DCache, so CPU-dirty pixels are already visible, and a flush-time C2M
+ * fights the bounce EOF ISR on the 40 MHz PSRAM bus (screen shift). */
 
 static void on_model_changed(const climate_state_t *state)
 {
@@ -35,7 +59,6 @@ static void refresh_ui(void)
     climate_state_t state;
     climate_link_info_t info = {
         .can_mode = CONFIG_CLIMATE_CAN_MODE,
-        .sim_enabled = CONFIG_CLIMATE_UI_SIM,
     };
     if (CONFIG_CLIMATE_CAN_MODE) {
         can_link_stats_t stats;
@@ -55,7 +78,9 @@ static void ui_task(void *arg)
     (void)arg;
     TickType_t last = 0;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(400));
+        /* Climate model notify wakes us immediately. A 1 s idle poll picks up
+         * quiet vehicle telemetry and online/offline — not every CAN RX. */
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         while (ulTaskNotifyTake(pdTRUE, 0) > 0) {
         }
         TickType_t now = xTaskGetTickCount();
@@ -80,35 +105,6 @@ static void can_proc_task(void *arg)
     }
 }
 
-static void sim_task(void *arg)
-{
-    (void)arg;
-    uint32_t tick = 0;
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(2000));
-        can_link_stats_t stats;
-        can_link_get_stats(&stats);
-        if (stats.online) {
-            ESP_LOGI(TAG, "CAN online, stopping sim");
-            vTaskDelete(NULL);
-        }
-        tick++;
-        if (tick % 5 == 0) {
-            int delta = (esp_random() & 1) ? CLIMATE_TEMP_STEP_C10 : -CLIMATE_TEMP_STEP_C10;
-            climate_model_adjust_temp((esp_random() & 1) != 0, delta);
-        }
-        if (tick % 7 == 0) {
-            climate_model_cycle_fan(1);
-        }
-        if (tick % 11 == 0) {
-            climate_model_toggle_ac();
-        }
-        if (tick % 17 == 0) {
-            climate_model_cycle_mode();
-        }
-    }
-}
-
 void app_main(void)
 {
     climate_model_init();
@@ -118,13 +114,17 @@ void app_main(void)
     ESP_ERROR_CHECK(board_bsp_init(&panel, &touch));
 
     bool can_mode = CONFIG_CLIMATE_CAN_MODE;
+    /* Switch EXIO5 to CAN pins early, but do NOT start TWAI yet — RX task +
+     * bus traffic during RGB warm/settle races bounce DMA (field: OK without
+     * CAN, blink/shift with CAN). TWAI starts after backlight is on. */
     ESP_ERROR_CHECK(board_bsp_mux_set_can(can_mode));
-    if (can_mode) {
-        ESP_ERROR_CHECK(can_link_start());
-    }
 
     const lvgl_port_cfg_t lvgl_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     ESP_ERROR_CHECK(lvgl_port_init(&lvgl_cfg));
+
+    /* Hold the LVGL lock across display registration so the task cannot flush
+     * (and wait for VSYNC) before the offline flush is installed. */
+    lvgl_port_lock(0);
 
     const lvgl_port_display_cfg_t disp_cfg = {
         .panel_handle = panel,
@@ -141,15 +141,22 @@ void app_main(void)
     };
     const lvgl_port_display_rgb_cfg_t rgb_cfg = {
         .flags = {
-            .bb_mode = false,
+            /* Panel uses bounce buffers — wait on bounce-frame-finish, not VSYNC. */
+            .bb_mode = true,
             .avoid_tearing = true,
         },
     };
     lv_display_t *disp = lvgl_port_add_disp_rgb(&disp_cfg, &rgb_cfg);
     if (disp == NULL) {
+        lvgl_port_unlock();
         ESP_LOGE(TAG, "LVGL display registration failed");
+        ESP_ERROR_CHECK(board_bsp_panel_start(panel));
         return;
     }
+    s_panel_flush = lv_display_get_flush_cb(disp);
+    /* Keep the lvgl_port flush (it blocks until VSYNC) out until the stream
+     * is running. Direct mode still paints into the RGB framebuffers. */
+    lv_display_set_flush_cb(disp, flush_ready_only);
 
     const lvgl_port_touch_cfg_t touch_cfg = {
         .disp = disp,
@@ -157,14 +164,30 @@ void app_main(void)
     };
     lv_indev_t *indev = lvgl_port_add_touch(&touch_cfg);
     if (indev == NULL) {
+        lvgl_port_unlock();
         ESP_LOGE(TAG, "LVGL touch registration failed");
+        ESP_ERROR_CHECK(board_bsp_panel_start(panel));
         return;
     }
 
-    lvgl_port_lock(0);
     climate_view_create(lv_screen_active());
     refresh_ui();
-    lvgl_port_unlock();
+    s_panel = panel;
+    s_disp = disp;
+    s_boot_done = xTaskGetCurrentTaskHandle();
+    if (xTaskCreate(boot_draw_task, "bootdraw", BOOT_DRAW_STACK_BYTES, NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "boot draw task create failed");
+        ESP_ERROR_CHECK(board_bsp_panel_start(panel));
+        if (s_panel_flush != NULL) {
+            lv_display_set_flush_cb(disp, s_panel_flush);
+        }
+        lvgl_port_unlock();
+    } else {
+        /* Release the lock only after bootdraw exists, so that task draws
+         * and calls esp_lcd_panel_init once before any VSYNC flush can run. */
+        lvgl_port_unlock();
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
 
     if (xTaskCreate(ui_task, "ui", 8192, NULL, 3, &s_ui_task_handle) != pdPASS) {
         ESP_LOGE(TAG, "ui task create failed");
@@ -172,12 +195,58 @@ void app_main(void)
     }
     climate_model_set_change_cb(on_model_changed);
 
-    if (can_mode && xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "canproc task create failed");
-    }
-    if (CONFIG_CLIMATE_UI_SIM && xTaskCreate(sim_task, "sim", 4096, NULL, 2, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "sim task create failed");
+    /* Unlike 0.2.6 (TWAI mid-settle + heavy redraw → stuck shift / dead touch),
+     * start the bus only after FBs are warm, stream settled, and BL is on.
+     * 0.2.15 still ghosted when the first CAN RX + LVGL wake hit ~1 s later —
+     * give bounce more quiet time, then mute climate UI wakes for the burst. */
+    if (can_mode) {
+        vTaskDelay(pdMS_TO_TICKS(800));
+        can_map_hold_ui_wakes(1500);
+        can_link_hold_online(1500);
+        ESP_ERROR_CHECK(can_link_start());
+        ESP_ERROR_CHECK(can_log_init());
+        if (xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
+            ESP_LOGE(TAG, "canproc task create failed");
+        }
     }
 
     companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);
+}
+
+static void start_stream_on_finished_frames(void)
+{
+    /* Backlight is forced off in board_bsp_init. Offline warm + mirror fills
+     * both RGB FBs before scanout. One live flush stays in the dark so any
+     * bounce underrun/recovery finishes before EXIO2 turns on (0.2.12 video:
+     * blank blue early, then UI blink/shift at first light). */
+    climate_view_warm_screens(s_disp);
+    ESP_ERROR_CHECK(board_bsp_mirror_framebuffers(s_panel));
+    ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
+    if (s_panel_flush != NULL) {
+        lv_display_set_flush_cb(s_disp, s_panel_flush);
+    }
+    /* Quiet bounce frames, then one tear-avoid flush still with BL off. */
+    lvgl_port_unlock();
+    vTaskDelay(pdMS_TO_TICKS(150));
+    lvgl_port_lock(0);
+    lv_obj_t *scr = lv_screen_active();
+    if (scr != NULL) {
+        lv_obj_invalidate(scr);
+    }
+    lv_refr_now(s_disp);
+    lvgl_port_unlock();
+    /* Let EOF recovery from that flush settle before the panel is visible. */
+    vTaskDelay(pdMS_TO_TICKS(200));
+    ESP_ERROR_CHECK(board_bsp_set_backlight(true));
+    lvgl_port_lock(0);
+}
+
+static void boot_draw_task(void *arg)
+{
+    (void)arg;
+    lvgl_port_lock(0);
+    start_stream_on_finished_frames();
+    lvgl_port_unlock();
+    xTaskNotifyGive(s_boot_done);
+    vTaskDelete(NULL);
 }

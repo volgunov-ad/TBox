@@ -816,8 +816,8 @@ object AutomationSignalCatalog {
             bothSources,
             AutomationSignalStateEncoding.atmoLightModeOptions,
             typicalRange = ruEn(
-                "off/on/forced. ГУ CFG 26: 0 подсветка, 1 выкл, 2 принудительный. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
-                "off/on/forced. HU CFG 26: 0 backlight, 1 off, 2 forced. TBox `0x490` b1: 0 off, 1 on, 2 forced.",
+                "off/on/forced. ГУ CFG 26: 0 подсветка, 1 выкл, 2 принудительный. TBox `0x490` b1: 0 off, 1 on, 2 forced (другая таблица).",
+                "off/on/forced. HU CFG 26: 0 backlight, 1 off, 2 forced. TBox `0x490` b1: 0 off, 1 on, 2 forced (different table).",
             ),
         ),
         number(
@@ -825,14 +825,20 @@ object AutomationSignalCatalog {
             AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_BRIGHTNESS),
             "",
             bothSources,
-            typicalRange = ruEn("raw 0…4 (CFG 27 = raw+1). ГУ: CFG 27−1. TBox: `0x490` b2 & 0x0F.", "raw 0…4 (CFG 27 = raw+1). HU: CFG 27−1. TBox: `0x490` b2 & 0x0F."),
+            typicalRange = ruEn(
+                "Уровень экрана 1…8 (как ползунок настроек). ГУ A9 raw=уровень, A10 raw=уровень−1. TBox `0x490` младший ниббл только 1…5 (raw+1).",
+                "Screen level 1…8 (same as settings slider). HU A9 raw=level, A10 raw=level−1. TBox `0x490` low nibble only 1…5 (raw+1).",
+            ),
         ),
         number(
             AutomationSignalId.ATMO_LIGHT_COLOR,
             AutomationParameterLabels.signalLabel(AutomationSignalId.ATMO_LIGHT_COLOR),
             "",
             bothSources,
-            typicalRange = ruEn("raw 0…7 (CFG 28 = raw+1). ГУ: CFG 28−1. TBox: `0x490` b2 >> 4.", "raw 0…7 (CFG 28 = raw+1). HU: CFG 28−1. TBox: `0x490` b2 >> 4."),
+            typicalRange = ruEn(
+                "CFG 28: 1…8 (синий…фиолетовый). ГУ as-is. TBox `0x490` старший ниббл = CFG−1.",
+                "CFG 28: 1…8 (blue…violet). HU as-is. TBox `0x490` high nibble = CFG−1.",
+            ),
         ),
         state(
             AutomationSignalId.AUDIO_VOLUME_SPEED_MODE,
@@ -945,8 +951,34 @@ object AutomationSignalCatalog {
         state(AutomationSignalId.ESP_GPIO_IN_3, ruEn("ESP-вход 3", "ESP input 3"), appOnly, binaryStates),
         state(AutomationSignalId.ESP_RELAY_0, ruEn("ESP-реле 0", "ESP relay 0"), appOnly, binaryStates),
         state(AutomationSignalId.ESP_RELAY_1, ruEn("ESP-реле 1", "ESP relay 1"), appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_RELAY_0, ruEn("BLE-реле 0", "BLE relay 0"), appOnly, binaryStates),
-        state(AutomationSignalId.ESP_BLE_RELAY_1, ruEn("BLE-реле 1", "BLE relay 1"), appOnly, binaryStates),
+        state(
+            AutomationSignalId.ESP_BLE_RELAY_0,
+            ruEn("BLE-реле 0", "BLE relay 0"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on/off слота 0 (ключ `esp_ble_relay_0`). Плитка панели — `espBleRelay` (плата+канал); ",
+                "on/off for slot 0 (key `esp_ble_relay_0`). Panel tile is `espBleRelay` (board+channel); ",
+            ) + ruEn(
+                "имена разные намеренно, чтобы не ломать сохранённые правила.",
+                "names differ on purpose so saved rules keep working.",
+            ),
+            keywords = signalKeywords(AutomationSignalId.ESP_BLE_RELAY_0),
+        ),
+        state(
+            AutomationSignalId.ESP_BLE_RELAY_1,
+            ruEn("BLE-реле 1", "BLE relay 1"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn(
+                "on/off слота 1 (ключ `esp_ble_relay_1`). Плитка панели — `espBleRelay` (плата+канал); ",
+                "on/off for slot 1 (key `esp_ble_relay_1`). Panel tile is `espBleRelay` (board+channel); ",
+            ) + ruEn(
+                "имена разные намеренно, чтобы не ломать сохранённые правила.",
+                "names differ on purpose so saved rules keep working.",
+            ),
+            keywords = signalKeywords(AutomationSignalId.ESP_BLE_RELAY_1),
+        ),
         state(AutomationSignalId.ESP_BLE_BOUND, ruEn("ESP BLE пульт привязан", "ESP BLE remote paired"), appOnly, binaryStates),
         number(
             AutomationSignalId.ESP_BLE_BATTERY,
@@ -1089,6 +1121,21 @@ object AutomationSignalCatalog {
                 ruEn("пока лаунчер не отдал снимок или поле отсутствует (старый DCL).", "until the launcher returns a snapshot or the field is missing (old DCL)."),
         ),
         state(
+            AutomationSignalId.DCL_OVERLAY_OPEN,
+            ruEn("DCL: оверлей открыт", "DCL: overlay open"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn("on/off из DCL UI state (overlayOpen) — настройки DCL / Vehicle Settings. ", "on/off from DCL UI state (overlayOpen) — DCL / Vehicle Settings. ") +
+                ruEn(
+                    "Отличает «хром скрыт оверлеем» от fullscreen. Нет значения, пока нет снимка ",
+                    "Distinguishes chrome hidden by overlay from fullscreen. No value until a snapshot arrives ",
+                ) +
+                ruEn(
+                    "или пока старый DCL не отдаёт ключ overlayOpen (не «off»).",
+                    "or while an older DCL omits the overlayOpen key (not coerced to off).",
+                ),
+        ),
+        state(
             AutomationSignalId.DCL_SCREEN_MODE,
             ruEn("DCL: режим экрана", "DCL: screen mode"),
             appOnly,
@@ -1096,6 +1143,27 @@ object AutomationSignalCatalog {
             typicalRange = ruEn("home / single / full_width / fullscreen / split из DCL screenMode. ", "home / single / full_width / fullscreen / split from DCL screenMode. ") +
                 ruEn("Типичный рецепт: скрыть плавающие панели при screenMode=fullscreen или когда ", "Typical recipe: hide floating panels when screenMode=fullscreen or when ") +
                 ruEn("бары скрыты (state_equals + toggle_hide_floating_panels).", "the bars are hidden (state_equals + toggle_hide_floating_panels)."),
+        ),
+        state(
+            AutomationSignalId.DCL_LEFT_PACKAGE,
+            ruEn("DCL: пакет слева", "DCL: left package"),
+            appOnly,
+            typicalRange = ruEn("Package name левой панели split из DCL leftPackage. Не UsageStats. ", "Left split pane package from DCL leftPackage. Not UsageStats. ") +
+                ruEn("Пустой пакет или нет снимка — значения нет.", "Empty package or no snapshot — no value."),
+        ),
+        state(
+            AutomationSignalId.DCL_RIGHT_PACKAGE,
+            ruEn("DCL: пакет справа", "DCL: right package"),
+            appOnly,
+            typicalRange = ruEn("Package name правой панели split из DCL rightPackage. Не UsageStats. ", "Right split pane package from DCL rightPackage. Not UsageStats. ") +
+                ruEn("Пустой пакет или нет снимка — значения нет.", "Empty package or no snapshot — no value."),
+        ),
+        state(
+            AutomationSignalId.DCL_FOREGROUND_PACKAGE,
+            ruEn("DCL: пакет на экране", "DCL: foreground package"),
+            appOnly,
+            typicalRange = ruEn("Package name из DCL foregroundPackage (источник лаунчера). ", "Package name from DCL foregroundPackage (launcher source). ") +
+                ruEn("Не путать с foreground_app (UsageStats). Пустой пакет или нет снимка — значения нет.", "Do not confuse with foreground_app (UsageStats). Empty package or no snapshot — no value."),
         ),
         state(
             AutomationSignalId.DCL_SMART_ACC_ACTIVE,
@@ -1369,6 +1437,71 @@ object AutomationSignalCatalog {
                 "An unreadable volume — no value. Polled every 4 s.",
             ),
         ),
+        number(
+            AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S),
+            ruEn("с", "s"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Целые секунды с момента успешного Running фоновой службы ",
+                "App only. Whole seconds since the background service successfully became Running ",
+            ) + ruEn(
+                "(после pipeline / ServiceReady). Пока служба не запущена — значения нет. Опрос раз в 1 с.",
+                "(after the pipeline / ServiceReady). While the service is not running — no value. Polled every 1 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.ANDROID_UPTIME_S,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ANDROID_UPTIME_S),
+            ruEn("с", "s"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Целые секунды с загрузки Android (SystemClock.elapsedRealtime / 1000). ",
+                "App only. Whole seconds since Android boot (SystemClock.elapsedRealtime / 1000). ",
+            ) + ruEn(
+                "Опрос раз в 1 с.",
+                "Polled every 1 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+            AutomationParameterLabels.signalLabel(
+                AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+            ),
+            ruEn("мин", "min"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Целые минуты с предыдущего успешного Running фоновой службы ",
+                "App only. Whole minutes since the previous successful Running of the background ",
+            ) + ruEn(
+                "(pipeline / ServiceReady). В той же загрузке Android — по SystemClock.elapsedRealtime ",
+                "service (pipeline / ServiceReady). On the same Android boot — SystemClock.elapsedRealtime ",
+            ) + ruEn(
+                "(сдвиг NTP/часов не меняет возраст; same-boot без BOOT_COUNT — по kernel boot_id); ",
+                "(NTP/clock jumps do not change age; same-boot without BOOT_COUNT uses kernel boot_id); ",
+            ) + ruEn(
+                "после ребута — wall-clock. ",
+                "after reboot — wall-clock. ",
+            ) + ruEn(
+                "Первый запуск — значения нет. Опрос раз в 5 с.",
+                "First-ever start — no value. Polled every 5 s.",
+            ),
+        ),
+        number(
+            AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
+            AutomationParameterLabels.signalLabel(
+                AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
+            ),
+            ruEn("с", "s"),
+            appOnly,
+            typicalRange = ruEn(
+                "Только приложение. Unix epoch (секунды) предыдущего успешного Running фоновой службы. ",
+                "App only. Unix epoch (seconds) of the previous successful background-service Running. ",
+            ) + ruEn(
+                "Первый запуск — значения нет. Опрос раз в 5 с.",
+                "First-ever start — no value. Polled every 5 s.",
+            ),
+        ),
         state(
             AutomationSignalId.TBOX_CONNECTED,
             AutomationParameterLabels.signalLabel(AutomationSignalId.TBOX_CONNECTED),
@@ -1582,6 +1715,17 @@ object AutomationSignalCatalog {
                 AutomationSignalNamedValue("off", ruEn("Вне НП", "Outside")),
                 AutomationSignalNamedValue("on", ruEn("В НП", "Inside")),
             ),
+        ),
+        number(
+            AutomationSignalId.ELM327_METRIC,
+            AutomationParameterLabels.signalLabel(AutomationSignalId.ELM327_METRIC),
+            unit = "",
+            sources = appOnly,
+            typicalRange = ruEn(
+                "Метрика ELM327: Mode 01 / напряжение адаптера / Jetour UDS. Выберите PID в поле ниже.",
+                "ELM327 metric: Mode 01 / adapter voltage / Jetour UDS. Pick a PID below.",
+            ),
+            keywords = listOf("obd", "elm", "uds", "jetour", "pid"),
         ),
     )
 
@@ -1941,14 +2085,23 @@ object AutomationSignalCatalog {
         AutomationSignalId.CPU_USAGE_PERCENT,
         AutomationSignalId.FREE_RAM_PERCENT,
         AutomationSignalId.DATA_FILL_PERCENT,
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S,
+        AutomationSignalId.ANDROID_UPTIME_S,
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START,
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S,
         AutomationSignalId.TBOX_CONNECTED,
+        AutomationSignalId.ELM327_METRIC,
         -> AutomationSignalGroup.APP
 
         AutomationSignalId.DCL_ADAS_PANEL_VISIBLE,
         AutomationSignalId.DCL_TOP_BAR_VISIBLE,
         AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE,
         AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED,
+        AutomationSignalId.DCL_OVERLAY_OPEN,
         AutomationSignalId.DCL_SCREEN_MODE,
+        AutomationSignalId.DCL_LEFT_PACKAGE,
+        AutomationSignalId.DCL_RIGHT_PACKAGE,
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE,
         AutomationSignalId.DCL_SMART_ACC_ACTIVE,
         AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED,
         AutomationSignalId.DCL_SMART_ACC_CRUISE_STATE,
@@ -2144,6 +2297,10 @@ object AutomationSignalCatalog {
         AutomationSignalId.ESP_GPIO_IN_3 -> listOf("компаньон", "вход", "датчик")
         AutomationSignalId.ESP_RELAY_0 -> listOf("компаньон", "реле")
         AutomationSignalId.ESP_RELAY_1 -> listOf("компаньон", "реле")
+        AutomationSignalId.ESP_BLE_RELAY_0 ->
+            listOf("компаньон", "реле", "ble", "бле", "espBleRelay", "espBleRelay0", "плитка")
+        AutomationSignalId.ESP_BLE_RELAY_1 ->
+            listOf("компаньон", "реле", "ble", "бле", "espBleRelay", "espBleRelay1", "плитка")
         AutomationSignalId.ESP_BLE_BOUND -> listOf("компаньон", "пульт", "shelly")
         AutomationSignalId.ESP_BLE_BATTERY -> listOf("компаньон", "пульт", "shelly", "заряд")
         AutomationSignalId.MODEM_NET_TYPE -> listOf("модем", "сеть", "2g", "3g", "4g")
@@ -2153,7 +2310,11 @@ object AutomationSignalCatalog {
         AutomationSignalId.DCL_BOTTOM_BAR_VISIBLE -> listOf("dcl", "панель", "нижняя")
         AutomationSignalId.DCL_NOTIFICATION_SHADE_EXPANDED ->
             listOf("dcl", "шторка", "уведомления")
+        AutomationSignalId.DCL_OVERLAY_OPEN -> listOf("dcl", "оверлей", "настройки")
         AutomationSignalId.DCL_SCREEN_MODE -> listOf("dcl", "экран", "режим")
+        AutomationSignalId.DCL_LEFT_PACKAGE -> listOf("dcl", "split", "слева", "пакет")
+        AutomationSignalId.DCL_RIGHT_PACKAGE -> listOf("dcl", "split", "справа", "пакет")
+        AutomationSignalId.DCL_FOREGROUND_PACKAGE -> listOf("dcl", "пакет", "экран", "foreground")
         AutomationSignalId.DCL_SMART_ACC_ACTIVE -> listOf("dcl", "умный", "acc", "круиз")
         AutomationSignalId.DCL_SMART_ACC_CONFIG_ENABLED ->
             listOf("dcl", "умный", "acc", "ограничение")
@@ -2190,6 +2351,14 @@ object AutomationSignalCatalog {
         AutomationSignalId.CPU_USAGE_PERCENT -> listOf("загрузка", "cpu", "процессор", "гу")
         AutomationSignalId.FREE_RAM_PERCENT -> listOf("память", "ram", "свободно", "гу")
         AutomationSignalId.DATA_FILL_PERCENT -> listOf("диск", "data", "заполнение", "память")
+        AutomationSignalId.BACKGROUND_SERVICE_UPTIME_S ->
+            listOf("служба", "uptime", "время работы", "фоновая")
+        AutomationSignalId.ANDROID_UPTIME_S ->
+            listOf("android", "uptime", "загрузка", "время работы", "система")
+        AutomationSignalId.MINUTES_SINCE_PREVIOUS_BACKGROUND_SERVICE_START ->
+            listOf("предыдущий", "запуск", "служба", "минуты", "давность")
+        AutomationSignalId.PREVIOUS_BACKGROUND_SERVICE_START_EPOCH_S ->
+            listOf("предыдущий", "запуск", "служба", "epoch", "время")
         AutomationSignalId.APP_THEME_MODE -> listOf("тема", "день", "ночь")
         AutomationSignalId.APP_THEME -> listOf("тема", "день", "ночь")
         AutomationSignalId.FOREGROUND_APP -> listOf("приложение", "запущено", "экран")

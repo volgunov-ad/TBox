@@ -3,30 +3,40 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/portmacro.h"
+#include "esp_timer.h"
 
 #include "can_decode.h"
 #include "can_link.h"
 #include "climate_model.h"
 
 #define CAN_MAP_SEEN_MAX 64
-#define CAN_MAP_ID_CLIMATE 0x52Fu
+#define CAN_MAP_ID_CLIMATE_SET 0x52Fu
+#define CAN_MAP_ID_CLIMATE_STATUS 0x470u
+#define CAN_MAP_TX_REPEAT 3
+#define CAN_MAP_TX_PERIOD_US 100000
 
 static const char *TAG = "can_map";
 
 static uint32_t s_seen_ids[CAN_MAP_SEEN_MAX];
 static size_t s_seen_count = 0;
-static portMUX_TYPE s_raw_mux = portMUX_INITIALIZER_UNLOCKED;
-static uint8_t s_climate_raw[8];
-static bool s_climate_raw_valid = false;
-static int s_sync_sent = -1;
+static int64_t s_ui_wake_hold_until_us = 0;
+static int64_t s_clock_rx_us = 0;
+static bool s_clock_rx_valid = false;
+static can_map_clock_t s_clock = {0};
+
+#define CAN_MAP_CLOCK_STALE_MS 60000u
+
+static uint8_t s_tx_frame[8];
+static int s_tx_remaining;
+static esp_timer_handle_t s_tx_timer;
 
 typedef struct {
     uint32_t id;
     const uint8_t *data;
     uint8_t dlc;
 } can_map_frame_t;
+
+static bool s_clock_stamp_pending = false;
 
 static bool seen_has(uint32_t id)
 {
@@ -50,7 +60,51 @@ static void mark_seen(uint32_t id)
 static void edit_frame(climate_state_t *state, void *user)
 {
     const can_map_frame_t *frame = user;
-    can_decode_apply(state, frame->id, frame->data, frame->dlc);
+    if (can_decode_apply(state, frame->id, frame->data, frame->dlc)) {
+        s_clock_stamp_pending = true;
+        s_clock.hour = state->clock_hour;
+        s_clock.minute = state->clock_minute;
+        s_clock.second = state->clock_second;
+        s_clock.day = state->clock_day;
+        s_clock.month = state->clock_month;
+        s_clock.year = state->clock_year;
+    }
+}
+
+static esp_err_t tx_once(const uint8_t frame[8])
+{
+    return can_link_send(CAN_MAP_ID_CLIMATE_SET, frame, 8);
+}
+
+static void tx_timer_cb(void *arg)
+{
+    (void)arg;
+    if (s_tx_remaining <= 0) {
+        return;
+    }
+    if (tx_once(s_tx_frame) != ESP_OK) {
+        ESP_LOGW(TAG, "TX repeat failed, remaining=%d", s_tx_remaining);
+    }
+    s_tx_remaining--;
+    if (s_tx_remaining > 0) {
+        esp_timer_start_once(s_tx_timer, CAN_MAP_TX_PERIOD_US);
+    }
+}
+
+static void ensure_tx_timer(void)
+{
+    if (s_tx_timer != NULL) {
+        return;
+    }
+    const esp_timer_create_args_t args = {
+        .callback = &tx_timer_cb,
+        .name = "ihu5_tx",
+    };
+    esp_err_t err = esp_timer_create(&args, &s_tx_timer);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_timer_create failed: %s", esp_err_to_name(err));
+        s_tx_timer = NULL;
+    }
 }
 
 void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
@@ -59,12 +113,6 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
         return;
     }
     mark_seen(id);
-    if (id == CAN_MAP_ID_CLIMATE && dlc >= 8) {
-        portENTER_CRITICAL(&s_raw_mux);
-        memcpy(s_climate_raw, data, 8);
-        s_climate_raw_valid = true;
-        portEXIT_CRITICAL(&s_raw_mux);
-    }
     if (!can_decode_known(id) || dlc == 0) {
         return;
     }
@@ -73,67 +121,80 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
         .data = data,
         .dlc = dlc,
     };
-    climate_model_edit(edit_frame, &frame);
+    /* Climate status/setpoint wake the UI. Vehicle telemetry (incl. IHU_7
+     * clock) is applied quietly — the ui task picks it up on its slow poll.
+     * Waking LVGL on every 0x301/0x453/… frame does esp_cache_msync while
+     * RGB bounce DMA reads PSRAM and the picture shifts. */
+    bool wake_ui = (id == CAN_MAP_ID_CLIMATE_SET || id == CAN_MAP_ID_CLIMATE_STATUS);
+    if (wake_ui && esp_timer_get_time() < s_ui_wake_hold_until_us) {
+        wake_ui = false;
+    }
+    s_clock_stamp_pending = false;
+    climate_model_edit(edit_frame, &frame, wake_ui);
+    if (s_clock_stamp_pending) {
+        s_clock_rx_us = esp_timer_get_time();
+        s_clock_rx_valid = true;
+    }
 }
 
-bool can_map_send_controls(const climate_state_t *state)
+void can_map_hold_ui_wakes(uint32_t hold_ms)
 {
-    uint8_t frame[8];
+    s_ui_wake_hold_until_us = esp_timer_get_time() + ((int64_t)hold_ms * 1000);
+}
+
+bool can_map_clock_fresh(uint32_t max_age_ms)
+{
+    if (!s_clock_rx_valid || max_age_ms == 0) {
+        return false;
+    }
+    int64_t age_us = esp_timer_get_time() - s_clock_rx_us;
+    return age_us >= 0 && age_us <= ((int64_t)max_age_ms * 1000);
+}
+
+bool can_map_clock_get(can_map_clock_t *out)
+{
+    if (out == NULL || !can_map_clock_fresh(CAN_MAP_CLOCK_STALE_MS)) {
+        return false;
+    }
+    *out = s_clock;
+    return true;
+}
+
+void can_map_clock_note(const can_map_clock_t *clock)
+{
+    if (clock == NULL) {
+        return;
+    }
+    s_clock = *clock;
+    s_clock_rx_us = esp_timer_get_time();
+    s_clock_rx_valid = true;
+}
+
+bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state)
+{
     if (state == NULL) {
         return false;
     }
-    portENTER_CRITICAL(&s_raw_mux);
-    if (!s_climate_raw_valid) {
-        portEXIT_CRITICAL(&s_raw_mux);
-        ESP_LOGW(TAG, "TX skipped, waiting for a real 0x52F");
+
+    uint8_t frame[8];
+    can_decode_pack_ihu5_delta(frame, field, state);
+
+    ensure_tx_timer();
+    if (s_tx_timer != NULL) {
+        esp_timer_stop(s_tx_timer);
+    }
+
+    memcpy(s_tx_frame, frame, 8);
+    /* First copy immediately; two more at +100 ms / +200 ms like the HU. */
+    if (tx_once(frame) != ESP_OK) {
+        s_tx_remaining = 0;
         return false;
     }
-    memcpy(frame, s_climate_raw, 8);
-    portEXIT_CRITICAL(&s_raw_mux);
-
-    uint8_t fan_nibble = (uint8_t)(frame[0] >> 4);
-    if (state->fan_auto) {
-        fan_nibble = 0x0F;
-    } else if (state->fan_known) {
-        fan_nibble = (uint8_t)(state->fan_speed & 0x0F);
+    s_tx_remaining = CAN_MAP_TX_REPEAT - 1;
+    if (s_tx_remaining > 0 && s_tx_timer != NULL) {
+        esp_timer_start_once(s_tx_timer, CAN_MAP_TX_PERIOD_US);
     }
-    uint8_t blow = state->blow_known ? state->blow_direction : (uint8_t)(frame[0] & 0x0F);
-    frame[0] = (uint8_t)((fan_nibble << 4) | (blow & 0x0F));
-
-    uint8_t flags = frame[1];
-    flags = (uint8_t)((flags & (uint8_t)~0x03) | (state->recirc_on ? 0x01 : 0x02));
-    flags = (uint8_t)((flags & (uint8_t)~0x30) | (state->ac_on ? 0x20 : 0x10));
-    flags = (uint8_t)((flags & (uint8_t)~0xC0) | (state->rear_defrost ? 0x80 : 0x40));
-    frame[1] = flags;
-
-    int left = (int)state->temp_left_c10 * 4 / 10;
-    if (left < 1) {
-        left = 1;
-    }
-    if (left > 255) {
-        left = 255;
-    }
-    frame[5] = (uint8_t)left;
-
-    if (state->sync_on) {
-        frame[6] = 2;
-        s_sync_sent = 1;
-    } else if (s_sync_sent == 1) {
-        frame[6] = 1;
-        s_sync_sent = 0;
-    } else {
-        int right = (int)state->temp_right_c10 * 8 / 10;
-        if (right < 3) {
-            right = 3;
-        }
-        if (right > 255) {
-            right = 255;
-        }
-        frame[6] = (uint8_t)right;
-        s_sync_sent = 0;
-    }
-
-    return can_link_send(CAN_MAP_ID_CLIMATE, frame, 8) == ESP_OK;
+    return true;
 }
 
 size_t can_map_seen_count(void)

@@ -29,6 +29,7 @@ object ThemeMaterialization {
     const val UI_ICONS_DIR = "ui_icons"
     const val TILE_BACKGROUNDS_DIR = "tile_backgrounds"
     const val PANEL_BACKGROUNDS_DIR = "panel_backgrounds"
+    const val SCREENSAVER_BACKGROUNDS_DIR = "screensaver_backgrounds"
 
     data class ThemeManifest(
         val cacheKey: String,
@@ -46,6 +47,7 @@ object ThemeMaterialization {
         val httpRequestIconsWritten: Int,
         val tileBackgroundsWritten: Int,
         val panelBackgroundsWritten: Int = 0,
+        val screensaverBackgroundsWritten: Int = 0,
         val uiIconsWritten: Int = 0,
         val lightWallpaperCount: Int,
         val darkWallpaperCount: Int,
@@ -70,6 +72,7 @@ object ThemeMaterialization {
             add(themesRootDir(context))
             add(File(context.filesDir, TileBackgroundImageStorage.DIR_NAME))
             add(File(context.filesDir, PanelBackgroundImageStorage.DIR_NAME))
+            add(File(context.filesDir, ScreensaverBackgroundImageStorage.DIR_NAME))
         }
         roots.forEach { root ->
             if (!root.isDirectory) return@forEach
@@ -78,6 +81,7 @@ object ThemeMaterialization {
                     if (!cache.isDirectory) return@forEach
                     shrinkImagesUnder(File(cache, TILE_BACKGROUNDS_DIR))
                     shrinkImagesUnder(File(cache, PANEL_BACKGROUNDS_DIR))
+                    shrinkImagesUnder(File(cache, SCREENSAVER_BACKGROUNDS_DIR))
                 }
             } else {
                 shrinkImagesUnder(root)
@@ -202,6 +206,12 @@ object ThemeMaterialization {
             syncExisting = syncExisting,
             shrinkOversizedImages = true,
         )
+        val screensaverBackgroundsWritten = syncAssetDirectory(
+            targetDir = File(dir, SCREENSAVER_BACKGROUNDS_DIR),
+            archiveFiles = parsed.screensaverBackgrounds,
+            syncExisting = syncExisting,
+            shrinkOversizedImages = true,
+        )
         val httpRequestIconsWritten = syncAssetDirectory(
             targetDir = File(dir, HTTP_REQUEST_ICONS_DIR),
             archiveFiles = parsed.httpRequestIcons,
@@ -250,6 +260,7 @@ object ThemeMaterialization {
             httpRequestIconsWritten = httpRequestIconsWritten,
             tileBackgroundsWritten = tileBackgroundsWritten,
             panelBackgroundsWritten = panelBackgroundsWritten,
+            screensaverBackgroundsWritten = screensaverBackgroundsWritten,
             uiIconsWritten = uiIconsWritten,
             lightWallpaperCount = lightWallpaperCount,
             darkWallpaperCount = darkWallpaperCount,
@@ -424,6 +435,7 @@ object ThemeMaterialization {
             uiIcons = readAssetDir(UI_ICONS_DIR).mapKeys { it.key.substringAfterLast('/') },
             tileBackgrounds = readAssetDir(TILE_BACKGROUNDS_DIR),
             panelBackgrounds = readAssetDir(PANEL_BACKGROUNDS_DIR),
+            screensaverBackgrounds = readAssetDir(SCREENSAVER_BACKGROUNDS_DIR),
             lightWallpapers = readAssetDir(WALLPAPER_LIGHT_DIR).mapKeys { it.key.substringAfterLast('/') },
             darkWallpapers = readAssetDir(WALLPAPER_DARK_DIR).mapKeys { it.key.substringAfterLast('/') },
         )

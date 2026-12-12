@@ -8,6 +8,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
+import vad.dashing.tbox.esp.isEspBleRelayWidgetDataKey
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -19,14 +21,32 @@ class WidgetConfigCodecEspRelayModeTest {
             dataKey = "espRelay0",
             espRelayMode = EspRelayWidgetMode.BUTTON,
         )
+        val ble = FloatingDashboardWidgetConfig(
+            dataKey = ESP_BLE_RELAY_WIDGET_DATA_KEY,
+            espRelayMode = EspRelayWidgetMode.BUTTON,
+            espBleRelayId = "aabbccdd",
+        )
         val other = FloatingDashboardWidgetConfig(
             dataKey = "espConnected",
             espRelayMode = EspRelayWidgetMode.BUTTON,
         )
-        val json = serializeWidgetConfigs(listOf(relay, other))
+        val json = serializeWidgetConfigs(listOf(relay, ble, other))
         assertEquals(true, json.contains("\"espRelayMode\":\"button\""))
         val arr = JSONArray(json)
-        assertFalse(arr.getJSONObject(1).has("espRelayMode"))
+        assertEquals("button", arr.getJSONObject(0).getString("espRelayMode"))
+        assertEquals("button", arr.getJSONObject(1).getString("espRelayMode"))
+        assertFalse(arr.getJSONObject(2).has("espRelayMode"))
+    }
+
+    @Test
+    fun bleRelayCanonicalAndLegacySupportMode() {
+        assertTrue(isEspRelayWidgetDataKey(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        assertTrue(isEspRelayWidgetDataKey("espBleRelay0"))
+        assertTrue(isEspRelayWidgetDataKey("espBleRelay1"))
+        assertTrue(WidgetsRepository.supportsEspRelayMode(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        assertTrue(WidgetsRepository.supportsEspRelayMode("espBleRelay0"))
+        assertTrue(isEspBleRelayWidgetDataKey(ESP_BLE_RELAY_WIDGET_DATA_KEY))
+        assertFalse(isEspBleRelayWidgetDataKey("espRelay0"))
     }
 
     @Test
@@ -37,10 +57,24 @@ class WidgetConfigCodecEspRelayModeTest {
                 espRelayMode = EspRelayWidgetMode.BUTTON,
             ),
             FloatingDashboardWidgetConfig(dataKey = "espRelay0"),
+            FloatingDashboardWidgetConfig(
+                dataKey = ESP_BLE_RELAY_WIDGET_DATA_KEY,
+                espRelayMode = EspRelayWidgetMode.BUTTON,
+                espBleRelayId = "11223344",
+                espBleRelayChannel = 2,
+            ),
+            FloatingDashboardWidgetConfig(
+                dataKey = "espBleRelay1",
+                espBleRelayId = "55667788",
+            ),
         )
         val parsed = parseWidgetConfigsFromString(serializeWidgetConfigs(original))
         assertEquals(EspRelayWidgetMode.BUTTON, parsed[0].espRelayMode)
         assertEquals(EspRelayWidgetMode.RELAY, parsed[1].espRelayMode)
+        assertEquals(EspRelayWidgetMode.BUTTON, parsed[2].espRelayMode)
+        assertEquals(2, parsed[2].espBleRelayChannel)
+        assertEquals(EspRelayWidgetMode.RELAY, parsed[3].espRelayMode)
+        assertEquals("55667788", parsed[3].espBleRelayId)
     }
 
     @Test

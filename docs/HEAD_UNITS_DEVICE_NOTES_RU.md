@@ -4,6 +4,8 @@
 
 Исследование взаимозаменяемости A9/A10, таблицы CAN MCU и ограничения переноса этих карт на поток TBox: [HEAD_UNITS_CAN_COMPATIBILITY_RU.md](HEAD_UNITS_CAN_COMPATIBILITY_RU.md). Полная взаимозаменяемость конкретных экземпляров пока не подтверждена.
 
+OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md); OEM DTC: [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
+
 ## 1. Профили устройств
 
 | | **A9** (mbCAN) | **A10** (Adayo / VHAL) |
@@ -23,7 +25,7 @@
 
 ## 2. Работа с ГУ по ADB с Windows
 
-- Подключение: `adb connect 192.168.1.7:5555` (A10), `adb connect 192.168.1.128:5555` (A9). **Wi-Fi на ГУ не выключать** — пропадёт доступ (на A10 восстановление — через UART, §2.1).
+- Подключение: `adb connect 192.168.1.7:5555` (A10), `adb connect 192.168.1.128:5555` (A9). **Wi-Fi на ГУ не выключать** — пропадёт доступ (на A10 восстановление — через UART, §2.1). Без ПК-ADB доступ на A9 можно открыть с флешки — флаг `mblog/wifiport` у штатного `mb_daemon` ([MB_DAEMON_USB_FLAGS_RU.md](MB_DAEMON_USB_FLAGS_RU.md) §3).
 - PowerShell портит `$(...)`, кавычки и `>` внутри `adb shell "..."`. Надёжно: сохранить скрипт локально **с переводами строк LF** (CRLF даёт `syntax error: unmatched 'if'`), `adb push` в `/data/local/tmp/`, запустить `sh` или `su 0 sh`.
 - Скриншот: `adb shell screencap -p /data/local/tmp/s.png` + `adb pull` (перенаправление `screencap -p >` в PowerShell портит PNG).
 - `uiautomator dump` на A10 возвращает пустой корень — навигация только по скриншотам.
@@ -88,6 +90,25 @@ Recovery Adayo — автоматический агент обновления.
 - Записать `boot-fastboot` в `misc` можно из Android (ADB, root), из консоли UART Android после `su` или из консоли recovery. То есть вход в fastboot возможен, пока жив хоть один из них, а сам fastboot работает и при сломанных ядре, Android и recovery.
 
 Кроме того, LK сам восстанавливает одну копию GPT по другой («Update pgpt from sgpt» / «Update sgpt from pgpt») и умеет обновляться с USB-флешки по scatter-файлу (`atc.upd`).
+
+## 2.3. OEM предохранители и питание Audio / TBOX / ICM (Dashing)
+
+Ориентир для отладки boot / power-loss на автомобиле (не замена замеров на ГУ). Источник: EN EWD **2023-12-26**, Instrument Panel fuse table + Audio B pins; PDF — [Яндекс.Диск](https://disk.yandex.ru/d/mpA0-OSqzuCLIg). Парафраз. Подробнее жгут TBOX: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md). Коды неисправностей модулей (в т.ч. U-коды потери связи IHU/CEM/CLM): [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
+
+| Предохр. | Номинал | Нагрузка (EWD, кратко) | Зачем смотреть |
+|----------|---------|------------------------|----------------|
+| **RF11** | 15 A | Audio | Основное питание IHU |
+| **RF12** | 7.5 A | Audio / Instrument Cluster / SAS | Общий контур ГУ+ICM+угол |
+| **RF40** | 7.5 A | Audio | Доп. контур Audio |
+| **RF10** | 7.5 A | Instrument Cluster & ERA-GLONASS & DAB | ICM / eCall рядом с ГУ |
+| **RF20** | 7.5 A | ERA-GLONASS | Отдельный eCall |
+| **RF16** | 10 A | T-BOX / GVW / BT / BSD / radar / speaker / NFC | Телематика + смежное |
+| **RF24** | 10 A | CEM / GVW / TFT / T-BOX / ADAS / FCM / OBD / Fragrance | CEM+TBOX+ADAS |
+| **RF05** | 15 A | Wireless Charging | Не ГУ, но IP box |
+| **EF26** | 20 A | ADAS Controller | Моторный отсек |
+| **EF44** | 5 A | EPB Switch / Microwave Radar | EPB SW |
+
+Пины **Audio B** (IHU): **B15** Operation/Memory Power, **B13** Trigger Power Supply **ACC**, **B12** Power Supply Ground, плюс на соседних разъёмах **Battery +/−**, **KL15**, I/B/P/C-CAN. **ACC на схеме = питание аксессуаров**, не круиз ACC.
 
 ## 3. Загрузка TBox Monitor
 
@@ -431,10 +452,14 @@ Recovery без UART не управляется (сети там нет, скр
 
 ## 8. Перезагрузка ГУ из TBox Monitor
 
+Перед любой веткой кнопка вызывает `DataStoreBackupManager.backupAll()` (обновление private/public `.bak`), reboot-flush marker, fsync файлов store, короткую паузу (~0,75 с) и best-effort `sync` (`adb/HuReboot`). При следующем старте `healSilentRollbackIfNeeded` (до первого чтения DataStore) возвращает main из свежего `.bak`, если после резкого сброса SoC main «тихо» откатился к старой целой версии без `CorruptionException` — иначе boot-`backupAll` мог бы затереть хороший bak. Код: `adb/HuReboot`, `DataStoreBackupManager`, журнал `HU_REBOOT` / `DataStore`.
+
 | | A9 | A10 |
 |---|---|---|
-| Механизм | mbCAN `SYSTEM_REBOOT` (74) = 1 | localhost ADB + `su` |
-| Условие активности кнопки | mbCAN доступен | всегда (ошибка — диалогом) |
+| Механизм | 1) rootsvc `power.reboot` → `svc power reboot`; 2) иначе mbCAN `SYSTEM_REBOOT` (74) = 1 | localhost ADB + `su` → `svc power reboot` |
+| Условие активности кнопки | всегда (ошибка — диалогом) | всегда (ошибка — диалогом) |
+
+На A9 предпочтителен **мягкий** reboot через общую root-службу (`vad.dashing.rootsvc`, команда `power.reboot`: ACK, затем `sleep 1` + `svc power reboot`). mbCAN `SYSTEM_REBOOT` остаётся запасным путём, когда rootsvc недоступен (нет пакета / сокета / unsupported). Подробнее — [ROOT_SERVICE_A9_RU.md](ROOT_SERVICE_A9_RU.md).
 
 На A10 у `shell` нет `android.permission.REBOOT`, поэтому `svc power reboot` без root не работает. Команда (`adb/HuRebootAdb`):
 
@@ -455,7 +480,7 @@ if command -v su >/dev/null 2>&1; then setsid su 0 sh -c 'sleep 1; svc power reb
 
 ### 10.1. Root-исполнение без модификации системы
 
-`mb_daemon` (работает от `uid=0(root)`, контекст `u:r:mb_daemon:s0`; SELinux на A9 Permissive) исполняет `/sdcard/autorun.sh` при взводе свойства `vendor.autorun.sdcard.logfile`. Значение свойства — путь к **существующему** файлу-флагу (иначе молча не срабатывает). Скрипт выполняется в глобальном mount namespace — его изменения видны из `adb shell` (проверено на remount `/vendor`), т. е. применим для bind-оверлеев.
+`mb_daemon` (работает от `uid=0(root)`, контекст `u:r:mb_daemon:s0`; SELinux на A9 Permissive) исполняет `/sdcard/autorun.sh` при взводе свойства `vendor.autorun.sdcard.logfile`. Значение свойства — путь к **существующему** файлу-флагу (иначе молча не срабатывает). Скрипт выполняется в глобальном mount namespace — его изменения видны из `adb shell` (проверено на remount `/vendor`), т. е. применим для bind-оверлеев. Тот же демон отслеживает USB-hotplug и принимает команды файлами-флагами на флешке (`mblog/wifiport` — ADB по сети, `mblog/adbenable` — USB host→device, FTDI/CH340-адаптер) — см. [MB_DAEMON_USB_FLAGS_RU.md](MB_DAEMON_USB_FLAGS_RU.md).
 
 Взвод (с ПК по Wi-Fi ADB):
 

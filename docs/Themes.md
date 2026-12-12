@@ -35,7 +35,9 @@
 
 ### Ключи Settings: Android 9 vs Android 10
 
-Выбор бэкенда ключей: режим ГУ `HeadUnitCanMode.Android10Vhal` (и/или `SDK_INT >= Q` как запасной признак). Код: `HeadUnitDayNightMapping`, `HeadUnitDayNightRepository`, `ThemeObserver`.
+Выбор бэкенда ключей в TBM: режим ГУ `HeadUnitCanMode.Android10Vhal` (и/или `SDK_INT >= Q` как запасной признак). Код: `HeadUnitDayNightMapping`, `HeadUnitDayNightRepository`, `ThemeObserver`.
+
+Спутниковые приложения `:camd`, `:mqtt`, `:store` читают те же ключи через shared `shared/daynight/` (`HeadUnitDayNightReader` + Compose `rememberIsHeadUnitDarkTheme`): только follow, без записи Settings и без переключателя «своя тема». Стек A9/A10 там определяется по наличию ключей (`getString != null`), с приоритетом Adayo и запасным `SDK_INT >= Q` — без `UniversalCanRepository`. `HeadUnitDayNightReader` при создании синхронно читает Settings и сразу кладёт нормализованную тему в `StateFlow` (immediate `start` на main тоже публикует in-place), чтобы первый Compose-кадр не мигал светлой палитрой на тёмном ГУ.
 
 На A10 (часто API 28) `ThemeObserver` может стартовать раньше, чем `UniversalCanRepository.mode` станет `Android10Vhal`, и первый deliver читает A9 `DAY_NIGHT_STATUS` (дефолт light). После смены CAN mode и перед первым показом плавающих панелей вызывается `ThemeObserver.resyncFromHeadUnit()` (сброс `lastDeliveredTheme` + повторное чтение `adayo_skin`), чтобы прозрачные floating-плитки не оставались с «чёрным» текстом light-темы на тёмной шкуре ГУ.
 
@@ -74,7 +76,8 @@
 │  • theme.json        — снимок при экспорте / первой распаковке   │
 │  • runtime.json      — живое состояние темы (обои, страница)    │
 │  • wallpaper/light|dark/, icons/, ui_icons/,                    │
-│    tile_backgrounds/, panel_backgrounds/                        │
+│    tile_backgrounds/, panel_backgrounds/,                       │
+│    screensaver_backgrounds/                                     │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -134,6 +137,7 @@ assets/icons/
 assets/ui_icons/
 assets/tile_backgrounds/
 assets/panel_backgrounds/
+assets/screensaver_backgrounds/
 ```
 
 ### `theme.json`
@@ -210,9 +214,11 @@ drawable/Material Icons. Дисковый кэш темы при этом не �
 
 **Фоны панелей** (цвет / картинка / скругление всей панели) — JSON-поля в `panels[]`; картинки: `files/themes/{cacheKey}/panel_backgrounds/` → `files/panel_backgrounds/` → только цвет. Едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет).
 
+**Фоны заставки** (`screensaverWidget`) — один слот (цвет или картинка, без light/dark) в JSON плитки; картинки: `files/themes/{cacheKey}/screensaver_backgrounds/` → `files/screensaver_backgrounds/` → только цвет. В `.tboxtheme` — `assets/screensaver_backgrounds/`; едут вместе с целями `mainScreenPanels` / `floatingPanels` (отдельного apply target нет). UI-decode overlay идёт через downsample (`decodeFileToOwnedImageBitmap`, как у фонов плиток/панелей). На вкладке «Темы» есть кнопка очистки shared `screensaver_backgrounds/` (как у tile_backgrounds / icons).
+
 При активации темы файлы **не копируются** в общие папки — виджеты читают пути из кэша активной темы.
 
-**Запись картинок при активной теме:** если в apply targets темы есть соответствующий раздел, новый выбор файла пишется **в кэш этой темы** (`wallpaper/`, `tile_backgrounds/`, `panel_backgrounds/`, `icons/`, `http_request_icons/`), а не в shared. Без активной темы (или без нужного target) — по-прежнему shared / внешняя папка обоев.
+**Запись картинок при активной теме:** если в apply targets темы есть соответствующий раздел, новый выбор файла пишется **в кэш этой темы** (`wallpaper/`, `tile_backgrounds/`, `panel_backgrounds/`, `screensaver_backgrounds/`, `icons/`, `http_request_icons/`), а не в shared. Без активной темы (или без нужного target) — по-прежнему shared / внешняя папка обоев.
 
 **Лимит размера картинок фона:** при выборе файла в UI и при распаковке темы длинная сторона не должна превышать **1920 px** (`UI_IMAGE_DECODE_MAX_EDGE_PX`). Более крупные файлы из чужой темы ужимаются при materialize / на старте приложения; декод в UI всегда идёт с downsampling — иначе полный кадр с телефона в плавающей панели может уронить ГУ по OOM.
 
@@ -420,6 +426,7 @@ files/themes/{cacheKey}/
   ui_icons/
   tile_backgrounds/
   panel_backgrounds/
+  screensaver_backgrounds/
 ```
 
 ### Ключ кэша (`cacheKey`)

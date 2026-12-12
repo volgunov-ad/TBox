@@ -34,7 +34,9 @@ import javax.crypto.spec.SecretKeySpec
  * SNAP body: page u8, gen u8, data[9]
  *   page 0: left i16le, right i16le, fan u8. Missing temp 0x7FFF, fan 0xFF
  *   page 1: mode, auto, blow, sync, recirculation, front climate, A/C,
- *           climateLayout (body[9]: 0 ordinary AC / 1 single-zone / 2 dual-zone, missing 0xFF).
+ *           climateLayout (body[9]: 0 ordinary AC / 1 single-zone / 2 dual-zone, missing 0xFF),
+ *           glass heat (body[10]: low nibble = front windscreen electrical heat 0/1,
+ *           high nibble = rear window+mirrors heat 0/1; nibble 0xF = missing; 0xFF both missing).
  *           Bytes 2–8: 1 on / 0 off where applicable (front climate 1 = section running). Missing 0xFF
  *   page 2: four seats. Missing 0xFF
  *   page 3: media volume. Missing 0xFF. 0 is mute
@@ -157,6 +159,10 @@ object PhoneBleCodec {
     const val OP_FRONT: Int = 10
     /** 1 = A/C compressor on. */
     const val OP_AC: Int = 11
+    /** 1 = front windscreen electrical heat on (not blow/defrost). */
+    const val OP_FRONT_WINDSCREEN_HEAT: Int = 12
+    /** 1 = rear window + mirrors heat on. */
+    const val OP_REAR_DEFROSTER: Int = 13
     const val OP_VOLUME: Int = 16
     const val OP_MEDIA_PREV: Int = 17
     const val OP_MEDIA_PLAY_PAUSE: Int = 18
@@ -251,6 +257,10 @@ object PhoneBleCodec {
          * [CLIMATE_LAYOUT_ORDINARY] / [CLIMATE_LAYOUT_SINGLE] / [CLIMATE_LAYOUT_DUAL].
          */
         val climateLayout: Int? = null,
+        /** 1 = front windscreen electrical heat on. */
+        val frontWindscreenHeat: Int? = null,
+        /** 1 = rear window + mirrors heat on. */
+        val rearDefroster: Int? = null,
         val seats: List<Int?> = listOf(null, null, null, null),
         val volume: Int? = null,
         val playing: Int? = null,
@@ -592,6 +602,7 @@ object PhoneBleCodec {
                     body[7] = (snap.front ?: MISSING_U8).toByte()
                     body[8] = (snap.ac ?: MISSING_U8).toByte()
                     body[9] = (snap.climateLayout ?: MISSING_U8).toByte()
+                    body[10] = packGlassHeat(snap.frontWindscreenHeat, snap.rearDefroster).toByte()
                 }
                 2 -> {
                     repeat(4) { seat ->
@@ -751,6 +762,14 @@ object PhoneBleCodec {
                             it == CLIMATE_LAYOUT_SINGLE ||
                             it == CLIMATE_LAYOUT_DUAL
                     },
+                frontWindscreenHeat = unpackGlassNibble(
+                    body.getOrNull(10)?.toInt()?.and(0xFF) ?: MISSING_U8,
+                    low = true,
+                ),
+                rearDefroster = unpackGlassNibble(
+                    body.getOrNull(10)?.toInt()?.and(0xFF) ?: MISSING_U8,
+                    low = false,
+                ),
             )
             2 -> base.copy(
                 gen = gen,
@@ -865,6 +884,29 @@ object PhoneBleCodec {
         if (next < TEMP_MIN) next = TEMP_MIN
         if (next > TEMP_MAX) next = TEMP_MAX
         return next
+    }
+
+    /**
+     * Packs page-1 `body[10]`: low nibble = front windscreen heat, high = rear defroster.
+     * Each nibble is 0/1 or 0xF when that side is missing; both missing → [MISSING_U8].
+     */
+    fun packGlassHeat(frontWindscreenHeat: Int?, rearDefroster: Int?): Int {
+        val lo = glassNibble(frontWindscreenHeat)
+        val hi = glassNibble(rearDefroster)
+        return (hi shl 4) or lo
+    }
+
+    fun unpackGlassNibble(packed: Int, low: Boolean): Int? {
+        val nibble = if (low) packed and 0x0F else (packed ushr 4) and 0x0F
+        return when (nibble) {
+            0, 1 -> nibble
+            else -> null
+        }
+    }
+
+    private fun glassNibble(value: Int?): Int = when (value) {
+        0, 1 -> value
+        else -> 0x0F
     }
 
     private fun optionalTemp(raw: Int): Int? = raw.takeIf { it != MISSING_TEMP }

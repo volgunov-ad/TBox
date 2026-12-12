@@ -10,6 +10,8 @@
     <string name="climate_recirc">Рециркуляция</string>
     <string name="climate_power">Климат</string>
     <string name="climate_ac">Кондиционер</string>
+    <string name="climate_front_windscreen_heat">Обогрев лобового стекла</string>
+    <string name="climate_rear_defroster">Обогрев заднего стекла и зеркал</string>
     <string name="seats">Сиденья</string>
     <string name="rear_left">Сзади слева</string>
     <string name="rear_right">Сзади справа</string>
