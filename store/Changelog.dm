@@ -6,6 +6,9 @@
 Имя APK: `store-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 Каталог: id `tbox-store`, самообновление с карточки магазина.
 
+0.2.10
+1. Название и описание карточки: `title`/`summary` (ru) + опционально `titleEn`/`summaryEn`; отображение по выбранному языку APK приложения (picker ru/en), со fallback на другой язык.
+
 0.2.9
 1. Файлы карточки всегда с канала release: убран неиспользуемый аргумент channel у скачивания вложения.
 2. Общий `MailRuCloudClient` в `shared/mailru` (тот же код, что у Monitor OTA) — без дубликата в `:store`.

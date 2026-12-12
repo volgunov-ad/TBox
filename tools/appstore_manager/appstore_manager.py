@@ -237,7 +237,8 @@ class AppStoreManagerApp:
         rows = [
             ("id", "id"),
             ("packageName", "packageName"),
-            ("title", "Название"),
+            ("title", "Название (ru)"),
+            ("titleEn", "Название (en)"),
             ("publisher", "Издатель"),
             ("hu", "ГУ"),
             ("installMode", "Куда ставится"),
@@ -254,7 +255,7 @@ class AppStoreManagerApp:
         self.icon_preview.pack(side=RIGHT, anchor="n", padx=(8, 0), pady=2)
         header_rows = ttk.Frame(header)
         header_rows.pack(side=LEFT, fill=X, expand=True)
-        header_keys = {"id", "packageName", "title", "publisher"}
+        header_keys = {"id", "packageName", "title", "titleEn", "publisher"}
         for key, label in rows:
             row = ttk.Frame(header_rows if key in header_keys else form)
             row.pack(fill=X, pady=2)
@@ -301,10 +302,18 @@ class AppStoreManagerApp:
         self.sections_hint = ttk.Label(form, text="", foreground="#666")
         self.sections_hint.pack(fill=X)
 
-        summary_box = ttk.LabelFrame(form, text="Описание (блок «О приложении» в магазине)", padding=4)
+        summary_box = ttk.LabelFrame(
+            form,
+            text="Описание ru (блок «О приложении» в магазине)",
+            padding=4,
+        )
         summary_box.pack(fill=BOTH, expand=True, pady=(6, 2))
-        self.summary_text = ScrolledText(summary_box, height=5, wrap="word", state=DISABLED)
+        self.summary_text = ScrolledText(summary_box, height=4, wrap="word", state=DISABLED)
         self.summary_text.pack(fill=BOTH, expand=True)
+        summary_en_box = ttk.LabelFrame(form, text="Описание en", padding=4)
+        summary_en_box.pack(fill=BOTH, expand=True, pady=(2, 2))
+        self.summary_en_text = ScrolledText(summary_en_box, height=4, wrap="word", state=DISABLED)
+        self.summary_en_text.pack(fill=BOTH, expand=True)
 
         btns = ttk.Frame(form)
         btns.pack(fill=X, pady=10)
@@ -490,7 +499,7 @@ class AppStoreManagerApp:
                 widget.configure(state="readonly" if enabled else DISABLED)
             else:
                 widget.configure(state=state)
-        widgets = [self.summary_text]
+        widgets = [self.summary_text, self.summary_en_text]
         for channel_map in self.changelog_texts.values():
             widgets.extend(channel_map.values())
         for widget in widgets:
@@ -524,6 +533,7 @@ class AppStoreManagerApp:
         return (
             tuple(var.get() for var in self.fields.values()),
             self.summary_text.get("1.0", "end-1c"),
+            self.summary_en_text.get("1.0", "end-1c"),
             tuple(
                 self._get_changelog_text(channel, lang)
                 for channel in ("release", "dev")
@@ -953,6 +963,7 @@ class AppStoreManagerApp:
         for var in self.fields.values():
             var.set("")
         self._set_text(self.summary_text, "")
+        self._set_text(self.summary_en_text, "")
         for channel in ("release", "dev"):
             for lang in ("ru", "en"):
                 self._set_changelog_text(channel, lang, "")
@@ -1056,7 +1067,9 @@ class AppStoreManagerApp:
         self.fields["id"].set(m.id)
         self.fields["packageName"].set(m.packageName)
         self.fields["title"].set(m.title)
+        self.fields["titleEn"].set(m.titleEn)
         self._set_text(self.summary_text, m.summary)
+        self._set_text(self.summary_en_text, m.summaryEn)
         self.fields["publisher"].set(m.publisher)
         self.fields["hu"].set(hu_label(m.hu))
         self.fields["installMode"].set(install_mode_label(m.installMode))
@@ -1103,7 +1116,9 @@ class AppStoreManagerApp:
         ]
         meta.packageName = self.fields["packageName"].get().strip()
         meta.title = self.fields["title"].get().strip()
+        meta.titleEn = self.fields["titleEn"].get().strip()
         meta.summary = self.summary_text.get("1.0", "end-1c").strip()
+        meta.summaryEn = self.summary_en_text.get("1.0", "end-1c").strip()
         meta.publisher = self.fields["publisher"].get().strip() or "TBox"
         meta.hu = hu_from_label(self.fields["hu"].get())
         meta.installMode = install_mode_from_label(self.fields["installMode"].get())
