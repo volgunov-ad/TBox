@@ -58,6 +58,8 @@ from appstore_catalog import (  # noqa: E402
     add_app,
     add_download_files,
     add_section,
+    copy_channel_apks,
+    copy_channel_changelogs,
     delete_app,
     delete_section,
     detect_flavor_from_filename,
@@ -414,11 +416,23 @@ class AppStoreManagerApp:
                 text="Сохранить всё (описание + оба changelog)",
                 command=self.save_meta,
             ).pack(side=LEFT, padx=8)
+            other = "dev" if channel == "release" else "release"
+            self._write_button(
+                ch_btns,
+                text=f"Changelog → {other}",
+                command=lambda src=channel, dst=other: self.copy_changelogs_between(
+                    src,
+                    dst,
+                ),
+            ).pack(side=LEFT, padx=8)
 
         # --- APKs tab ---
         ttk.Label(
             apks_tab,
-            text="APK release и APKs. Cert SHA-256 — pin в каталоге и отпечаток каждого APK.",
+            text=(
+                "APK release и APKs. Cert SHA-256 — pin в каталоге и отпечаток каждого APK. "
+                "Кнопки «APK → …» копируют все flavor (ru/en) без подтверждения."
+            ),
             wraplength=520,
         ).pack(fill=X, pady=(0, 8))
         apk_cols = ("channel", "flavor", "version", "file", "cert", "sha")
@@ -453,6 +467,16 @@ class AppStoreManagerApp:
             apk_btns,
             text="Загрузка APK dev",
             command=lambda: self.replace_apk("dev"),
+        ).pack(side=LEFT, padx=8)
+        self._write_button(
+            apk_btns,
+            text="APK → dev",
+            command=lambda: self.copy_apks_between("release", "dev"),
+        ).pack(side=LEFT, padx=8)
+        self._write_button(
+            apk_btns,
+            text="APK → release",
+            command=lambda: self.copy_apks_between("dev", "release"),
         ).pack(side=LEFT, padx=8)
 
         status = ttk.Label(self.root, textvariable=self.status, relief="sunken", anchor=W, padding=6)
@@ -1165,6 +1189,44 @@ class AppStoreManagerApp:
             )
             if self._loaded_snapshot is not None:
                 self._loaded_snapshot = self._form_snapshot()
+        except Exception as exc:
+            messagebox.showerror("Ошибка", str(exc))
+
+    def copy_apks_between(self, source_channel: str, dest_channel: str) -> None:
+        if self._refuse_if_readonly():
+            return
+        if not self.selected_id or not self._confirm_discard():
+            return
+        try:
+            report = copy_channel_apks(
+                self._appstore_root(),
+                self.selected_id,
+                source_channel=source_channel,
+                dest_channel=dest_channel,
+                refresh=True,
+            )
+            self._pending_publish = True
+            self.reload()
+            self._show_status(f"{report.summary()} · {self.status.get()}")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", str(exc))
+
+    def copy_changelogs_between(self, source_channel: str, dest_channel: str) -> None:
+        if self._refuse_if_readonly():
+            return
+        if not self.selected_id or not self._confirm_discard():
+            return
+        try:
+            report = copy_channel_changelogs(
+                self._appstore_root(),
+                self.selected_id,
+                source_channel=source_channel,
+                dest_channel=dest_channel,
+                refresh=True,
+            )
+            self._pending_publish = True
+            self.reload()
+            self._show_status(f"{report.summary()} · {self.status.get()}")
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
 

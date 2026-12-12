@@ -1196,6 +1196,183 @@ def fill_dev_version_fallback(
     return True
 
 
+@dataclass
+class ChannelCopyReport:
+    """Result of copying APKs or changelogs between release and dev."""
+
+    app_id: str
+    source_channel: str
+    dest_channel: str
+    kind: str  # "apk" | "changelog"
+    copied_files: list[str] = field(default_factory=list)
+    removed_files: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        parts = [
+            f"{self.kind} {self.source_channel}→{self.dest_channel}",
+            self.app_id,
+        ]
+        if self.copied_files:
+            parts.append("скопировано: " + ", ".join(self.copied_files))
+        if self.removed_files:
+            parts.append("удалено: " + ", ".join(self.removed_files))
+        if not self.copied_files and not self.removed_files:
+            parts.append("без изменений")
+        return " · ".join(parts)
+
+
+def _normalize_channel(channel: str) -> str:
+    value = str(channel or "").strip().lower()
+    if value not in ("release", "dev"):
+        raise ValueError("Канал должен быть release или dev")
+    return value
+
+
+def _channel_app_folders(
+    appstore_root: Path,
+    app_id: str,
+    source_channel: str,
+    dest_channel: str,
+) -> tuple[Path, Path, Path]:
+    """Return (root, source_folder, dest_folder) for a channel copy."""
+    app_id = validate_app_id(app_id)
+    source = _normalize_channel(source_channel)
+    dest = _normalize_channel(dest_channel)
+    if source == dest:
+        raise ValueError("Источник и назначение канала совпадают")
+    root = resolve_appstore_root(appstore_root) or appstore_root.expanduser().resolve()
+    source_folder = root / source / "apps" / app_id
+    dest_folder = root / dest / "apps" / app_id
+    return root, source_folder, dest_folder
+
+
+def copy_channel_apks(
+    appstore_root: Path,
+    app_id: str,
+    *,
+    source_channel: str,
+    dest_channel: str,
+    refresh: bool = True,
+) -> ChannelCopyReport:
+    """
+    Copy all flavor APKs and version.json from one channel to the other.
+
+    Overwrites the destination without confirmation. Does not change card meta
+    (title / icon / files / sections / cert pin stay release-only).
+    """
+    root, source_folder, dest_folder = _channel_app_folders(
+        appstore_root,
+        app_id,
+        source_channel,
+        dest_channel,
+    )
+    source = _normalize_channel(source_channel)
+    dest = _normalize_channel(dest_channel)
+    version_src = source_folder / VERSION_NAME
+    if not version_src.is_file():
+        raise FileNotFoundError(
+            f"Нет {VERSION_NAME} в {source}/apps/{app_id}",
+        )
+    releases = parse_all_releases(version_src)
+    if not releases:
+        raise ValueError(
+            f"В {source}/apps/{app_id}/{VERSION_NAME} нет releases",
+        )
+    missing = [
+        rel.apkFileName
+        for rel in releases
+        if not (source_folder / rel.apkFileName).is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(
+            f"APK из version.json отсутствуют в {source}: " + ", ".join(missing),
+        )
+
+    report = ChannelCopyReport(
+        app_id=app_id,
+        source_channel=source,
+        dest_channel=dest,
+        kind="apk",
+    )
+    dest_folder.mkdir(parents=True, exist_ok=True)
+    keep_names = {rel.apkFileName for rel in releases}
+    keep_names.add(VERSION_NAME)
+
+    old_dest_names: set[str] = set()
+    dest_version = dest_folder / VERSION_NAME
+    if dest_version.is_file():
+        for rel in parse_all_releases(dest_version):
+            old_dest_names.add(rel.apkFileName)
+    for apk in list_apks(dest_folder):
+        old_dest_names.add(apk.name)
+
+    shutil.copy2(version_src, dest_version)
+    report.copied_files.append(VERSION_NAME)
+    for rel in releases:
+        src = source_folder / rel.apkFileName
+        dest_apk = dest_folder / rel.apkFileName
+        shutil.copy2(src, dest_apk)
+        report.copied_files.append(rel.apkFileName)
+
+    for name in sorted(old_dest_names - keep_names):
+        stale = dest_folder / name
+        if stale.is_file():
+            stale.unlink(missing_ok=True)
+            report.removed_files.append(name)
+
+    if refresh:
+        refresh_published_catalogs(root / "release" / "apps")
+    return report
+
+
+def copy_channel_changelogs(
+    appstore_root: Path,
+    app_id: str,
+    *,
+    source_channel: str,
+    dest_channel: str,
+    refresh: bool = True,
+) -> ChannelCopyReport:
+    """
+    Copy changelog.ru.txt and changelog.en.txt between channels.
+
+    Overwrites destination files without confirmation. A missing source file
+    removes the matching destination file so the channels match.
+    """
+    root, source_folder, dest_folder = _channel_app_folders(
+        appstore_root,
+        app_id,
+        source_channel,
+        dest_channel,
+    )
+    source = _normalize_channel(source_channel)
+    dest = _normalize_channel(dest_channel)
+    if not source_folder.is_dir():
+        raise FileNotFoundError(f"Нет папки приложения в {source}: {app_id}")
+
+    report = ChannelCopyReport(
+        app_id=app_id,
+        source_channel=source,
+        dest_channel=dest,
+        kind="changelog",
+    )
+    dest_folder.mkdir(parents=True, exist_ok=True)
+    for lang in LANGUAGE_FLAVORS:
+        name = changelog_file_name(lang)
+        src = source_folder / name
+        dest_path = dest_folder / name
+        if src.is_file():
+            shutil.copy2(src, dest_path)
+            report.copied_files.append(name)
+        elif dest_path.is_file():
+            dest_path.unlink(missing_ok=True)
+            report.removed_files.append(name)
+
+    if refresh:
+        refresh_published_catalogs(root / "release" / "apps")
+    return report
+
+
 def write_dual_catalogs(appstore_root: Path) -> tuple[Path, Path]:
     """
     Build catalog.json from release meta and write it to release + dev
