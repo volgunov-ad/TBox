@@ -6,6 +6,9 @@
 Имя APK: `store-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 Каталог: id `tbox-store`, самообновление с карточки магазина.
 
+0.2.7
+1. Первый кадр больше не мигает светлой палитрой на тёмном ГУ: `HeadUnitDayNightReader` синхронно читает Settings до первой отрисовки Compose.
+
 0.2.6
 1. Каталог карточек (описание, разделы, иконка, файлы в Загрузки) всегда с канала release; для development берутся только version.json / APK / changelog, при отсутствии — fallback на release.
 2. Flavor APK только `ru` / `en` (legacy `default` читается как `ru`); если выбранного языка нет — берётся другой.

@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `mqtt-<versionName>-<debug|release>.apk`.
 
+0.1.4
+1. Первый кадр больше не мигает светлой палитрой на тёмном ГУ: `HeadUnitDayNightReader` синхронно читает Settings до первой отрисовки Compose.
+
 0.1.3
 1. Светлая/тёмная палитра следует штатной теме день/ночь ГУ (Settings A9 / A10), как у TBox Monitor — не Android `uiMode` / `isSystemInDarkTheme`.
 
