@@ -94,6 +94,7 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/ESP32_COMPANION_WIRING_RU.md](docs/ESP32_COMPANION_WIRING_RU.md) | Схема подключений устройств компаньона (GNSS, компас, CAN, GPIO) |
 | [docs/TBOX_PROXY_RU.md](docs/TBOX_PROXY_RU.md) | Обмен с TBox по UDP через tbox-proxy, протокол, модули; оболочка TBox с ПК через ADB ГУ |
 | [docs/TBOX_VP_FIRMWARE_RU.md](docs/TBOX_VP_FIRMWARE_RU.md) | Прошивка VP: зачем она, образы 00.00.02/00.00.03, почему целиком с чипа не скачивается |
+| [docs/TBOX_VCTRL_CAN_BUSES_RU.md](docs/TBOX_VCTRL_CAN_BUSES_RU.md) | VCTRL: какой CAN-ID и на какую из трёх шин TBox уходит каждая команда |
 | [docs/TBOX_FOTA_MQTT_RU.md](docs/TBOX_FOTA_MQTT_RU.md) | Как TBox качает прошивки: MQTT Chery `foat-emq`, protobuf `OTA.MsgTop`, curl и `ldr` |
 | [docs/CAN_BACKENDS_RU.md](docs/CAN_BACKENDS_RU.md) | mbCAN (Android 9) и VHAL (Android 10), `UniversalCanRepository` |
 | [docs/RAW_VALUE_FORMULAS_RU.md](docs/RAW_VALUE_FORMULAS_RU.md) | Формулы пересчёта сырых значений TBox / mbCAN / VHAL |
