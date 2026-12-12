@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.29
+1. OTA: манифест и APK с AppStore share (`KDaHLxbFtPAjYA` / `/release|dev/apps/tbox-monitor/…`), fallback Mail.ru как у Dashing Store; карты дорог — на прежнем OTA release share.
+
 1.2.28
 1. Jetour UDS (виджет OBD / пикер / автоматизации): русские имена параметров на flavor `ru` (`jetour_uds_names_ru.tsv`); на `en` по-прежнему английские `NM` из JSON.
 

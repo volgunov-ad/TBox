@@ -37,8 +37,8 @@ android {
         applicationId = "vad.dashing.tbox"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10064
-        versionName = "1.2.28"
+        versionCode = 10065
+        versionName = "1.2.29"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
@@ -46,15 +46,27 @@ android {
             "TBOX_PROXY_VERSION",
             "\"${libs.versions.tboxProxy.get()}\""
         )
+        // Legacy OTA release share — road maps (/maps/) only. Monitor APK OTA uses STORE_*.
         buildConfigField(
             "String",
             "UPDATE_RELEASE_PUBLIC_KEY",
             "\"https://disk.yandex.ru/d/v-6n17wSRbVQsw\""
         )
+        // Same AppStore shares as :store (docs/APP_STORE_PLAN_RU.md §0).
         buildConfigField(
             "String",
-            "UPDATE_DEV_PUBLIC_KEY",
-            "\"https://disk.yandex.ru/d/yuvH_9cdzyOoBg\""
+            "STORE_PUBLIC_KEY",
+            "\"https://disk.yandex.ru/d/KDaHLxbFtPAjYA\""
+        )
+        buildConfigField(
+            "String",
+            "STORE_MAILRU_WEBLINK",
+            "\"o49B/3BR5ZvGXA\""
+        )
+        buildConfigField(
+            "String",
+            "STORE_MAILRU_PUBLIC_URL",
+            "\"https://cloud.mail.ru/public/o49B/3BR5ZvGXA\""
         )
         buildConfigField(
             "String",

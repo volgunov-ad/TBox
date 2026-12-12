@@ -6,7 +6,7 @@
   1. Спрашивает канал: Разработка (debug/release) или Релиз
   2. Спрашивает языки: 1 — ru+en, 2 — ru, 3 — en
   3. Собирает выбранные APK через Gradle
-  4. Копирует APK в папку загрузки на Яндекс.Диск
+  4. Копирует APK в дерево AppStore (те же пути, что :store / Dashing Store)
   5. Создаёт version.json с sha256 и размером файлов
      (запись языка, который не собирали, сохраняется из прежнего version.json)
   6. Для release-сборок сохраняет mapping.txt в release-mapping/<dev|release>
@@ -15,9 +15,16 @@
 Имена APK в папке назначения:
   tbox_monitor-v.0.16.0-ru.apk, tbox_monitor-v.0.16.0-en.apk
 
-Папки по умолчанию (Windows):
-  Разработка -> C:\\Users\\volgu\\AndroidStudioProjects\\TBM\\dev
-  Релиз      -> C:\\Users\\volgu\\AndroidStudioProjects\\TBM\\release
+Папки по умолчанию (Windows) — корень AppStore sync (Яндекс.Диск):
+  Разработка -> …\\AppStore\\dev\\apps\\tbox-monitor
+  Релиз      -> …\\AppStore\\release\\apps\\tbox-monitor
+
+Публичные shares (клиент OTA и Store):
+  Яндекс  https://disk.yandex.ru/d/KDaHLxbFtPAjYA
+  Mail.ru https://cloud.mail.ru/public/o49B/3BR5ZvGXA  (зеркало; пишите туда
+          через tools/appstore_manager или второй --output-base)
+
+Карты дорог остаются на legacy OTA release share (не этот скрипт).
 
 Changelog для version.json берётся из Changelog.dm (секция текущей versionName),
 если не передан --changelog. Markdown (**жирный**, `код`, *курсив*) снимается.
@@ -58,12 +65,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_OUTPUT_BASE = Path(r"C:\Users\volgu\AndroidStudioProjects\TBM")
+DEFAULT_OUTPUT_BASE = Path(r"C:\Users\volgu\YandexDisk\AppStore")
 DEFAULT_GRADLE_JVM_ARGS = "-Xmx8192m -Dfile.encoding=UTF-8"
 DEFAULT_KOTLIN_DAEMON_JVM_ARGS = "-Xmx8192m"
 GRADLE_FILE = Path("app/build.gradle.kts")
 DEFAULT_MAPPING_DIR = Path("release-mapping")
 CHANGELOG_FILE = Path("Changelog.dm")
+OTA_APP_ID = "tbox-monitor"
 FLAVORS = ("ru", "en")
 FLAVOR_SETS: dict[str, tuple[str, ...]] = {
     "1": ("ru", "en"),
@@ -138,6 +146,11 @@ def gradle_wrapper(project_dir: Path) -> Path:
 
 def ota_apk_file_name(version_name: str, flavor: str) -> str:
     return f"tbox_monitor-v.{version_name}-{flavor}.apk"
+
+
+def channel_output_dir(output_base: Path, channel: ChannelConfig) -> Path:
+    """AppStore layout: <base>/<release|dev>/apps/tbox-monitor/."""
+    return output_base / channel.output_dir_name / "apps" / OTA_APP_ID
 
 
 def read_app_version(gradle_path: Path) -> AppVersion:
@@ -468,7 +481,10 @@ def parse_args() -> argparse.Namespace:
         "--output-base",
         type=Path,
         default=DEFAULT_OUTPUT_BASE,
-        help=f"Базовая папка для dev/release (по умолчанию: {DEFAULT_OUTPUT_BASE})",
+        help=(
+            "Корень AppStore (внутри — release|dev/apps/tbox-monitor). "
+            f"По умолчанию: {DEFAULT_OUTPUT_BASE}"
+        ),
     )
     parser.add_argument(
         "--mapping-dir",
@@ -534,7 +550,7 @@ def main() -> int:
         channel = resolve_channel(args)
         flavors = resolve_flavors(args)
         version = read_app_version(gradle_file)
-        output_dir = args.output_base / channel.output_dir_name
+        output_dir = channel_output_dir(args.output_base, channel)
         changelog = resolve_changelog(args, root, version.version_name)
 
         print()

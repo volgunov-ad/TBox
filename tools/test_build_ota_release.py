@@ -127,5 +127,22 @@ class FlavorSelectionTest(unittest.TestCase):
             )
 
 
+class AppStoreOutputLayoutTest(unittest.TestCase):
+    def test_channel_output_dir_uses_store_apps_layout(self) -> None:
+        base = Path(r"D:\YandexDisk\AppStore")
+        self.assertEqual(
+            ota.channel_output_dir(base, ota.CHANNELS["release"]),
+            base / "release" / "apps" / "tbox-monitor",
+        )
+        self.assertEqual(
+            ota.channel_output_dir(base, ota.CHANNELS["dev"]),
+            base / "dev" / "apps" / "tbox-monitor",
+        )
+        self.assertEqual(
+            ota.channel_output_dir(base, ota.CHANNELS["dev_release"]),
+            base / "dev" / "apps" / "tbox-monitor",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
