@@ -7,6 +7,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.JetourUdsNameCatalog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -78,6 +80,85 @@ class AutomationLogGraphUxTest {
         val label = AutomationDisplayFormat.signalLabel(AutomationSignalId.ENGINE_RPM)
         assertTrue(summary.startsWith(label))
         assertEquals(">", AutomationDisplayFormat.comparisonLabel(AutomationComparison.ABOVE))
+    }
+
+    @Test
+    fun displayFormat_elmJetourUdsUsesLocalizedPidName_notRawId() {
+        ElmMetricCatalog.resetForTests()
+        val udsId = "uds:7E0:220108"
+        val localized = "[ECM] Скорость (высокое разрешение)"
+        JetourUdsNameCatalog.loadForTests(sequenceOf("$udsId\t$localized"))
+        ElmMetricCatalog.loadForTestsWithNameOverlay(
+            """[{"HDR":"7E0","CMD":"220108","NM":"Vehicle speed (high res)","BCM":"1001","UN":1}]""",
+        )
+
+        assertEquals(localized, AutomationDisplayFormat.elmMetricLabel(udsId))
+
+        val condition = AutomationCondition.Numeric(
+            signal = AutomationSignalId.ELM327_METRIC,
+            source = AutomationSignalSource.APP,
+            comparison = AutomationComparison.ABOVE,
+            expectedValue = 80.0,
+            elmPidId = udsId,
+        )
+        val conditionSummary = AutomationDisplayFormat.conditionSummary(condition)
+        assertTrue(conditionSummary.contains(localized))
+        assertFalse(conditionSummary.contains(udsId))
+
+        val trigger = AutomationTrigger.NumericThreshold(
+            signal = AutomationSignalId.ELM327_METRIC,
+            source = AutomationSignalSource.APP,
+            direction = AutomationThresholdDirection.ABOVE,
+            threshold = 80.0,
+            elmPidId = udsId,
+        )
+        val triggerLabel = AutomationDisplayFormat.triggerConfiguredLabel(trigger)
+        assertTrue(triggerLabel.contains(localized))
+        assertFalse(triggerLabel.contains(udsId))
+
+        val ifSummary = AutomationDisplayFormat.actionSummary(
+            AutomationAction.IfThenElse(
+                condition = condition,
+                thenActions = listOf(AutomationAction.Delay(1)),
+            ),
+        )
+        assertTrue(ifSummary.contains(localized))
+        assertFalse(ifSummary.contains(udsId))
+
+        ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
+    fun displayFormat_elmJetourUdsFallsBackToJsonNmWithoutOverlay() {
+        ElmMetricCatalog.resetForTests()
+        val udsId = "uds:7E0:220108"
+        ElmMetricCatalog.loadForTests(
+            """[{"HDR":"7E0","CMD":"220108","NM":"Vehicle speed (high res)","BCM":"1001","UN":1}]""",
+        )
+        assertEquals(
+            "Vehicle speed (high res)",
+            AutomationDisplayFormat.elmMetricLabel(udsId),
+        )
+        val summary = AutomationDisplayFormat.conditionSummary(
+            AutomationCondition.Numeric(
+                signal = AutomationSignalId.ELM327_METRIC,
+                source = AutomationSignalSource.APP,
+                comparison = AutomationComparison.BELOW,
+                expectedValue = 10.0,
+                elmPidId = udsId,
+            ),
+        )
+        assertTrue(summary.contains("Vehicle speed (high res)"))
+        assertFalse(summary.contains(udsId))
+        ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
+    fun displayFormat_elmUnknownUdsKeepsRawIdUntilCatalogLoads() {
+        ElmMetricCatalog.resetForTests()
+        val udsId = "uds:7E0:220108"
+        assertEquals(udsId, AutomationDisplayFormat.elmMetricLabel(udsId))
+        ElmMetricCatalog.resetForTests()
     }
 
     @Test

@@ -1,5 +1,8 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.obd.ElmMetric
+import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.JetourUdsNameCatalog
 import vad.dashing.tbox.ruEn
 import vad.dashing.tbox.ui.builtinActionLabel
 import vad.dashing.tbox.ui.systemEventLabel
@@ -79,9 +82,7 @@ object AutomationDisplayFormat {
                 "every ${formatDurationMillis(trigger.intervalMillis)}",
             )
         is AutomationTrigger.NumericThreshold -> {
-            val elm = trigger.elmPidId.takeIf {
-                trigger.signal == AutomationSignalId.ELM327_METRIC && it.isNotBlank()
-            }?.let { " · $it" }.orEmpty()
+            val elm = elmMetricSuffix(trigger.signal, trigger.elmPidId)
             "${signalLabel(trigger.signal)}$elm ${thresholdDirectionLabel(trigger.direction)} " +
                 "${formatNumber(trigger.threshold)} (${sourceLabel(trigger.source)})"
         }
@@ -103,9 +104,7 @@ object AutomationDisplayFormat {
     fun conditionSummary(condition: AutomationCondition): String = when (condition) {
         AutomationCondition.Always -> ruEn("Всегда", "Always")
         is AutomationCondition.Numeric -> {
-            val elm = condition.elmPidId.takeIf {
-                condition.signal == AutomationSignalId.ELM327_METRIC && it.isNotBlank()
-            }?.let { " · $it" }.orEmpty()
+            val elm = elmMetricSuffix(condition.signal, condition.elmPidId)
             "${signalLabel(condition.signal)}$elm ${comparisonLabel(condition.comparison)} " +
                 formatNumber(condition.expectedValue)
         }
@@ -203,6 +202,29 @@ object AutomationDisplayFormat {
             }
             if (extras.isEmpty()) base else "$base (${extras.joinToString(", ")})"
         }
+    }
+
+    /**
+     * Display label for an ELM metric id in automation summaries.
+     * Jetour UDS uses [ElmMetric.JetourUds.pid].name (RU overlay via [JetourUdsNameCatalog]
+     * when the catalog is loaded) — same primary text as the OBD widget / picker.
+     * Falls back to the raw id only when the metric is still unknown.
+     */
+    fun elmMetricLabel(elmPidId: String): String {
+        val key = elmPidId.trim()
+        if (key.isEmpty()) return key
+        return when (val metric = ElmMetricCatalog.fromId(key)) {
+            is ElmMetric.JetourUds -> metric.pid.name
+            is ElmMetric.Mode01 -> metric.displayNameFallback
+            null -> JetourUdsNameCatalog.name(key) ?: key
+        }
+    }
+
+    private fun elmMetricSuffix(signal: AutomationSignalId, elmPidId: String): String {
+        if (signal != AutomationSignalId.ELM327_METRIC) return ""
+        val key = elmPidId.trim()
+        if (key.isEmpty()) return ""
+        return " · ${elmMetricLabel(key)}"
     }
 
     private fun pressKindLabel(kind: AutomationWidgetPressKind): String = when (kind) {

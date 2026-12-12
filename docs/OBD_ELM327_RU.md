@@ -75,7 +75,7 @@
 - `dataKey`: `obdMetricWidget`
 - конфиг: `obdPidId` — Mode 01 (`rpm`, `coolant_temp`, …) или Jetour UDS (`uds:7E0:220108`)
 - панели публикуют interest через `publishObdInterest`; runnable-правила — через `ObdInterestAggregator` source `automations`
-- автоматизации: сигнал `elm327_metric`, JSON-поле `elmPidId`
+- автоматизации: сигнал `elm327_metric`, JSON-поле `elmPidId`; сводки графа/списка (`AutomationDisplayFormat`) показывают `pid.name` (RU-оверлей / JSON `NM`), не сырой `uds:…`
 
 ## Разрешения
 
