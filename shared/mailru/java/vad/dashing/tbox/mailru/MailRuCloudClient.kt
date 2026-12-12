@@ -1,4 +1,4 @@
-package vad.dashing.tbox.update
+package vad.dashing.tbox.mailru
 
 import java.io.File
 import java.io.IOException
@@ -15,7 +15,8 @@ import org.json.JSONObject
 
 /**
  * Public Mail.ru Cloud weblink downloads (no account).
- * Same protocol as `:store` [vad.dashing.store.disk.MailRuCloudClient].
+ * Shared by `:store` (`StoreCloudFacade`) and `:app` Monitor OTA (`UpdateCloudFacade`)
+ * via `shared/mailru` source set (same pattern as `shared/daynight`).
  *
  * Listing: `GET /api/v2/folder?weblink=…`
  * Download: `{dispatcher.weblink_get[0].url}/{weblink}{path}` (+ optional `?key=` token).
@@ -145,11 +146,7 @@ class MailRuCloudClient(
         }
         val url = "$base/$encodedPath"
         val token = runCatching { downloadToken() }.getOrNull()
-        return if (!token.isNullOrBlank()) {
-            "$url?key=${URLEncoder.encode(token, Charsets.UTF_8.name())}"
-        } else {
-            url
-        }
+        return if (!token.isNullOrBlank()) "$url?key=${URLEncoder.encode(token, Charsets.UTF_8.name())}" else url
     }
 
     private fun downloadBaseUrl(): String {

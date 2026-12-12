@@ -1257,7 +1257,13 @@ private fun ProgressBadge(actionState: StoreActionState) {
 }
 
 @Composable
-private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
+private fun StatusPill(
+    row: StoreAppRow,
+    isSelf: Boolean,
+    isHeadUnit: Boolean,
+    /** List cards embed version in the status; detail uses separate version pills. */
+    includeVersion: Boolean = true,
+) {
     val colors = MaterialTheme.colorScheme
     val text: String
     val container: Color
@@ -1279,13 +1285,19 @@ private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
             content = colors.onSecondaryContainer
         }
         !isHeadUnit -> {
+            // Detail already shows a version pill; skip a second identical "v…" status.
+            if (!includeVersion) return
             val version = row.remote?.versionName.orEmpty()
             text = if (version.isNotBlank()) "v$version" else stringResource(R.string.store_status_not_installed)
             container = colors.surfaceContainerHigh
             content = colors.onSurfaceVariant
         }
         row.updateAvailable && row.installed != null -> {
-            text = statusText(row)
+            text = if (includeVersion) {
+                statusText(row)
+            } else {
+                stringResource(R.string.store_status_update_short)
+            }
             container = colors.tertiaryContainer
             content = colors.onTertiaryContainer
         }
@@ -1295,7 +1307,13 @@ private fun StatusPill(row: StoreAppRow, isSelf: Boolean, isHeadUnit: Boolean) {
             content = colors.onSurfaceVariant
         }
         else -> {
-            text = statusText(row)
+            text = if (includeVersion) {
+                statusText(row)
+            } else if (row.installed != null) {
+                stringResource(R.string.store_status_installed_short)
+            } else {
+                stringResource(R.string.store_status_not_installed)
+            }
             container = if (row.installed != null) colors.secondaryContainer else colors.surfaceContainerHigh
             content = if (row.installed != null) colors.onSecondaryContainer else colors.onSurfaceVariant
         }
@@ -1419,9 +1437,21 @@ private fun AppDetail(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            StatusPill(row = row, isSelf = isSelf, isHeadUnit = isHeadUnit)
+                            StatusPill(
+                                row = row,
+                                isSelf = isSelf,
+                                isHeadUnit = isHeadUnit,
+                                includeVersion = false,
+                            )
                             sectionTitles.forEach { title -> Pill(title) }
-                            row.remote?.versionName?.takeIf { it.isNotBlank() }?.let { Pill("v$it") }
+                            val versions = storeVersionPills(
+                                remoteVersionName = row.remote?.versionName,
+                                installedVersionName = row.installed?.versionName,
+                            )
+                            versions.catalogVersionName?.let { Pill("v$it") }
+                            versions.installedVersionName?.let { name ->
+                                Pill(stringResource(R.string.store_installed_version_pill, name))
+                            }
                             row.remote?.apkSizeBytes?.let { bytes ->
                                 Pill(stringResource(R.string.store_apk_size_mb, formatApkSizeMegabytes(bytes)))
                             }

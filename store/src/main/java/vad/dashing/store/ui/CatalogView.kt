@@ -20,6 +20,37 @@ data class CatalogView(
     val pageCount: Int,
 )
 
+/**
+ * Version pills for the app detail header.
+ *
+ * - [catalogVersionName]: remote/catalog once (never duplicated).
+ * - [installedVersionName]: set when the package is installed; when it equals
+ *   the catalog name the UI still shows it as the on-device pill and omits a
+ *   second identical catalog pill.
+ */
+data class StoreVersionPills(
+    val catalogVersionName: String?,
+    val installedVersionName: String?,
+)
+
+fun storeVersionPills(
+    remoteVersionName: String?,
+    installedVersionName: String?,
+): StoreVersionPills {
+    val remote = remoteVersionName?.takeIf { it.isNotBlank() }
+    val installed = installedVersionName?.takeIf { it.isNotBlank() }
+    return when {
+        installed != null && remote != null && installed == remote ->
+            StoreVersionPills(catalogVersionName = null, installedVersionName = installed)
+        installed != null && remote != null ->
+            StoreVersionPills(catalogVersionName = remote, installedVersionName = installed)
+        installed != null ->
+            StoreVersionPills(catalogVersionName = null, installedVersionName = installed)
+        else ->
+            StoreVersionPills(catalogVersionName = remote, installedVersionName = null)
+    }
+}
+
 fun buildCatalogView(
     rows: List<StoreAppRow>,
     sections: List<StoreSection>,

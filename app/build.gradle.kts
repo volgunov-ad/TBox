@@ -137,6 +137,7 @@ android {
             java.srcDir("../shared/src/main/java")
             java.srcDir("../shared/localaccess/java")
             java.srcDir("../shared/daynight/java")
+            java.srcDir("../shared/mailru/java")
         }
     }
 }

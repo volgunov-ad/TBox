@@ -16,7 +16,6 @@ import vad.dashing.store.StoreErrors
 import vad.dashing.store.catalog.StoreCatalogEntry
 import vad.dashing.store.catalog.StoreDownloadFile
 import vad.dashing.store.catalog.StoreDownloads
-import vad.dashing.store.disk.UpdateChannel
 
 class CardFilesDownloaderTest {
     @get:Rule
@@ -50,7 +49,7 @@ class CardFilesDownloaderTest {
                 ),
             ),
         )
-        val result = downloader.saveAll(UpdateChannel.RELEASE, entry) { _, _, _ -> }
+        val result = downloader.saveAll(entry) { _, _, _ -> }
         assertEquals(0, downloads)
         assertEquals(listOf("a.txt"), result.unchanged)
         assertTrue(result.saved.isEmpty())
@@ -82,7 +81,7 @@ class CardFilesDownloaderTest {
                 files = listOf(StoreDownloadFile("a.txt", sha(payload), payload.size.toLong())),
             ),
         )
-        val result = downloader.saveAll(UpdateChannel.RELEASE, entry) { _, _, _ -> }
+        val result = downloader.saveAll(entry) { _, _, _ -> }
         assertEquals(listOf("a.txt"), published)
         assertEquals(listOf("a.txt"), result.saved)
         assertTrue(result.failed.isEmpty())
@@ -120,7 +119,7 @@ class CardFilesDownloaderTest {
             ),
         )
         val progress = mutableListOf<CardFileProgress>()
-        val result = downloader.saveAll(UpdateChannel.RELEASE, entry) { p, _, _ -> progress += p }
+        val result = downloader.saveAll(entry) { p, _, _ -> progress += p }
         assertEquals(listOf("good.txt"), published)
         assertEquals(1, result.failed.size)
         assertEquals("bad.txt", result.failed[0].name)
@@ -151,7 +150,7 @@ class CardFilesDownloaderTest {
                 files = listOf(StoreDownloadFile("a.txt", sha(payload), payload.size.toLong())),
             ),
         )
-        val result = downloader.saveAll(UpdateChannel.RELEASE, entry) { _, _, _ -> }
+        val result = downloader.saveAll(entry) { _, _, _ -> }
         assertEquals(1, result.failed.size)
         assertEquals(StoreErrors.FILE_WRITE_FAILED, result.failed[0].error)
     }
@@ -176,7 +175,7 @@ class CardFilesDownloaderTest {
                 files = listOf(StoreDownloadFile("a.txt", sha(payload), payload.size.toLong())),
             ),
         )
-        val result = downloader.saveAll(UpdateChannel.RELEASE, entry) { _, _, _ -> }
+        val result = downloader.saveAll(entry) { _, _, _ -> }
         assertEquals(1, result.failed.size)
         assertEquals(StoreErrors.DOWNLOAD_FAILED, result.failed[0].error)
     }
@@ -185,10 +184,12 @@ class CardFilesDownloaderTest {
     fun saveOneDownloadsOnlyRequestedFile() = runBlocking {
         val payload = "only-me".toByteArray()
         val published = mutableListOf<String>()
+        val paths = mutableListOf<String>()
         var downloads = 0
         val downloader = CardFilesDownloader(
             cacheDir = temp.newFolder("cache"),
-            download = { _, dest, _ ->
+            download = { path, dest, _ ->
+                paths += path
                 downloads++
                 dest.parentFile?.mkdirs()
                 dest.writeBytes(payload)
@@ -211,8 +212,9 @@ class CardFilesDownloaderTest {
                 ),
             ),
         )
-        val result = downloader.saveOne(UpdateChannel.RELEASE, entry, "b.txt") { _, _, _ -> }
+        val result = downloader.saveOne(entry, "b.txt") { _, _, _ -> }
         assertEquals(1, downloads)
+        assertEquals(listOf("/release/apps/demo/files/b.txt"), paths)
         assertEquals(listOf("b.txt"), published)
         assertEquals(listOf("b.txt"), result.saved)
         assertTrue(result.failed.isEmpty())
@@ -236,7 +238,7 @@ class CardFilesDownloaderTest {
                 files = listOf(StoreDownloadFile("a.txt", "a".repeat(64), 1L)),
             ),
         )
-        val result = downloader.saveOne(UpdateChannel.RELEASE, entry, "missing.txt") { _, _, _ -> }
+        val result = downloader.saveOne(entry, "missing.txt") { _, _, _ -> }
         assertEquals(0, downloads)
         assertEquals(1, result.failed.size)
         assertEquals("missing.txt", result.failed[0].name)
@@ -268,7 +270,7 @@ class CardFilesDownloaderTest {
             ),
         )
         try {
-            downloader.saveAll(UpdateChannel.RELEASE, entry) { _, _, _ -> }
+            downloader.saveAll(entry) { _, _, _ -> }
             fail("expected cancellation")
         } catch (_: CancellationException) {
             // expected

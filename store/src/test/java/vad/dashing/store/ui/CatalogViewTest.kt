@@ -104,4 +104,39 @@ class CatalogViewTest {
         val view = buildCatalogView(rows, sections, null, 0, "en")
         assertEquals("Apps", view.chips[1].title)
     }
+
+    @Test
+    fun versionPills_notInstalled_catalogOnly() {
+        val pills = storeVersionPills(remoteVersionName = "0.2.8-ru", installedVersionName = null)
+        assertEquals("0.2.8-ru", pills.catalogVersionName)
+        assertNull(pills.installedVersionName)
+    }
+
+    @Test
+    fun versionPills_installedSameAsCatalog_noDuplicate() {
+        val pills = storeVersionPills(remoteVersionName = "0.2.8-ru", installedVersionName = "0.2.8-ru")
+        assertNull(pills.catalogVersionName)
+        assertEquals("0.2.8-ru", pills.installedVersionName)
+    }
+
+    @Test
+    fun versionPills_updateAvailable_bothDistinct() {
+        val pills = storeVersionPills(remoteVersionName = "0.2.9-ru", installedVersionName = "0.2.8-ru")
+        assertEquals("0.2.9-ru", pills.catalogVersionName)
+        assertEquals("0.2.8-ru", pills.installedVersionName)
+    }
+
+    @Test
+    fun versionPills_installedOnly() {
+        val pills = storeVersionPills(remoteVersionName = null, installedVersionName = "0.1.0")
+        assertNull(pills.catalogVersionName)
+        assertEquals("0.1.0", pills.installedVersionName)
+    }
+
+    @Test
+    fun versionPills_blankTreatedAsAbsent() {
+        val pills = storeVersionPills(remoteVersionName = "  ", installedVersionName = "")
+        assertNull(pills.catalogVersionName)
+        assertNull(pills.installedVersionName)
+    }
 }
