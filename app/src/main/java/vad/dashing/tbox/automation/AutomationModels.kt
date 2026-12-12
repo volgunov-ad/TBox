@@ -809,6 +809,8 @@ sealed interface AutomationTrigger {
         val expectedState: String,
         val holdMillis: Long = AUTOMATION_DEFAULT_HOLD_MS,
         val startupBehavior: AutomationStartupBehavior = AutomationStartupBehavior.INITIALIZE_ONLY,
+        /** When true, the trigger matches any state other than [expectedState]. */
+        val negate: Boolean = false,
         /**
          * Paired BLE relay id when [signal] is [AutomationSignalId.ESP_BLE_RELAY_0]
          * or [AutomationSignalId.ESP_BLE_RELAY_1]. Blank is an old slot-only rule;

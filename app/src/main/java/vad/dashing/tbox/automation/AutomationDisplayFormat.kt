@@ -86,9 +86,11 @@ object AutomationDisplayFormat {
             "${signalLabel(trigger.signal)}$elm ${thresholdDirectionLabel(trigger.direction)} " +
                 "${formatNumber(trigger.threshold)} (${sourceLabel(trigger.source)})"
         }
-        is AutomationTrigger.StateEquals ->
-            "${signalLabel(trigger.signal)} = ${stateValueLabel(trigger.signal, trigger.expectedState)}" +
+        is AutomationTrigger.StateEquals -> {
+            val op = if (trigger.negate) "≠" else "="
+            "${signalLabel(trigger.signal)} $op ${stateValueLabel(trigger.signal, trigger.expectedState)}" +
                 " (${sourceLabel(trigger.source)})"
+        }
         is AutomationTrigger.Geofence ->
             "${geofenceDirectionLabel(trigger.direction)} " +
                 ruEn("радиус", "radius") +

@@ -252,6 +252,30 @@ class AutomationEvaluatorTest {
     }
 
     @Test
+    fun wifiSsidNotEquals_firesWhenLeavingNetwork_rearmsOnReturn() {
+        val trigger = AutomationTrigger.StateEquals(
+            id = "ssid",
+            signal = AutomationSignalId.WIFI_SSID,
+            source = AutomationSignalSource.APP,
+            expectedState = "chapaeva71-1",
+            negate = true,
+            holdMillis = 0L,
+        )
+        val evaluator = evaluator(trigger, allowStartupFire = false)
+        val key = AutomationSignalKey(AutomationSignalId.WIFI_SSID, AutomationSignalSource.APP)
+        fun sample(ssid: String, at: Long) = AutomationSignalSample(
+            key = key,
+            value = AutomationSignalValue.State(ssid),
+            observedAtElapsedMillis = at,
+        )
+        assertNull(evaluator.onSignalSample(sample("chapaeva71-1", 0L)))
+        assertEquals("ssid", evaluator.onSignalSample(sample("phone-hotspot", 1_000L))?.triggerId)
+        assertNull(evaluator.onSignalSample(sample("other", 2_000L)))
+        assertNull(evaluator.onSignalSample(sample("chapaeva71-1", 3_000L)))
+        assertEquals("ssid", evaluator.onSignalSample(sample("none", 4_000L))?.triggerId)
+    }
+
+    @Test
     fun windowOpen_conditionMatchesEveryOpenPosition() {
         val key = AutomationSignalKey(
             AutomationSignalId.WINDOW_REAR_RIGHT,

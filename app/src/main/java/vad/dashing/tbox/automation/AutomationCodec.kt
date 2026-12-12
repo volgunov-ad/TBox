@@ -203,6 +203,7 @@ object AutomationCodec {
                 .put("signal", trigger.signal.storageKey)
                 .put("source", trigger.source.storageKey)
                 .put("expectedState", trigger.expectedState)
+                .put("negate", trigger.negate)
                 .put("holdMillis", trigger.holdMillis)
                 .put("startupBehavior", trigger.startupBehavior.storageKey)
                 .apply { putBleRelayTarget(trigger.signal, trigger.relayId, trigger.relayChannel) }
@@ -358,6 +359,7 @@ object AutomationCodec {
                     },
                     relayId = json.optString("relayId", ""),
                     relayChannel = json.optInt("relayChannel", 0),
+                    negate = json.optBooleanOrDefault("negate", false),
                 )
             }
 

@@ -52,6 +52,11 @@ class WinPatchCodecTest {
         assertEquals("ed05e3db4ac59fbf82bf9d7018c0b01a", aa.stockVariantForIncremental("1725521697").md5)
         assertEquals("821cf2db51435747bd974a81fd52d1bb", aa.stockVariantForIncremental("1742980640").md5)
         assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental("1763366978").md5)
+        assertEquals(aa.stockVariants.last().md5, aa.stockMd5)
+        assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental(null).md5)
+        assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental(" ").md5)
+        assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental("999999").md5)
+        assertEquals(WinPatchCodec.CAR_PLAY.stockMd5, WinPatchCodec.CAR_PLAY.stockVariantForIncremental("999999").md5)
     }
 
     @Test
@@ -259,6 +264,7 @@ class WinPatchCodecTest {
         assertTrue(bars.contains(WinPatchCodec.CARPLAY_CONFIG_BACKUP))
         assertTrue(bars.contains("fail nocpbackup"))
         assertFalse(bars.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} window"))
+        assertLayoutScriptIsAtomic(bars, WinPatchCodec.LAYOUT_BARS)
 
         val window = WinPatchCodec.carPlayLayoutScript(WinPatchCodec.Layout.Window)
         assertTrue(window.contains("cp \"\$BAK\" \"\$N\""))
@@ -267,6 +273,23 @@ class WinPatchCodecTest {
         assertTrue(window.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} window"))
         assertFalse(window.contains("\"heightPixels\":864"))
         assertTrue(window.contains(WinPatchCodec.LAYOUT_MARKER))
+        assertLayoutScriptIsAtomic(window, WinPatchCodec.LAYOUT_WINDOW)
+    }
+
+    private fun assertLayoutScriptIsAtomic(script: String, mode: String) {
+        val put = script.indexOf("settings put global ${WinPatchCodec.LAYOUT_SETTING} $mode")
+        val confirmed = script.indexOf("[ \"\$GOT\" = \"$mode\" ]")
+        val wpOff = script.indexOf("echo emmc_disable_all_wp")
+        assertTrue(put >= 0 && confirmed > put && confirmed < wpOff)
+        assertTrue(script.indexOf("trap 'on_exit' EXIT") < wpOff)
+        assertTrue(script.contains("mv -f \"\$T\" \"\$S\""))
+        assertFalse(script.contains("cat \"\$N\" > \"\$S\""))
+        assertTrue(script.contains("cat \"\$BAK\" > \"\$S.new\""))
+        assertTrue(script.contains("settings delete global ${WinPatchCodec.LAYOUT_SETTING}"))
+        assertTrue(script.contains("[ \"\$COMMIT\" = 1 ] && return 0"))
+        assertTrue(script.indexOf("mount -o remount,ro /") < script.indexOf("echo emmc_enable_all_wp"))
+        assertTrue(script.indexOf("COMMIT=1\nSET=0\nWROTE=0\nwp_on\ntrap - EXIT") > wpOff)
+        assertTrue(script.trimEnd().endsWith("echo \"\$GOT\""))
     }
 
     @Test

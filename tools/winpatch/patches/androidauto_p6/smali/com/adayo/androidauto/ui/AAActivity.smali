@@ -586,6 +586,8 @@
     .line 108
     invoke-static {v0, v1}, Lcom/adayo/androidauto/utils/AALog;->d(Ljava/lang/String;Ljava/lang/String;)V
 
+    invoke-static {p0}, Lcom/adayo/androidauto/patch/AAWindowPatch;->notifyLauncherConnected(Landroid/content/Context;)V
+
     const/4 v0, 0x0
 
     .line 109

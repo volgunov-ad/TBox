@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 78
+    .line 101
     iput-object p1, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$register:Ljava/lang/Runnable;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -43,16 +43,16 @@
 .method public run()V
     .locals 1
 
-    .line 81
+    .line 104
     iget-object v0, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$register:Ljava/lang/Runnable;
 
     invoke-interface {v0}, Ljava/lang/Runnable;->run()V
 
-    .line 82
+    .line 105
     const/4 v0, 0x1
 
     invoke-static {v0}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$002(Z)Z
 
-    .line 83
+    .line 106
     return-void
 .end method

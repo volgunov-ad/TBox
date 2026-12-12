@@ -70,11 +70,15 @@ object WinPatchCodec {
                 return "/data/dalvik-cache/*/$encoded@classes.* ${systemPath.substringBeforeLast('/')}/oat"
             }
 
+        /**
+         * Known [buildIncrementals] win. Anything else uses the last variant.
+         * Lists are oldest-first, so the last entry is the newest bundled stock.
+         */
         fun stockVariantForIncremental(incremental: String?): StockVariant {
             if (!incremental.isNullOrBlank()) {
                 stockVariants.firstOrNull { incremental.trim() in it.buildIncrementals }?.let { return it }
             }
-            return stockVariants.firstOrNull { it.md5.equals(stockMd5, ignoreCase = true) } ?: stockVariants.last()
+            return stockVariants.last()
         }
 
         fun stockVariantByMd5(md5: String?): StockVariant? {
@@ -121,8 +125,9 @@ object WinPatchCodec {
         backupPath = "$WORK_DIR/AndroidAuto.orig.apk",
         legacyBackupPath = "/data/local/tmp/AndroidAuto_orig_backup.apk",
         assetName = "AndroidAuto_p6.apk",
-        stockMd5 = "821cf2db51435747bd974a81fd52d1bb",
-        patchedMd5 = "14325504ae3961e08138ab39c9151366",
+        // Default when a caller does not pass a per-firmware hash. Same bytes as the newest variant.
+        stockMd5 = "5bbdbcb35d8c895912534ef3f9e46dee",
+        patchedMd5 = "c8616f493d884aa7780bb166676846fd",
         processName = "com.adayo.androidauto",
         stockVariants = ANDROID_AUTO_STOCK_VARIANTS,
         legacyPatchedMd5s = mapOf(
@@ -146,6 +151,8 @@ object WinPatchCodec {
             "5db12f93b9cb64d28acc1d399d12b191" to "p6-rebuild2",
             "60d81e8e5252773969aa47c9655c6cce" to "p6-prev",
             "85ba1bfecf397cd9b65dc4b13a6bb50a" to "p6-rebuild3",
+            "14325504ae3961e08138ab39c9151366" to "p6",
+            "11e8726d8b850482f04a3ac8c4e6c7d3" to "p6",
         ),
     )
 
@@ -158,7 +165,7 @@ object WinPatchCodec {
         legacyBackupPath = "/data/local/tmp/CarPlayView_orig_backup.apk",
         assetName = "CarPlayView_p6.apk",
         stockMd5 = "2718803663e016a969e6d2fa0d2b4c16",
-        patchedMd5 = "44b12e46506df98b3b6ebe101deac39c",
+        patchedMd5 = "488e608bc6ade0184dcbcffb8551e366",
         processName = "com.adayo.carplay.view",
         stockVariants = CARPLAY_STOCK_VARIANTS,
         legacyPatchedMd5s = mapOf(
@@ -178,6 +185,8 @@ object WinPatchCodec {
             "f96afe29961c113566b9c58a4ac071f7" to "p6-bars",
             "a70979af92b8642cc668b2f802350df3" to "p6-1327",
             "31e3f40b8e1cc04952a6df487b0c0770" to "p6-fill",
+            "44b12e46506df98b3b6ebe101deac39c" to "p6",
+            "484286aeb5e6a7defb35503bc4119918" to "p6",
         ),
     )
 
@@ -411,6 +420,9 @@ object WinPatchCodec {
     /**
      * Rewrites the CarPlay main display from the stock backup and stores the launch mode.
      * Bars is the checked 1920×864 stream (heightPhysical 156). Window restores 1920×1080.
+     * The setting is stored and read back before `/system` is opened. The config is installed
+     * through a sibling `.new` file. Any exit turns eMMC write-protect back on; a failure also
+     * restores the previous setting and, if the live file was already replaced, the stock backup.
      * The iPhone reads the size only when it connects, so the caller must ask for a replug.
      */
     fun carPlayLayoutScript(layout: Layout): String {
@@ -418,28 +430,28 @@ object WinPatchCodec {
         val prepare = if (layout == Layout.Bars) {
             """
             |sed 's/"heightPixels":1080/"heightPixels":864/; s/"heightPhysical":195/"heightPhysical":156/' "${'$'}BAK" > "${'$'}N" || fail sed
-            |grep -q '"heightPixels":864' "${'$'}N" || fail verify
-            |grep -q '"heightPhysical":156' "${'$'}N" || fail verify
-            |grep -q '"widthPixels":1920' "${'$'}N" || fail verify
-            |grep -q '"heightPixels":1080' "${'$'}N" && fail verify
+            |ok_file "${'$'}N" || fail verify
             """.trimMargin()
         } else {
             """
             |cp "${'$'}BAK" "${'$'}N" || fail cp
-            |grep -q '"heightPixels":1080' "${'$'}N" || fail verify
-            |grep -q '"heightPhysical":195' "${'$'}N" || fail verify
-            |grep -q '"widthPixels":1920' "${'$'}N" || fail verify
+            |ok_file "${'$'}N" || fail verify
             """.trimMargin()
         }
-        val checkLive = if (layout == Layout.Bars) {
+        val okFile = if (layout == Layout.Bars) {
             """
-            |grep -q '"heightPixels":864' "${'$'}S" || fail verify
-            |grep -q '"heightPhysical":156' "${'$'}S" || fail verify
+            |grep -q '"heightPixels":864' "${'$'}1" || return 1
+            |grep -q '"heightPhysical":156' "${'$'}1" || return 1
+            |grep -q '"widthPixels":1920' "${'$'}1" || return 1
+            |grep -q '"heightPixels":1080' "${'$'}1" && return 1
+            |return 0
             """.trimMargin()
         } else {
             """
-            |grep -q '"heightPixels":1080' "${'$'}S" || fail verify
-            |grep -q '"heightPhysical":195' "${'$'}S" || fail verify
+            |grep -q '"heightPixels":1080' "${'$'}1" || return 1
+            |grep -q '"heightPhysical":195' "${'$'}1" || return 1
+            |grep -q '"widthPixels":1920' "${'$'}1" || return 1
+            |return 0
             """.trimMargin()
         }
         return """
@@ -449,7 +461,48 @@ object WinPatchCodec {
             |N=$WORK_DIR/CarPlayManagerConfig.next
             |P=$WP_PROC
             |D=$DISK
+            |WP=0
+            |SET=0
+            |WROTE=0
+            |COMMIT=0
+            |BUSY=0
             |fail() { echo $ERR_MARKER "${'$'}1"; exit 1; }
+            |wp_on() {
+            |  [ "${'$'}WP" = 1 ] || return 0
+            |  sync
+            |  mount -o remount,ro / 2>/dev/null
+            |  echo emmc_enable_all_wp > "${'$'}P" 2>/dev/null
+            |  WP=0
+            |}
+            |setting_get() { settings get global $LAYOUT_SETTING 2>/dev/null | tr -d '\r' | tail -n 1; }
+            |rollback() {
+            |  [ "${'$'}COMMIT" = 1 ] && return 0
+            |  rm -f "${'$'}S.new"
+            |  if [ "${'$'}WROTE" = 1 ]; then
+            |    WROTE=0
+            |    cat "${'$'}BAK" > "${'$'}S.new" && mv -f "${'$'}S.new" "${'$'}S"
+            |    rm -f "${'$'}S.new"
+            |    sync
+            |  fi
+            |  if [ "${'$'}SET" = 1 ]; then
+            |    SET=0
+            |    case "${'$'}PREV" in
+            |      window|bars) settings put global $LAYOUT_SETTING "${'$'}PREV" ;;
+            |      *) settings delete global $LAYOUT_SETTING ;;
+            |    esac
+            |  fi
+            |}
+            |on_exit() {
+            |  [ "${'$'}BUSY" = 1 ] && return 0
+            |  BUSY=1
+            |  rollback
+            |  wp_on
+            |}
+            |ok_file() {
+            $okFile
+            |}
+            |trap 'on_exit' EXIT
+            |trap 'on_exit; exit 1' HUP INT TERM PIPE
             |mkdir -p $WORK_DIR
             |if [ ! -s "${'$'}BAK" ]; then
             |  if [ -s "${'$'}LEG" ] && grep -q '"heightPixels":1080' "${'$'}LEG" && grep -q '"heightPhysical":195' "${'$'}LEG"; then
@@ -464,20 +517,34 @@ object WinPatchCodec {
             |grep -q '"heightPhysical":195' "${'$'}BAK" || fail badcpbackup
             |grep -q '"widthPixels":1920' "${'$'}BAK" || fail badcpbackup
             |$prepare
-            |echo emmc_disable_all_wp > "${'$'}P" || fail wpoff
-            |mount -o remount,rw / || { echo emmc_enable_all_wp > "${'$'}P"; fail remount; }
-            |cat "${'$'}N" > "${'$'}S" || { echo emmc_enable_all_wp > "${'$'}P"; fail write; }
-            |chown root:root "${'$'}S"
-            |chmod 644 "${'$'}S"
-            |chcon u:object_r:system_file:s0 "${'$'}S" 2>/dev/null
+            |PREV=${'$'}(setting_get)
+            |settings put global $LAYOUT_SETTING $mode || fail set
+            |SET=1
+            |GOT=${'$'}(setting_get)
+            |[ "${'$'}GOT" = "$mode" ] || fail get
+            |WP=1
+            |echo emmc_disable_all_wp > "${'$'}P" 2>/dev/null || fail wpoff
+            |mount -o remount,rw / || fail remount
+            |T="${'$'}S.new"
+            |rm -f "${'$'}T"
+            |cat "${'$'}N" > "${'$'}T" || fail write
+            |chown root:root "${'$'}T" && chmod 644 "${'$'}T" || fail perms
+            |chcon u:object_r:system_file:s0 "${'$'}T" 2>/dev/null
             |sync
             |blockdev --flushbufs "${'$'}D" 2>/dev/null
             |echo 3 > /proc/sys/vm/drop_caches
-            |$checkLive
+            |ok_file "${'$'}T" || fail verify
+            |mv -f "${'$'}T" "${'$'}S" || fail rename
+            |WROTE=1
             |sync
-            |mount -o remount,ro / 2>/dev/null
-            |echo emmc_enable_all_wp > "${'$'}P"
-            |settings put global $LAYOUT_SETTING $mode
+            |ok_file "${'$'}S" || fail verify
+            |GOT=${'$'}(setting_get)
+            |[ "${'$'}GOT" = "$mode" ] || fail get
+            |COMMIT=1
+            |SET=0
+            |WROTE=0
+            |wp_on
+            |trap - EXIT HUP INT TERM PIPE
             |/system/bin/am force-stop ${ANDROID_AUTO.processName} 2>/dev/null
             |/system/bin/am force-stop ${CAR_PLAY.processName} 2>/dev/null
             |/system/bin/am force-stop $CARPLAY_SERVER 2>/dev/null
@@ -485,7 +552,7 @@ object WinPatchCodec {
             |kill ${'$'}(pidof ${CAR_PLAY.processName}) 2>/dev/null
             |kill ${'$'}(pidof $CARPLAY_SERVER) 2>/dev/null
             |echo $LAYOUT_MARKER
-            |settings get global $LAYOUT_SETTING
+            |echo "${'$'}GOT"
             |
         """.trimMargin()
     }

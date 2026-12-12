@@ -1,6 +1,7 @@
 package vad.dashing.tbox.automation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -185,6 +186,36 @@ class AutomationCodecTest {
         val trigger = AutomationCodec.decode(json).getOrThrow()
             .automations.single().triggers.single() as AutomationTrigger.StateEquals
         assertEquals(AutomationStartupBehavior.INITIALIZE_ONLY, trigger.startupBehavior)
+        assertFalse(trigger.negate)
+    }
+
+    @Test
+    fun stateEqualsNegate_roundTrips() {
+        val original = AutomationTrigger.StateEquals(
+            id = "ssid",
+            signal = AutomationSignalId.WIFI_SSID,
+            source = AutomationSignalSource.APP,
+            expectedState = "chapaeva71-1",
+            holdMillis = 5_000L,
+            startupBehavior = AutomationStartupBehavior.FIRE_IF_MATCHING,
+            negate = true,
+        )
+        val encoded = AutomationCodec.encode(
+            AutomationDocument(
+                automations = listOf(
+                    AutomationDefinition(
+                        id = "a",
+                        name = "wifi",
+                        enabled = true,
+                        triggers = listOf(original),
+                        actions = listOf(AutomationAction.Delay(1_000L)),
+                    ),
+                ),
+            ),
+        )
+        val decoded = AutomationCodec.decode(encoded).getOrThrow()
+            .automations.single().triggers.single()
+        assertEquals(original, decoded)
     }
 
     @Test

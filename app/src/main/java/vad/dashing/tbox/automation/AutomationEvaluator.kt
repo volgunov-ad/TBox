@@ -710,6 +710,11 @@ class AutomationEvaluator(
     }
 }
 
+private fun AutomationTrigger.StateEquals.satisfiedBy(state: String): Boolean {
+    val equal = AutomationSignalStateEncoding.stateMatches(signal, state, expectedState)
+    return if (negate) !equal else equal
+}
+
 private fun AutomationTrigger.usesRearmHysteresis(): Boolean = when (this) {
     is AutomationTrigger.NumericThreshold -> rearmEnabled
     else -> true
@@ -782,7 +787,7 @@ private fun AutomationTrigger.matches(value: AutomationSignalValue): Boolean {
 
         is AutomationTrigger.StateEquals -> {
             val state = (value as? AutomationSignalValue.State)?.value ?: return false
-            AutomationSignalStateEncoding.stateMatches(signal, state, expectedState)
+            satisfiedBy(state)
         }
 
         is AutomationTrigger.Geofence -> geofenceDistance(this, value)?.let { distance ->
@@ -816,7 +821,7 @@ private fun AutomationTrigger.isRearmedBy(value: AutomationSignalValue): Boolean
 
         is AutomationTrigger.StateEquals -> {
             val state = (value as? AutomationSignalValue.State)?.value ?: return false
-            !AutomationSignalStateEncoding.stateMatches(signal, state, expectedState)
+            !satisfiedBy(state)
         }
 
         is AutomationTrigger.Geofence -> geofenceDistance(this, value)?.let { distance ->

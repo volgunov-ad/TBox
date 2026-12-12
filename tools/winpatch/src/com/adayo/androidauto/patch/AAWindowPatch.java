@@ -6,8 +6,11 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
@@ -48,19 +51,40 @@ public final class AAWindowPatch {
     private static final int WINDOW_WIDTH_MM = 197;
     private static final int WINDOW_HEIGHT_MM = 128;
     /** Ignition off. SourceMng then asks for the clock and waits for the door. */
+    /** Launcher quick icon reads this and stores `adayo_aa_conn`. */
+    private static final String CONNECT_STATUS = "com.adayo.androidauto.action.NOTIFY_ANDROID_AUTO_CONNECT_STATUS";
     private static final String ACC_OFF = "com.device.accoff";
     private static final String POWER_OFF = "com.device.poweroff";
     private static final String ACC_ON = "com.device.accon";
     private static final String POWER_ON = "com.device.poweron";
-    private static volatile boolean suppressUi;
+    /**
+     * How long a real ignition-off keeps the screen closed. Long enough for SourceMng
+     * to take the clock, short enough that leaving Android Auto for another app does
+     * not require replugging the phone.
+     */
+    private static final long SUPPRESS_MS = 3_000L;
+    private static volatile long suppressUntilMs;
     private static boolean receiverRegistered;
     /** Sticky ACC_OFF from an earlier stop is delivered inside registerReceiver. Ignore that copy. */
     private static volatile boolean accWatchReady;
 
+    private static boolean uiSuppressed() {
+        return SystemClock.uptimeMillis() < suppressUntilMs;
+    }
+
+    private static void allowUi() {
+        suppressUntilMs = 0L;
+    }
+
+    private static void suppressForGrace() {
+        suppressUntilMs = SystemClock.uptimeMillis() + SUPPRESS_MS;
+    }
+
     /**
      * While Android Auto is the foreground app, SourceMng cannot enter the stock
      * fake-shutdown (clock until the door opens) and the head unit powers off at once.
-     * Leaving the screen on ignition-off restores that wait.
+     * Leaving the screen on ignition-off restores that wait. A third-party app must
+     * not be able to send the same broadcast and latch the UI shut.
      */
     private static void watchAccOff(Context context) {
         if (receiverRegistered) return;
@@ -75,12 +99,17 @@ public final class AAWindowPatch {
             public void onReceive(Context app, Intent intent) {
                 if (!accWatchReady) return;
                 String action = intent == null ? null : intent.getAction();
+                int uid = Binder.getCallingUid();
+                if (uid >= Process.FIRST_APPLICATION_UID) {
+                    Log.w("AAWindowPatch", "ignore " + action + " from uid " + uid);
+                    return;
+                }
                 if (ACC_ON.equals(action) || POWER_ON.equals(action)) {
-                    suppressUi = false;
+                    allowUi();
                     Log.d("AAWindowPatch", "ui allowed " + action);
                     return;
                 }
-                suppressUi = true;
+                suppressForGrace();
                 Log.d("AAWindowPatch", "release ui " + action);
                 releaseUi(app);
             }
@@ -102,6 +131,23 @@ public final class AAWindowPatch {
                     accWatchReady = true;
                 }
             });
+        }
+    }
+
+    /**
+     * The home-screen Android Auto tile stays gray while {@code adayo_aa_conn} is unset.
+     * Taps on that tile are ignored. Re-announce the session when the activity is shown
+     * and when the user leaves it for the launcher.
+     */
+    public static void notifyLauncherConnected(Context context) {
+        Intent intent = new Intent(CONNECT_STATUS);
+        intent.putExtra("connect_status", true);
+        intent.putExtra("connectStatus", true);
+        try {
+            context.getApplicationContext().sendBroadcast(intent);
+            Log.d("AAWindowPatch", "launcher icon connected");
+        } catch (RuntimeException error) {
+            Log.e("AAWindowPatch", "launcher icon notify failed", error);
         }
     }
 
@@ -191,11 +237,12 @@ public final class AAWindowPatch {
 
     public static boolean interceptOnCreate(Activity activity) {
         watchAccOff(activity);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             Log.d("AAWindowPatch", "interceptOnCreate suppressed, acc off");
             activity.finish();
             return true;
         }
+        notifyLauncherConnected(activity);
         int displayId = activity.getWindowManager().getDefaultDisplay().getDisplayId();
         if (barsMode(activity)) {
             if (displayId == 0) {
@@ -249,7 +296,7 @@ public final class AAWindowPatch {
 
     public static void ensureWindow(Activity activity) {
         watchAccOff(activity);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             if (!activity.isFinishing()) activity.finish();
             return;
         }
@@ -292,7 +339,7 @@ public final class AAWindowPatch {
 
     public static void start(Context context, Intent intent) {
         watchAccOff(context);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             Log.d("AAWindowPatch", "start suppressed, acc off");
             return;
         }

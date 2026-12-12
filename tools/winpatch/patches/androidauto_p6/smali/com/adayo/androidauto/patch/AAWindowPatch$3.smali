@@ -30,7 +30,7 @@
         }
     .end annotation
 
-    .line 98
+    .line 127
     iput-object p1, p0, Lcom/adayo/androidauto/patch/AAWindowPatch$3;->val$register:Ljava/lang/Runnable;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
@@ -43,16 +43,16 @@
 .method public run()V
     .locals 1
 
-    .line 101
+    .line 130
     iget-object v0, p0, Lcom/adayo/androidauto/patch/AAWindowPatch$3;->val$register:Ljava/lang/Runnable;
 
     invoke-interface {v0}, Ljava/lang/Runnable;->run()V
 
-    .line 102
+    .line 131
     const/4 v0, 0x1
 
     invoke-static {v0}, Lcom/adayo/androidauto/patch/AAWindowPatch;->access$002(Z)Z
 
-    .line 103
+    .line 132
     return-void
 .end method

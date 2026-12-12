@@ -605,6 +605,16 @@ private fun StateTriggerFields(
     val isWifiSsid = trigger.signal == AutomationSignalId.WIFI_SSID
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AutomationDropdown(
+            label = ruEn("Сравнение", "Match"),
+            value = trigger.negate,
+            options = listOf(false, true),
+            optionLabel = { negated ->
+                if (negated) ruEn("не равно", "is not") else ruEn("равно", "equals")
+            },
+            onValueChange = { onChange(trigger.copy(negate = it)) },
+            modifier = Modifier.weight(1f),
+        )
+        AutomationDropdown(
             label = ruEn("Источник", "Source"),
             value = AutomationSignalCatalog.resolveSource(trigger.signal, trigger.source),
             options = AutomationSignalCatalog.sourcesForUi(descriptor.id),
