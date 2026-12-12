@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.31
+1. Автоматизации: в сводках графа / списка Jetour ELM UDS показывается локализованное `pid.name` (как в виджете и пикере), а не сырой `uds:HDR:CMD`.
+
 1.2.30
 1. OTA publish: `build_ota_release` по умолчанию dual-write — legacy OTA share root и AppStore `tbox-monitor` (пока флот на старых клиентах; cutover: `--no-legacy`).
 

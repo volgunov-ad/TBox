@@ -54,6 +54,7 @@ object AutomationDefinitionSearch {
             is AutomationTrigger.Interval -> Unit
             is AutomationTrigger.NumericThreshold -> {
                 addSignal(trigger.signal)
+                addElmPid(trigger.signal, trigger.elmPidId)
                 add(trigger.source.storageKey.replace('_', ' '))
                 add(trigger.direction.storageKey.replace('_', ' '))
             }
@@ -80,6 +81,7 @@ object AutomationDefinitionSearch {
             AutomationCondition.Always -> Unit
             is AutomationCondition.Numeric -> {
                 addSignal(condition.signal)
+                addElmPid(condition.signal, condition.elmPidId)
                 add(condition.source.storageKey.replace('_', ' '))
                 add(condition.comparison.storageKey.replace('_', ' '))
             }
@@ -155,5 +157,15 @@ object AutomationDefinitionSearch {
             }
         addAll(AutomationSignalCatalog.signalKeywords(signal))
         add(signal.storageKey.replace('_', ' '))
+    }
+
+    /** Keep stable `uds:…` / Mode 01 ids searchable after summaries show [pid.name]. */
+    private fun MutableList<String>.addElmPid(signal: AutomationSignalId, elmPidId: String) {
+        if (signal != AutomationSignalId.ELM327_METRIC) return
+        val key = elmPidId.trim()
+        if (key.isEmpty()) return
+        add(key)
+        val label = AutomationDisplayFormat.elmMetricLabel(key)
+        if (label != key) add(label)
     }
 }

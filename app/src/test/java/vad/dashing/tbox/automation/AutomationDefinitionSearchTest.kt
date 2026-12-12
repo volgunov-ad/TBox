@@ -3,8 +3,15 @@ package vad.dashing.tbox.automation
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
+import vad.dashing.tbox.obd.ElmMetricCatalog
+import vad.dashing.tbox.obd.JetourUdsNameCatalog
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class AutomationDefinitionSearchTest {
 
     @Test
@@ -138,6 +145,41 @@ class AutomationDefinitionSearchTest {
         // Synonym from gear signal + keyword from media-volume action.
         assertTrue(AutomationDefinitionSearch.matches("парковка громкость", rule))
         assertFalse(AutomationDefinitionSearch.matches("парковка круиз", rule))
+    }
+
+    @Test
+    fun elmJetourCondition_matchesLocalizedNameAndRawId() {
+        ElmMetricCatalog.resetForTests()
+        val udsId = "uds:7E0:220108"
+        val localized = "[ECM] Скорость (высокое разрешение)"
+        JetourUdsNameCatalog.loadForTests(sequenceOf("$udsId\t$localized"))
+        ElmMetricCatalog.loadForTestsWithNameOverlay(
+            """[{"HDR":"7E0","CMD":"220108","NM":"Vehicle speed (high res)","BCM":"1001","UN":1}]""",
+        )
+        val rule = AutomationDefinition(
+            name = "Правило без ELM в имени",
+            description = "",
+            triggers = listOf(
+                AutomationTrigger.SystemEvent(
+                    id = "1",
+                    event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                ),
+            ),
+            conditions = listOf(
+                AutomationCondition.Numeric(
+                    signal = AutomationSignalId.ELM327_METRIC,
+                    source = AutomationSignalSource.APP,
+                    comparison = AutomationComparison.ABOVE,
+                    expectedValue = 80.0,
+                    elmPidId = udsId,
+                ),
+            ),
+            actions = listOf(AutomationAction.Delay(1L)),
+        )
+        assertTrue(AutomationDefinitionSearch.matches("Скорость", rule))
+        assertTrue(AutomationDefinitionSearch.matches(udsId, rule))
+        assertFalse(AutomationDefinitionSearch.matches("круиз", rule))
+        ElmMetricCatalog.resetForTests()
     }
 
     private fun namedRule(
