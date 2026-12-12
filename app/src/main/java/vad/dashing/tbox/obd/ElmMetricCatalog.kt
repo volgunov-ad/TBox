@@ -49,9 +49,11 @@ object ElmMetricCatalog {
         if (byId.get().isNotEmpty() && jetour.get().isNotEmpty()) return
         synchronized(this) {
             if (byId.get().isNotEmpty() && jetour.get().isNotEmpty()) return
+            JetourUdsNameCatalog.ensureLoaded(context)
             val text = context.applicationContext.assets.open(ASSET_JETOUR)
                 .bufferedReader().use { it.readText() }
-            loadParsed(JetourUdsPidCodec.parseCatalogJson(text))
+            val parsed = JetourUdsPidCodec.parseCatalogJson(text)
+            loadParsed(JetourUdsNameCatalog.applyTo(parsed))
         }
     }
 
@@ -59,9 +61,19 @@ object ElmMetricCatalog {
         loadParsed(JetourUdsPidCodec.parseCatalogJson(json))
     }
 
+    /**
+     * Test helper: parse [json], then apply already-loaded [JetourUdsNameCatalog] overlays
+     * (call [JetourUdsNameCatalog.loadForTests] / [JetourUdsNameCatalog.loadEmptyForTests] first).
+     */
+    fun loadForTestsWithNameOverlay(json: String) {
+        val parsed = JetourUdsPidCodec.parseCatalogJson(json)
+        loadParsed(JetourUdsNameCatalog.applyTo(parsed))
+    }
+
     fun resetForTests() {
         jetour.set(emptyList())
         byId.set(emptyMap())
+        JetourUdsNameCatalog.resetForTests()
     }
 
     private fun loadParsed(uds: List<JetourUdsPid>) {

@@ -27,3 +27,12 @@ python3 tools/translate_obd_dtc_ru.py
 A flavor that is not in the map, or whose file is missing, uses `dtc_en.tsv`.
 Adding a language means a new TSV and one map entry.
 Manufacturer-specific codes may be absent from every catalog.
+
+## Jetour UDS PID names
+
+Structure and English `NM` live in `jetour_dashing_pids.json` (decode / HDR / CMD unchanged).
+
+`JetourUdsNameCatalog` may overlay display names from `jetour_uds_names_<flavor>.tsv`
+(`uds:HDR:CMD` TAB name). Today only `ru` has a map entry (`jetour_uds_names_ru.tsv`);
+`en` and unknown flavors keep JSON `NM`. Adding a language means a new TSV and one map
+entry — same pattern as the DTC flavor assets.

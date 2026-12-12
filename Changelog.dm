@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.28
+1. Jetour UDS (виджет OBD / пикер / автоматизации): русские имена параметров на flavor `ru` (`jetour_uds_names_ru.tsv`); на `en` по-прежнему английские `NM` из JSON.
+
 1.2.27
 1. OBD-виджет Jetour UDS: значение больше не залипает на «нет данных» — lookup в `ObdRepository` по `uds:…` (не через `fromIdOrDefault`→RPM до загрузки каталога), метрика перечитывается после `ensureLoaded`.
 

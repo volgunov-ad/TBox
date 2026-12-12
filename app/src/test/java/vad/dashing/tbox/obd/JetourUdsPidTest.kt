@@ -136,3 +136,115 @@ class JetourUdsPidTest {
         ElmMetricCatalog.resetForTests()
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class JetourUdsNameCatalogTest {
+    @Test
+    fun assetPath_ruOnly_enAndUnknownUseJsonNm() {
+        assertEquals(JetourUdsNameCatalog.ASSET_RU, JetourUdsNameCatalog.assetPathForFlavor("ru"))
+        assertEquals(JetourUdsNameCatalog.ASSET_RU, JetourUdsNameCatalog.assetPathForFlavor("RU"))
+        assertNull(JetourUdsNameCatalog.assetPathForFlavor("en"))
+        assertNull(JetourUdsNameCatalog.assetPathForFlavor("fr"))
+        assertNull(JetourUdsNameCatalog.assetPathForFlavor(""))
+    }
+
+    @Test
+    fun parseTsv_normalizesIds_andSkipsJunk() {
+        JetourUdsNameCatalog.resetForTests()
+        JetourUdsNameCatalog.loadForTests(
+            sequenceOf(
+                "uds:7e0:220108\t[ECM] Скорость",
+                "# comment",
+                "badline",
+                "uds:7E0:DEAD\t",
+                "P0301\tnot uds",
+            ),
+        )
+        assertEquals("[ECM] Скорость", JetourUdsNameCatalog.name("uds:7E0:220108"))
+        assertNull(JetourUdsNameCatalog.name("uds:7E0:DEAD"))
+        assertNull(JetourUdsNameCatalog.name("P0301"))
+        JetourUdsNameCatalog.resetForTests()
+    }
+
+    @Test
+    fun applyTo_overlaysRuNames_keepsEnglishWhenEmpty() {
+        val json = """[{"HDR":"7E0","CMD":"220108","NM":"Vehicle speed (high res)","BCM":"1001","UN":1}]"""
+        val parsed = JetourUdsPidCodec.parseCatalogJson(json)
+        assertEquals("Vehicle speed (high res)", parsed.single().name)
+
+        JetourUdsNameCatalog.resetForTests()
+        JetourUdsNameCatalog.loadEmptyForTests()
+        assertEquals("Vehicle speed (high res)", JetourUdsNameCatalog.applyTo(parsed).single().name)
+
+        JetourUdsNameCatalog.loadForTests(
+            sequenceOf("uds:7E0:220108\t[ECM] Скорость (высокое разрешение)"),
+        )
+        assertEquals(
+            "[ECM] Скорость (высокое разрешение)",
+            JetourUdsNameCatalog.applyTo(parsed).single().name,
+        )
+        JetourUdsNameCatalog.resetForTests()
+    }
+
+    @Test
+    fun elmCatalog_loadWithOverlay_setsLocalizedDisplayName() {
+        ElmMetricCatalog.resetForTests()
+        JetourUdsNameCatalog.loadForTests(
+            sequenceOf("uds:7E0:220108\t[ECM] Скорость (высокое разрешение)"),
+        )
+        ElmMetricCatalog.loadForTestsWithNameOverlay(
+            """[{"HDR":"7E0","CMD":"220108","NM":"Vehicle speed (high res)","BCM":"1001","UN":1}]""",
+        )
+        val metric = ElmMetricCatalog.fromId("uds:7E0:220108")
+        assertTrue(metric is ElmMetric.JetourUds)
+        assertEquals(
+            "[ECM] Скорость (высокое разрешение)",
+            (metric as ElmMetric.JetourUds).pid.name,
+        )
+        assertEquals(
+            "[ECM] Скорость (высокое разрешение)",
+            metric.displayNameFallback,
+        )
+        ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
+    fun russianAsset_coversEveryJsonPid_andUsesCyrillic() {
+        val jsonIds = loadJsonPidIds()
+        val map = loadRuNameAsset()
+        assertEquals(jsonIds, map.keys)
+        assertEquals(96, map.size)
+        for ((id, name) in map) {
+            assertTrue("$id empty", name.isNotBlank())
+            assertTrue(
+                "$id has no Cyrillic: $name",
+                name.any { it in '\u0400'..'\u04FF' },
+            )
+        }
+        assertTrue(map["uds:7E0:220108"]!!.contains("Скорость"))
+        assertTrue(map["uds:720:22300C"]!!.contains("Угол"))
+        assertTrue(map["uds:74B:226202"]!!.contains("испарителя"))
+        assertTrue(map["uds:740:223404"]!!.contains("Давление"))
+    }
+
+    private fun loadRuNameAsset(): Map<String, String> {
+        val candidates = listOf(
+            java.io.File("src/main/assets/obd/jetour_uds_names_ru.tsv"),
+            java.io.File("app/src/main/assets/obd/jetour_uds_names_ru.tsv"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+        assertTrue("jetour_uds_names_ru.tsv not found in $candidates", file != null)
+        return JetourUdsNameCatalog.parseTsv(file!!.readLines().asSequence())
+    }
+
+    private fun loadJsonPidIds(): Set<String> {
+        val candidates = listOf(
+            java.io.File("src/main/assets/obd/jetour_dashing_pids.json"),
+            java.io.File("app/src/main/assets/obd/jetour_dashing_pids.json"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+        assertTrue("jetour_dashing_pids.json not found in $candidates", file != null)
+        return JetourUdsPidCodec.parseCatalogJson(file!!.readText()).map { it.id }.toSet()
+    }
+}
