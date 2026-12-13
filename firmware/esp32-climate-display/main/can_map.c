@@ -123,7 +123,7 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
     };
     /* Climate status/setpoint wake the UI. Vehicle telemetry (incl. IHU_7
      * clock) is applied quietly — the ui task picks it up on its slow poll.
-     * Waking LVGL on every 0x301/0x453/… frame does esp_cache_msync while
+     * Waking LVGL on every 0x430/0x453/… frame does esp_cache_msync while
      * RGB bounce DMA reads PSRAM and the picture shifts. */
     bool wake_ui = (id == CAN_MAP_ID_CLIMATE_SET || id == CAN_MAP_ID_CLIMATE_STATUS);
     if (wake_ui && esp_timer_get_time() < s_ui_wake_hold_until_us) {
