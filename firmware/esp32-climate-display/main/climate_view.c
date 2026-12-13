@@ -796,22 +796,21 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     }
     char left[16];
     char right[16];
-    char outside[16];
     char info[192];
     c10_text(left, sizeof(left), state->temp_left_c10, state->temp_left_known);
     c10_text(right, sizeof(right), state->temp_right_c10, state->temp_right_known);
     set_label(s_temp_left_label, left);
     set_label(s_temp_right_label, right);
 
-    /* Outside: CEM_IPM_3_ExternalTemperatureRaw. No cabin ambient in MCU RX. */
-    if (state->outside_known) {
-        snprintf(outside, sizeof(outside), "raw %d", (int)state->outside_c10);
-    } else {
-        snprintf(outside, sizeof(outside), "--");
-    }
+    /* Cabin / outside / AQ / seats: TBM 0x535 / 0x53A / 0x5C4. */
     {
+        char inside[16];
+        char outside[16];
         char blow[32];
         char aqi[24];
+        char seats[24];
+        c10_text(inside, sizeof(inside), state->inside_c10, state->inside_known);
+        c10_text(outside, sizeof(outside), state->outside_c10, state->outside_known);
         if (state->blow_known) {
             snprintf(blow, sizeof(blow), "%u", state->blow_direction);
         } else if (state->mode >= CLIMATE_MODE_FACE && state->mode <= CLIMATE_MODE_DEFROST) {
@@ -836,7 +835,25 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
         } else {
             snprintf(aqi, sizeof(aqi), "--");
         }
-        snprintf(info, sizeof(info), "улица %s   PM %s   обдув %s", outside, aqi, blow);
+        if (!state->seat_known) {
+            snprintf(seats, sizeof(seats), "--");
+        } else {
+            char lb[4];
+            char rb[4];
+            const char *ls = seat_name(state->seat_left);
+            const char *rs = seat_name(state->seat_right);
+            if (ls == NULL) {
+                snprintf(lb, sizeof(lb), "%u", state->seat_left);
+                ls = lb;
+            }
+            if (rs == NULL) {
+                snprintf(rb, sizeof(rb), "%u", state->seat_right);
+                rs = rb;
+            }
+            snprintf(seats, sizeof(seats), "%s/%s", ls, rs);
+        }
+        snprintf(info, sizeof(info), "салон %s / улица %s   AQ %s   сид %s   обдув %s",
+                 inside, outside, aqi, seats, blow);
         set_label(s_info_label, info);
     }
 

@@ -265,7 +265,7 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
  *   b2[6:7] RecyMode 1 in/2 out, b2[2:4] FrontBlowMode 0..4, b2[5] ACStatus
  *   b3[6] RearDefrosts
  *   b5[3] FrontAuto, b5[4] Sync, b5[5] AC_Display
- *   b7[0:2]/[3:5] seat heat/vent
+ * Seats / cabin / AQ come from TBM frames (0x5C4 / 0x535 / 0x53A), not here.
  */
 static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
@@ -307,11 +307,6 @@ static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t 
     }
     if (dlc >= 4) {
         st->rear_defrost = field_bits(d[3], 6, 1) == 1;
-    }
-    if (dlc >= 8) {
-        st->seat_left = field_bits(d[7], 0, 3);
-        st->seat_right = field_bits(d[7], 3, 3);
-        st->seat_known = true;
     }
 }
 

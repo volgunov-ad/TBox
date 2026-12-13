@@ -254,8 +254,14 @@ int main(void)
     expect_i("st rear", st.rear_defrost, 1);
     expect_i("st mode", st.mode, CLIMATE_MODE_FACE_FEET);
     expect_i("st blow number hidden", st.blow_known, 0);
-    expect_i("st seat l", st.seat_left, 3);
-    expect_i("st seat r", st.seat_right, 5);
+    expect_i("st seats not from 470", st.seat_known, 0);
+
+    /* Seats from TBM 0x5C4 (b4 bits 0..2 left, 3..5 right). */
+    memset(f, 0, sizeof(f));
+    f[4] = (uint8_t)((5u << 3) | 3u);
+    feed(&st, 0x5C4, f);
+    expect_i("seat l", st.seat_left, 3);
+    expect_i("seat r", st.seat_right, 5);
 
     f[0] = 0x47;
     f[1] = 0xA1;
