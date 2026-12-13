@@ -275,7 +275,7 @@ void can_decode_pack_ihu5(uint8_t frame[8], const climate_state_t *state)
         left = temp_c10_to_raw2(state->temp_left_c10);
     }
     /* R_Set_Temperature and SyncSwtich share byte 6 but are independent MCU
-     * fields: always write both. The model keeps right==left while sync is on. */
+     * fields: always write both in the full packer. Live TX uses deltas. */
     uint8_t right = left;
     if (state->temp_right_known) {
         right = temp_c10_to_raw2(state->temp_right_c10);

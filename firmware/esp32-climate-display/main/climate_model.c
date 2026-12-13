@@ -122,21 +122,18 @@ void climate_model_adjust_temp(bool left, int delta_c10)
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    if (!s_state.temp_left_known) {
-        s_state.temp_left_c10 = 220;
-    }
-    if (!s_state.temp_right_known) {
-        s_state.temp_right_c10 = s_state.temp_left_c10;
-    }
-    if (s_state.sync_on) {
-        s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
-        s_state.temp_right_c10 = s_state.temp_left_c10;
-        s_state.temp_left_known = true;
-        s_state.temp_right_known = true;
-    } else if (left) {
+    /* Even with SYNC on: change only the pressed zone. HU sends a sparse
+     * IHU_5 for that side alone; the climate unit mirrors the other zone. */
+    if (left) {
+        if (!s_state.temp_left_known) {
+            s_state.temp_left_c10 = 220;
+        }
         s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
         s_state.temp_left_known = true;
     } else {
+        if (!s_state.temp_right_known) {
+            s_state.temp_right_c10 = s_state.temp_left_known ? s_state.temp_left_c10 : 220;
+        }
         s_state.temp_right_c10 = clamp_temp_c10((int)s_state.temp_right_c10 + delta_c10);
         s_state.temp_right_known = true;
     }
