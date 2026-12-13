@@ -917,7 +917,7 @@
     throw p1
 .end method
 
-.method public setDecoderSurface(Landroid/view/Surface;)V
+.method public pushSurface(Landroid/view/Surface;)Z
     .locals 3
 
     iget-object v0, p0, Lcom/adayo/carplay/view/ui/activity/MainActivity;->application:Lcom/adayo/carplay/view/CarPlayApplication;
@@ -926,5 +926,9 @@
 
     invoke-virtual {v0, p1, v1, v2}, Lcom/adayo/carplay/view/CarPlayApplication;->setSurface(Landroid/view/Surface;J)V
 
-    return-void
+    invoke-virtual {v0}, Lcom/adayo/carplay/view/CarPlayApplication;->hasSession()Z
+
+    move-result v0
+
+    return v0
 .end method

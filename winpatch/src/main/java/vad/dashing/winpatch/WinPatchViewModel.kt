@@ -19,6 +19,9 @@ import vad.dashing.winpatch.WinPatchCodec.FileState
 import vad.dashing.winpatch.WinPatchCodec.StockVariant
 import vad.dashing.winpatch.WinPatchCodec.Target
 import vad.dashing.winpatch.device.RootShell
+import vad.dashing.winpatch.overlay.FloatingToggleService
+import vad.dashing.winpatch.overlay.OverlayPrefs
+import vad.dashing.winpatch.overlay.WinPatchGrants
 
 enum class WinPatchAction { Refresh, Reboot }
 
@@ -44,6 +47,9 @@ data class WinPatchState(
     val actions: Set<WinPatchAction> = emptySet(),
     val layout: WinPatchCodec.Layout = WinPatchCodec.Layout.Window,
     val layoutReady: Boolean = false,
+    val aaPatched: Boolean = false,
+    val floatingButtonEnabled: Boolean = false,
+    val floatingServiceRunning: Boolean = false,
     val busy: Boolean = false,
     val banner: WinPatchBanner? = null,
 )
@@ -55,7 +61,23 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
     private var job: Job? = null
 
     init {
+        viewModelScope.launch {
+            FloatingToggleService.isRunning.collect { running ->
+                _state.update { it.copy(floatingServiceRunning = running) }
+            }
+        }
+        syncOverlayState()
         refresh()
+    }
+
+    fun syncOverlayState() {
+        val app = getApplication<Application>()
+        _state.update {
+            it.copy(
+                floatingButtonEnabled = OverlayPrefs.isEnabled(app),
+                floatingServiceRunning = FloatingToggleService.isRunning.value,
+            )
+        }
     }
 
     fun refresh() = launch { inspect() }
@@ -71,8 +93,35 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLayout(layout: WinPatchCodec.Layout) {
         val current = _state.value
-        if (current.busy || !current.layoutReady || current.layout == layout) return
+        if (current.busy || !current.layoutReady) return
         launch { writeLayout(layout) }
+    }
+
+    fun toggleFloatingButton() {
+        val app = getApplication<Application>()
+        val current = _state.value
+        if (current.busy || !current.aaPatched) return
+        if (OverlayPrefs.isEnabled(app) || FloatingToggleService.isRunning.value) {
+            val wasRunning = FloatingToggleService.isRunning.value
+            OverlayPrefs.setEnabled(app, false)
+            FloatingToggleService.stop(app)
+            if (!wasRunning) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        openShell().use { shell -> WinPatchGrants.applyDisable(shell, app.packageName) }
+                    }
+                }
+            }
+            _state.update {
+                it.copy(
+                    floatingButtonEnabled = false,
+                    floatingServiceRunning = false,
+                    banner = WinPatchBanner("Плавающая кнопка поверх Android Auto выключена.", WinPatchBannerKind.Info),
+                )
+            }
+        } else {
+            launch { enableFloatingButton() }
+        }
     }
 
     private fun launch(block: suspend () -> Unit) {
@@ -177,6 +226,15 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         val layoutReady = infos.any { it.target == WinPatchCodec.CAR_PLAY && it.system == FileState.Patched }
+        val aaPatched = infos.any {
+            it.target == WinPatchCodec.ANDROID_AUTO &&
+                (it.system == FileState.Patched || it.system == FileState.LegacyPatched)
+        }
+        val app = getApplication<Application>()
+        val overlayEnabled = OverlayPrefs.isEnabled(app)
+        if (aaPatched && overlayEnabled && !FloatingToggleService.isRunning.value) {
+            FloatingToggleService.start(app)
+        }
         val facts = listOf(
             "Прошивка ГУ" to WinPatchCodec.firmwareNameForIncremental(incremental),
             "Режим запуска" to if (layout == WinPatchCodec.Layout.Bars) "почти весь экран" else "окно лаунчера",
@@ -187,7 +245,17 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
             },
             "Резервные копии стока" to "вшиты в приложение для V00.03.07, 03.16, 05.09 и 07.12",
         )
-        val panels = infos.map(::panelOf)
+        val byTarget = infos.associateBy { it.target }
+        val panels = infos.mapNotNull { info ->
+            when (info.target) {
+                WinPatchCodec.CAR_PLAY_SERVICE -> null
+                WinPatchCodec.CAR_PLAY -> combinedCarPlay(
+                    info,
+                    byTarget.getValue(WinPatchCodec.CAR_PLAY_SERVICE),
+                )
+                else -> panelOf(info)
+            }
+        }
         val missing = infos.filter { it.system == FileState.Missing }
         val anyPatched = infos.any { it.system == FileState.Patched || it.system == FileState.LegacyPatched }
         val banner = if (missing.isNotEmpty()) {
@@ -220,6 +288,9 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
                 actions = actions,
                 layout = layout,
                 layoutReady = layoutReady,
+                aaPatched = aaPatched,
+                floatingButtonEnabled = overlayEnabled,
+                floatingServiceRunning = FloatingToggleService.isRunning.value,
             )
         }
     }
@@ -240,6 +311,8 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
         if (WinPatchCodec.LAYOUT_MARKER !in result.stdout || WinPatchCodec.parseLayout(result.stdout) != layout) {
             throw IOException("настройка не сохранилась")
         }
+        OverlayPrefs.setDefaultLayout(getApplication(), layout)
+        FloatingToggleService.onDefaultLayoutChanged(layout)
         inspect()
         val text = if (layout == WinPatchCodec.Layout.Bars) {
             "Сохранён режим «почти весь экран». CarPlay отдаст 1920×864 и заполнит область между барами. " +
@@ -309,20 +382,102 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** One card: the window APK and the session service are installed and restored together. */
+    private fun combinedCarPlay(view: TargetInfo, service: TargetInfo): WinPatchTargetPanel {
+        val viewPanel = panelOf(view)
+        val servicePanel = panelOf(service)
+        val missing = view.system == FileState.Missing || service.system == FileState.Missing
+        val bothCurrent = view.system == FileState.Patched && service.system == FileState.Patched
+        val kind = when {
+            missing -> WinPatchBannerKind.Error
+            bothCurrent -> WinPatchBannerKind.Success
+            viewPanel.kind == WinPatchBannerKind.Warning || servicePanel.kind == WinPatchBannerKind.Warning ->
+                WinPatchBannerKind.Warning
+            else -> viewPanel.kind
+        }
+        return viewPanel.copy(
+            status = "окно: ${viewPanel.status}; сервис: ${servicePanel.status}",
+            backup = "окно: ${viewPanel.backup}; сервис: ${servicePanel.backup}",
+            kind = kind,
+            canApply = !missing && !bothCurrent,
+            canRestore = !missing && (viewPanel.canRestore || servicePanel.canRestore),
+        )
+    }
+
+    private fun withSession(target: Target): List<Target> =
+        if (target == WinPatchCodec.CAR_PLAY) {
+            listOf(WinPatchCodec.CAR_PLAY, WinPatchCodec.CAR_PLAY_SERVICE)
+        } else {
+            listOf(target)
+        }
+
+    private fun normalizedSettingValue(raw: String?): String? =
+        raw?.lineSequence()?.map { it.trim() }?.lastOrNull { it.isNotEmpty() }?.lowercase()
+            ?.takeIf { it != "null" }
+
+    private fun enableFloatingButton() {
+        val app = getApplication<Application>()
+        val defaultLayout = OverlayPrefs.defaultLayout(app)
+        openShell().use { shell ->
+            if (shell.rootText("id -u").trim() != "0") throw IOException("su не дал root")
+            WinPatchGrants.applyEnable(shell, app.packageName)
+            val currentRaw = normalizedSettingValue(
+                shell.rootText("settings get global ${WinPatchCodec.LAYOUT_SETTING}"),
+            )
+            if (currentRaw == null) {
+                shell.rootText(WinPatchCodec.setLayoutCommand(defaultLayout))
+            }
+        }
+        OverlayPrefs.setEnabled(app, true)
+        FloatingToggleService.start(app)
+        inspect()
+        _state.update {
+            it.copy(
+                banner = WinPatchBanner(
+                    "Плавающая кнопка включена. Она рисуется поверх баров и появляется над Android Auto. " +
+                        "Режим переключается между окном лаунчера и почти всем экраном, без записи в /system.",
+                    WinPatchBannerKind.Success,
+                ),
+            )
+        }
+    }
+
     private suspend fun runInstall(target: Target) {
-        val stages = stageAssets(listOf(target))
+        val app = getApplication<Application>()
+        val targets = withSession(target)
+        val stages = stageAssets(targets)
         openShell().use { shell ->
             if (shell.rootText("id -u").trim() != "0") throw IOException("su не дал root")
             val inc = shell.rootText("getprop ro.build.version.incremental").trim()
-            val sysMd5Out = shell.rootText("md5sum ${target.systemPath} ${target.backupPath} ${target.legacyBackupPath} 2>/dev/null; true")
+            val md5Paths = targets.flatMap { listOf(it.systemPath, it.backupPath, it.legacyBackupPath) }.distinct()
+            val sysMd5Out = shell.rootText(md5Paths.joinToString(" ") { "md5sum $it" } + " 2>/dev/null; true")
             val md5s = WinPatchCodec.parseMd5Map(sysMd5Out)
-            val stockVar = resolveStockVariant(target, md5s[target.systemPath], md5s[target.backupPath] ?: md5s[target.legacyBackupPath], inc)
-            val stockStage = stageStockAsset(stockVar)
+            val stockStages = mutableMapOf<Target, String>()
+            val stockMd5ByTarget = mutableMapOf<Target, String>()
+            for (item in targets) {
+                val stockVar = resolveStockVariant(
+                    item,
+                    md5s[item.systemPath],
+                    md5s[item.backupPath] ?: md5s[item.legacyBackupPath],
+                    inc,
+                )
+                stockStages[item] = stageStockAsset(stockVar)
+                stockMd5ByTarget[item] = stockVar.md5
+            }
+            val cpState = WinPatchCodec.fileState(md5s[WinPatchCodec.CAR_PLAY.systemPath], WinPatchCodec.CAR_PLAY)
+            val cpAlreadyPatched = cpState == FileState.Patched || cpState == FileState.LegacyPatched
+            val normalizedCurrentLayout = normalizedSettingValue(
+                shell.rootText("settings get global ${WinPatchCodec.LAYOUT_SETTING}"),
+            )
+            val defaultLayout = OverlayPrefs.defaultLayoutOrNull(app)
+                ?: normalizedCurrentLayout?.let { WinPatchCodec.parseLayout(it) }
+                ?: if (cpAlreadyPatched) WinPatchCodec.Layout.Window else WinPatchCodec.Layout.Bars
             shell.rootText("mkdir -p ${WinPatchCodec.WORK_DIR} && chmod 700 ${WinPatchCodec.WORK_DIR}")
             val script = WinPatchCodec.applyScript(
                 stages = stages,
-                stockStages = mapOf(target to stockStage),
-                stockMd5ByTarget = mapOf(target to stockVar.md5),
+                stockStages = stockStages,
+                stockMd5ByTarget = stockMd5ByTarget,
+                aaDefaultLayout = defaultLayout,
             )
             shell.writeFile(WinPatchCodec.APPLY_SCRIPT, script.toByteArray(Charsets.UTF_8))
             val output = shell.root("sh ${WinPatchCodec.APPLY_SCRIPT}")
@@ -330,12 +485,24 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
                 is WinPatchCodec.Outcome.Failed -> throw IOException("скрипт: ${outcome.code}")
                 else -> Unit
             }
+            if (target == WinPatchCodec.ANDROID_AUTO) {
+                if (OverlayPrefs.defaultLayoutOrNull(app) == null) {
+                    OverlayPrefs.setDefaultLayout(app, defaultLayout)
+                }
+                WinPatchGrants.applyEnable(shell, app.packageName)
+                OverlayPrefs.setEnabled(app, true)
+                FloatingToggleService.start(app)
+            }
         }
         inspect()
         _state.update {
             it.copy(
                 banner = WinPatchBanner(
-                    "Патч ${target.patchLabel} для ${target.title} установлен. Если режим не подхватился — перезагрузите ГУ.",
+                    if (target == WinPatchCodec.CAR_PLAY) {
+                        "Патч CarPlay установлен: окно и сервис сессии. Если режим не подхватился — перезагрузите ГУ."
+                    } else {
+                        "Патч ${target.patchLabel} для ${target.title} установлен. Если режим не подхватился — перезагрузите ГУ."
+                    },
                     WinPatchBannerKind.Success,
                 ),
             )
@@ -343,18 +510,39 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun runRestore(target: Target) {
+        val app = getApplication<Application>()
+        val dropFloatingGrants = target == WinPatchCodec.ANDROID_AUTO
+        if (dropFloatingGrants) {
+            OverlayPrefs.setEnabled(app, false)
+            FloatingToggleService.stop(app)
+        }
+        val targets = withSession(target)
         openShell().use { shell ->
             if (shell.rootText("id -u").trim() != "0") throw IOException("su не дал root")
+            if (dropFloatingGrants) {
+                runCatching { WinPatchGrants.applyDisable(shell, app.packageName) }
+            }
             val inc = shell.rootText("getprop ro.build.version.incremental").trim()
-            val sysMd5Out = shell.rootText("md5sum ${target.systemPath} ${target.backupPath} ${target.legacyBackupPath} 2>/dev/null; true")
+            val md5Paths = targets.flatMap { listOf(it.systemPath, it.backupPath, it.legacyBackupPath) }.distinct()
+            val sysMd5Out = shell.rootText(md5Paths.joinToString(" ") { "md5sum $it" } + " 2>/dev/null; true")
             val md5s = WinPatchCodec.parseMd5Map(sysMd5Out)
-            val stockVar = resolveStockVariant(target, md5s[target.systemPath], md5s[target.backupPath] ?: md5s[target.legacyBackupPath], inc)
-            val stockStage = stageStockAsset(stockVar)
+            val stockStages = mutableMapOf<Target, String>()
+            val stockMd5ByTarget = mutableMapOf<Target, String>()
+            for (item in targets) {
+                val stockVar = resolveStockVariant(
+                    item,
+                    md5s[item.systemPath],
+                    md5s[item.backupPath] ?: md5s[item.legacyBackupPath],
+                    inc,
+                )
+                stockStages[item] = stageStockAsset(stockVar)
+                stockMd5ByTarget[item] = stockVar.md5
+            }
             shell.rootText("mkdir -p ${WinPatchCodec.WORK_DIR} && chmod 700 ${WinPatchCodec.WORK_DIR}")
             val script = WinPatchCodec.restoreScript(
-                targets = listOf(target),
-                stockStages = mapOf(target to stockStage),
-                stockMd5ByTarget = mapOf(target to stockVar.md5),
+                targets = targets,
+                stockStages = stockStages,
+                stockMd5ByTarget = stockMd5ByTarget,
             )
             shell.writeFile(WinPatchCodec.RESTORE_SCRIPT, script.toByteArray(Charsets.UTF_8))
             val output = shell.root("sh ${WinPatchCodec.RESTORE_SCRIPT}")
@@ -367,7 +555,11 @@ class WinPatchViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 banner = WinPatchBanner(
-                    "Штатный ${target.title} возвращён в /system.",
+                    if (target == WinPatchCodec.CAR_PLAY) {
+                        "Штатные окно CarPlay и сервис сессии возвращены в /system."
+                    } else {
+                        "Штатный ${target.title} возвращён в /system."
+                    },
                     WinPatchBannerKind.Success,
                 ),
             )

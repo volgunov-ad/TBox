@@ -18,11 +18,15 @@
 
 
 # instance fields
-.field final synthetic val$register:Ljava/lang/Runnable;
+.field final synthetic val$context:Landroid/content/Context;
+
+.field final synthetic val$filter:Landroid/content/IntentFilter;
+
+.field final synthetic val$receiver:Landroid/content/BroadcastReceiver;
 
 
 # direct methods
-.method constructor <init>(Ljava/lang/Runnable;)V
+.method constructor <init>(Landroid/content/Context;Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)V
     .locals 0
     .annotation system Ldalvik/annotation/Signature;
         value = {
@@ -30,8 +34,12 @@
         }
     .end annotation
 
-    .line 127
-    iput-object p1, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$register:Ljava/lang/Runnable;
+    .line 132
+    iput-object p1, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$context:Landroid/content/Context;
+
+    iput-object p2, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$receiver:Landroid/content/BroadcastReceiver;
+
+    iput-object p3, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$filter:Landroid/content/IntentFilter;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
@@ -41,18 +49,21 @@
 
 # virtual methods
 .method public run()V
-    .locals 1
+    .locals 3
 
-    .line 130
-    iget-object v0, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$register:Ljava/lang/Runnable;
+    .line 135
+    iget-object v0, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$context:Landroid/content/Context;
 
-    invoke-interface {v0}, Ljava/lang/Runnable;->run()V
+    invoke-virtual {v0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
 
-    .line 131
-    const/4 v0, 0x1
+    move-result-object v0
 
-    invoke-static {v0}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$002(Z)Z
+    iget-object v1, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$receiver:Landroid/content/BroadcastReceiver;
 
-    .line 132
+    iget-object v2, p0, Lcom/adayo/carplay/view/patch/WindowSurface$3;->val$filter:Landroid/content/IntentFilter;
+
+    invoke-virtual {v0, v1, v2}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
+
+    .line 136
     return-void
 .end method

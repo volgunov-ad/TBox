@@ -19,6 +19,11 @@ object WinPatchCodec {
     const val CARPLAY_CONFIG_BACKUP = "$WORK_DIR/CarPlayManagerConfig.stock.json"
     const val CARPLAY_CONFIG_LEGACY_BACKUP = "/data/local/tmp/CarPlayManagerConfig.json.orig"
     const val CARPLAY_SERVER = "com.adayo.carplay"
+    const val AA_ACTIVITY_CLASS = "com.adayo.androidauto.ui.AAActivity"
+    const val AA_ACTIVITY = "com.adayo.androidauto/$AA_ACTIVITY_CLASS"
+    const val LAUNCHER_PACKAGE = "com.adayo.launcher"
+    const val LAUNCHER_LAUNCH_ACTION = "com.adayo.launcher.LAUNCH_APP"
+    const val APP_PACKAGE = "vad.dashing.winpatch"
     const val LAYOUT_SCRIPT = "$WORK_DIR/layout.sh"
     const val LAYOUT_MARKER = "TBOX_WINPATCH_LAYOUT"
 
@@ -165,7 +170,7 @@ object WinPatchCodec {
         legacyBackupPath = "/data/local/tmp/CarPlayView_orig_backup.apk",
         assetName = "CarPlayView_p6.apk",
         stockMd5 = "2718803663e016a969e6d2fa0d2b4c16",
-        patchedMd5 = "5bd6fa348e35e1c3c6edc4b90e3f3f69",
+        patchedMd5 = "6f945709271be5b61be2c3d1118661d1",
         processName = "com.adayo.carplay.view",
         stockVariants = CARPLAY_STOCK_VARIANTS,
         legacyPatchedMd5s = mapOf(
@@ -188,10 +193,48 @@ object WinPatchCodec {
             "44b12e46506df98b3b6ebe101deac39c" to "p6",
             "484286aeb5e6a7defb35503bc4119918" to "p6",
             "488e608bc6ade0184dcbcffb8551e366" to "p6",
+            "5bd6fa348e35e1c3c6edc4b90e3f3f69" to "p6",
+            "8eacdf796c22862d40f173213f716f91" to "p6",
+            "b03ecb546aeb2a1b81fe55706152f61a" to "p6",
+            "c7b7ea78ae80bddf54fba247b6bc42fc" to "p6",
+            "d3f487df5099b36739f00a1db6487bdb" to "p6",
+            "2bb2a139b2ab73d475cd3409b8a113a6" to "p6",
+            "0d55d321016218602e47068e8263ddda" to "p6",
+            "bc202f4ddc44b9646987ce0995358839" to "p6",
         ),
     )
 
-    val TARGETS = listOf(ANDROID_AUTO, CAR_PLAY)
+    val CAR_PLAY_SERVICE_STOCK_VARIANTS = listOf(
+        StockVariant(
+            firmwareLabel = "V00.03.07 – V00.07.12",
+            buildIncrementals = setOf("1719404309", "1725521697", "1742980640", "1763366978"),
+            assetPath = "stock/CarPlay_stock.apk",
+            md5 = "6d9f21b80a39d46ba356722e47fb99c9",
+        ),
+    )
+
+    /** Stock CarPlay service. The decoder-hold build left a black window on return. */
+    val CAR_PLAY_SERVICE = Target(
+        id = "cps",
+        title = "Сервис CarPlay",
+        patchLabel = "сессия",
+        systemPath = "/system/app/CarPlay/CarPlay.apk",
+        backupPath = "$WORK_DIR/CarPlay.orig.apk",
+        legacyBackupPath = "/data/local/tmp/CarPlay_orig_backup.apk",
+        assetName = "CarPlay_park.apk",
+        stockMd5 = "6d9f21b80a39d46ba356722e47fb99c9",
+        patchedMd5 = "ebc892e626e1346083739b4ea96e1fcd",
+        processName = "com.adayo.carplay",
+        stockVariants = CAR_PLAY_SERVICE_STOCK_VARIANTS,
+        legacyPatchedMd5s = mapOf(
+            "cccd70220fc6b1948656b2a5dfe7909a" to "сессия",
+            "ab5a0555611dc340f31a03699a9c4942" to "сессия",
+            "08751e2021870e072194ccf1f1f7d4f4" to "сессия",
+            "b68ab1d2432220764f1200e328808025" to "сессия",
+        ),
+    )
+
+    val TARGETS = listOf(ANDROID_AUTO, CAR_PLAY, CAR_PLAY_SERVICE)
 
     enum class FileState { Stock, Patched, LegacyPatched, Unknown, Missing }
 
@@ -385,8 +428,9 @@ object WinPatchCodec {
             } +
             lines(targets) { "rm -rf ${it.dalvikPattern} 2>/dev/null" }
 
-    private fun scriptTail(targets: List<Target>): String =
+    private fun scriptTail(targets: List<Target>, extraAfterWpOn: String = ""): String =
         "\nwp_on\ntrap - EXIT HUP INT TERM PIPE\n" +
+            extraAfterWpOn +
             lines(targets) { "am force-stop ${it.processName} 2>/dev/null; kill \$(pidof ${it.processName}) 2>/dev/null" }
 
     /** Patches only the targets in [stages] (target → app-side staged APK path), in [TARGETS] order. */
@@ -394,13 +438,19 @@ object WinPatchCodec {
         stages: Map<Target, String>,
         stockStages: Map<Target, String> = emptyMap(),
         stockMd5ByTarget: Map<Target, String> = emptyMap(),
+        aaDefaultLayout: Layout = Layout.Bars,
     ): String {
         require(stages.isNotEmpty()) { "no targets" }
         val ordered = TARGETS.filter { it in stages }.associateWith { stages.getValue(it) }
         val targets = ordered.keys.toList()
+        val defaultLayoutLine = if (ANDROID_AUTO in targets) {
+            "${setLayoutCommand(aaDefaultLayout)}\n"
+        } else {
+            ""
+        }
         return scriptPrologue(targets, stockMd5ByTarget) +
             applyBody(ordered, stockStages, stockMd5ByTarget) +
-            scriptTail(targets) +
+            scriptTail(targets, extraAfterWpOn = defaultLayoutLine) +
             "echo \"$APPLIED_MARKER\"\n"
     }
 
@@ -556,6 +606,134 @@ object WinPatchCodec {
             |echo "${'$'}GOT"
             |
         """.trimMargin()
+    }
+
+    /**
+     * Fast layout toggle for Android Auto only: does not touch `/system` or eMMC write-protect.
+     * Writes [LAYOUT_SETTING], restarts `com.adayo.androidauto`, and relaunches it into the
+     * requested display (main display between bars for [Layout.Bars], or the Adayo launcher's
+     * embedded ActivityView window for [Layout.Window]).
+     */
+    fun aaLayoutToggleScript(layout: Layout): String {
+        val mode = if (layout == Layout.Bars) LAYOUT_BARS else LAYOUT_WINDOW
+        val launchCmd = if (layout == Layout.Bars) {
+            "/system/bin/am start -n $AA_ACTIVITY 2>/dev/null"
+        } else {
+            "/system/bin/am start -a $LAUNCHER_LAUNCH_ACTION -p $LAUNCHER_PACKAGE " +
+                "--es app_pkg ${ANDROID_AUTO.processName} --es app_cls $AA_ACTIVITY_CLASS 2>/dev/null " +
+                "|| /system/bin/am start -n $AA_ACTIVITY 2>/dev/null"
+        }
+        return """
+            |settings put global $LAYOUT_SETTING $mode
+            |/system/bin/am force-stop ${ANDROID_AUTO.processName} 2>/dev/null
+            |kill ${'$'}(pidof ${ANDROID_AUTO.processName}) 2>/dev/null
+            |sleep 0.5
+            |$launchCmd
+            |echo $LAYOUT_MARKER
+            |settings get global $LAYOUT_SETTING
+            |
+        """.trimMargin()
+    }
+
+    /** Root command (no single quotes) to set the global launch layout value. */
+    fun setLayoutCommand(layout: Layout): String {
+        val mode = if (layout == Layout.Bars) LAYOUT_BARS else LAYOUT_WINDOW
+        return "settings put global $LAYOUT_SETTING $mode"
+    }
+
+    /** Root command (no single quotes) to set the default fullscreen-between-bars mode. */
+    fun setDefaultBarsCommand(): String = setLayoutCommand(Layout.Bars)
+
+    /** Root command (no single quotes) to grant SYSTEM_ALERT_WINDOW to this app via appops. */
+    fun grantOverlayPermissionCommand(packageName: String = APP_PACKAGE): String =
+        "appops set $packageName SYSTEM_ALERT_WINDOW allow"
+
+    /**
+     * Single fast root command (no single quotes) returning current layout setting plus
+     * window focus and Android Auto window surface visibility from `dumpsys window windows`.
+     */
+    fun aaVisibilityProbeCommand(): String =
+        "echo LAYOUT:\$(settings get global $LAYOUT_SETTING 2>/dev/null); " +
+            "dumpsys window windows 2>/dev/null | " +
+            "grep -E \"mCurrentFocus=|Window #|mHasSurface=|mViewVisibility=\""
+
+    data class AaProbeState(
+        val aaVisible: Boolean,
+        val aaWindowPresent: Boolean,
+        val layout: Layout,
+        val layoutUnset: Boolean,
+    )
+
+    /**
+     * Parses [aaVisibilityProbeCommand] output to determine whether Android Auto is currently
+     * visible on screen (either fullscreen between bars on display 0, or embedded inside the
+     * Adayo launcher's ActivityView virtual display), whether any AA window is alive in memory,
+     * and which layout mode is active.
+     */
+    fun parseAaProbe(output: String, ownPackage: String = APP_PACKAGE): AaProbeState {
+        var layoutRaw: String? = null
+        var currentFocus = ""
+        var inAaWindow = false
+        var hasSurface = false
+        var viewVisible = true
+        var aaSurfaceVisible = false
+        var aaWindowPresent = false
+
+        fun flushWindow() {
+            if (inAaWindow && hasSurface && viewVisible) {
+                aaSurfaceVisible = true
+            }
+            inAaWindow = false
+            hasSurface = false
+            viewVisible = true
+        }
+
+        for (rawLine in output.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            when {
+                line.startsWith("LAYOUT:") -> {
+                    layoutRaw = line.removePrefix("LAYOUT:").trim()
+                }
+                line.startsWith("mCurrentFocus=") -> {
+                    flushWindow()
+                    currentFocus = line.removePrefix("mCurrentFocus=").trim()
+                }
+                line.startsWith("Window #") -> {
+                    flushWindow()
+                    inAaWindow = line.contains(ANDROID_AUTO.processName) &&
+                        !line.contains("Application Error")
+                    if (inAaWindow) {
+                        aaWindowPresent = true
+                    }
+                }
+                inAaWindow -> {
+                    if (line.contains("mHasSurface=true")) hasSurface = true
+                    if (line.contains("mViewVisibility=")) {
+                        viewVisible = line.contains("mViewVisibility=0x0")
+                    }
+                }
+            }
+        }
+        flushWindow()
+
+        val focusIsAa = currentFocus.contains(ANDROID_AUTO.processName)
+        val focusAllowsEmbeddedAa = currentFocus.isEmpty() ||
+            currentFocus == "null" ||
+            currentFocus.contains(LAUNCHER_PACKAGE) ||
+            currentFocus.contains(ownPackage) ||
+            currentFocus.contains("com.android.systemui") ||
+            currentFocus.contains("StatusBar") ||
+            currentFocus.contains("NavigationBar")
+
+        val aaVisible = focusIsAa || (aaSurfaceVisible && focusAllowsEmbeddedAa)
+        val normalizedLayout = layoutRaw?.lowercase()?.takeIf { it.isNotEmpty() && it != "null" }
+        return AaProbeState(
+            aaVisible = aaVisible,
+            aaWindowPresent = aaWindowPresent || focusIsAa,
+            layout = parseLayout(normalizedLayout),
+            layoutUnset = normalizedLayout == null,
+        )
     }
 
     sealed interface Outcome {

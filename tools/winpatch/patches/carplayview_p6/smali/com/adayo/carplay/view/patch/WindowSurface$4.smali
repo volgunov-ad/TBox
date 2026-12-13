@@ -3,12 +3,12 @@
 .source "WindowSurface.java"
 
 # interfaces
-.implements Landroid/media/ImageReader$OnImageAvailableListener;
+.implements Ljava/lang/Runnable;
 
 
 # annotations
 .annotation system Ldalvik/annotation/EnclosingMethod;
-    value = Lcom/adayo/carplay/view/patch/WindowSurface;->standbySurface(Landroid/content/Context;II)Landroid/view/Surface;
+    value = Lcom/adayo/carplay/view/patch/WindowSurface;->watchAccOff(Landroid/content/Context;)V
 .end annotation
 
 .annotation system Ldalvik/annotation/InnerClass;
@@ -17,11 +17,22 @@
 .end annotation
 
 
-# direct methods
-.method constructor <init>()V
-    .locals 0
+# instance fields
+.field final synthetic val$register:Ljava/lang/Runnable;
 
-    .line 220
+
+# direct methods
+.method constructor <init>(Ljava/lang/Runnable;)V
+    .locals 0
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "()V"
+        }
+    .end annotation
+
+    .line 142
+    iput-object p1, p0, Lcom/adayo/carplay/view/patch/WindowSurface$4;->val$register:Ljava/lang/Runnable;
+
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -29,56 +40,19 @@
 
 
 # virtual methods
-.method public onImageAvailable(Landroid/media/ImageReader;)V
-    .locals 2
+.method public run()V
+    .locals 1
 
-    .line 223
-    nop
+    .line 145
+    iget-object v0, p0, Lcom/adayo/carplay/view/patch/WindowSurface$4;->val$register:Ljava/lang/Runnable;
 
-    .line 225
-    :try_start_0
-    invoke-virtual {p1}, Landroid/media/ImageReader;->acquireLatestImage()Landroid/media/Image;
+    invoke-interface {v0}, Ljava/lang/Runnable;->run()V
 
-    move-result-object p1
-    :try_end_0
-    .catch Ljava/lang/RuntimeException; {:try_start_0 .. :try_end_0} :catch_0
-    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+    .line 146
+    const/4 v0, 0x1
 
-    .line 229
-    if-eqz p1, :cond_0
+    invoke-static {v0}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$402(Z)Z
 
-    invoke-virtual {p1}, Landroid/media/Image;->close()V
-
-    goto :goto_0
-
-    :catchall_0
-    move-exception p1
-
-    goto :goto_1
-
-    .line 226
-    :catch_0
-    move-exception p1
-
-    .line 227
-    :try_start_1
-    const-string v0, "CPViewPatch"
-
-    const-string v1, "standby frame"
-
-    invoke-static {v0, v1, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
-    :try_end_1
-    .catchall {:try_start_1 .. :try_end_1} :catchall_0
-
-    .line 229
-    nop
-
-    .line 231
-    :cond_0
-    :goto_0
+    .line 147
     return-void
-
-    .line 230
-    :goto_1
-    throw p1
 .end method

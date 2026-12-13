@@ -3,5 +3,5 @@ import android.app.Activity;
 import android.view.Surface;
 public class MainActivity extends Activity {
     public void setNeedTake(boolean b) {}
-    public void setDecoderSurface(Surface surface) {}
+    public boolean pushSurface(Surface surface) { return false; }
 }

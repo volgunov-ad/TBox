@@ -65,28 +65,39 @@
 
     move-result-object p1
 
+    iget-object v0, p0, Lcom/adayo/carplay/view/ui/activity/MainActivity$1;->this$0:Lcom/adayo/carplay/view/ui/activity/MainActivity;
+
+    invoke-static {v0, p1}, Lcom/adayo/carplay/view/patch/WindowSurface;->watchSurface(Lcom/adayo/carplay/view/ui/activity/MainActivity;Landroid/view/Surface;)V
+
+    return-void
+.end method
+
+.method public surfaceDestroyed(Landroid/view/SurfaceHolder;)V
+    .locals 3
+
+    const-string p1, "onSurfaceDestroyed"
+
+    .line 51
+    invoke-static {p1}, Lcom/adayo/utility/Logger;->i(Ljava/lang/String;)V
+
+    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->forgetSurface()V
+
+    .line 55
+    iget-object p1, p0, Lcom/adayo/carplay/view/ui/activity/MainActivity$1;->this$0:Lcom/adayo/carplay/view/ui/activity/MainActivity;
+
+    invoke-static {p1}, Lcom/adayo/carplay/view/ui/activity/MainActivity;->access$100(Lcom/adayo/carplay/view/ui/activity/MainActivity;)Lcom/adayo/carplay/view/CarPlayApplication;
+
+    move-result-object p1
+
+    const/4 v0, 0x0
+
     iget-object v1, p0, Lcom/adayo/carplay/view/ui/activity/MainActivity$1;->this$0:Lcom/adayo/carplay/view/ui/activity/MainActivity;
 
     invoke-static {v1}, Lcom/adayo/carplay/view/ui/activity/MainActivity;->access$000(Lcom/adayo/carplay/view/ui/activity/MainActivity;)J
 
     move-result-wide v1
 
-    invoke-virtual {v0, p1, v1, v2}, Lcom/adayo/carplay/view/CarPlayApplication;->setSurface(Landroid/view/Surface;J)V
-
-    return-void
-.end method
-
-.method public surfaceDestroyed(Landroid/view/SurfaceHolder;)V
-    .locals 1
-
-    const-string v0, "onSurfaceDestroyed"
-
-    .line 51
-    invoke-static {v0}, Lcom/adayo/utility/Logger;->i(Ljava/lang/String;)V
-
-    iget-object v0, p0, Lcom/adayo/carplay/view/ui/activity/MainActivity$1;->this$0:Lcom/adayo/carplay/view/ui/activity/MainActivity;
-
-    invoke-static {v0, p1}, Lcom/adayo/carplay/view/patch/WindowSurface;->onSurfaceDestroyed(Lcom/adayo/carplay/view/ui/activity/MainActivity;Landroid/view/SurfaceHolder;)V
+    invoke-virtual {p1, v0, v1, v2}, Lcom/adayo/carplay/view/CarPlayApplication;->setSurface(Landroid/view/Surface;J)V
 
     return-void
 .end method

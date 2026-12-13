@@ -15,8 +15,8 @@ android {
         applicationId = "vad.dashing.winpatch"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 15
+        versionName = "0.2.8"
     }
 
     buildTypes {

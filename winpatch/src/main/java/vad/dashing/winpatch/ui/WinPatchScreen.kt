@@ -37,6 +37,7 @@ fun WinPatchScreen(
     onApply: (String) -> Unit,
     onRestore: (String) -> Unit,
     onLayout: (WinPatchCodec.Layout) -> Unit,
+    onToggleFloatingButton: () -> Unit,
     onReboot: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize()) {
@@ -112,6 +113,13 @@ fun WinPatchScreen(
                 ready = state.layoutReady,
                 busy = state.busy,
                 onLayout = onLayout,
+            )
+            FloatingButtonCard(
+                aaPatched = state.aaPatched,
+                enabled = state.floatingButtonEnabled,
+                running = state.floatingServiceRunning,
+                busy = state.busy,
+                onToggle = onToggleFloatingButton,
             )
             state.targets.forEach { panel ->
                 TargetCard(
@@ -214,6 +222,78 @@ private fun LayoutButton(
     } else {
         OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
             Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun FloatingButtonCard(
+    aaPatched: Boolean,
+    enabled: Boolean,
+    running: Boolean,
+    busy: Boolean,
+    onToggle: () -> Unit,
+) {
+    val active = enabled || running
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (active) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = "Плавающая кнопка Android Auto", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = if (aaPatched) {
+                    "Появляется только поверх Android Auto, в том числе над верхним и нижним барами, и быстро " +
+                        "переключает режим между «Почти весь экран» (1920×864) и «Окно лаунчера» (1327×865) " +
+                        "без записи в /system. Разрешения выдаются сами. После закрытия Android Auto или " +
+                        "перезагрузки ГУ возвращается выбранный выше режим запуска. " +
+                        "Кнопку можно перетащить, позиция сохраняется."
+                } else {
+                    "Включится после установки актуального патча Android Auto (${WinPatchLabel.AA})."
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (active) {
+                    OutlinedButton(
+                        onClick = onToggle,
+                        enabled = aaPatched && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Выключить плавающую кнопку",
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = onToggle,
+                        enabled = aaPatched && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Включить плавающую кнопку",
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
         }
     }
 }
