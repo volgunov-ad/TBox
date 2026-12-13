@@ -158,6 +158,8 @@ void climate_model_edit(climate_edit_fn fn, void *user, bool notify);
 
 void climate_model_set_change_cb(climate_change_cb_t cb);
 
+/* Adjust only the pressed side (left=true / false=right). SYNC does not
+ * mirror the other zone here — TX is a single-side IHU_5 delta. */
 void climate_model_adjust_temp(bool left, int delta_c10);
 
 void climate_model_set_fan(uint8_t speed);
