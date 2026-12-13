@@ -165,7 +165,7 @@ object WinPatchCodec {
         legacyBackupPath = "/data/local/tmp/CarPlayView_orig_backup.apk",
         assetName = "CarPlayView_p6.apk",
         stockMd5 = "2718803663e016a969e6d2fa0d2b4c16",
-        patchedMd5 = "488e608bc6ade0184dcbcffb8551e366",
+        patchedMd5 = "5bd6fa348e35e1c3c6edc4b90e3f3f69",
         processName = "com.adayo.carplay.view",
         stockVariants = CARPLAY_STOCK_VARIANTS,
         legacyPatchedMd5s = mapOf(
@@ -187,6 +187,7 @@ object WinPatchCodec {
             "31e3f40b8e1cc04952a6df487b0c0770" to "p6-fill",
             "44b12e46506df98b3b6ebe101deac39c" to "p6",
             "484286aeb5e6a7defb35503bc4119918" to "p6",
+            "488e608bc6ade0184dcbcffb8551e366" to "p6",
         ),
     )
 

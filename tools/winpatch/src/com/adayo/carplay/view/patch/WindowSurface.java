@@ -6,8 +6,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.ImageFormat;
+import android.graphics.Rect;
+import android.media.Image;
+import android.media.ImageReader;
 import android.os.Binder;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
@@ -17,6 +22,8 @@ import android.util.AttributeSet;
 import android.util.Log;
 import android.view.Display;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
@@ -42,6 +49,25 @@ public final class WindowSurface extends SurfaceView {
     private static boolean receiverRegistered;
     /** Sticky ACC_OFF from an earlier stop is delivered inside registerReceiver. Ignore that copy. */
     private static volatile boolean accWatchReady;
+    /**
+     * Ignition-off finishes the visible activity and must drop the video stream.
+     * Leaving the window for Home or another app must not: that path parks the decoder.
+     */
+    private static volatile boolean releaseVideo;
+    private static final int STANDBY_WIDTH = 1920;
+    private static final int STANDBY_HEIGHT_WINDOW = 1080;
+    private static final int STANDBY_HEIGHT_BARS = 864;
+    private static final Object STANDBY_LOCK = new Object();
+    private static HandlerThread standbyThread;
+    private static Handler standbyHandler;
+    private static ImageReader standbyReader;
+    private static Surface standbySurface;
+    private static int standbyWidth;
+    private static int standbyHeight;
+    private static ImageReader retiredReader;
+    private static Surface retiredSurface;
+    private static int retiredWidth;
+    private static int retiredHeight;
 
     private static boolean uiSuppressed() {
         return SystemClock.uptimeMillis() < suppressUntilMs;
@@ -110,10 +136,11 @@ public final class WindowSurface extends SurfaceView {
 
     private static void releaseUi(Context context) {
         Activity activity = shown.get();
-        if (activity instanceof MainActivity && !activity.isFinishing()) {
-            ((MainActivity) activity).setNeedTake(false);
-        }
         if (activity != null && !activity.isFinishing()) {
+            releaseVideo = true;
+            if (activity instanceof MainActivity) {
+                ((MainActivity) activity).setNeedTake(false);
+            }
             activity.finish();
         }
         Intent home = new Intent(Intent.ACTION_MAIN);
@@ -125,6 +152,137 @@ public final class WindowSurface extends SurfaceView {
         } catch (RuntimeException error) {
             Log.e("CPViewPatch", "home after acc off failed", error);
         }
+    }
+
+    /**
+     * The window surface is gone. Ignition-off drops the stream. Any other leave
+     * moves the decoder onto a surface that stays valid in this process, so the
+     * phone keeps the session and the picture comes back with the next window.
+     */
+    public static void onSurfaceDestroyed(MainActivity activity, SurfaceHolder holder) {
+        if (releaseVideo) {
+            releaseVideo = false;
+            try {
+                activity.setDecoderSurface(null);
+                Log.d("CPViewPatch", "surface destroyed, release session");
+            } catch (RuntimeException error) {
+                Log.e("CPViewPatch", "release surface failed", error);
+            }
+            return;
+        }
+        int width = 0;
+        int height = 0;
+        if (holder != null) {
+            Rect frame = holder.getSurfaceFrame();
+            if (frame != null) {
+                width = frame.width();
+                height = frame.height();
+            }
+        }
+        parkDecoder(activity, width, height);
+    }
+
+    private static void parkDecoder(MainActivity activity, int width, int height) {
+        Surface surface = standbySurface(activity, width, height);
+        if (surface == null) {
+            Log.e("CPViewPatch", "standby surface missing");
+            return;
+        }
+        try {
+            activity.setDecoderSurface(surface);
+            releaseRetired();
+            Log.d("CPViewPatch", "parked decoder " + standbyWidth + "x" + standbyHeight);
+        } catch (RuntimeException error) {
+            Log.e("CPViewPatch", "park decoder failed", error);
+            undoStandbySwap();
+        }
+    }
+
+    private static Surface standbySurface(Context context, int width, int height) {
+        if (width <= 1 || height <= 1) {
+            width = STANDBY_WIDTH;
+            height = barsMode(context) ? STANDBY_HEIGHT_BARS : STANDBY_HEIGHT_WINDOW;
+        }
+        if ((width & 1) != 0) width += 1;
+        if ((height & 1) != 0) height += 1;
+        synchronized (STANDBY_LOCK) {
+            if (standbySurface != null && standbyWidth == width && standbyHeight == height) {
+                return standbySurface;
+            }
+            ImageReader created;
+            try {
+                created = ImageReader.newInstance(width, height, ImageFormat.PRIVATE, 3);
+            } catch (RuntimeException error) {
+                Log.e("CPViewPatch", "standby reader failed", error);
+                return standbySurface;
+            }
+            Handler handler = standbyHandler();
+            created.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
+                @Override
+                public void onImageAvailable(ImageReader reader) {
+                    Image image = null;
+                    try {
+                        image = reader.acquireLatestImage();
+                    } catch (RuntimeException error) {
+                        Log.e("CPViewPatch", "standby frame", error);
+                    } finally {
+                        if (image != null) image.close();
+                    }
+                }
+            }, handler);
+            retiredReader = standbyReader;
+            retiredSurface = standbySurface;
+            retiredWidth = standbyWidth;
+            retiredHeight = standbyHeight;
+            standbyReader = created;
+            standbySurface = created.getSurface();
+            standbyWidth = width;
+            standbyHeight = height;
+            return standbySurface;
+        }
+    }
+
+    private static Handler standbyHandler() {
+        if (standbyHandler == null) {
+            standbyThread = new HandlerThread("cp-standby");
+            standbyThread.start();
+            standbyHandler = new Handler(standbyThread.getLooper());
+        }
+        return standbyHandler;
+    }
+
+    /** Drop the surface the decoder no longer uses. */
+    private static void releaseRetired() {
+        Surface surface;
+        ImageReader reader;
+        synchronized (STANDBY_LOCK) {
+            surface = retiredSurface;
+            reader = retiredReader;
+            retiredSurface = null;
+            retiredReader = null;
+        }
+        if (surface != null) surface.release();
+        if (reader != null) reader.close();
+    }
+
+    /** setSurface failed, so the decoder is still on the previous surface. */
+    private static void undoStandbySwap() {
+        Surface failedSurface;
+        ImageReader failedReader;
+        synchronized (STANDBY_LOCK) {
+            failedSurface = standbySurface;
+            failedReader = standbyReader;
+            standbySurface = retiredSurface;
+            standbyReader = retiredReader;
+            standbyWidth = retiredWidth;
+            standbyHeight = retiredHeight;
+            retiredSurface = null;
+            retiredReader = null;
+            retiredWidth = 0;
+            retiredHeight = 0;
+        }
+        if (failedSurface != null) failedSurface.release();
+        if (failedReader != null) failedReader.close();
     }
 
     public static boolean barsMode(Context context) {

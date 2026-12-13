@@ -34,7 +34,7 @@
         }
     .end annotation
 
-    .line 91
+    .line 117
     iput-object p1, p0, Lcom/adayo/carplay/view/patch/WindowSurface$2;->val$context:Landroid/content/Context;
 
     iput-object p2, p0, Lcom/adayo/carplay/view/patch/WindowSurface$2;->val$receiver:Landroid/content/BroadcastReceiver;
@@ -51,7 +51,7 @@
 .method public run()V
     .locals 3
 
-    .line 94
+    .line 120
     iget-object v0, p0, Lcom/adayo/carplay/view/patch/WindowSurface$2;->val$context:Landroid/content/Context;
 
     invoke-virtual {v0}, Landroid/content/Context;->getApplicationContext()Landroid/content/Context;
@@ -64,6 +64,6 @@
 
     invoke-virtual {v0, v1, v2}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
 
-    .line 95
+    .line 121
     return-void
 .end method
