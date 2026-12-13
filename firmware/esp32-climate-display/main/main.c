@@ -78,14 +78,14 @@ static void ui_task(void *arg)
     (void)arg;
     TickType_t last = 0;
     for (;;) {
-        /* Climate model notify wakes us immediately. A 1 s idle poll picks up
-         * quiet vehicle telemetry and online/offline — not every CAN RX. */
+        /* Climate model notify wakes us; cap redraws at 4 Hz. A 1 s idle poll
+         * picks up quiet vehicle telemetry and online/offline — not every CAN RX. */
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         while (ulTaskNotifyTake(pdTRUE, 0) > 0) {
         }
         TickType_t now = xTaskGetTickCount();
-        if (last != 0 && (TickType_t)(now - last) < pdMS_TO_TICKS(80)) {
-            vTaskDelay(pdMS_TO_TICKS(80) - (now - last));
+        if (last != 0 && (TickType_t)(now - last) < pdMS_TO_TICKS(250)) {
+            vTaskDelay(pdMS_TO_TICKS(250) - (now - last));
         }
         last = xTaskGetTickCount();
         lvgl_port_lock(0);
