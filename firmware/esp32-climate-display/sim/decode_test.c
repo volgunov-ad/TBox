@@ -33,11 +33,11 @@ int main(void)
 
     memset(&st, 0, sizeof(st));
     st.temp_right_c10 = 111;
-    can_decode_read_setpoint(true);
     expect_i("known 52F", can_decode_known(0x52F), 1);
-    expect_i("known 470", can_decode_known(0x470), 1);
+    expect_i("drop 470", can_decode_known(0x470), 0);
     expect_i("known unknown", can_decode_known(0x5EE), 0);
 
+    /* ModeAdjust=7 idle, fan=4, AC/recirc/rear present — sticky mode. */
     memset(f, 0, sizeof(f));
     f[0] = 0x47;
     f[1] = 0xA1;
@@ -49,7 +49,8 @@ int main(void)
     expect_i("fan", st.fan_speed, 4);
     expect_i("fan known", st.fan_known, 1);
     expect_i("auto", st.fan_auto, 0);
-    expect_i("blow", st.blow_direction, 7);
+    expect_i("mode idle held", st.mode, 0);
+    expect_i("blow idle held", st.blow_known, 0);
     expect_i("ac", st.ac_on, 1);
     expect_i("recirc", st.recirc_on, 1);
     expect_i("rear", st.rear_defrost, 1);
@@ -70,128 +71,193 @@ int main(void)
     expect_i("sync off", st.sync_on, 0);
     expect_i("right still", st.temp_right_c10, 225);
 
+    /* BlowSpeed idle 0xF does not clear fan; AutoState=2 turns auto on. */
     f[0] = 0xF7;
+    f[4] = (unsigned char)(2u << 3);
     f[6] = 0xB8;
     feed(&st, 0x52F, f);
     expect_i("auto on", st.fan_auto, 1);
-    expect_i("fan cleared", st.fan_known, 0);
+    expect_i("fan held under auto", st.fan_known, 1);
+    expect_i("fan level held", st.fan_speed, 4);
     expect_i("right 23", st.temp_right_c10, 230);
     expect_i("sync held", st.sync_on, 0);
 
+    /* Fan gap 8 + mode idle: leave fan/auto alone. */
     f[0] = 0x87;
+    f[4] = 0;
     feed(&st, 0x52F, f);
-    expect_i("fan gap", st.fan_known, 0);
-    expect_i("auto gap", st.fan_auto, 0);
+    expect_i("fan gap held", st.fan_known, 1);
+    expect_i("auto gap held", st.fan_auto, 1);
 
-    /* Vehicle page: MCU CanRx IDs + DWARF bitfields only. */
-    expect_i("known ICM_1", can_decode_known(0x301), 1);
-    expect_i("known ABS_ESP_1", can_decode_known(0x4B2), 1);
-    expect_i("drop TBox 0x430", can_decode_known(0x430), 0);
-    expect_i("drop TBox 0x535", can_decode_known(0x535), 0);
+    /* Sparse AC-off pulse keeps unrelated sticky fields. */
+    {
+        climate_state_t sticky;
+        memset(&sticky, 0, sizeof(sticky));
+        sticky.temp_left_c10 = 220;
+        sticky.temp_left_known = true;
+        sticky.fan_speed = 5;
+        sticky.fan_known = true;
+        sticky.ac_on = true;
+        sticky.recirc_on = true;
+        sticky.mode = CLIMATE_MODE_FEET;
+        memset(f, 0, sizeof(f));
+        f[0] = 0xF7;
+        f[1] = 0x10;
+        feed(&sticky, 0x52F, f);
+        expect_i("delta ac off", sticky.ac_on, 0);
+        expect_i("delta fan held", sticky.fan_speed, 5);
+        expect_i("delta left held", sticky.temp_left_c10, 220);
+        expect_i("delta recirc held", sticky.recirc_on, 1);
+        expect_i("delta mode held", sticky.mode, CLIMATE_MODE_FEET);
+    }
+
+    /* Vehicle page: TBox CanFramesProcess IDs / formulas. */
+    expect_i("known 0x430", can_decode_known(0x430), 1);
+    expect_i("known 0x535", can_decode_known(0x535), 1);
+    expect_i("known 0xFA", can_decode_known(0xFA), 1);
+    expect_i("drop MCU 0x301", can_decode_known(0x301), 0);
+    expect_i("drop MCU 0x4B2", can_decode_known(0x4B2), 0);
 
     memset(f, 0, sizeof(f));
-    /* LE DWARF: speed _1 in d[0] low5, _0 in d[1]; fuel d[4]; odo _1 d[6], _0 d[7], _2 d[5]. */
-    f[0] = 16;
-    f[1] = 2;    /* → 80 km/h */
-    f[4] = 50;   /* FuelLevel */
-    f[5] = 0x01; /* TotalOdometer_Km_2 */
-    f[6] = 0xE2; /* TotalOdometer_Km_1 */
-    f[7] = 0x40; /* TotalOdometer_Km_0 → 123456 km */
-    feed(&st, 0x301, f);
+    /* speed raw 1280 → 80.0 km/h; volt 136 → 13.6 V; fuel 50; odo nibble-BE 0x1E240 → 123456 */
+    f[0] = 0x05;
+    f[1] = 0x00; /* 0x0500 / 16 = 80 */
+    f[2] = 136;
+    f[4] = 50;
+    f[5] = 0x01;
+    f[6] = 0xE2;
+    f[7] = 0x40;
+    feed(&st, 0x430, f);
     expect_i("spd", st.speed_c10, 800);
+    expect_i("volt", st.volt_c10, 136);
     expect_i("fuel", st.fuel_pct, 50);
     expect_i("odo", st.odo_km, 123456);
 
     memset(f, 0, sizeof(f));
-    f[3] = 4;  /* VSO_1 */
-    f[4] = 3;  /* VSO_0 → raw 100 */
-    feed(&st, 0x4B2, f);
-    expect_i("vso", st.speed_acc_c10, 100);
+    /* accurate: b2==0 forces 0; use raw 0x501 → (1281*5)/8 = 800 c10. */
+    f[1] = 0x05;
+    f[2] = 0x01;
+    feed(&st, 0x502, f);
+    expect_i("spd acc", st.speed_acc_c10, 800);
 
     memset(f, 0, sizeof(f));
-    f[2] = 90;   /* coolant raw */
-    f[4] = 32;   /* EngineSpeed_1 */
-    f[5] = 0x60; /* EngineSpeed_0 → raw 800 */
-    f[1] = 0x01; /* CruiseControlStsFordisplay = 1 */
-    feed(&st, 0x42B, f);
+    /* RPM raw 3200 → 800; gas 128 → ~50.1%; torque raw 2100 → 50 Nm */
+    f[0] = 0x0C;
+    f[1] = 0x80;
+    f[3] = 128;
+    f[4] = 0x08;
+    f[5] = 0x34; /* 2100 */
+    feed(&st, 0xFA, f);
     expect_i("rpm", st.rpm, 800);
-    expect_i("cool", st.cool_c10, 90);
-    expect_i("cruise sts", st.cruise_kmh, 1);
+    expect_i("gas", st.gas_pct_c10, 501); /* 128*1000/255 */
+    expect_i("torque", st.torque_nm, 50);
 
     memset(f, 0, sizeof(f));
-    f[0] = 100;
-    f[1] = 0;
+    f[5] = 128; /* throttle */
+    feed(&st, 0x278, f);
+    expect_i("throttle", st.throttle_pct_c10, 501);
+
+    memset(f, 0, sizeof(f));
+    f[2] = 120; /* cool: 120*0.75-48 = 42 → c10 420; (120*15)/2-480 = 420 */
+    feed(&st, 0x501, f);
+    expect_i("cool", st.cool_c10, 420);
+
+    memset(f, 0, sizeof(f));
+    /* steer raw 32767+160 = 32927 → 10.0°; spd 15 */
+    f[0] = 0x80;
+    f[1] = 0x9F; /* 32927 */
     f[2] = 15;
-    f[3] = 0x02; /* SteeringAngleValidData */
-    feed(&st, 0x560, f);
+    feed(&st, 0xC4, f);
     expect_i("steer", st.steer_c10, 100);
     expect_i("steer spd", st.steer_spd, 15);
 
     memset(f, 0, sizeof(f));
-    f[0] = 12;
-    f[2] = 40;
-    feed(&st, 0x4D9, f);
-    expect_i("pm in", st.aqi_in, 12);
-    expect_i("pm out", st.aqi_out, 40);
+    f[0] = 0x00;
+    f[1] = 0x0C; /* AQI in 12 */
+    f[2] = 0x00;
+    f[3] = 0x28; /* AQI out 40 */
+    feed(&st, 0x53A, f);
+    expect_i("aqi in", st.aqi_in, 12);
+    expect_i("aqi out", st.aqi_out, 40);
     f[0] = 0xFF;
     f[1] = 0xFF;
-    feed(&st, 0x4D9, f);
-    expect_i("pm in cleared", st.aqi_in_known, 0);
-    expect_i("pm out held", st.aqi_out_known, 1);
+    feed(&st, 0x53A, f);
+    expect_i("aqi in cleared", st.aqi_in_known, 0);
+    expect_i("aqi out held", st.aqi_out_known, 1);
 
     memset(f, 0, sizeof(f));
-    f[1] = 80;
     f[2] = 0x01;
-    f[3] = 0xA4;
-    feed(&st, 0x497, f);
+    f[3] = 0xA4; /* range 420 */
+    feed(&st, 0x530, f);
     expect_i("range", st.range_km, 420);
+
+    memset(f, 0, sizeof(f));
+    f[2] = 0x05;
+    f[3] = 0x00; /* cons raw 1280 / 160 = 8.0 → c10 80 */
+    feed(&st, 0x4E0, f);
     expect_i("cons", st.cons_c10, 80);
 
     memset(f, 0, sizeof(f));
-    f[6] = 70; /* ExternalTemperatureRaw @ byte 6 (DLC 7) */
-    feed(&st, 0x49F, f);
-    expect_i("out raw", st.outside_c10, 70);
-    expect_i("in absent", st.inside_known, 0);
+    /* inside/out: raw 120 → 120*0.5-40 = 20 → c10 200 */
+    f[5] = 120;
+    f[6] = 120;
+    feed(&st, 0x535, f);
+    expect_i("inside", st.inside_c10, 200);
+    expect_i("outside", st.outside_c10, 200);
 
     memset(f, 0, sizeof(f));
-    f[3] = 90; /* TyreTemperature */
-    f[4] = 90; /* LF */
-    f[5] = 90; /* RF */
-    f[6] = 90; /* LR */
-    f[7] = 90; /* RR */
-    feed(&st, 0x475, f);
-    expect_i("tire t", st.tire_c, 90);
-    expect_i("tire lf", st.tire_p_c100[0], 90);
+    f[3] = 90; /* tire t 30°C */
+    f[4] = 72; /* 72/36 = 2.00 bar → c100 200 */
+    f[5] = 72;
+    f[6] = 72;
+    f[7] = 72;
+    feed(&st, 0x51B, f);
+    expect_i("tire t", st.tire_c, 30);
+    expect_i("tire lf", st.tire_p_c100[0], 200);
 
     memset(f, 0, sizeof(f));
-    f[1] = 0x04; /* StaticEffect = 1 */
-    f[2] = 0x21; /* colour=2, Apiluminance=1 */
-    feed(&st, 0x41A, f);
+    f[1] = 0x01; /* mode on */
+    f[2] = 0x21; /* colour=2, bri=1 */
+    feed(&st, 0x490, f);
     expect_i("atmo mode", st.atmo_mode, 1);
     expect_i("atmo bri", st.atmo_bri, 1);
     expect_i("atmo color", st.atmo_color, 2);
 
     memset(f, 0, sizeof(f));
-    f[1] = 0x04; /* BrakePedalSts */
-    f[3] = 0x01; /* DriverDoorSts */
-    feed(&st, 0x5D4, f);
+    f[2] = 0xC8;
+    feed(&st, 0x391, f);
     expect_i("door", st.door_open, 1);
+    f[4] = 0x01; /* brake on 0x313 */
+    feed(&st, 0x313, f);
     expect_i("pedal", st.pedal_pressed, 1);
 
     memset(f, 0, sizeof(f));
-    f[1] = 0x0C; /* GBPositoionDisplay = 3 */
-    feed(&st, 0x4E5, f);
-    expect_s("gear", st.gear_mode, "3");
-    expect_i("gear n", st.gear_current, 3);
+    f[0] = 0x1B; /* D1 */
+    f[1] = 0x01; /* NOR, no change */
+    f[2] = 90;   /* oil 50°C */
+    f[3] = 0x20; /* prep 2 */
+    f[5] = 0xA1; /* work 1 */
+    feed(&st, 0x300, f);
+    expect_s("gear", st.gear_mode, "D");
+    expect_i("gear n", st.gear_current, 1);
+    expect_s("drive", st.gear_drive, "NOR");
+    expect_i("prep", st.gear_prep, 2);
+    expect_i("oil", st.oil_c, 50);
 
     memset(f, 0, sizeof(f));
-    f[6] = 0x80; /* EPBWarningLampSts = 2 */
-    feed(&st, 0x457, f);
-    expect_i("epb lamp", st.epb_act, 2);
+    f[0] = 90; /* cruise */
+    feed(&st, 0x305, f);
+    expect_i("cruise", st.cruise_kmh, 90);
 
-    /* CEM_IPM 0x470 (MCU DWARF): right 22.5, left 22.0, fan 5, auto,
-     * recirc inside, blow face+feet (1), rear, A/C display, sync. */
-    can_decode_read_setpoint(false);
+    memset(f, 0, sizeof(f));
+    f[0] = 0x28; /* EPB apply in progress */
+    feed(&st, 0x4F0, f);
+    expect_i("epb act", st.epb_act, 0x28);
+    f[0] = 0x11; /* EPB applied level */
+    feed(&st, 0x393, f);
+    expect_i("epb on", st.epb_applied, 1);
+
+    /* 0x470 no longer decoded — climate picture is sticky 0x52F only. */
     memset(&st, 0, sizeof(st));
     st.temp_left_c10 = 111;
     st.temp_right_c10 = 111;
@@ -203,28 +269,15 @@ int main(void)
     f[5] = (uint8_t)((1u << 5) | (1u << 4) | (1u << 3));
     f[7] = (uint8_t)((5u << 3) | 3u);
     feed(&st, 0x470, f);
-    expect_i("st left", st.temp_left_c10, 220);
-    expect_i("st right", st.temp_right_c10, 225);
-    expect_i("st fan", st.fan_speed, 5);
-    expect_i("st fan known", st.fan_known, 1);
-    expect_i("st auto", st.fan_auto, 1);
-    expect_i("st ac", st.ac_on, 1);
-    expect_i("st sync", st.sync_on, 1);
-    expect_i("st recirc", st.recirc_on, 1);
-    expect_i("st rear", st.rear_defrost, 1);
-    expect_i("st mode", st.mode, CLIMATE_MODE_FACE_FEET);
-    expect_i("st blow number hidden", st.blow_known, 0);
-    expect_i("st seat l", st.seat_left, 3);
-    expect_i("st seat r", st.seat_right, 5);
+    expect_i("470 ignored left", st.temp_left_c10, 111);
+    expect_i("470 ignored fan known", st.fan_known, 0);
 
-    f[0] = 0x47;
-    f[1] = 0xA1;
-    f[5] = 0x58;
-    f[6] = 0x02;
-    feed(&st, 0x52F, f);
-    expect_i("setpoint ignored left", st.temp_left_c10, 220);
-    expect_i("setpoint ignored sync", st.sync_on, 1);
-    expect_i("setpoint ignored fan", st.fan_speed, 5);
+    /* Seats from TBM 0x5C4 (b4 bits 0..2 left, 3..5 right). */
+    memset(f, 0, sizeof(f));
+    f[4] = (uint8_t)((5u << 3) | 3u);
+    feed(&st, 0x5C4, f);
+    expect_i("seat l", st.seat_left, 3);
+    expect_i("seat r", st.seat_right, 5);
 
     /* IHU_5 pack round-trip (MCU IlPutTx bitfields). */
     {
@@ -257,7 +310,6 @@ int main(void)
         expect_i("pack preserve b2", f[2], 0xA5);
         expect_i("pack preserve b3", f[3], 0xA5);
 
-        can_decode_read_setpoint(true);
         memset(&st, 0, sizeof(st));
         feed(&st, 0x52F, f);
         expect_i("rt left", st.temp_left_c10, 220);

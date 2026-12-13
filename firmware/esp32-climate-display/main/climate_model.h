@@ -18,11 +18,11 @@ typedef enum {
 } climate_mode_t;
 
 /* Snapshot of climate + vehicle fields the firmware shows.
- * Climate temps are 0.1 °C (c10) from MCU IHU_5 / CEM_IPM (°C×2).
- * Vehicle fields follow HU MCU CanRx + DWARF bitfields only (same bus as the
- * head unit). Where the MCU IL has no physical scale, the value is the raw
- * signal (see climate_view labels). Fields stay unchanged until their frame
- * arrives. front_defrost has no bit in the decoded frames. */
+ * Climate temps are 0.1 °C (c10) from sticky IHU_5 (0x52F, °C×2).
+ * Vehicle telemetry follows TBox CanFramesProcess scales (same IDs/formulas as
+ * TBM / tools/can_log_to_xlsx.py). Fields stay unchanged until their frame
+ * arrives. Climate TX (0x52F pack) is separate. front_defrost has no bit in
+ * the decoded 0x52F fields. */
 typedef struct {
     int16_t temp_left_c10;
     bool temp_left_known;
@@ -57,12 +57,20 @@ typedef struct {
     int32_t rpm;
     bool cool_known;
     int16_t cool_c10;
+    bool gas_known;
+    int16_t gas_pct_c10;
+    bool torque_known;
+    int16_t torque_nm;
+    bool throttle_known;
+    int16_t throttle_pct_c10;
+    bool param3_known;
+    int16_t param3_c10; /* 0x200 wheel-based speed hypothesis, km/h×10 */
     bool fuel_known;
     uint8_t fuel_pct;
     bool range_known;
     uint16_t range_km;
     bool volt_known;
-    uint8_t volt_c10;
+    uint16_t volt_c10;
     bool odo_known;
     uint32_t odo_km;
     bool cons_known;

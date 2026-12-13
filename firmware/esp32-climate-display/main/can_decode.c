@@ -4,61 +4,74 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Climate (unchanged): IHU_5 TX / CEM_IPM RX — same as HU MCU. */
+/* Climate: sticky IHU_5 (0x52F) for both TX and panel picture. */
 #define CAN_ID_CLIMATE_SET        0x52Fu
-#define CAN_ID_CLIMATE_STATUS     0x470u
 
-/* Vehicle RX — CanRxDataPtr ↔ CanRxId0>>2 in MCU V097 ELF. Bitfields from
- * DWARF _c_CGW_*_msgTypeTag. No TBox CanFramesProcess IDs or invented scales. */
-#define CAN_ID_ICM_1              0x301u  /* CGW_ICM_1 */
-#define CAN_ID_EMS_1_G            0x42Bu  /* CGW_EMS_1_G */
-#define CAN_ID_GSM_1              0x436u  /* GSM_1 */
-#define CAN_ID_ALM_1              0x41Au  /* CGW_CEM_ALM_1 */
-#define CAN_ID_ICM_7              0x457u  /* CGW_ICM_7 */
-#define CAN_ID_BCM_5              0x475u  /* CGW_CEM_BCM_5 TPMS */
-#define CAN_ID_IPM_3              0x49Fu  /* CGW_CEM_IPM_3 */
-#define CAN_ID_ICM_4              0x497u  /* CGW_ICM_4 */
-#define CAN_ID_ABS_ESP_1          0x4B2u  /* CGW_ABS_ESP_1 */
-#define CAN_ID_PM25_1             0x4D9u  /* CGW_PM25_1 */
-#define CAN_ID_TCU_G              0x4E5u  /* CGW_TCU_G */
-#define CAN_ID_SAS_1_G            0x560u  /* CGW_SAS_1_G */
-#define CAN_ID_BCM_1              0x5C4u  /* CGW_CEM_BCM_1 */
-#define CAN_ID_BCM_2              0x5D4u  /* CGW_CEM_BCM_2 */
+/* Vehicle RX — TBox CanFramesProcess IDs/formulas (CRT/TBox stream). */
+#define CAN_ID_STEER              0x0C4u
+#define CAN_ID_ENGINE_PARAMS      0x0FAu
+#define CAN_ID_PARAM_3            0x200u
+#define CAN_ID_PARAM_4            0x278u
+#define CAN_ID_SERVICE            0x287u
+#define CAN_ID_BRAKE_FORCE        0x2E9u
+#define CAN_ID_GEARBOX            0x300u
+#define CAN_ID_CRUISE             0x305u
+#define CAN_ID_WHEEL_SPEED        0x310u
+#define CAN_ID_FRONT_ESP          0x313u
+#define CAN_ID_REAR_ESP           0x316u
+#define CAN_ID_BCM_DOOR           0x391u
+#define CAN_ID_TURN               0x392u
+#define CAN_ID_ICM_ALARM          0x393u
+#define CAN_ID_STEER_ECHO         0x394u
+#define CAN_ID_SPEED_VOLT_FUEL    0x430u
 #define CAN_ID_IHU_7              0x453u  /* IHU_7 — HU wall clock (TX) */
+#define CAN_ID_AMBIENT            0x490u
+#define CAN_ID_FUEL_CONS          0x4E0u
+#define CAN_ID_EPB_ACT            0x4F0u
+#define CAN_ID_ENGINE_TEMP        0x501u
+#define CAN_ID_SPEED_ACCURATE     0x502u
+#define CAN_ID_TPMS               0x51Bu
+#define CAN_ID_RANGE              0x530u
+#define CAN_ID_IN_OUT_TEMP        0x535u
+#define CAN_ID_AIR_QUALITY        0x53Au
+#define CAN_ID_SEATS              0x5C4u
+#define CAN_ID_WINDOWS            0x5FFu
 
-/* Boot matches the head unit: draw climate from 0x470, not from our own 0x52F. */
-static bool s_read_setpoint = false;
-
-void can_decode_read_setpoint(bool enabled)
-{
-    s_read_setpoint = enabled;
-}
-
-bool can_decode_reading_setpoint(void)
-{
-    return s_read_setpoint;
-}
+/* ESP wheel km/h ≈ raw / 117.9 → c10 = raw * 100 / 1179. */
+#define ESP_WHEEL_SCALE_X10       1179
 
 bool can_decode_known(uint32_t id)
 {
     switch (id) {
     case CAN_ID_CLIMATE_SET:
-    case CAN_ID_CLIMATE_STATUS:
-    case CAN_ID_ICM_1:
-    case CAN_ID_EMS_1_G:
-    case CAN_ID_GSM_1:
-    case CAN_ID_ALM_1:
-    case CAN_ID_ICM_7:
-    case CAN_ID_BCM_5:
-    case CAN_ID_IPM_3:
-    case CAN_ID_ICM_4:
-    case CAN_ID_ABS_ESP_1:
-    case CAN_ID_PM25_1:
-    case CAN_ID_TCU_G:
-    case CAN_ID_SAS_1_G:
-    case CAN_ID_BCM_1:
-    case CAN_ID_BCM_2:
+    case CAN_ID_STEER:
+    case CAN_ID_ENGINE_PARAMS:
+    case CAN_ID_PARAM_3:
+    case CAN_ID_PARAM_4:
+    case CAN_ID_SERVICE:
+    case CAN_ID_BRAKE_FORCE:
+    case CAN_ID_GEARBOX:
+    case CAN_ID_CRUISE:
+    case CAN_ID_WHEEL_SPEED:
+    case CAN_ID_FRONT_ESP:
+    case CAN_ID_REAR_ESP:
+    case CAN_ID_BCM_DOOR:
+    case CAN_ID_TURN:
+    case CAN_ID_ICM_ALARM:
+    case CAN_ID_STEER_ECHO:
+    case CAN_ID_SPEED_VOLT_FUEL:
     case CAN_ID_IHU_7:
+    case CAN_ID_AMBIENT:
+    case CAN_ID_FUEL_CONS:
+    case CAN_ID_EPB_ACT:
+    case CAN_ID_ENGINE_TEMP:
+    case CAN_ID_SPEED_ACCURATE:
+    case CAN_ID_TPMS:
+    case CAN_ID_RANGE:
+    case CAN_ID_IN_OUT_TEMP:
+    case CAN_ID_AIR_QUALITY:
+    case CAN_ID_SEATS:
+    case CAN_ID_WINDOWS:
         return true;
     default:
         return false;
@@ -76,15 +89,31 @@ static void set_bits(uint8_t *byte, uint8_t start, uint8_t len, uint8_t val)
     *byte = (uint8_t)((*byte & (uint8_t)~mask) | ((val << start) & mask));
 }
 
-/* DWARF2 bitfield in a 16-bit little-endian container at data_member_location
- * `loc` (ARM EABI / S32K144 MCU): word = d[loc] | (d[loc+1]<<8).
- * DW_AT_bit_offset is counted from the MSB of that 16-bit unit. Verified
- * against IlPutTxIHU_5_* (bfi on wire bytes) and CEM_IPM_3_Indication. */
-static uint32_t dwarf16(const uint8_t *d, uint8_t loc, uint8_t bit_offset, uint8_t bit_size)
+static uint16_t u16be(const uint8_t *d, unsigned o)
 {
-    uint16_t word = (uint16_t)(d[loc] | ((uint16_t)d[loc + 1] << 8));
-    uint8_t shift = (uint8_t)(16u - bit_size - bit_offset);
-    return (uint32_t)((word >> shift) & (uint16_t)((1u << bit_size) - 1u));
+    return (uint16_t)(((uint16_t)d[o] << 8) | d[o + 1]);
+}
+
+static uint32_t u20_nibble_be(const uint8_t *d, unsigned o)
+{
+    return ((uint32_t)(d[o] & 0x0Fu) << 16) | ((uint32_t)d[o + 1] << 8) | d[o + 2];
+}
+
+static uint16_t u12_nibble_be(const uint8_t *d, unsigned o)
+{
+    return (uint16_t)(((uint16_t)(d[o] & 0x0Fu) << 8) | d[o + 1]);
+}
+
+/* km/h×10 from raw/16. */
+static int16_t speed_c10_from_u16_div16(uint16_t raw)
+{
+    return (int16_t)((raw * 5u) / 8u);
+}
+
+/* %×10 from raw/2.55. */
+static int16_t pct_c10_from_u8_div255(uint8_t raw)
+{
+    return (int16_t)(((uint32_t)raw * 1000u) / 255u);
 }
 
 /* IHU_5 / CEM_IPM wire blow mode 0..4 (A10 VHAL / MCU ModeAdjust). */
@@ -148,29 +177,27 @@ static uint8_t temp_c10_to_raw2(int16_t c10)
     return (uint8_t)raw;
 }
 
-/* IHU_5 (0x52F) — MCU IlPutTxIHU_5_* bitfields (V097/V101):
- *   b0[0:2] ModeAdjust 0..4, b0[4:7] BlowSpeedLevel (0..7; 0xF legacy auto)
+/* IHU_5 (0x52F) — MCU IlPutTxIHU_5_* bitfields (V097/V101), sticky merge:
+ *   b0[0:2] ModeAdjust 0..4 apply, 7 = idle (sparse / unchanged)
+ *   b0[4:7] BlowSpeedLevel 0..7 apply, 0xF = idle (not legacy auto)
  *   b1[0:1] Circulation 1 in/2 out, b1[4:5] AC 2 on/1 off, b1[6:7] rear 2 on/1 off
- *   b4[3:4] AutoState 2 on/1 off
+ *   b4[3:4] AutoState 2 on/1 off (0 = unchanged)
  *   b5[1:7] L °C×2, b5[0]+b6[2:7] R °C×2, b6[0:1] Sync 2 on/1 off
+ * Idle / zero / out-of-range leaves the previous model value alone.
  */
 static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 1) {
         return;
     }
-    apply_blow_wire(st, field_bits(d[0], 0, 3));
+    uint8_t mode = field_bits(d[0], 0, 3);
+    if (mode <= 4) {
+        apply_blow_wire(st, mode);
+    }
     uint8_t fan = field_bits(d[0], 4, 4);
     if (fan <= 7) {
         st->fan_speed = fan;
         st->fan_known = true;
-        st->fan_auto = false;
-    } else if (fan == 0x0F) {
-        st->fan_known = false;
-        st->fan_auto = true;
-    } else {
-        st->fan_known = false;
-        st->fan_auto = false;
     }
     if (dlc < 2) {
         return;
@@ -211,63 +238,6 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     if (temp_raw2_ok(right)) {
         st->temp_right_c10 = temp_raw2_to_c10(right);
         st->temp_right_known = true;
-    }
-}
-
-/* CGW_CEM_IPM (0x470) — MCU DWARF _c_CGW_CEM_IPM_msgTypeTag.
- * CEM_IPM_Indication copies these 8 bytes into the UART status at offset 3.
- *   b0[2:7] FRTemp °C×2, b0[1:0] FLTempsts_1, b1[7:4] FLTempsts_0, b1[3:0] fan
- *   left = (FLTempsts_0 << 2) | FLTempsts_1
- *   b2[6:7] RecyMode 1 in/2 out, b2[2:4] FrontBlowMode 0..4, b2[5] ACStatus
- *   b3[6] RearDefrosts
- *   b5[3] FrontAuto, b5[4] Sync, b5[5] AC_Display
- *   b7[0:2]/[3:5] seat heat/vent
- */
-static void apply_climate_status(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 6) {
-        return;
-    }
-    uint8_t right = field_bits(d[0], 2, 6);
-    uint8_t left = (uint8_t)((field_bits(d[1], 4, 4) << 2) | field_bits(d[0], 0, 2));
-    if (temp_raw2_ok(left)) {
-        st->temp_left_c10 = temp_raw2_to_c10(left);
-        st->temp_left_known = true;
-    }
-    if (temp_raw2_ok(right)) {
-        st->temp_right_c10 = temp_raw2_to_c10(right);
-        st->temp_right_known = true;
-    }
-    uint8_t fan = field_bits(d[1], 0, 4);
-    if (fan <= 7) {
-        st->fan_speed = fan;
-        st->fan_known = true;
-    } else {
-        st->fan_known = false;
-    }
-    if (dlc < 3) {
-        return;
-    }
-    uint8_t recirc = field_bits(d[2], 6, 2);
-    if (recirc == 1 || recirc == 2) {
-        st->recirc_on = recirc == 1;
-    }
-    apply_blow_wire(st, field_bits(d[2], 2, 3));
-    /* Prefer AC_Display when present; ACStatus (compressor) is b2[5]. */
-    if (dlc >= 6) {
-        st->ac_on = field_bits(d[5], 5, 1) == 1;
-        st->sync_on = field_bits(d[5], 4, 1) == 1;
-        st->fan_auto = field_bits(d[5], 3, 1) == 1;
-    } else if (field_bits(d[2], 5, 1) == 1) {
-        st->ac_on = true;
-    }
-    if (dlc >= 4) {
-        st->rear_defrost = field_bits(d[3], 6, 1) == 1;
-    }
-    if (dlc >= 8) {
-        st->seat_left = field_bits(d[7], 0, 3);
-        st->seat_right = field_bits(d[7], 3, 3);
-        st->seat_known = true;
     }
 }
 
@@ -395,267 +365,465 @@ void can_decode_pack_ihu5_delta(uint8_t frame[8], ihu5_delta_field_t field,
     }
 }
 
-/* CGW_ICM_1 @ 0x301 — DisplayVehicleSpeed / FuelLevel / TotalOdometer_Km. */
-static void apply_icm_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+static bool gear_drive_mode_byte(uint8_t b0)
 {
-    if (dlc < 8) {
-        return;
+    switch (b0) {
+    case 0x1B:
+    case 0x2B:
+    case 0x3B:
+    case 0x4B:
+    case 0x5B:
+    case 0x6B:
+    case 0x7B:
+        return true;
+    default:
+        return false;
     }
-    uint32_t spd0 = dwarf16(d, 0, 0, 8);   /* _0 = high 8 (closer to MSB) */
-    uint32_t spd1 = dwarf16(d, 0, 11, 5);  /* _1 = low 5 */
-    uint32_t spd = (spd0 << 5) | spd1;
-    st->speed_c10 = (int16_t)(spd * 10u); /* DisplayVehicleSpeed, factor 1 → km/h */
-    st->speed_known = true;
-
-    st->fuel_pct = (uint8_t)dwarf16(d, 4, 8, 8);
-    st->fuel_known = true;
-
-    uint32_t odo0 = dwarf16(d, 6, 0, 8);
-    uint32_t odo1 = dwarf16(d, 6, 8, 8);
-    uint32_t odo2 = dwarf16(d, 4, 4, 4);
-    /* _0 = low byte on wire (LE low half of loc6), _2 = high nibble. */
-    st->odo_km = odo0 | (odo1 << 8) | (odo2 << 16);
-    st->odo_known = true;
 }
 
-/* CGW_ABS_ESP_1 @ 0x4B2 — ESP_1_VehicleSpeedVSOSig (raw 13-bit). */
-static void apply_abs_esp_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+static bool gear_prep_mode_byte(uint8_t b3)
+{
+    switch (b3) {
+    case 0x10:
+    case 0x20:
+    case 0x30:
+    case 0x40:
+    case 0x50:
+    case 0x60:
+    case 0x70:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* 0xC4 — steer angle ° and steer speed °/s. */
+static void apply_steer(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    uint16_t raw = u16be(d, 0);
+    if (raw == 0xFFFFu) {
+        st->steer_known = false;
+    } else {
+        /* °×10 = (raw − 32767) * 10 / 16 */
+        st->steer_c10 = (int16_t)((((int32_t)raw - 32767) * 10) / 16);
+        st->steer_known = true;
+    }
+    st->steer_spd = (int8_t)d[2];
+    st->steer_spd_known = true;
+}
+
+/* 0xFA — RPM / accelerator % / torque Nm. */
+static void apply_engine_params(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 6) {
         return;
     }
-    uint32_t v1 = dwarf16(d, 2, 3, 5);
-    uint32_t v0 = dwarf16(d, 4, 8, 8);
-    uint32_t vso = (v0 << 5) | v1;
-    /* Raw VSO — no MCU scale in IL. Stored as integer in speed_acc_c10. */
-    st->speed_acc_c10 = (int16_t)vso;
-    st->speed_acc_known = true;
+    st->rpm = (int32_t)(u16be(d, 0) / 4u);
+    st->rpm_known = true;
+    st->gas_pct_c10 = pct_c10_from_u8_div255(d[3]);
+    st->gas_known = true;
+    st->torque_nm = (int16_t)(((int32_t)u16be(d, 4) - 2000) / 2);
+    st->torque_known = true;
 }
 
-/* CGW_EMS_1_G @ 0x42B — engine speed / coolant / cruise sts / target gear. */
-static void apply_ems_1_g(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+/* 0x200 — wheel-based speed hypothesis. */
+static void apply_param3(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    /* km/h×10 = raw/100 * 10 = raw/10 */
+    st->param3_c10 = (int16_t)(u16be(d, 4) / 10u);
+    st->param3_known = true;
+}
+
+/* 0x278 — throttle % (coolant from this ID is not published by TBM). */
+static void apply_param4(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    st->throttle_pct_c10 = pct_c10_from_u8_div255(d[5]);
+    st->throttle_known = true;
+}
+
+/* 0x287 — distance to next service, km. */
+static void apply_service(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    st->service_km = u16be(d, 4);
+    st->service_known = true;
+}
+
+/* 0x2E9 — brake force raw. */
+static void apply_brake_force(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    st->brake_force = d[2];
+    st->brake_force_known = true;
+}
+
+/* 0x300 — gearbox mode / gears / oil / drive / work. */
+static void apply_gearbox(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    uint8_t b0 = d[0];
+    uint8_t b1 = d[1];
+    uint8_t b3 = d[3];
+    uint8_t b5 = d[5];
+
+    if (gear_drive_mode_byte(b0)) {
+        snprintf(st->gear_mode, sizeof(st->gear_mode), "D");
+        st->gear_current = (uint8_t)((b0 >> 4) & 0x0Fu);
+    } else if (b0 == 0xBE) {
+        snprintf(st->gear_mode, sizeof(st->gear_mode), "P");
+        st->gear_current = 0;
+    } else if (b0 == 0xAC) {
+        snprintf(st->gear_mode, sizeof(st->gear_mode), "N");
+        st->gear_current = 0;
+    } else if (b0 == 0xAD) {
+        snprintf(st->gear_mode, sizeof(st->gear_mode), "R");
+        st->gear_current = 0;
+    } else {
+        snprintf(st->gear_mode, sizeof(st->gear_mode), "N/A");
+        st->gear_current = 0;
+    }
+
+    st->gear_change = field_bits(b1, 6, 1) != 0;
+    switch (b1 & 0x0Fu) {
+    case 0:
+        snprintf(st->gear_drive, sizeof(st->gear_drive), "ECO");
+        break;
+    case 1:
+        snprintf(st->gear_drive, sizeof(st->gear_drive), "NOR");
+        break;
+    case 2:
+        snprintf(st->gear_drive, sizeof(st->gear_drive), "SPT");
+        break;
+    default:
+        snprintf(st->gear_drive, sizeof(st->gear_drive), "N/A");
+        break;
+    }
+
+    st->oil_c = (int16_t)((int)d[2] - 40);
+    st->gear_prep = gear_prep_mode_byte(b3) ? (uint8_t)((b3 >> 4) & 0x0Fu) : 0;
+
+    if (b5 == 0x00) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "0");
+    } else if (b5 == 0xA1) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "1");
+    } else if (b5 == 0x5E) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "2");
+    } else if (b5 == 0x42) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "3");
+    } else if (b5 == 0x30) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "4");
+    } else if (b5 == 0x26) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "5");
+    } else if (b5 == 0x1F) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "6");
+    } else if (b5 == 0x1B) {
+        snprintf(st->gear_work, sizeof(st->gear_work), "7");
+    } else {
+        snprintf(st->gear_work, sizeof(st->gear_work), "%02X", b5);
+    }
+    st->gear_known = true;
+}
+
+/* 0x305 — cruise setpoint km/h. */
+static void apply_cruise(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 1) {
+        return;
+    }
+    st->cruise_kmh = d[0];
+    st->cruise_known = true;
+}
+
+/* 0x310 — four wheel speeds km/h. */
+static void apply_wheel_speed(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 8) {
         return;
     }
-    uint32_t rpm1 = dwarf16(d, 4, 8, 8);
-    uint32_t rpm0 = dwarf16(d, 4, 0, 3);
-    st->rpm = (int32_t)((rpm0 << 8) | rpm1);
-    st->rpm_known = true;
-
-    /* Coolant raw byte — no MCU °C scale. Kept in cool_c10 as raw. */
-    st->cool_c10 = (int16_t)dwarf16(d, 2, 8, 8);
-    st->cool_known = true;
-
-    st->cruise_kmh = (uint8_t)dwarf16(d, 0, 6, 2);
-    st->cruise_known = true;
-
-    uint32_t tg1 = dwarf16(d, 6, 14, 2);
-    uint32_t tg0 = dwarf16(d, 6, 0, 1);
-    uint8_t target = (uint8_t)((tg0 << 2) | tg1);
-    st->gear_prep = target;
+    for (int i = 0; i < 4; i++) {
+        st->wheel_c10[i] = speed_c10_from_u16_div16(u16be(d, (unsigned)(i * 2)));
+    }
+    st->wheel_known = true;
 }
 
-/* CGW_SAS_1_G @ 0x560 — steering angle / speed (raw). */
-static void apply_sas_1_g(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+static int16_t esp_c10_from_u16(uint16_t raw)
+{
+    return (int16_t)(((uint32_t)raw * 100u) / (uint32_t)ESP_WHEEL_SCALE_X10);
+}
+
+/* 0x313 — front ESP wheel speeds + brake pedal. */
+static void apply_front_esp(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 5) {
+        return;
+    }
+    st->esp_c10[0] = esp_c10_from_u16(u16be(d, 0));
+    st->esp_c10[1] = esp_c10_from_u16(u16be(d, 2));
+    st->esp_known[0] = true;
+    st->esp_known[1] = true;
+    st->pedal_pressed = (d[4] & 0x01u) != 0;
+    st->pedal_known = true;
+}
+
+/* 0x316 — rear ESP wheel speeds + brake pedal. */
+static void apply_rear_esp(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    st->esp_c10[2] = esp_c10_from_u16(u16be(d, 0));
+    st->esp_c10[3] = esp_c10_from_u16(u16be(d, 2));
+    st->esp_known[2] = true;
+    st->esp_known[3] = true;
+    st->pedal_pressed = (d[5] & 0x01u) != 0;
+    st->pedal_known = true;
+}
+
+/* 0x391 — door open when b2 == 0xC8. */
+static void apply_bcm_door(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    st->door_open = d[2] == 0xC8;
+    st->door_known = true;
+}
+
+/* 0x392 — turn / hazard. */
+static void apply_turn(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    if (d[2] <= 3) {
+        st->turn = d[2];
+        st->turn_known = true;
+    }
+}
+
+/* 0x393 — EPB applied level (cluster tell-tale bitmap). */
+static void apply_icm_alarm(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 1) {
+        return;
+    }
+    uint8_t mask = d[0];
+    if ((mask & 0x10u) != 0) {
+        st->epb_applied = true;
+        st->epb_known = true;
+    } else if ((mask & 0x20u) != 0) {
+        st->epb_applied = false;
+        st->epb_known = true;
+    }
+}
+
+/* 0x394 — steer angle echo. */
+static void apply_steer_echo(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 4) {
         return;
     }
-    uint32_t a0 = dwarf16(d, 0, 0, 8);
-    uint32_t a1 = dwarf16(d, 0, 8, 8);
-    uint32_t angle = (a0 << 8) | a1;
-    uint32_t valid = dwarf16(d, 2, 6, 1);
-    if (valid == 0) {
-        st->steer_known = false;
+    uint16_t raw = u16be(d, 2);
+    if (raw == 0xFFFFu) {
+        st->steer_echo_known = false;
     } else {
-        st->steer_c10 = (int16_t)angle; /* raw */
-        st->steer_known = true;
+        st->steer_echo_c10 = (int16_t)((((int32_t)raw - 32767) * 10) / 16);
+        st->steer_echo_known = true;
     }
-    st->steer_spd = (int8_t)dwarf16(d, 2, 8, 8);
-    st->steer_spd_known = true;
 }
 
-/* CGW_PM25_1 @ 0x4D9 — indoor/outdoor density (raw). */
-static void apply_pm25(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+/* 0x430 — speed / voltage / fuel / odometer. */
+static void apply_speed_volt_fuel(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 8) {
+        return;
+    }
+    st->speed_c10 = speed_c10_from_u16_div16(u16be(d, 0));
+    st->speed_known = true;
+    st->volt_c10 = d[2]; /* already ×0.1 V */
+    st->volt_known = true;
+    st->fuel_pct = d[4];
+    st->fuel_known = true;
+    st->odo_km = u20_nibble_be(d, 5);
+    st->odo_known = true;
+}
+
+/* 0x490 — ambient light mode / brightness / colour. */
+static void apply_ambient(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    uint8_t mode = d[1];
+    uint8_t packed = d[2];
+    uint8_t bri = (uint8_t)(packed & 0x0Fu);
+    uint8_t color = (uint8_t)(packed >> 4);
+    if (mode <= 2) {
+        st->atmo_mode = mode;
+        st->atmo_mode_known = true;
+    }
+    if (bri <= 4) {
+        st->atmo_bri = bri;
+        st->atmo_bri_known = true;
+    }
+    if (color <= 7) {
+        st->atmo_color = color;
+        st->atmo_color_known = true;
+    }
+}
+
+/* 0x4E0 — instant fuel consumption L/100km. */
+static void apply_fuel_cons(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 4) {
         return;
     }
-    uint32_t in0 = dwarf16(d, 0, 0, 8);
-    uint32_t in1 = dwarf16(d, 0, 8, 8);
-    uint32_t out0 = dwarf16(d, 2, 0, 8);
-    uint32_t out1 = dwarf16(d, 2, 8, 8);
-    uint16_t in_v = (uint16_t)((in0 << 8) | in1);
-    uint16_t out_v = (uint16_t)((out0 << 8) | out1);
-    st->aqi_in_known = in_v != 0xFFFFu;
-    if (st->aqi_in_known) {
-        st->aqi_in = in_v;
-    }
-    st->aqi_out_known = out_v != 0xFFFFu;
-    if (st->aqi_out_known) {
-        st->aqi_out = out_v;
-    }
-}
-
-/* CGW_ICM_4 @ 0x497 — DistenceToEmpty_Km / AverageFuelConsume (raw consume). */
-static void apply_icm_4(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 4) {
+    if (d[2] == 0xFF && d[3] == 0xFF) {
+        st->cons_known = false;
         return;
     }
-    uint32_t r0 = dwarf16(d, 2, 0, 8);
-    uint32_t r1 = dwarf16(d, 2, 14, 2);
-    st->range_km = (uint16_t)(r0 | (r1 << 8));
-    st->range_known = true;
-
-    uint32_t c0 = dwarf16(d, 0, 0, 8);
-    uint32_t c1 = dwarf16(d, 0, 14, 2);
-    st->cons_c10 = (int16_t)(c0 | (c1 << 8)); /* raw */
+    /* L/100km×10 = raw/160 * 10 = raw/16 */
+    st->cons_c10 = (int16_t)(u16be(d, 2) / 16u);
     st->cons_known = true;
 }
 
-/* CGW_CEM_IPM_3 @ 0x49F — ExternalTemperatureRaw (CanRx DLC 7; Indication reads byte 6).
- * DWARF loc=6 bo=8 bs=8 in LE container == d[6]; do not read d[7] (past DLC). */
-static void apply_ipm_3(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+/* 0x4F0 — EPB actuator process pulse. */
+static void apply_epb_act(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 1) {
+        return;
+    }
+    uint8_t process = d[0];
+    st->epb_act = (process == 0x28 || process == 0x27) ? process : 0;
+    st->epb_act_known = true;
+}
+
+/* 0x501 — coolant °C. */
+static void apply_engine_temp(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    /* °C×10 = raw*7.5 − 480 = (raw*15)/2 − 480 */
+    st->cool_c10 = (int16_t)((((int32_t)d[2] * 15) / 2) - 480);
+    st->cool_known = true;
+}
+
+/* 0x502 — accurate speed. */
+static void apply_speed_accurate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 3) {
+        return;
+    }
+    if (d[2] == 0) {
+        st->speed_acc_c10 = 0;
+    } else {
+        st->speed_acc_c10 = speed_c10_from_u16_div16(u12_nibble_be(d, 1));
+    }
+    st->speed_acc_known = true;
+}
+
+/* 0x51B — TPMS temperatures + pressures. */
+static void apply_tpms(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 8) {
+        return;
+    }
+    if (d[3] != 0xFF) {
+        st->tire_c = (int16_t)((int)d[3] - 60);
+        st->tire_t_known = true;
+    }
+    for (int i = 0; i < 4; i++) {
+        uint8_t raw = d[4 + i];
+        if (raw == 0xFF) {
+            st->tire_p_known[i] = false;
+        } else {
+            /* bar×100 = raw*100/36 */
+            st->tire_p_c100[i] = (int16_t)(((uint32_t)raw * 100u) / 36u);
+            st->tire_p_known[i] = true;
+        }
+    }
+}
+
+/* 0x530 — range km. */
+static void apply_range(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 4) {
+        return;
+    }
+    st->range_km = u16be(d, 2);
+    st->range_known = true;
+}
+
+/* 0x535 — cabin / outside temperature. */
+static void apply_in_out_temp(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 7) {
         return;
     }
-    st->outside_c10 = (int16_t)d[6];
+    /* °C×10 = raw*5 − 400 */
+    st->inside_c10 = (int16_t)((int)d[5] * 5 - 400);
+    st->inside_known = true;
+    st->outside_c10 = (int16_t)((int)d[6] * 5 - 400);
     st->outside_known = true;
 }
 
-/* CGW_CEM_BCM_5 @ 0x475 — tyre pressures + temperature (raw, DWARF LE). */
-static void apply_bcm_5(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 8) {
-        return;
-    }
-    st->tire_c = (int16_t)dwarf16(d, 2, 0, 8);
-    st->tire_t_known = true;
-    /* LF / RF / LR / RR → indices 0..3 */
-    st->tire_p_c100[0] = (int16_t)dwarf16(d, 4, 8, 8);
-    st->tire_p_c100[1] = (int16_t)dwarf16(d, 4, 0, 8);
-    st->tire_p_c100[2] = (int16_t)dwarf16(d, 6, 8, 8);
-    st->tire_p_c100[3] = (int16_t)dwarf16(d, 6, 0, 8);
-    st->tire_p_known[0] = true;
-    st->tire_p_known[1] = true;
-    st->tire_p_known[2] = true;
-    st->tire_p_known[3] = true;
-}
-
-/* CGW_CEM_ALM_1 @ 0x41A — ambient light status bits. */
-static void apply_alm_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+/* 0x53A — air quality inside / outside. */
+static void apply_air_quality(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
     if (dlc < 4) {
         return;
     }
-    st->atmo_mode = (uint8_t)dwarf16(d, 0, 3, 3);
-    st->atmo_mode_known = true;
-    st->atmo_bri = (uint8_t)dwarf16(d, 2, 12, 4);
-    st->atmo_bri_known = true;
-    st->atmo_color = (uint8_t)dwarf16(d, 2, 8, 4);
-    st->atmo_color_known = true;
-}
-
-/* CGW_CEM_BCM_1 @ 0x5C4 — doors / turn lamps. */
-static void apply_bcm_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 4) {
-        return;
-    }
-    uint32_t lh = dwarf16(d, 0, 14, 1);
-    uint32_t rh = dwarf16(d, 0, 15, 1);
-    if (lh && rh) {
-        st->turn = 3;
-    } else if (lh) {
-        st->turn = 1;
-    } else if (rh) {
-        st->turn = 2;
+    uint16_t in_v = u16be(d, 0);
+    uint16_t out_v = u16be(d, 2);
+    if (in_v > 0 && in_v < 0xFFFFu) {
+        st->aqi_in = in_v;
+        st->aqi_in_known = true;
     } else {
-        st->turn = 0;
+        st->aqi_in_known = false;
     }
-    st->turn_known = true;
-
-    uint32_t driver = dwarf16(d, 2, 7, 1);
-    uint32_t psngr = dwarf16(d, 2, 6, 1);
-    uint32_t rhr = dwarf16(d, 2, 3, 1);
-    uint32_t lhr = dwarf16(d, 2, 2, 1);
-    uint32_t trunk = dwarf16(d, 2, 1, 1);
-    uint32_t hood = dwarf16(d, 2, 5, 1);
-    st->door_open = (driver | psngr | rhr | lhr | trunk | hood) != 0;
-    st->door_known = true;
-}
-
-/* CGW_CEM_BCM_2 @ 0x5D4 — direction indicators / doors / brake pedal. */
-static void apply_bcm_2(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 4) {
-        return;
-    }
-    uint32_t left = dwarf16(d, 2, 14, 1);
-    uint32_t right = dwarf16(d, 2, 15, 1);
-    if (left && right) {
-        st->turn = 3;
-    } else if (left) {
-        st->turn = 1;
-    } else if (right) {
-        st->turn = 2;
+    if (out_v > 0 && out_v < 0xFFFFu) {
+        st->aqi_out = out_v;
+        st->aqi_out_known = true;
     } else {
-        st->turn = 0;
+        st->aqi_out_known = false;
     }
-    st->turn_known = true;
-
-    uint32_t driver = dwarf16(d, 2, 7, 1);
-    uint32_t psngr = dwarf16(d, 2, 6, 1);
-    uint32_t rhr = dwarf16(d, 2, 3, 1);
-    uint32_t lhr = dwarf16(d, 2, 2, 1);
-    uint32_t trunk = dwarf16(d, 2, 1, 1);
-    uint32_t hood = dwarf16(d, 2, 5, 1);
-    st->door_open = (driver | psngr | rhr | lhr | trunk | hood) != 0;
-    st->door_known = true;
-
-    st->pedal_pressed = dwarf16(d, 0, 5, 1) != 0;
-    st->pedal_known = true;
 }
 
-/* CGW_TCU_G @ 0x4E5 — GB position / driver mode (raw enums). */
-static void apply_tcu_g(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+/* 0x5C4 — front seat heat/vent modes. */
+static void apply_seats(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
-    if (dlc < 2) {
+    if (dlc < 5) {
         return;
     }
-    uint8_t gb = (uint8_t)dwarf16(d, 0, 1, 5);
-    uint8_t mode = (uint8_t)dwarf16(d, 0, 14, 2);
-    st->gear_known = true;
-    st->gear_current = gb;
-    snprintf(st->gear_mode, sizeof(st->gear_mode), "%u", gb);
-    snprintf(st->gear_drive, sizeof(st->gear_drive), "%u", mode);
-    st->gear_work[0] = '\0';
-    st->gear_change = false;
+    st->seat_left = field_bits(d[4], 0, 3);
+    st->seat_right = field_bits(d[4], 3, 3);
+    st->seat_known = true;
 }
 
-/* GSM_1 @ 0x436 — GearShiftPos raw (optional, overrides label text). */
-static void apply_gsm_1(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+/* 0x5FF — window lock. */
+static void apply_windows(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
-    if (dlc < 4) {
+    if (dlc < 5) {
         return;
     }
-    uint8_t pos = (uint8_t)dwarf16(d, 2, 12, 4);
-    st->gear_known = true;
-    snprintf(st->gear_mode, sizeof(st->gear_mode), "%u", pos);
-    st->gear_current = pos;
-}
-
-/* CGW_ICM_7 @ 0x457 — EPBWarningLampSts raw 2-bit (only EPB signal in MCU RX). */
-static void apply_icm_7(climate_state_t *st, const uint8_t *d, uint8_t dlc)
-{
-    if (dlc < 8) {
-        return;
-    }
-    st->epb_act = (uint8_t)dwarf16(d, 6, 8, 2);
-    st->epb_act_known = true;
+    st->win_locked = field_bits(d[4], 0, 1) != 0;
+    st->win_known = true;
 }
 
 /* IHU_7 @ 0x453 — CurrentTime* from the head unit.
@@ -714,56 +882,88 @@ bool can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uin
     }
     switch (id) {
     case CAN_ID_CLIMATE_SET:
-        if (s_read_setpoint) {
-            apply_climate(st, data, dlc);
-        }
+        apply_climate(st, data, dlc);
         break;
-    case CAN_ID_CLIMATE_STATUS:
-        if (!s_read_setpoint) {
-            apply_climate_status(st, data, dlc);
-        }
+    case CAN_ID_STEER:
+        apply_steer(st, data, dlc);
         break;
-    case CAN_ID_ICM_1:
-        apply_icm_1(st, data, dlc);
+    case CAN_ID_ENGINE_PARAMS:
+        apply_engine_params(st, data, dlc);
         break;
-    case CAN_ID_ABS_ESP_1:
-        apply_abs_esp_1(st, data, dlc);
+    case CAN_ID_PARAM_3:
+        apply_param3(st, data, dlc);
         break;
-    case CAN_ID_EMS_1_G:
-        apply_ems_1_g(st, data, dlc);
+    case CAN_ID_PARAM_4:
+        apply_param4(st, data, dlc);
         break;
-    case CAN_ID_SAS_1_G:
-        apply_sas_1_g(st, data, dlc);
+    case CAN_ID_SERVICE:
+        apply_service(st, data, dlc);
         break;
-    case CAN_ID_PM25_1:
-        apply_pm25(st, data, dlc);
+    case CAN_ID_BRAKE_FORCE:
+        apply_brake_force(st, data, dlc);
         break;
-    case CAN_ID_ICM_4:
-        apply_icm_4(st, data, dlc);
+    case CAN_ID_GEARBOX:
+        apply_gearbox(st, data, dlc);
         break;
-    case CAN_ID_IPM_3:
-        apply_ipm_3(st, data, dlc);
+    case CAN_ID_CRUISE:
+        apply_cruise(st, data, dlc);
         break;
-    case CAN_ID_BCM_5:
-        apply_bcm_5(st, data, dlc);
+    case CAN_ID_WHEEL_SPEED:
+        apply_wheel_speed(st, data, dlc);
         break;
-    case CAN_ID_ALM_1:
-        apply_alm_1(st, data, dlc);
+    case CAN_ID_FRONT_ESP:
+        apply_front_esp(st, data, dlc);
         break;
-    case CAN_ID_BCM_1:
-        apply_bcm_1(st, data, dlc);
+    case CAN_ID_REAR_ESP:
+        apply_rear_esp(st, data, dlc);
         break;
-    case CAN_ID_BCM_2:
-        apply_bcm_2(st, data, dlc);
+    case CAN_ID_BCM_DOOR:
+        apply_bcm_door(st, data, dlc);
         break;
-    case CAN_ID_TCU_G:
-        apply_tcu_g(st, data, dlc);
+    case CAN_ID_TURN:
+        apply_turn(st, data, dlc);
         break;
-    case CAN_ID_GSM_1:
-        apply_gsm_1(st, data, dlc);
+    case CAN_ID_ICM_ALARM:
+        apply_icm_alarm(st, data, dlc);
         break;
-    case CAN_ID_ICM_7:
-        apply_icm_7(st, data, dlc);
+    case CAN_ID_STEER_ECHO:
+        apply_steer_echo(st, data, dlc);
+        break;
+    case CAN_ID_SPEED_VOLT_FUEL:
+        apply_speed_volt_fuel(st, data, dlc);
+        break;
+    case CAN_ID_AMBIENT:
+        apply_ambient(st, data, dlc);
+        break;
+    case CAN_ID_FUEL_CONS:
+        apply_fuel_cons(st, data, dlc);
+        break;
+    case CAN_ID_EPB_ACT:
+        apply_epb_act(st, data, dlc);
+        break;
+    case CAN_ID_ENGINE_TEMP:
+        apply_engine_temp(st, data, dlc);
+        break;
+    case CAN_ID_SPEED_ACCURATE:
+        apply_speed_accurate(st, data, dlc);
+        break;
+    case CAN_ID_TPMS:
+        apply_tpms(st, data, dlc);
+        break;
+    case CAN_ID_RANGE:
+        apply_range(st, data, dlc);
+        break;
+    case CAN_ID_IN_OUT_TEMP:
+        apply_in_out_temp(st, data, dlc);
+        break;
+    case CAN_ID_AIR_QUALITY:
+        apply_air_quality(st, data, dlc);
+        break;
+    case CAN_ID_SEATS:
+        apply_seats(st, data, dlc);
+        break;
+    case CAN_ID_WINDOWS:
+        apply_windows(st, data, dlc);
         break;
     case CAN_ID_IHU_7:
         return apply_ihu_7(st, data, dlc);

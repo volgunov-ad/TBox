@@ -11,7 +11,6 @@
 
 #define CAN_MAP_SEEN_MAX 64
 #define CAN_MAP_ID_CLIMATE_SET 0x52Fu
-#define CAN_MAP_ID_CLIMATE_STATUS 0x470u
 #define CAN_MAP_TX_REPEAT 3
 #define CAN_MAP_TX_PERIOD_US 100000
 
@@ -121,11 +120,11 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
         .data = data,
         .dlc = dlc,
     };
-    /* Climate status/setpoint wake the UI. Vehicle telemetry (incl. IHU_7
-     * clock) is applied quietly — the ui task picks it up on its slow poll.
-     * Waking LVGL on every 0x301/0x453/… frame does esp_cache_msync while
-     * RGB bounce DMA reads PSRAM and the picture shifts. */
-    bool wake_ui = (id == CAN_MAP_ID_CLIMATE_SET || id == CAN_MAP_ID_CLIMATE_STATUS);
+    /* Climate 0x52F wakes the UI. Vehicle telemetry (incl. IHU_7 clock) is
+     * applied quietly — the ui task picks it up on its slow poll. Waking LVGL
+     * on every 0x430/0x453/… frame does esp_cache_msync while RGB bounce DMA
+     * reads PSRAM and the picture shifts. */
+    bool wake_ui = (id == CAN_MAP_ID_CLIMATE_SET);
     if (wake_ui && esp_timer_get_time() < s_ui_wake_hold_until_us) {
         wake_ui = false;
     }
