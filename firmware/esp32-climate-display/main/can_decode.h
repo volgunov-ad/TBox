@@ -8,12 +8,6 @@
 /* True when this standard id has a decoder. Unknown ids are only counted. */
 bool can_decode_known(uint32_t id);
 
-/* Climate picture source. false (boot default): status frame 0x470 = CGW_CEM_IPM,
- * same as the head-unit MCU. true: outgoing command 0x52F = IHU_5.
- * Commands are always packed/sent as IHU_5 (0x52F) either way. */
-void can_decode_read_setpoint(bool enabled);
-bool can_decode_reading_setpoint(void);
-
 typedef struct {
     uint8_t hour;
     uint8_t minute;
@@ -27,9 +21,9 @@ typedef struct {
 bool can_decode_ihu7_clock(const uint8_t *data, uint8_t dlc, can_ihu7_clock_t *out);
 
 /* Merge one CAN payload into st.
- * Climate: 0x52F IHU_5 / 0x470 CGW_CEM_IPM (MCU IlPutTx / DWARF).
- * Vehicle: MCU CanRx IDs only; DWARF bitfields in LE 16-bit containers (S32K144).
- * No TBox CanFramesProcess map. dlc too short → skip field.
+ * Climate: sticky IHU_5 (0x52F) — only present/non-idle fields update the model
+ * (ModeAdjust 7 / BlowSpeed 0xF / 2-state 0 / invalid temp = leave alone).
+ * Vehicle: TBox CanFramesProcess IDs/formulas. dlc too short → skip field.
  * Returns true when IHU_7 (0x453) wall-clock fields were accepted (stamp RX). */
 bool can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc);
 

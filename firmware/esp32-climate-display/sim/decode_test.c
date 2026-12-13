@@ -33,11 +33,11 @@ int main(void)
 
     memset(&st, 0, sizeof(st));
     st.temp_right_c10 = 111;
-    can_decode_read_setpoint(true);
     expect_i("known 52F", can_decode_known(0x52F), 1);
-    expect_i("known 470", can_decode_known(0x470), 1);
+    expect_i("drop 470", can_decode_known(0x470), 0);
     expect_i("known unknown", can_decode_known(0x5EE), 0);
 
+    /* ModeAdjust=7 idle, fan=4, AC/recirc/rear present — sticky mode. */
     memset(f, 0, sizeof(f));
     f[0] = 0x47;
     f[1] = 0xA1;
@@ -49,7 +49,8 @@ int main(void)
     expect_i("fan", st.fan_speed, 4);
     expect_i("fan known", st.fan_known, 1);
     expect_i("auto", st.fan_auto, 0);
-    expect_i("blow", st.blow_direction, 7);
+    expect_i("mode idle held", st.mode, 0);
+    expect_i("blow idle held", st.blow_known, 0);
     expect_i("ac", st.ac_on, 1);
     expect_i("recirc", st.recirc_on, 1);
     expect_i("rear", st.rear_defrost, 1);
@@ -70,18 +71,45 @@ int main(void)
     expect_i("sync off", st.sync_on, 0);
     expect_i("right still", st.temp_right_c10, 225);
 
+    /* BlowSpeed idle 0xF does not clear fan; AutoState=2 turns auto on. */
     f[0] = 0xF7;
+    f[4] = (unsigned char)(2u << 3);
     f[6] = 0xB8;
     feed(&st, 0x52F, f);
     expect_i("auto on", st.fan_auto, 1);
-    expect_i("fan cleared", st.fan_known, 0);
+    expect_i("fan held under auto", st.fan_known, 1);
+    expect_i("fan level held", st.fan_speed, 4);
     expect_i("right 23", st.temp_right_c10, 230);
     expect_i("sync held", st.sync_on, 0);
 
+    /* Fan gap 8 + mode idle: leave fan/auto alone. */
     f[0] = 0x87;
+    f[4] = 0;
     feed(&st, 0x52F, f);
-    expect_i("fan gap", st.fan_known, 0);
-    expect_i("auto gap", st.fan_auto, 0);
+    expect_i("fan gap held", st.fan_known, 1);
+    expect_i("auto gap held", st.fan_auto, 1);
+
+    /* Sparse AC-off pulse keeps unrelated sticky fields. */
+    {
+        climate_state_t sticky;
+        memset(&sticky, 0, sizeof(sticky));
+        sticky.temp_left_c10 = 220;
+        sticky.temp_left_known = true;
+        sticky.fan_speed = 5;
+        sticky.fan_known = true;
+        sticky.ac_on = true;
+        sticky.recirc_on = true;
+        sticky.mode = CLIMATE_MODE_FEET;
+        memset(f, 0, sizeof(f));
+        f[0] = 0xF7;
+        f[1] = 0x10;
+        feed(&sticky, 0x52F, f);
+        expect_i("delta ac off", sticky.ac_on, 0);
+        expect_i("delta fan held", sticky.fan_speed, 5);
+        expect_i("delta left held", sticky.temp_left_c10, 220);
+        expect_i("delta recirc held", sticky.recirc_on, 1);
+        expect_i("delta mode held", sticky.mode, CLIMATE_MODE_FEET);
+    }
 
     /* Vehicle page: TBox CanFramesProcess IDs / formulas. */
     expect_i("known 0x430", can_decode_known(0x430), 1);
@@ -229,9 +257,7 @@ int main(void)
     feed(&st, 0x393, f);
     expect_i("epb on", st.epb_applied, 1);
 
-    /* CEM_IPM 0x470 (MCU DWARF): right 22.5, left 22.0, fan 5, auto,
-     * recirc inside, blow face+feet (1), rear, A/C display, sync. */
-    can_decode_read_setpoint(false);
+    /* 0x470 no longer decoded — climate picture is sticky 0x52F only. */
     memset(&st, 0, sizeof(st));
     st.temp_left_c10 = 111;
     st.temp_right_c10 = 111;
@@ -243,18 +269,8 @@ int main(void)
     f[5] = (uint8_t)((1u << 5) | (1u << 4) | (1u << 3));
     f[7] = (uint8_t)((5u << 3) | 3u);
     feed(&st, 0x470, f);
-    expect_i("st left", st.temp_left_c10, 220);
-    expect_i("st right", st.temp_right_c10, 225);
-    expect_i("st fan", st.fan_speed, 5);
-    expect_i("st fan known", st.fan_known, 1);
-    expect_i("st auto", st.fan_auto, 1);
-    expect_i("st ac", st.ac_on, 1);
-    expect_i("st sync", st.sync_on, 1);
-    expect_i("st recirc", st.recirc_on, 1);
-    expect_i("st rear", st.rear_defrost, 1);
-    expect_i("st mode", st.mode, CLIMATE_MODE_FACE_FEET);
-    expect_i("st blow number hidden", st.blow_known, 0);
-    expect_i("st seats not from 470", st.seat_known, 0);
+    expect_i("470 ignored left", st.temp_left_c10, 111);
+    expect_i("470 ignored fan known", st.fan_known, 0);
 
     /* Seats from TBM 0x5C4 (b4 bits 0..2 left, 3..5 right). */
     memset(f, 0, sizeof(f));
@@ -262,15 +278,6 @@ int main(void)
     feed(&st, 0x5C4, f);
     expect_i("seat l", st.seat_left, 3);
     expect_i("seat r", st.seat_right, 5);
-
-    f[0] = 0x47;
-    f[1] = 0xA1;
-    f[5] = 0x58;
-    f[6] = 0x02;
-    feed(&st, 0x52F, f);
-    expect_i("setpoint ignored left", st.temp_left_c10, 220);
-    expect_i("setpoint ignored sync", st.sync_on, 1);
-    expect_i("setpoint ignored fan", st.fan_speed, 5);
 
     /* IHU_5 pack round-trip (MCU IlPutTx bitfields). */
     {
@@ -303,7 +310,6 @@ int main(void)
         expect_i("pack preserve b2", f[2], 0xA5);
         expect_i("pack preserve b3", f[3], 0xA5);
 
-        can_decode_read_setpoint(true);
         memset(&st, 0, sizeof(st));
         feed(&st, 0x52F, f);
         expect_i("rt left", st.temp_left_c10, 220);
