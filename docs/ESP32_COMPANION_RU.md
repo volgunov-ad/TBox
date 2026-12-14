@@ -226,7 +226,7 @@ USB: Espressif VID `0x303A`.
 
 ## Future (не MVP)
 
-- **Компаньон на ESP32-P4-WIFI6-DB-M** (3× TWAI/TJA, UM980, mag, 4G, USB RNDIS→ГУ + TCP вместо CDC, SoftAP, BLE): план [ESP32_P4_COMPANION_PLAN_RU.md](ESP32_P4_COMPANION_PLAN_RU.md).
+- **Компаньон на ESP32-P4-WIFI6-DB-M** (3× TWAI/TJA, UM980, mag, 4G **SIM7600G-H** / запас EG25-G, USB RNDIS→ГУ + TCP вместо CDC, SoftAP, BLE): план [ESP32_P4_COMPANION_PLAN_RU.md](ESP32_P4_COMPANION_PLAN_RU.md).
 - Автоперебор baud / автоподстройка под модуль
 - UPrecise passthrough (частично: `um980Bridge` для прошивки UM980)
 - OTA rollback UI (IDF rollback можно включить позже)
