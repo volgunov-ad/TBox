@@ -34,6 +34,7 @@ int main(void)
     memset(&st, 0, sizeof(st));
     st.temp_right_c10 = 111;
     expect_i("known 52F", can_decode_known(0x52F), 1);
+    expect_i("known 51A", can_decode_known(0x51A), 1);
     expect_i("drop 470", can_decode_known(0x470), 0);
     expect_i("known unknown", can_decode_known(0x5EE), 0);
 
@@ -257,20 +258,63 @@ int main(void)
     feed(&st, 0x393, f);
     expect_i("epb on", st.epb_applied, 1);
 
-    /* 0x470 no longer decoded — climate picture is sticky 0x52F only. */
+    /* 0x470 is not climate on the car bus — ignored. */
     memset(&st, 0, sizeof(st));
     st.temp_left_c10 = 111;
     st.temp_right_c10 = 111;
     memset(f, 0, sizeof(f));
-    f[0] = (uint8_t)((45u << 2) | (44u & 3u));
-    f[1] = (uint8_t)(((44u >> 2) << 4) | 5u);
-    f[2] = (uint8_t)((1u << 6) | (1u << 2));
-    f[3] = (uint8_t)(1u << 6);
-    f[5] = (uint8_t)((1u << 5) | (1u << 4) | (1u << 3));
-    f[7] = (uint8_t)((5u << 3) | 3u);
+    f[0] = 0x24;
+    f[2] = 0x07;
+    f[3] = 0xCD;
+    f[7] = 0xC7;
     feed(&st, 0x470, f);
     expect_i("470 ignored left", st.temp_left_c10, 111);
     expect_i("470 ignored fan known", st.fan_known, 0);
+
+    /* 0x51A after TEMP_R (can_000018): b5=04 → no auto/sync/AC; right not mirrored. */
+    memset(f, 0, sizeof(f));
+    f[0] = 0xBA;
+    f[1] = 0xE6;
+    f[2] = 0x88;
+    f[3] = 0xB0;
+    f[4] = 0x04;
+    f[5] = 0x04;
+    f[6] = 0xA0;
+    f[7] = 0x39;
+    feed(&st, 0x51A, f);
+    expect_i("51a left", st.temp_left_c10, 230);
+    expect_i("51a left known", st.temp_left_known, 1);
+    expect_i("51a right held", st.temp_right_c10, 111);
+    expect_i("51a fan", st.fan_speed, 6);
+    expect_i("51a mode feet", st.mode, CLIMATE_MODE_FEET);
+    expect_i("51a recirc off", st.recirc_on, 0);
+    expect_i("51a rear off", st.rear_defrost, 0);
+    expect_i("51a auto off", st.fan_auto, 0);
+    expect_i("51a sync off", st.sync_on, 0);
+    expect_i("51a ac off", st.ac_on, 0);
+
+    /* AUTO + SYNC + AC bits in b5; rear on F0; setpoint 23.5. */
+    f[0] = 0xBE;
+    f[1] = 0xF6;
+    f[3] = 0xF0;
+    f[5] = 0x38; /* auto|sync|AC */
+    feed(&st, 0x51A, f);
+    expect_i("51a 23.5", st.temp_left_c10, 235);
+    expect_i("51a sync mirrors right", st.temp_right_c10, 235);
+    expect_i("51a auto", st.fan_auto, 1);
+    expect_i("51a sync", st.sync_on, 1);
+    expect_i("51a ac", st.ac_on, 1);
+    expect_i("51a rear on", st.rear_defrost, 1);
+    expect_i("51a fan held under auto", st.fan_speed, 6);
+
+    /* Recirc in (can_000020): b2 48. */
+    f[2] = 0x48;
+    f[3] = 0xB0;
+    f[5] = 0x1C; /* auto|sync */
+    feed(&st, 0x51A, f);
+    expect_i("51a recirc on", st.recirc_on, 1);
+    expect_i("51a rear off again", st.rear_defrost, 0);
+    expect_i("51a ac sticky off", st.ac_on, 0);
 
     /* Seats from TBM 0x5C4 (b4 bits 0..2 left, 3..5 right). */
     memset(f, 0, sizeof(f));

@@ -18,11 +18,10 @@ typedef enum {
 } climate_mode_t;
 
 /* Snapshot of climate + vehicle fields the firmware shows.
- * Climate temps are 0.1 °C (c10) from sticky IHU_5 (0x52F, °C×2).
- * Vehicle telemetry follows TBox CanFramesProcess scales (same IDs/formulas as
- * TBM / tools/can_log_to_xlsx.py). Fields stay unchanged until their frame
- * arrives. Climate TX (0x52F pack) is separate. front_defrost has no bit in
- * the decoded 0x52F fields. */
+ * Climate temps are 0.1 °C (c10) from sticky IHU_5 TX (0x52F) and status
+ * 0x51A (°C×2). Vehicle telemetry follows TBox CanFramesProcess scales.
+ * Fields stay unchanged until their frame arrives. front_defrost has no bit
+ * in the decoded climate frames. */
 typedef struct {
     int16_t temp_left_c10;
     bool temp_left_known;

@@ -177,7 +177,7 @@ void create_screen_climate(void) {
         {
             lv_obj_t *obj = lv_label_create(parent_obj);
             objects.hu_clock = obj;
-            lv_obj_set_pos(obj, 12, 152);
+            lv_obj_set_pos(obj, 380, 16);
             lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
             lv_label_set_text(obj, "");
             lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
