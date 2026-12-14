@@ -21,8 +21,8 @@ typedef struct {
 bool can_decode_ihu7_clock(const uint8_t *data, uint8_t dlc, can_ihu7_clock_t *out);
 
 /* Merge one CAN payload into st.
- * Climate: sticky IHU_5 (0x52F) — only present/non-idle fields update the model
- * (ModeAdjust 7 / BlowSpeed 0xF / 2-state 0 / invalid temp = leave alone).
+ * Climate: sticky IHU_5 TX (0x52F) and vehicle status 0x51A (empirical HVAC map;
+ * MCU DWARF labels 0x51A as CGW_FRM_3). Idle/absent fields leave the model.
  * Vehicle: TBox CanFramesProcess IDs/formulas. dlc too short → skip field.
  * Returns true when IHU_7 (0x453) wall-clock fields were accepted (stamp RX). */
 bool can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc);

@@ -4,8 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Climate: sticky IHU_5 (0x52F) for both TX and panel picture. */
+/* Climate: sticky IHU_5 TX (0x52F) + vehicle status (0x51A, empirical). */
 #define CAN_ID_CLIMATE_SET        0x52Fu
+#define CAN_ID_CLIMATE_STATUS     0x51Au
 
 /* Vehicle RX — TBox CanFramesProcess IDs/formulas (CRT/TBox stream). */
 #define CAN_ID_STEER              0x0C4u
@@ -44,6 +45,7 @@ bool can_decode_known(uint32_t id)
 {
     switch (id) {
     case CAN_ID_CLIMATE_SET:
+    case CAN_ID_CLIMATE_STATUS:
     case CAN_ID_STEER:
     case CAN_ID_ENGINE_PARAMS:
     case CAN_ID_PARAM_3:
@@ -238,6 +240,62 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     if (temp_raw2_ok(right)) {
         st->temp_right_c10 = temp_raw2_to_c10(right);
         st->temp_right_known = true;
+    }
+}
+
+/* 0x51A — climate status on the vehicle bus (car canlog 018/020 + MARK).
+ * MCU DWARF names this id CGW_FRM_3 (ADAS); on the panel TWAI segment the
+ * payload co-moves with HVAC. Ignore b6/b7 (counter/CRC-like).
+ *   b0[2:7] setpoint °C×2
+ *   b1[0:3] fan 0..7 (when not auto)
+ *   b2[6]=recirc in, b2[7]=recirc out; b2[2:4] blow 0..4 when either flag set
+ *   b3[7:4] F0 rear on / B0 rear off
+ *   b5 bit3 auto, bit4 sync, bit5 AC
+ */
+static void apply_climate_status_51a(climate_state_t *st, const uint8_t *d, uint8_t dlc)
+{
+    if (dlc < 6) {
+        return;
+    }
+    st->fan_auto = (d[5] & 0x08u) != 0;
+    st->sync_on = (d[5] & 0x10u) != 0;
+    st->ac_on = (d[5] & 0x20u) != 0;
+
+    uint8_t setp = field_bits(d[0], 2, 6);
+    if (temp_raw2_ok(setp)) {
+        int16_t c10 = temp_raw2_to_c10(setp);
+        st->temp_left_c10 = c10;
+        st->temp_left_known = true;
+        /* 0x51A carries one setpoint echo; mirror to right while SYNC is on. */
+        if (st->sync_on) {
+            st->temp_right_c10 = c10;
+            st->temp_right_known = true;
+        }
+    }
+    if (!st->fan_auto) {
+        uint8_t fan = field_bits(d[1], 0, 4);
+        if (fan <= 7) {
+            st->fan_speed = fan;
+            st->fan_known = true;
+        }
+    }
+    uint8_t b2 = d[2];
+    if ((b2 & 0xC0u) != 0) {
+        if ((b2 & 0x40u) != 0 && (b2 & 0x80u) == 0) {
+            st->recirc_on = true;
+        } else if ((b2 & 0x80u) != 0 && (b2 & 0x40u) == 0) {
+            st->recirc_on = false;
+        }
+        uint8_t blow = field_bits(b2, 2, 3);
+        if (blow <= 4) {
+            apply_blow_wire(st, blow);
+        }
+    }
+    uint8_t rear_n = (uint8_t)(d[3] & 0xF0u);
+    if (rear_n == 0xF0u) {
+        st->rear_defrost = true;
+    } else if (rear_n == 0xB0u) {
+        st->rear_defrost = false;
     }
 }
 
@@ -883,6 +941,9 @@ bool can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uin
     switch (id) {
     case CAN_ID_CLIMATE_SET:
         apply_climate(st, data, dlc);
+        break;
+    case CAN_ID_CLIMATE_STATUS:
+        apply_climate_status_51a(st, data, dlc);
         break;
     case CAN_ID_STEER:
         apply_steer(st, data, dlc);
