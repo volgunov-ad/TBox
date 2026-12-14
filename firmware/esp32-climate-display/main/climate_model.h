@@ -155,6 +155,14 @@ void climate_model_set(const climate_state_t *state);
  * notify=false updates the snapshot without waking the UI (vehicle telemetry). */
 void climate_model_edit(climate_edit_fn fn, void *user, bool notify);
 
+/* Climate-panel fields only (temps / fan / mode / flags). Ignores vehicle
+ * telemetry so a climate RX does not wake LVGL when only SPD/odo/… flipped. */
+bool climate_model_climate_ui_changed(const climate_state_t *before,
+                                      const climate_state_t *after);
+
+/* Wake the UI change callback without mutating state (after a quiet edit). */
+void climate_model_notify_ui(void);
+
 void climate_model_set_change_cb(climate_change_cb_t cb);
 
 /* Adjust only the pressed side (left=true / false=right). SYNC does not

@@ -111,6 +111,33 @@ void climate_model_edit(climate_edit_fn fn, void *user, bool notify)
     }
 }
 
+bool climate_model_climate_ui_changed(const climate_state_t *before,
+                                      const climate_state_t *after)
+{
+    if (before == NULL || after == NULL) {
+        return false;
+    }
+    return before->temp_left_c10 != after->temp_left_c10 ||
+           before->temp_right_c10 != after->temp_right_c10 ||
+           before->temp_left_known != after->temp_left_known ||
+           before->temp_right_known != after->temp_right_known ||
+           before->fan_speed != after->fan_speed ||
+           before->fan_known != after->fan_known ||
+           before->fan_auto != after->fan_auto ||
+           before->mode != after->mode ||
+           before->blow_known != after->blow_known ||
+           before->ac_on != after->ac_on ||
+           before->sync_on != after->sync_on ||
+           before->recirc_on != after->recirc_on ||
+           before->front_defrost != after->front_defrost ||
+           before->rear_defrost != after->rear_defrost;
+}
+
+void climate_model_notify_ui(void)
+{
+    emit_change();
+}
+
 void climate_model_set_change_cb(climate_change_cb_t cb)
 {
     s_cb = cb;

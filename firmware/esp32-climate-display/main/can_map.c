@@ -121,19 +121,27 @@ void can_map_apply(uint32_t id, bool ext, const uint8_t *data, uint8_t dlc)
         .data = data,
         .dlc = dlc,
     };
-    /* Climate TX (0x52F) and status (0x51A) wake the UI. Vehicle telemetry
-     * (incl. IHU_7 clock) is applied quietly — the ui task picks it up on its
-     * slow poll. Waking LVGL on every 0x430/0x453/… frame does esp_cache_msync
-     * while RGB bounce DMA reads PSRAM and the picture shifts. */
-    bool wake_ui = (id == CAN_MAP_ID_CLIMATE_SET || id == CAN_MAP_ID_CLIMATE_STATUS);
-    if (wake_ui && esp_timer_get_time() < s_ui_wake_hold_until_us) {
-        wake_ui = false;
+    /* Climate TX (0x52F) / status (0x51A): apply always, wake UI only when
+     * climate-panel fields actually change (and outside the boot hold).
+     * Vehicle telemetry is quiet — ui_task slow poll picks it up. */
+    bool climate_id = (id == CAN_MAP_ID_CLIMATE_SET || id == CAN_MAP_ID_CLIMATE_STATUS);
+    bool allow_wake = climate_id && esp_timer_get_time() >= s_ui_wake_hold_until_us;
+    climate_state_t before = {0};
+    if (allow_wake) {
+        climate_model_get(&before);
     }
     s_clock_stamp_pending = false;
-    climate_model_edit(edit_frame, &frame, wake_ui);
+    climate_model_edit(edit_frame, &frame, false);
     if (s_clock_stamp_pending) {
         s_clock_rx_us = esp_timer_get_time();
         s_clock_rx_valid = true;
+    }
+    if (allow_wake) {
+        climate_state_t after = {0};
+        climate_model_get(&after);
+        if (climate_model_climate_ui_changed(&before, &after)) {
+            climate_model_notify_ui();
+        }
     }
 }
 
