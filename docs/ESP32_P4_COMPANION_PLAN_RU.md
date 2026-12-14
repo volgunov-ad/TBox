@@ -158,7 +158,7 @@ SoftAP: C5 ESP-Hosted + NAPT с uplink модема; DNS/firewall — в фаз�
 | 2 | Входы (оптрон/делители) |
 | 1 | Делитель АКБ → ADC |
 | 1 | Вход зажигания (оптрон) |
-| — | DC-DC **NSD15-12S5** (12→5 В) + предохранители; несущая плата — [`hardware/esp32-p4-companion-carrier/`](../hardware/esp32-p4-companion-carrier/) |
+| — | DC-DC **NSD15-12S5** (12→5 В) + предохранители |
 
 ### 3.3 Черновик пинов
 
@@ -258,7 +258,6 @@ Android: `CompanionTransport` UsbCdc \| TcpRndis; детект iface `192.168.22
 - [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md)  
 - [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md)  
 - [WIFI_SOFTAP_ESP32_ROUTER_RU.md](WIFI_SOFTAP_ESP32_ROUTER_RU.md)  
-- Несущая плата (KiCad r0.1): [`hardware/esp32-p4-companion-carrier/`](../hardware/esp32-p4-companion-carrier/) — README / BOM / sch+pcb  
 - UM980 AE: [item 1005009578760958](https://aliexpress.ru/item/1005009578760958.html) (sku `12000049520356660`)  
 - Waveshare: [ESP32-P4-WIFI6-DB](https://docs.waveshare.com/ESP32-P4-WIFI6-DB), [SIM7600G-H 4G Module](https://www.waveshare.com/product/iot-communication/long-range-wireless/4g-gsm-gprs/sim7600g-h-4g-module.htm), [wiki SIM7600X](https://www.waveshare.com/wiki/SIM7600X_4G_Module)  
 - Quectel EG25-G Hardware Design / AT (usbnet ECM, PWRKEY, VBAT) — запасной модем  
