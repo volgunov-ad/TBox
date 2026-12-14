@@ -504,15 +504,16 @@ def write_symbol_lib() -> str:
 
 
 def embed_lib_symbols() -> str:
-    """Symbols embedded in schematic use lib_id-qualified names."""
+    """Symbols embedded in schematic use lib_id-qualified parent names.
+
+    Nested unit bodies (`NAME_0_1` / `NAME_1_1`) must keep the short name —
+    KiCad 10 rejects `lib:NAME_0_1` and fails to open the schematic.
+    """
     chunks = ["\t(lib_symbols"]
     for name, pins, fp in SYMBOL_DEFS:
         body = make_symbol(name, pins, fp)
-        # rewrite first symbol name line to qualified id
+        # Qualify only the parent symbol id (first line).
         body = body.replace(f'(symbol "{name}"', f'(symbol "companion_carrier:{name}"', 1)
-        body = body.replace(f'(symbol "{name}_0_1"', f'(symbol "companion_carrier:{name}_0_1"', 1)
-        body = body.replace(f'(symbol "{name}_1_1"', f'(symbol "companion_carrier:{name}_1_1"', 1)
-        # indent one more level
         indented = "\n".join("\t" + ln if ln else ln for ln in body.splitlines())
         chunks.append(indented)
     chunks.append("\t)")
@@ -806,9 +807,13 @@ def write_pcb(fp_map: dict[str, str], sheet_uuid: str) -> None:
             "\t)",
             '\t(net 0 "")',
             *edges,
-            f'\t(gr_text "ESP32-P4 companion carrier r0.2" (at 80 5 unlocked)'
-            f' (layer "F.SilkS") (uuid "{uid()}")'
-            f' (effects (font (size 1.5 1.5) (thickness 0.2))))',
+            # KiCad 10 pcb parser rejects `(at x y unlocked)` on gr_text.
+            f'\t(gr_text "ESP32-P4 companion carrier r0.2"'
+            f'\n\t\t(at 80 5)'
+            f'\n\t\t(layer "F.SilkS")'
+            f'\n\t\t(uuid "{uid()}")'
+            f'\n\t\t(effects (font (size 1.5 1.5) (thickness 0.2)))'
+            f'\n\t)',
             *fps,
             "\t(embedded_fonts no)",
             ")",
@@ -968,6 +973,10 @@ def write_docs() -> None:
         r0.1 не открывался: лишняя `)` после `(lib_symbols)`, UUID не в формате UUID,
         урезанный `.kicad_pro` без `top_level_sheets`, заголовки KiCad 8.
 
+        r0.2 всё ещё не открывался в KiCad 10.0.5: у вложенных unit-символов был
+        префикс `lib:NAME_0_1` (нужно короткое `NAME_0_1`), а у `gr_text` —
+        `(at x y unlocked)` (pcbnew ждёт только `(at x y)`).
+
         Перегенерация:
 
         ```bash
@@ -996,7 +1005,7 @@ def write_docs() -> None:
 
         ## Статус
 
-        - r0.2: файлы валидны для открытия в KiCad 10; символы вшиты в схему; PCB с контуром 160×100 и посадочными.
+        - r0.3: проверено `kicad-cli` 10.0.5 (`sch/pcb upgrade` успешно).
         - Далее: проводники в Eeschema, ERC/DRC, сверловка по железу, Gerber.
         """
     )
@@ -1028,6 +1037,39 @@ def write_docs() -> None:
     write(ROOT / "BOM.md", bom)
 
 
+def validate_with_kicad_cli() -> None:
+    """Optional load-test via local KiCad 10 kicad-cli."""
+    import shutil
+    import subprocess
+
+    cli = shutil.which("kicad-cli")
+    if not cli:
+        for candidate in (
+            Path(r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"),
+            Path("/usr/bin/kicad-cli"),
+        ):
+            if candidate.exists():
+                cli = str(candidate)
+                break
+    if not cli:
+        print("kicad-cli not found; skip load validation")
+        return
+    checks = [
+        ["sch", "upgrade", str(ROOT / f"{PROJ}.kicad_sch")],
+        ["pcb", "upgrade", str(ROOT / f"{PROJ}.kicad_pcb")],
+        ["sym", "upgrade", str(LIB / "companion_carrier.kicad_sym")],
+        ["fp", "upgrade", str(PRETTY)],
+    ]
+    for args in checks:
+        p = subprocess.run([cli, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if p.returncode != 0:
+            raise SystemExit(
+                f"kicad-cli {' '.join(args)} failed ({p.returncode}): "
+                f"{(p.stderr or p.stdout).strip()}"
+            )
+        print("kicad-cli ok:", " ".join(args[:2]))
+
+
 def main() -> None:
     sheet_uuid = uid()
     fps = write_footprints()
@@ -1036,13 +1078,13 @@ def main() -> None:
     write_schematic(sheet_uuid)
     write_pcb(fps, sheet_uuid)
     write_docs()
-    # final validate all sexpr roots
     for p in [
         ROOT / f"{PROJ}.kicad_sch",
         ROOT / f"{PROJ}.kicad_pcb",
         LIB / "companion_carrier.kicad_sym",
     ]:
         balance_ok(p.read_text(encoding="utf-8"), p)
+    validate_with_kicad_cli()
     print("OK sheet", sheet_uuid)
 
 

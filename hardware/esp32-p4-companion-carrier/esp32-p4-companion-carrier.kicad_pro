@@ -276,14 +276,14 @@
       {
         "filename": "esp32-p4-companion-carrier.kicad_sch",
         "name": "esp32-p4-companion-carrier",
-        "uuid": "5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        "uuid": "aef6a6df-4f2d-4023-9e21-bc73e964dbce"
       }
     ],
     "variants": []
   },
   "sheets": [
     [
-      "5fea5660-5b9e-4927-9c7c-58bc6f92c3eb",
+      "aef6a6df-4f2d-4023-9e21-bc73e964dbce",
       "esp32-p4-companion-carrier"
     ]
   ],

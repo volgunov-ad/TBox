@@ -2,7 +2,7 @@
 	(version 20260306)
 	(generator "eeschema")
 	(generator_version "10.0")
-	(uuid "5fea5660-5b9e-4927-9c7c-58bc6f92c3eb")
+	(uuid "aef6a6df-4f2d-4023-9e21-bc73e964dbce")
 	(paper "A2")
 	(title_block
 		(title "ESP32-P4 Companion Carrier")
@@ -22,10 +22,10 @@
 			(property "Footprint" "companion_carrier:ESP32_P4_WIFI6_DB_M_Socket" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:ESP32_P4_DB_M_0_1"
+			(symbol "ESP32_P4_DB_M_0_1"
 				(rectangle (start -7.62 -34.29) (end 7.62 34.29) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:ESP32_P4_DB_M_1_1"
+			(symbol "ESP32_P4_DB_M_1_1"
 				(pin power_in line (at -10.16 31.75 0) (length 2.54) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 29.21 0) (length 2.54) (name "VSYS" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 26.67 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -63,10 +63,10 @@
 			(property "Footprint" "companion_carrier:NSD15_12S5" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:NSD15_12S5_0_1"
+			(symbol "NSD15_12S5_0_1"
 				(rectangle (start -7.62 -10.16) (end 7.62 10.16) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:NSD15_12S5_1_1"
+			(symbol "NSD15_12S5_1_1"
 				(pin power_in line (at -10.16 7.62 0) (length 2.54) (name "+Vin" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 5.08 0) (length 2.54) (name "-Vin" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin input line (at -10.16 2.54 0) (length 2.54) (name "CTRL" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -85,10 +85,10 @@
 			(property "Footprint" "companion_carrier:TJA1050_Module" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:TJA1050_0_1"
+			(symbol "TJA1050_0_1"
 				(rectangle (start -7.62 -10.16) (end 7.62 10.16) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:TJA1050_1_1"
+			(symbol "TJA1050_1_1"
 				(pin power_in line (at -10.16 7.62 0) (length 2.54) (name "VCC" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 5.08 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin input line (at -10.16 2.54 0) (length 2.54) (name "CTX" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -107,10 +107,10 @@
 			(property "Footprint" "companion_carrier:UM980_JST6" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:UM980_JST6_0_1"
+			(symbol "UM980_JST6_0_1"
 				(rectangle (start -7.62 -10.16) (end 7.62 10.16) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:UM980_JST6_1_1"
+			(symbol "UM980_JST6_1_1"
 				(pin power_in line (at -10.16 7.62 0) (length 2.54) (name "5V" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin input line (at -10.16 5.08 0) (length 2.54) (name "RX3" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin output line (at -10.16 2.54 0) (length 2.54) (name "TX3" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -129,10 +129,10 @@
 			(property "Footprint" "companion_carrier:SIM7600G_H_Conn" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:SIM7600_Conn_0_1"
+			(symbol "SIM7600_Conn_0_1"
 				(rectangle (start -7.62 -12.70) (end 7.62 12.70) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:SIM7600_Conn_1_1"
+			(symbol "SIM7600_Conn_1_1"
 				(pin power_in line (at -10.16 10.16 0) (length 2.54) (name "VIN" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 7.62 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin bidirectional line (at -10.16 5.08 0) (length 2.54) (name "USB_DP" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -153,10 +153,10 @@
 			(property "Footprint" "companion_carrier:Compass_I2C" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:Compass_Hdr_0_1"
+			(symbol "Compass_Hdr_0_1"
 				(rectangle (start -7.62 -7.62) (end 7.62 7.62) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:Compass_Hdr_1_1"
+			(symbol "Compass_Hdr_1_1"
 				(pin power_out line (at -10.16 5.08 0) (length 2.54) (name "3V3" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 2.54 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin bidirectional line (at -10.16 0.00 0) (length 2.54) (name "SDA" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -173,10 +173,10 @@
 			(property "Footprint" "companion_carrier:Harness_2x8" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:Harness_0_1"
+			(symbol "Harness_0_1"
 				(rectangle (start -7.62 -12.70) (end 7.62 12.70) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:Harness_1_1"
+			(symbol "Harness_1_1"
 				(pin power_in line (at -10.16 10.16 0) (length 2.54) (name "+12V" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 7.62 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 5.08 0) (length 2.54) (name "IGN" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -197,10 +197,10 @@
 			(property "Footprint" "companion_carrier:CAN_Bus_Hdr" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:CAN_Hdr_0_1"
+			(symbol "CAN_Hdr_0_1"
 				(rectangle (start -7.62 -6.35) (end 7.62 6.35) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:CAN_Hdr_1_1"
+			(symbol "CAN_Hdr_1_1"
 				(pin bidirectional line (at -10.16 3.81 0) (length 2.54) (name "CANH" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin bidirectional line (at -10.16 1.27 0) (length 2.54) (name "CANL" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin power_in line (at -10.16 -1.27 0) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -216,10 +216,10 @@
 			(property "Footprint" "companion_carrier:Opto_DIP4" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:OPTO_0_1"
+			(symbol "OPTO_0_1"
 				(rectangle (start -7.62 -7.62) (end 7.62 7.62) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:OPTO_1_1"
+			(symbol "OPTO_1_1"
 				(pin passive line (at -10.16 5.08 0) (length 2.54) (name "A" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 2.54 0) (length 2.54) (name "K" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 0.00 0) (length 2.54) (name "E" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -236,10 +236,10 @@
 			(property "Footprint" "companion_carrier:PFET_TO252" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:PFET_0_1"
+			(symbol "PFET_0_1"
 				(rectangle (start -7.62 -6.35) (end 7.62 6.35) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:PFET_1_1"
+			(symbol "PFET_1_1"
 				(pin input line (at -10.16 3.81 0) (length 2.54) (name "G" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 1.27 0) (length 2.54) (name "D" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 -1.27 0) (length 2.54) (name "S" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -255,10 +255,10 @@
 			(property "Footprint" "companion_carrier:NMOS_SOT23" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:NMOS_0_1"
+			(symbol "NMOS_0_1"
 				(rectangle (start -7.62 -6.35) (end 7.62 6.35) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:NMOS_1_1"
+			(symbol "NMOS_1_1"
 				(pin input line (at -10.16 3.81 0) (length 2.54) (name "G" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 1.27 0) (length 2.54) (name "D" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 -1.27 0) (length 2.54) (name "S" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -274,10 +274,10 @@
 			(property "Footprint" "companion_carrier:R_0603" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:R_0_1"
+			(symbol "R_0_1"
 				(rectangle (start -7.62 -5.08) (end 7.62 5.08) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:R_1_1"
+			(symbol "R_1_1"
 				(pin passive line (at -10.16 2.54 0) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin passive line (at -10.16 0.00 0) (length 2.54) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 			)
@@ -292,10 +292,10 @@
 			(property "Footprint" "companion_carrier:USB_Host_4P" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
 			(property "Description" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-			(symbol "companion_carrier:USB_Host_0_1"
+			(symbol "USB_Host_0_1"
 				(rectangle (start -7.62 -7.62) (end 7.62 7.62) (stroke (width 0.254) (type default)) (fill (type background)))
 			)
-			(symbol "companion_carrier:USB_Host_1_1"
+			(symbol "USB_Host_1_1"
 				(pin power_out line (at -10.16 5.08 0) (length 2.54) (name "VBUS" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
 				(pin bidirectional line (at -10.16 2.54 0) (length 2.54) (name "DN" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))
 				(pin bidirectional line (at -10.16 0.00 0) (length 2.54) (name "DP" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
@@ -305,91 +305,91 @@
 	)
 	(text "ESP32-P4 companion carrier r0.2 (KiCad 10)\nPower: +12V -> NSD15-12S5 -> +5V (P4/UM980); modem VIN via Q1 hard-cut\nUM980 AE 1005009578760958 JST6: 5V,RX3,TX3,RTK,EVT,GND; IO22->RX3, IO23<-TX3\nCompass header 3V3/GND/SDA/SCL on GPIO7/8 (not UM980 SDA/SCL)\nNets draft: wire in Eeschema next; see README.md"
 		(exclude_from_sim no) (at 140 20 0) (effects (font (size 1.27 1.27)) (justify left top))
-		(uuid "559d08e7-3f42-4e55-926d-dae98e8f8c08")
+		(uuid "e8ba4e1b-269c-48b8-92bf-335b5d1feeaf")
 	)
 	(label "+12V" (at 20 20 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "4e107c12-8279-408d-a496-e05968686c9f")
+		(uuid "6587af2b-b6e6-4ada-8528-ab2aa97f14f2")
 	)
 	(label "GND" (at 20 30 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "4ee7180e-c646-4938-81dd-7bd708a67c53")
+		(uuid "199748ff-8365-43c6-b4a1-e20f86f88328")
 	)
 	(label "+5V" (at 50 20 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "0ce16704-7410-4240-9f04-0ae926e24b4e")
+		(uuid "47d24953-34c5-4852-96d0-3277dcd887cd")
 	)
 	(label "+3V3" (at 80 20 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "7839b8d8-7135-4618-aeeb-ca7a6174b8d9")
+		(uuid "dda03ff8-9603-4c3e-9981-e3e99be32a38")
 	)
 	(label "TWAI0_TX" (at 20 45 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "723610b3-a320-4653-b4c3-728467f97279")
+		(uuid "8a07c573-3909-44fd-acaa-fc7826452ca7")
 	)
 	(label "TWAI0_RX" (at 20 55 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "3618eda0-ff71-4564-acc8-bb06bf00167f")
+		(uuid "75c2cd55-77e2-44e0-8d0c-3ece27afe0f7")
 	)
 	(label "UM980_TX" (at 50 45 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "0a3ef69e-9c86-4bee-beb3-b2fe09f59f9f")
+		(uuid "96867fb8-7ca5-46c1-a789-36d532137677")
 	)
 	(label "UM980_RX" (at 50 55 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "569a890c-be23-4a93-b72a-4da34eae17e1")
+		(uuid "f7483450-9fa1-44e6-bc5a-aadfb724fb93")
 	)
 	(label "I2C_SDA" (at 80 45 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "87fcee5a-9617-4868-9e6d-ca950abd9e11")
+		(uuid "9aaf02ad-e4db-45ea-9935-69a19be8f20c")
 	)
 	(label "I2C_SCL" (at 80 55 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "9c926635-4f09-4e56-956d-6b9ddd12e733")
+		(uuid "b2dc6d3b-4e0d-4796-9536-e757c2688db9")
 	)
 	(label "MODEM_PWR_EN" (at 110 45 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "6f69e79d-efa3-45bd-b023-d2c150ad4c17")
+		(uuid "1a17e6c8-8585-4435-a074-b6d6dfeea4f8")
 	)
 	(label "MODEM_PWK" (at 110 55 0) (fields_autoplaced yes)
 		(effects (font (size 1.27 1.27)) (justify left bottom))
-		(uuid "d6c1d5fd-689e-41ef-a105-c69830e9662d")
+		(uuid "19a15c8d-64a7-40d3-b069-2247f79d99a7")
 	)
         	(symbol (lib_id "companion_carrier:ESP32_P4_DB_M") (at 40 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "91920e14-1bc8-4a56-bd92-70b15c5aecf1")
+        		(uuid "e7161707-26d2-453a-ac96-19ee6960025b")
         		(property "Reference" "U1" (at 40 90.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "ESP32-P4-WIFI6-DB-M" (at 40 69.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 40 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 40 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 40 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "1592704d-2d1a-4174-8d88-4803ec5be210"))
-		(pin "2" (uuid "ae909c20-bed4-43ae-bc93-675c09c72980"))
-		(pin "3" (uuid "97d1566c-e9e0-4a31-bd03-0a85c7f40114"))
-		(pin "5" (uuid "78b21193-c797-4740-9571-621e9f7ed84d"))
-		(pin "6" (uuid "29cb3c15-4d20-4a4b-82d3-63c36807223f"))
-		(pin "7" (uuid "f9d53f7c-d419-43f8-89f5-4100018ef47d"))
-		(pin "9" (uuid "ed1649a2-1c78-4ea8-a133-9d991279ded8"))
-		(pin "10" (uuid "6792d56b-6c06-4ab6-bbc5-5df8ffd3f088"))
-		(pin "12" (uuid "20211ec2-7996-49b0-bfc6-378e242feebf"))
-		(pin "14" (uuid "ba11aa9b-623e-4db8-85ab-03964fcba83d"))
-		(pin "15" (uuid "378c9097-065c-4235-9eb7-730147d0dc68"))
-		(pin "16" (uuid "ebdca591-1d89-4963-81df-87bf6f814f09"))
-		(pin "17" (uuid "f4f8d907-24a6-45c2-8896-5496e7d3ef0c"))
-		(pin "24" (uuid "f9d9d674-3c7a-44e5-a08b-12070f245f28"))
-		(pin "25" (uuid "b04a4f05-a960-461e-b4a6-6fd08d54b215"))
-		(pin "26" (uuid "37e195d5-4a1f-4470-8480-6100a3573092"))
-		(pin "27" (uuid "954490a4-569a-4ad7-880e-0a0205a93104"))
-		(pin "30" (uuid "1a5a74ee-3c49-4e0a-a474-f6e6345d6433"))
-		(pin "32" (uuid "78bcb2ee-7f17-4687-8643-eeaaed42c9bf"))
-		(pin "34" (uuid "1ba67f1a-ea7e-491a-8830-c971773522d5"))
-		(pin "35" (uuid "79d97257-9acf-473e-97f6-a943eab2b8f4"))
-		(pin "36" (uuid "8d477863-9a27-49e9-b29a-2529b6958a09"))
-		(pin "37" (uuid "0a8c4fc9-760b-4fd6-a257-1e8fe283ba8b"))
-		(pin "39" (uuid "aed02ba0-cd3d-4bf8-8180-1c8763dc8851"))
-		(pin "40" (uuid "a671855b-743d-47a3-b4ee-6117b4159602"))
+        		(pin "1" (uuid "1eccaa5b-c2fa-4bd7-a05c-3053f3c09b6d"))
+		(pin "2" (uuid "cf9c264f-fe72-42a2-9f41-3327a680a5cd"))
+		(pin "3" (uuid "b7f7c091-dc39-4e44-9544-9ca195a6ae7f"))
+		(pin "5" (uuid "0390e271-a140-42ab-aa18-ec1ff6ffc37b"))
+		(pin "6" (uuid "d68e6a23-1357-4216-9670-cb1e83059994"))
+		(pin "7" (uuid "cf8567db-0adc-4eed-bf57-fca8797262c6"))
+		(pin "9" (uuid "e50d2e45-ee55-4cea-b84a-985f34ff3bc4"))
+		(pin "10" (uuid "49d15ce9-7574-4cde-8b0f-c929bf7367e6"))
+		(pin "12" (uuid "b7c0cc19-d56b-4da4-ac83-938ea4f6f636"))
+		(pin "14" (uuid "f0afe309-8dda-4a6b-a697-8585202a0bb4"))
+		(pin "15" (uuid "1e0edafc-46b2-4ec7-a986-f2dc08614b63"))
+		(pin "16" (uuid "cd9d4973-00da-41e8-a8be-c9f923e5f403"))
+		(pin "17" (uuid "c0916a3e-ea69-447b-b7f6-b2a9a41bc134"))
+		(pin "24" (uuid "a1e0360c-5c72-426b-8ed8-b1ad6cc8bfbb"))
+		(pin "25" (uuid "0537e8bf-ef8a-46dd-9cf7-fc43ff251a5d"))
+		(pin "26" (uuid "089de1a3-5496-448d-9efd-0f559f75d772"))
+		(pin "27" (uuid "c7d084eb-4c2b-4066-ab4d-d858432af999"))
+		(pin "30" (uuid "493eb123-eb65-44ef-ac8b-ce22dab90543"))
+		(pin "32" (uuid "6026910c-bdbf-4710-9ae1-3d176c745241"))
+		(pin "34" (uuid "fee76e3c-391b-4184-b1d5-673a125097f5"))
+		(pin "35" (uuid "4add86cf-f0d7-4217-a773-2921a3ad37ef"))
+		(pin "36" (uuid "e077ac48-b174-4d7d-954b-f9a63c4abf70"))
+		(pin "37" (uuid "ae395d69-81ee-459a-9472-5fb712505824"))
+		(pin "39" (uuid "4b895755-0db0-4fe5-9fe3-d8d9abf078c3"))
+		(pin "40" (uuid "c9d3ff43-6690-4677-a040-5a40e0af999e"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U1")
         					(unit 1)
         				)
@@ -397,21 +397,21 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:NSD15_12S5") (at 110 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "69bc51fd-b479-4c31-925b-4fed2b2e4f04")
+        		(uuid "d79cbf5a-1348-4e56-afc9-753756edc7ee")
         		(property "Reference" "U2" (at 110 90.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "NSD15-12S5" (at 110 69.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 110 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 110 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 110 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "00220b71-02f1-4a07-8cf0-762117624be7"))
-		(pin "2" (uuid "3fbf919e-2292-497c-ac4c-f137bd18b4f4"))
-		(pin "3" (uuid "b7930a2f-71e5-4d97-b85e-ee352c468eb0"))
-		(pin "4" (uuid "9af0c542-aa41-4df1-81e5-3efd16363f7e"))
-		(pin "5" (uuid "0fcabd43-fe4f-4827-b3b7-e75852acb446"))
-		(pin "6" (uuid "735391eb-5300-4498-9125-c21b26019a5b"))
+        		(pin "1" (uuid "9b536d87-fa8d-4e4d-957d-7509ce875621"))
+		(pin "2" (uuid "7449ac56-bee0-48ec-ac84-c842d6bfdae1"))
+		(pin "3" (uuid "647330ab-5417-4e68-b78e-7e162bbf0ccc"))
+		(pin "4" (uuid "f0b0e661-c682-4b5f-8ea3-cb8db01bbce1"))
+		(pin "5" (uuid "1c59d0b3-c049-4cea-8e57-786cf450dd16"))
+		(pin "6" (uuid "a2af14d0-c1e0-4eea-a37a-8626497e53fd"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U2")
         					(unit 1)
         				)
@@ -419,23 +419,23 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:SIM7600_Conn") (at 180 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "794f7795-f17d-4084-94be-eb3e0060e0e1")
+        		(uuid "2e1248cc-6ef7-4b6f-a197-57a7c88e5bf2")
         		(property "Reference" "U3" (at 180 90.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "SIM7600G-H" (at 180 69.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 180 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 180 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 180 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "508cdf43-4fab-4ac0-a122-b3e2dc3e0137"))
-		(pin "2" (uuid "e99ea590-268a-469d-869a-7d3132848241"))
-		(pin "3" (uuid "2d6b9630-57cd-42eb-9855-60b5dd9c694a"))
-		(pin "4" (uuid "750e6d9f-01a2-4e89-80ba-829cf3b537bf"))
-		(pin "5" (uuid "618f9a10-d865-47d5-a4cf-23143723e8d1"))
-		(pin "6" (uuid "4d17b8c9-e52f-4769-8ef2-d5422789141d"))
-		(pin "7" (uuid "aca49ef7-5eb9-40aa-9ef4-e4bbe2d49baf"))
-		(pin "8" (uuid "f54347ce-19b2-4ccb-9b29-3a1bd72718b3"))
+        		(pin "1" (uuid "4a37d5e5-d110-4973-beee-cbe4ea0ba0cc"))
+		(pin "2" (uuid "00d73ff6-7914-4ab6-a37c-71c40673381a"))
+		(pin "3" (uuid "118162c0-8d1f-4140-8519-62809f9cd40b"))
+		(pin "4" (uuid "f5c78c62-0d62-4df8-8210-d32370e4fe8f"))
+		(pin "5" (uuid "f10774a3-73fb-4e40-a353-5f837d5f526c"))
+		(pin "6" (uuid "c3c9702d-81ac-4aab-9ab6-ed3275dc7331"))
+		(pin "7" (uuid "18dc26b8-7be6-4bb9-bf1e-da897039988f"))
+		(pin "8" (uuid "7aa908d4-e832-4c2d-969c-0b83aa8d4824"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U3")
         					(unit 1)
         				)
@@ -443,21 +443,21 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:UM980_JST6") (at 40 160 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "ee6b3b37-7cf1-40dd-b309-4d0d9fcab8d5")
+        		(uuid "45042ca4-19a6-4e9d-b239-0f5ff89ddab9")
         		(property "Reference" "U4" (at 40 170.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "UM980 AE" (at 40 149.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 40 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 40 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 40 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "afdb3eee-dacf-427b-a09e-988e27de55b7"))
-		(pin "2" (uuid "3090e9f7-0d52-4b75-ace4-58c2561df3f5"))
-		(pin "3" (uuid "9dafc0c9-35c0-4c6a-8554-047414b78b6c"))
-		(pin "4" (uuid "8935d275-f2b3-44e2-aa49-219426f2c385"))
-		(pin "5" (uuid "f1f68c2f-a3a0-4864-9f3f-3a6be090e87c"))
-		(pin "6" (uuid "fe896a05-4fc8-4f3b-a8f5-e339c06b8f76"))
+        		(pin "1" (uuid "6d2e1eef-5ae9-49ba-8d46-34e60754826e"))
+		(pin "2" (uuid "8bae229a-7016-492d-9c10-3f18a4fa9023"))
+		(pin "3" (uuid "2ee94b40-27e5-443d-b60c-5d9037fd8ca6"))
+		(pin "4" (uuid "c8668fc2-966d-4c41-9129-86e53b63c69e"))
+		(pin "5" (uuid "ef4723b7-bbde-468a-a819-d47875a38696"))
+		(pin "6" (uuid "4dd9bd74-b2bf-452b-8985-9889bb1c1b21"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U4")
         					(unit 1)
         				)
@@ -465,19 +465,19 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:Compass_Hdr") (at 110 160 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "6941e632-e202-4ae9-9274-e27def02682e")
+        		(uuid "9189b79e-0c64-4d1e-9c4a-7d2f08ba5164")
         		(property "Reference" "J_MAG" (at 110 170.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "Compass I2C" (at 110 149.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 110 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 110 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 110 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "73b442cb-8282-40e2-be55-6789f513ec37"))
-		(pin "2" (uuid "781b562c-5b0a-48a4-895b-a5f0c5c69a5a"))
-		(pin "3" (uuid "5c50cd15-c31c-4d90-bcf6-8ffbacf977b3"))
-		(pin "4" (uuid "2770a71f-7426-4f04-9783-168d3dec4a18"))
+        		(pin "1" (uuid "2cb284cf-bfcc-4e0f-b670-e13b2e0b0ea4"))
+		(pin "2" (uuid "e0fbf00a-7135-475c-9139-d012ee8dce98"))
+		(pin "3" (uuid "02e83375-c655-411e-9753-f1ee37070711"))
+		(pin "4" (uuid "bbf8ebbc-0bc3-4e98-8121-537d5c90c2c4"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "J_MAG")
         					(unit 1)
         				)
@@ -485,23 +485,23 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:Harness") (at 180 160 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "21dceecf-eb33-430b-be01-6915eb8fa2cc")
+        		(uuid "7a05016f-3c7e-4ef8-bba7-0bf975e786a7")
         		(property "Reference" "J_HARN" (at 180 170.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "Harness" (at 180 149.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 180 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 180 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 180 160 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "7c7eeee5-c8b0-4ddb-9cfe-1381efc68607"))
-		(pin "2" (uuid "43d6fa0a-682c-4b51-b434-166966c2df59"))
-		(pin "3" (uuid "d517058d-6501-428b-b413-8879032a35ed"))
-		(pin "4" (uuid "1f142db7-7b9f-4d48-952e-113c91e7abfa"))
-		(pin "5" (uuid "d1c5400f-74d0-4efa-8821-192cd3721925"))
-		(pin "6" (uuid "f0dd67b0-08c6-4255-a2fb-d011e9070e57"))
-		(pin "7" (uuid "d8dfd0ed-dd28-4db1-b4ec-d1fe11cb0cc5"))
-		(pin "8" (uuid "b3a1d47f-9144-442a-927e-b926fc5beec6"))
+        		(pin "1" (uuid "b7fa4bc9-41ad-444d-8c0c-f9653218aedc"))
+		(pin "2" (uuid "d8c87d8b-f33c-41f5-94ae-b19583847ea6"))
+		(pin "3" (uuid "b6197840-301d-44c9-8905-3bf4f73f7e6c"))
+		(pin "4" (uuid "4570c024-732b-40b5-8fd1-8a0087408f64"))
+		(pin "5" (uuid "a681a862-abe7-4c66-84ad-bbfadd30ea3f"))
+		(pin "6" (uuid "3992290e-e272-4d37-9710-f721f4561e85"))
+		(pin "7" (uuid "177efba5-ed70-4dad-bfb2-11fa165b6836"))
+		(pin "8" (uuid "589048fd-a6ff-4e8d-8f44-ee0ec5cbd457"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "J_HARN")
         					(unit 1)
         				)
@@ -509,21 +509,21 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:TJA1050") (at 40 230 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "1a2d2aee-c567-449e-9da8-f830e7192aa3")
+        		(uuid "1c0e9646-9ccb-43e8-b069-6828439b5e69")
         		(property "Reference" "U5" (at 40 240.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "CAN0" (at 40 219.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 40 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 40 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 40 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "55e6fbea-7cf7-4fab-918b-bf8c1df55ece"))
-		(pin "2" (uuid "c7bdb365-dd98-415f-b6a1-a5cb47f04fb3"))
-		(pin "3" (uuid "54e35241-77de-48dc-aede-7192fa0002e2"))
-		(pin "4" (uuid "8d942868-b4df-4843-8687-24269f2a51ba"))
-		(pin "5" (uuid "1f65a9eb-173b-48a7-a233-ca002351ab7b"))
-		(pin "6" (uuid "89ee6cbf-910b-43a3-96b0-e753e3f6ff09"))
+        		(pin "1" (uuid "a894f78f-c18a-49ea-b6e8-f8aa1fdc6086"))
+		(pin "2" (uuid "c77a46a7-3cf8-4df0-8844-6b7feb735fae"))
+		(pin "3" (uuid "ce6c97c5-4059-4246-92b7-b8ce82b9c1f6"))
+		(pin "4" (uuid "1b08a051-e48b-4c35-9752-82f7e3c06839"))
+		(pin "5" (uuid "e3e328b0-daa8-4db5-abc8-fe12a617d1a3"))
+		(pin "6" (uuid "bc49669b-46f0-415e-9f99-a6a0f56af735"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U5")
         					(unit 1)
         				)
@@ -531,21 +531,21 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:TJA1050") (at 110 230 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "c34f27d1-3db8-4e1d-9c82-81850343214a")
+        		(uuid "dd36bca2-3397-4f8e-a665-80541aabeb2c")
         		(property "Reference" "U6" (at 110 240.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "CAN1" (at 110 219.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 110 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 110 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 110 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "57f5ed13-0cc9-49c4-9e23-a328b7f9044c"))
-		(pin "2" (uuid "a9f83230-42f3-4092-829e-36f0c8c0ff88"))
-		(pin "3" (uuid "14a9de7f-df58-446c-9213-80a939875bb5"))
-		(pin "4" (uuid "583b9156-a9e9-4299-9385-256dd9f96892"))
-		(pin "5" (uuid "f2a0e5fe-6492-4137-93ab-07066117886f"))
-		(pin "6" (uuid "23b2b720-66c8-4555-849f-a3f105866b03"))
+        		(pin "1" (uuid "0161c2b8-20eb-458e-be20-c0849caed26d"))
+		(pin "2" (uuid "f3255a11-2dcc-4848-a663-b1a6b16020c1"))
+		(pin "3" (uuid "b1b4f185-e600-4d87-9ca8-69e8bb1ab265"))
+		(pin "4" (uuid "41e404d3-af3d-47a8-986b-9f84cefae091"))
+		(pin "5" (uuid "9fb81501-5f84-46ea-bab8-c3a5e8313a35"))
+		(pin "6" (uuid "d412bcbe-63b7-4534-bc90-3f37b6da42c7"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U6")
         					(unit 1)
         				)
@@ -553,21 +553,21 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:TJA1050") (at 180 230 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "b87be9c1-3338-4119-b727-c1cc37661973")
+        		(uuid "73540a8f-ab17-43c4-8cc5-558702f43675")
         		(property "Reference" "U7" (at 180 240.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "CAN2" (at 180 219.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 180 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 180 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 180 230 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "2d43be1c-2625-47bb-99a3-bf528e0784ca"))
-		(pin "2" (uuid "7c705bb5-81fc-4271-8fb4-1d09f2f3cc9b"))
-		(pin "3" (uuid "38277d7e-7c40-48db-8d49-48e9cde62fbb"))
-		(pin "4" (uuid "b036b8fd-b47c-4cc6-bb13-852a7d0b4d71"))
-		(pin "5" (uuid "e0bbf7ca-82a4-4bbb-9ff1-47f74358ccda"))
-		(pin "6" (uuid "7c9e3a6b-b267-4ce6-9c6f-67af43676181"))
+        		(pin "1" (uuid "85041c9c-e8a0-4140-87cc-ee50f5851ba6"))
+		(pin "2" (uuid "91bb338e-eca6-42cf-a381-9d455f3a8402"))
+		(pin "3" (uuid "4cf25ebb-3d7d-4182-b29f-80451b62e4b1"))
+		(pin "4" (uuid "76c4c801-d385-4ee2-900c-343c49892249"))
+		(pin "5" (uuid "baa48810-378a-40e9-869b-27c7013ba33b"))
+		(pin "6" (uuid "98c0e2d9-2e04-4c4d-86e0-45cd386a318f"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U7")
         					(unit 1)
         				)
@@ -575,18 +575,18 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:CAN_Hdr") (at 40 290 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "a139fe43-d9c3-46de-af83-9e11333cd847")
+        		(uuid "4fa89d9d-d537-460f-816c-8d9a4f7d5f20")
         		(property "Reference" "J_CAN0" (at 40 300.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "CAN0" (at 40 279.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 40 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 40 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 40 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "6a569449-0079-4a71-ade2-b260e130687d"))
-		(pin "2" (uuid "d7e60f79-8547-4736-86a5-0d726bef89fd"))
-		(pin "3" (uuid "bd4e5da7-8dbf-4f69-85aa-0d01a33d8c77"))
+        		(pin "1" (uuid "0ec5aba2-c19a-47c8-9336-7437f76e89e7"))
+		(pin "2" (uuid "4b1d72ea-a198-4389-8464-8e0708200b3a"))
+		(pin "3" (uuid "a8b10305-27bb-4b50-a7cf-97fa5a986df0"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "J_CAN0")
         					(unit 1)
         				)
@@ -594,18 +594,18 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:CAN_Hdr") (at 110 290 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "adc5a0f8-19bd-42d3-b497-fb3bac8c5135")
+        		(uuid "d2557a1d-997c-41c5-bae3-7699390cb0b4")
         		(property "Reference" "J_CAN1" (at 110 300.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "CAN1" (at 110 279.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 110 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 110 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 110 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "7b5e9ec1-e27c-454e-a9fd-691993760d7e"))
-		(pin "2" (uuid "e4b90cea-b481-4b18-850c-5cbd32473413"))
-		(pin "3" (uuid "9ec5d258-6e19-4cae-9317-5ead9e5c3f01"))
+        		(pin "1" (uuid "ad0eeb20-8330-4504-937e-d6fb613c30ba"))
+		(pin "2" (uuid "e3c977c4-72fb-447c-aac7-cfc98cc7095d"))
+		(pin "3" (uuid "787c880a-b357-45ae-8a8a-057594d32d95"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "J_CAN1")
         					(unit 1)
         				)
@@ -613,18 +613,18 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:CAN_Hdr") (at 180 290 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "e277518b-ff25-42e6-9bba-076ff798a0fd")
+        		(uuid "8693a085-99c0-4216-a440-0ee9e83e6b79")
         		(property "Reference" "J_CAN2" (at 180 300.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "CAN2" (at 180 279.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 180 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 180 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 180 290 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "1971f95c-4186-4d1a-8cdf-1d3e6d9d8b43"))
-		(pin "2" (uuid "bd2fb180-f3bd-4614-9712-a856bcb6c85a"))
-		(pin "3" (uuid "81e43efa-6aeb-4e6d-a6d2-b9391b1b0842"))
+        		(pin "1" (uuid "b6f73058-5dcb-4737-ad39-740cb1e315fc"))
+		(pin "2" (uuid "5b4e6b23-73a0-4f86-bb1a-c35fc337156b"))
+		(pin "3" (uuid "e305d77b-d64c-40fe-8777-360f76eeb703"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "J_CAN2")
         					(unit 1)
         				)
@@ -632,19 +632,19 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:OPTO") (at 250 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "39ac6e62-0686-4110-b0c3-58e70751f00e")
+        		(uuid "f157b63a-9769-44f1-8e56-4de7f66c0f3f")
         		(property "Reference" "U8" (at 250 90.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "IGN" (at 250 69.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 250 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 250 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 250 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "decd6792-45c9-4e0b-8c8e-da610561702e"))
-		(pin "2" (uuid "7c0d8fb1-ae7e-4159-a513-cf761d416324"))
-		(pin "3" (uuid "a89bf806-bae3-4d9f-9bb3-127c42e9776c"))
-		(pin "4" (uuid "f74da476-4df5-4639-be41-10279ee5a50f"))
+        		(pin "1" (uuid "9739a5c8-9a68-4d91-8c10-dcee774b8387"))
+		(pin "2" (uuid "20bf723b-032d-44a0-b770-44ab34432a60"))
+		(pin "3" (uuid "1d923299-0416-4f3a-ab9f-fd2f50ec9605"))
+		(pin "4" (uuid "9b104a81-f465-499e-976c-509cbb070fad"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U8")
         					(unit 1)
         				)
@@ -652,19 +652,19 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:OPTO") (at 250 140 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "2431b27e-7a4e-44ad-b4e2-730826414c49")
+        		(uuid "a20f292e-b2ff-48a4-8415-ea9fb91c7e03")
         		(property "Reference" "U9" (at 250 150.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "DI0" (at 250 129.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 250 140 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 250 140 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 250 140 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "958e04cd-b9b2-41a9-b2e7-b4c336756711"))
-		(pin "2" (uuid "cfaea189-bc7b-4aa4-a9d5-2d950363e29d"))
-		(pin "3" (uuid "c9169f8a-5211-472a-83ca-22c68fc6fdbc"))
-		(pin "4" (uuid "8be70b85-9b70-4727-97db-db38e6197fc8"))
+        		(pin "1" (uuid "669f64d6-052a-47f3-8d26-a136c30546f4"))
+		(pin "2" (uuid "b1686cb8-8e59-42f4-b720-18a3ffc7f1c2"))
+		(pin "3" (uuid "c3f2fdee-6f48-40fd-a6e7-952122d0b1f9"))
+		(pin "4" (uuid "2a3bda7c-1d1a-446e-be5d-c4874f6b014f"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U9")
         					(unit 1)
         				)
@@ -672,19 +672,19 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:OPTO") (at 250 200 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "1890d203-cea7-4c6a-8320-d444dfe721f9")
+        		(uuid "2d9368ef-b640-4389-b054-952f506c805e")
         		(property "Reference" "U10" (at 250 210.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "DI1" (at 250 189.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 250 200 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 250 200 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 250 200 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "78b519fb-bcd7-45ee-bea6-7fcb3de2b192"))
-		(pin "2" (uuid "b4808ddc-0efc-4e89-9c76-94586e260ce1"))
-		(pin "3" (uuid "f9b9677c-92fa-43a2-97b6-4a3581cf3b00"))
-		(pin "4" (uuid "1b600986-ca2c-4bcb-b0f9-ab4e73735711"))
+        		(pin "1" (uuid "a4e1c5d8-693b-45a2-888a-7c37a86c4d5a"))
+		(pin "2" (uuid "13bf1706-5025-415f-b7a5-6ea5380310fe"))
+		(pin "3" (uuid "d2ac132e-237d-4a21-a556-1d8895b03ea3"))
+		(pin "4" (uuid "0fdafb87-d4fa-4ff1-8188-dfbb6f3b80d8"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "U10")
         					(unit 1)
         				)
@@ -692,18 +692,18 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:PFET") (at 250 260 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "3172fda6-a1da-44ba-bcda-3c65694c418b")
+        		(uuid "e2af1df9-86e7-4672-b2d5-c87de668767c")
         		(property "Reference" "Q1" (at 250 270.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "Modem VIN cut" (at 250 249.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 250 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 250 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 250 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "44d9cf23-97cb-4ce3-97cf-97bdf049bfd2"))
-		(pin "2" (uuid "fd27d10f-6a39-4210-9a1e-d3a55797a149"))
-		(pin "3" (uuid "3ba2a6df-714d-454e-98e4-c61e5d84ea2c"))
+        		(pin "1" (uuid "174263ba-f2ac-4920-a39e-682aa18f20e1"))
+		(pin "2" (uuid "36f47d4b-c68d-4dfa-89b9-e2e983da682b"))
+		(pin "3" (uuid "ff900806-964b-48d3-971a-7bb7060323fe"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "Q1")
         					(unit 1)
         				)
@@ -711,18 +711,18 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:NMOS") (at 310 260 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "64922faf-48ac-4d2b-90c0-a4a80e01fb3d")
+        		(uuid "355e8f5c-07e4-497e-b408-2e991650b0e0")
         		(property "Reference" "Q2" (at 310 270.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "RLY0" (at 310 249.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 310 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 310 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 310 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "317ec6ee-51f0-49a3-afa2-b272120ff8a6"))
-		(pin "2" (uuid "dc13bbd6-d1bb-4b76-a469-fa8bedc2a3c8"))
-		(pin "3" (uuid "ebfb57a8-0c6f-4d33-8de0-9382bd049582"))
+        		(pin "1" (uuid "ba6c3747-bcc1-4ab2-b1ba-6753faa3a830"))
+		(pin "2" (uuid "de45b3ca-8311-49c0-b971-437b1364f009"))
+		(pin "3" (uuid "26d489fd-ae96-4cee-9bd3-68ca622c06f0"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "Q2")
         					(unit 1)
         				)
@@ -730,18 +730,18 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:NMOS") (at 360 260 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "d0b4caae-4056-4800-b2c7-86a82f78b853")
+        		(uuid "bb15b67b-0086-49eb-8fa7-a4987494f23a")
         		(property "Reference" "Q3" (at 360 270.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "RLY1" (at 360 249.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 360 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 360 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 360 260 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "8d15f394-0eaa-4f66-9e80-0d60640df826"))
-		(pin "2" (uuid "c5f9d494-788a-4f79-8adf-a6d535bc9d9e"))
-		(pin "3" (uuid "f7d94b3c-0ff6-4307-a118-f0e1d454a5c1"))
+        		(pin "1" (uuid "dee1c1fa-baca-45c4-9bfd-1ce1527067df"))
+		(pin "2" (uuid "9393b86a-bd9e-4a2d-9448-5aeed9739a2a"))
+		(pin "3" (uuid "a5585b9a-718c-4084-adeb-f9edc5748249"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "Q3")
         					(unit 1)
         				)
@@ -749,17 +749,17 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:R") (at 310 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "e208b7cd-36d8-4562-8d94-48436a32ca6d")
+        		(uuid "aea5dcdb-f382-466e-8e2d-742f72440437")
         		(property "Reference" "R1" (at 310 90.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "100k" (at 310 69.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 310 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 310 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 310 80 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "c7402b27-12b8-4b93-87f9-525f84f68e24"))
-		(pin "2" (uuid "8c19b3c7-af41-471c-ad95-6bad16686e1e"))
+        		(pin "1" (uuid "35a85ed4-6b9f-48a7-ae5e-cbec504fb396"))
+		(pin "2" (uuid "d4c47e9a-a54a-4bab-8321-dec404c4c93c"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "R1")
         					(unit 1)
         				)
@@ -767,17 +767,17 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:R") (at 310 120 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "805c40b7-5848-4a14-964b-0a59f4f81500")
+        		(uuid "5ad77c89-aeb3-4b54-bd69-53df68d21769")
         		(property "Reference" "R2" (at 310 130.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "22k" (at 310 109.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 310 120 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 310 120 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 310 120 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "b7347d06-36ea-4cca-be1e-2e7acee99ec4"))
-		(pin "2" (uuid "83c1689a-ed05-41ba-a2bc-3b47e234bc60"))
+        		(pin "1" (uuid "62e12fa5-bf5a-4ec8-9b9a-c83742c02fd3"))
+		(pin "2" (uuid "3b20341d-bc2d-4ecc-8b06-c41cef5f49f1"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "R2")
         					(unit 1)
         				)
@@ -785,19 +785,19 @@
         		)
         	)
         	(symbol (lib_id "companion_carrier:USB_Host") (at 310 180 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes)
-        		(uuid "eec0af8f-aadd-40f4-9900-9ad00aade574")
+        		(uuid "1a9d2ce3-3504-46da-9d86-0511f27dfa04")
         		(property "Reference" "J_USBH" (at 310 190.16 0) (effects (font (size 1.27 1.27))))
         		(property "Value" "USB host" (at 310 169.84 0) (effects (font (size 1.27 1.27))))
         		(property "Footprint" "" (at 310 180 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Datasheet" "" (at 310 180 0) (effects (font (size 1.27 1.27)) (hide yes)))
         		(property "Description" "" (at 310 180 0) (effects (font (size 1.27 1.27)) (hide yes)))
-        		(pin "1" (uuid "2b5c65c3-81a5-4c42-b1ce-2e9ed9af2578"))
-		(pin "2" (uuid "61573f3d-2a0b-4cab-bfd8-61ad33215000"))
-		(pin "3" (uuid "878c51ab-48e5-412a-ac2d-d52fc9b3ce8b"))
-		(pin "4" (uuid "cb635e79-e430-424e-af1d-e11fb9787d5e"))
+        		(pin "1" (uuid "b3fbf660-f8ab-42ba-a2b0-336f5e071f3f"))
+		(pin "2" (uuid "adc086eb-0b99-4bc6-8b89-4a795296301d"))
+		(pin "3" (uuid "22fdf865-4be2-4ae5-9931-a8875685024a"))
+		(pin "4" (uuid "6719d781-789b-4a3e-b871-f8658a674805"))
         		(instances
         			(project "esp32-p4-companion-carrier"
-        				(path "/5fea5660-5b9e-4927-9c7c-58bc6f92c3eb"
+        				(path "/aef6a6df-4f2d-4023-9e21-bc73e964dbce"
         					(reference "J_USBH")
         					(unit 1)
         				)
