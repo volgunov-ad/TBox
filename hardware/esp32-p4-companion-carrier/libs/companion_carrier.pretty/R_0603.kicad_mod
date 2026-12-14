@@ -1,0 +1,10 @@
+(footprint "R_0603"
+	(version 20240108)
+	(generator "companion_carrier")
+	(layer "F.Cu")
+	(attr smd)
+	(fp_text reference "R*" (at 0 -1.6) (layer "F.SilkS") (effects (font (size 0.7 0.7) (thickness 0.1))))
+	(fp_text value "R" (at 0 1.6) (layer "F.Fab") (effects (font (size 0.7 0.7) (thickness 0.1))))
+	(pad "1" smd roundrect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25))
+	(pad "2" smd roundrect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25))
+)

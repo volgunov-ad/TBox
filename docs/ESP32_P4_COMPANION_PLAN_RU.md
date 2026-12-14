@@ -149,8 +149,8 @@ SoftAP: C5 ESP-Hosted + NAPT с uplink модема; DNS/firewall — в фаз�
 |------|-----|
 | 1 | ESP32-P4-WIFI6-DB-M |
 | 3 | TJA1050/1051 + терм. 120 Ω |
-| 1 | UM980 + антенна |
-| 1 | Магнитометр (как в S3: RM3100 / IST8310 / …) |
+| 1 | **UM980** breakout (AE `1005009578760958` / sku `12000049520356660`) + SMA‑антенна; UART по жгуту 6P: 5V / RX3 / TX3 / RTK / EVT / GND |
+| 1 | Магнитометр на выносном I2C (как в S3: RM3100 / IST8310 / …); на carrier — разъём 3V3/GND/SDA/SCL (не SDA/SCL самого UM980) |
 | 1 | **Waveshare SIM7600G-H 4G Module** + LTE MAIN‑антенна (SMA или IPEX); запас — EG25‑G carrier |
 | 1 | Load switch / MOSFET на **VIN**/BAT (SIM7600) или VBAT (EG25) |
 | 1 | Level shift 3.3↔ модем I/O для PWK/PWRKEY/RESET при необходимости |
@@ -158,7 +158,7 @@ SoftAP: C5 ESP-Hosted + NAPT с uplink модема; DNS/firewall — в фаз�
 | 2 | Входы (оптрон/делители) |
 | 1 | Делитель АКБ → ADC |
 | 1 | Вход зажигания (оптрон) |
-| — | DC-DC 5 В и 3.8 В, предохранители |
+| — | DC-DC **NSD15-12S5** (12→5 В) + предохранители; несущая плата — [`hardware/esp32-p4-companion-carrier/`](../hardware/esp32-p4-companion-carrier/) |
 
 ### 3.3 Черновик пинов
 
@@ -258,6 +258,8 @@ Android: `CompanionTransport` UsbCdc \| TcpRndis; детект iface `192.168.22
 - [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md)  
 - [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md)  
 - [WIFI_SOFTAP_ESP32_ROUTER_RU.md](WIFI_SOFTAP_ESP32_ROUTER_RU.md)  
+- Несущая плата (KiCad r0.1): [`hardware/esp32-p4-companion-carrier/`](../hardware/esp32-p4-companion-carrier/) — README / BOM / sch+pcb  
+- UM980 AE: [item 1005009578760958](https://aliexpress.ru/item/1005009578760958.html) (sku `12000049520356660`)  
 - Waveshare: [ESP32-P4-WIFI6-DB](https://docs.waveshare.com/ESP32-P4-WIFI6-DB), [SIM7600G-H 4G Module](https://www.waveshare.com/product/iot-communication/long-range-wireless/4g-gsm-gprs/sim7600g-h-4g-module.htm), [wiki SIM7600X](https://www.waveshare.com/wiki/SIM7600X_4G_Module)  
 - Quectel EG25-G Hardware Design / AT (usbnet ECM, PWRKEY, VBAT) — запасной модем  
 - SIMCom SIM7600 Series AT / Hardware Design (PWK, USB RNDIS/NDIS)
