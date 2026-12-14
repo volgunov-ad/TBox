@@ -367,8 +367,8 @@
         {
           "objID": "a0865e24-0908-403c-952b-630fcda96fd3",
           "type": "LVGLLabelWidget",
-          "left": 12,
-          "top": 152,
+          "left": 380,
+          "top": 16,
           "width": 200,
           "height": 16,
           "customInputs": [],
