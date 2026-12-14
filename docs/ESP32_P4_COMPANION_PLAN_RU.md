@@ -1,10 +1,10 @@
 # План: компаньон на ESP32-P4-WIFI6-DB-M
 
-> Статус: **план** (2026-12-14). Реализация не начата.  
+> Статус: **план** (2026-12-14). Решения §7 зафиксированы. Реализация не начата.  
 > Плата: [Waveshare ESP32-P4-WIFI6-DB](https://docs.waveshare.com/ESP32-P4-WIFI6-DB) (вариант **DB-M** — с распаянными штырями).  
 > База сегодняшнего компаньона: [`firmware/esp32-companion/`](../firmware/esp32-companion/), [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md), [ESP32_COMPANION_WIRING_RU.md](ESP32_COMPANION_WIRING_RU.md).  
 > BLE-реле / телефоны: [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md), [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md).  
-> Климат-дисплей на P4 (другая плата 7B) — **не** этот документ; см. обсуждение HMI отдельно.
+> Климат-дисплей на P4 (другая плата 7B) — **не** этот документ.
 
 ## 1. Цель
 
@@ -12,18 +12,18 @@
 
 | Функция | Как |
 |---------|-----|
-| Интернет с 4G | Модем → NAT на P4 |
-| Интернет на ГУ | **USB RNDIS/ECM** (gadget) |
-| Интернет телефонам | **SoftAP** на C5 (ESP-Hosted) |
-| Протокол с ГУ | **TCP** по USB-сети (не CDC bulk) |
-| 3× CAN | 3× TWAI + 3× TJA105x |
-| GNSS | UART → UM980 (и автодетект как сейчас) |
+| Интернет с 4G | **Quectel EG25-G** (USB ECM → P4 Host) + управление питанием |
+| Интернет на ГУ | **USB RNDIS** gadget (`192.168.226.0/24`) |
+| Интернет телефонам | SoftAP на C5 (ESP-Hosted) |
+| Протокол с ГУ | **TCP** по USB-сети (не CDC) |
+| 3× CAN | 3× TWAI + 3× TJA105x (все в MVP) |
+| GNSS | UART → UM980 |
 | Компас | I2C |
 | Борт / зажигание | ADC (делитель) + цифровой вход |
-| GPIO / реле | как сейчас (лимиты по пинам) |
+| GPIO | **2 входа + 2 реле** (+ ignition отдельно) |
 | BLE | кнопки Shelly Blu, телефоны, BLE-реле |
 
-**Не цели MVP:** экран/MIPI на этой плате; CAN FD; замена TBox RNDIS; полный порт climate-display.
+**Не цели MVP:** экран/MIPI на этой плате; CAN FD; замена TBox RNDIS; climate-display.
 
 ## 2. Архитектура
 
@@ -32,7 +32,7 @@ flowchart TB
   subgraph HU["ГУ Jetour — USB Host"]
     APP["TBox Monitor"]
     TBOX["TBox RNDIS<br/>192.168.225.0/24"]
-    COMP_IF["Компаньон RNDIS/ECM<br/>192.168.226.0/24"]
+    COMP_IF["Компаньон RNDIS<br/>192.168.226.0/24"]
   end
 
   subgraph P4["ESP32-P4-WIFI6-DB-M"]
@@ -42,10 +42,11 @@ flowchart TB
     UART["UART UM980"]
     I2C["I2C mag"]
     ADC["ADC volt"]
-    DIN["GPIO ignition / inputs"]
-    REL["GPIO relays"]
-    HOST["USB Host → 4G"]
-    GADGET["USB HS gadget<br/>RNDIS/ECM"]
+    DIN["GPIO: ignition + in0/in1"]
+    REL["GPIO: relay0/relay1"]
+    MPWR["MODEM_PWR_EN + PWRKEY"]
+    HOST["USB Host → EG25-G"]
+    GADGET["USB HS gadget RNDIS"]
   end
 
   subgraph C5["ESP32-C5 via ESP-Hosted"]
@@ -53,7 +54,7 @@ flowchart TB
     BLE["BLE: Blu / phone / relay"]
   end
 
-  MODEM["4G modem"]
+  MODEM["Quectel EG25-G"]
   PHONES["Телефоны"]
   BUS1["CAN 1"]
   BUS2["CAN 2"]
@@ -65,6 +66,7 @@ flowchart TB
   GADGET --- NAT
   NAT --- HOST
   HOST --- MODEM
+  MPWR --- MODEM
   NAT --- AP
   AP --- PHONES
   TCP --- APP
@@ -76,170 +78,173 @@ flowchart TB
 
 ### 2.1 USB к ГУ
 
-- Только **сетевой гаджет** (RNDIS предпочтительно для Android 9/10 ГУ; ECM — запасной профиль).
+- Только **RNDIS** gadget (зафиксировано).
 - **CDC для протокола не использовать.**
-- Подсеть компаньона: **`192.168.226.0/24`**, гаджет = **`.1`**, ГУ получает DHCP **`.2+`** (не пересекаться с TBox `192.168.225.0/24`).
-- На одном USB Host ГУ: TBox + компаньон как **два** ethernet — проверить маршруты Adayo (default via companion; UDP TBox остаётся на 225.1).
+- Подсеть: **`192.168.226.0/24`**, гаджет **`.1`**, ГУ DHCP **`.2+`** (рядом с TBox `192.168.225.0/24`).
+- На одном USB Host: TBox + компаньон — два ethernet; default route через компаньон, UDP TBox на 225.1.
 
 ### 2.2 Протокол ГУ ↔ компаньон (TCP)
 
-Перенос контракта из JSON-over-CDC ([ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md)):
-
 | Было (S3) | Станет (P4) |
 |-----------|-------------|
-| USB CDC VID `0x303A`, строки JSON | TCP `192.168.226.1:8766` (порт **черновик**; не занимать 8765 External API / 8770 camd) |
-| Discovery по USB device | Discovery: up RNDIS iface → connect fixed IP (опц. mDNS `_tbox-companion._tcp`) |
-| OTA по CDC chunks | OTA по TCP (тот же framing / отдельный stream) |
-| Heartbeat по CDC | Heartbeat по TCP |
+| USB CDC VID `0x303A` | TCP `192.168.226.1:8766` (черновик; не 8765 / 8770) |
+| Discovery USB device | RNDIS up → connect fixed IP (опц. mDNS) |
+| OTA CDC | OTA TCP |
+| Heartbeat CDC | Heartbeat TCP |
 
-На ГУ: новый транспорт `CompanionTcpSession` рядом с текущим USB CDC; UI «Подключаться к компаньону» выбирает **P4/TCP**, старый S3/CDC остаётся на переходный период.
+На ГУ: `CompanionTransport` = `UsbCdc` \| `TcpRndis`; S3 CDC живёт параллельно на переходный период. Семантика кадров (`hello`, `gps`, `mag`, `bleBtn`, `can*`, `relay*`, `gpio`, …) та же.
 
-Фреймы (`hello`, `gps`, `mag`, `bleBtn`, `can*`, `relay*`, `gpio`, …) — **семантика та же**, чтобы минимизировать дифф автоматизаций и вкладки «Компаньон».
+### 2.3 4G (Quectel EG25-G) и SoftAP
 
-### 2.3 4G и SoftAP
+**Выбор модема:** [Quectel EG25-G](https://www.quectel.com/) (LTE Cat 4, global).
 
-1. Модем: USB Host на втором OTG P4 **или** UART PPP/AT (предпочтение по наличию модуля).
-2. Uplink → lwIP; NAPT на SoftAP (телефоны) и default route в USB-сеть ГУ.
-3. SoftAP на C5 через ESP-Hosted (есть примеры APSTA/NAPT для P4 host).
-4. Политика DNS/firewall — отдельный подпункт (блокировать утечки, опц. split: только ГУ / только телефоны).
+Почему для РФ:
+
+- LTE-FDD **B1/B3/B7/B8/B20** (+ TDD B38/B40/B41) — покрывает МТС / Билайн / Мегафон / Tele2.
+- USB 2.0 HS; режим **`AT+QCFG="usbnet",1`** → **ECM** к P4 Host (удобный uplink для lwIP).
+- Управление питанием из коробки: **PWRKEY**, **RESET_N**, плюс полный срез **VBAT**.
+
+**Уровни выключения (экономия):**
+
+| Уровень | Как | Ток |
+|---------|-----|-----|
+| Soft sleep | `AT+CFUN=0` / airplane | модем жив, RF почти off |
+| Soft power-off | `AT+QPOWD` или PWRKEY hold | модем off, VBAT ещё есть (утечки) |
+| **Hard off** | GPIO **MODEM_PWR_EN** → load switch / P-MOSFET на **VBAT_BB+VBAT_RF** (3.8 V) | ≈ 0 с модема |
+
+Компаньон: команда с ГУ `modemPower on|off|sleep` → сначала soft, при `off` — hard cut. Перед hard off — корректный QPOWD, если USB ещё жив.
+
+**Обвязка:** готовая плата mini-PCIe / M.2 EG25-G (WAVESHARE / сторонний carrier) + антенна main (+ diversity по желанию). Питание VBAT **отдельный DC-DC 3.8–4.0 В ≥ 2 A peak**, не с 5 В ГУ. USB модема → Host OTG P4; AT на том же USB (составной гаджет Quectel).
+
+Запасной вариант той же семьи: **EC25-E** (Eurasia), если EG25-G недоступен; схема питания та же.
+
+SoftAP: C5 ESP-Hosted + NAPT с uplink модема; DNS/firewall — в фазе 4.
 
 ### 2.4 BLE / реле / телефоны
 
-Логика как в текущем компаньоне и [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md), но стек BLE — **на C5 через Hosted**, не NimBLE на том же ядре, что S3. Этап «BLE port» — отдельный риск (скан BTHome, phone GATT `0x7B0E`, relay client).
+Как сейчас ([ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md), phone BLE), стек на **C5 Hosted**. На плате компаньона: **2 реле + 2 дискретных входа** (+ отдельный ignition).
 
 ## 3. Железо
 
 ### 3.1 Плата
 
-- **ESP32-P4-WIFI6-DB-M** (без MIPI-экрана в роли компаньона).
-- Питание: **отдельный DC-DC 5 В** (модем + 3× TJA + UM980); USB ГУ — только данные/гаджет, не единственный источник.
-- Прошивка платы: Type-C UART (CH343); работа с ГУ — **OTG HS** (разъём/4PIN USB на плате — зафиксировать в wiring, какой порт = gadget).
+- **ESP32-P4-WIFI6-DB-M** без MIPI-экрана.
+- Питание блока: DC-DC **12 В→5 В** (логика/USB) + **5 В→3.8 В** (EG25 VBAT) + 3.3 В для UM980/логики.
+- Прошивка: Type-C UART; к ГУ — **USB HS gadget** (какой разъём — в wiring).
 
-### 3.2 Навесное
+### 3.2 BOM (MVP)
 
-| Узел | Примечание |
-|------|------------|
-| 3× TJA1050/1051 | CANH/CANL + 120 Ω по месту; TX/RX 3.3 V к TWAI |
-| UM980 | 3.3 V, UART, антенна |
-| Магнитометр | I2C, кабель 20–50 см |
-| Делитель АКБ/шины | в ADC ≤ 3.3 V |
-| Зажигание | оптрон / делитель → GPIO |
-| 4G | USB-модем или UART-модуль; внешняя антенна |
-| Реле / входы | как сейчас по числу свободных GPIO |
+| Поз. | Что |
+|------|-----|
+| 1 | ESP32-P4-WIFI6-DB-M |
+| 3 | TJA1050/1051 + терм. 120 Ω |
+| 1 | UM980 + антенна |
+| 1 | Магнитометр (как в S3: RM3100 / IST8310 / …) |
+| 1 | Quectel **EG25-G** на carrier + LTE-антенна |
+| 1 | Load switch / MOSFET на VBAT модема |
+| 1 | Level shift 3.3↔1.8 для PWRKEY/RESET при необходимости |
+| 2 | Реле/SSR + драйвер |
+| 2 | Входы (оптрон/делители) |
+| 1 | Делитель АКБ → ADC |
+| 1 | Вход зажигания (оптрон) |
+| — | DC-DC 5 В и 3.8 В, предохранители |
 
-### 3.3 Черновик пинов (уточнить по схеме DB + не занятым C5/TF/audio)
+### 3.3 Черновик пинов
 
-Занято платой (не трогать): **C5 SDIO GPIO14–19, RESET 54**; UART0 37/38 (debug); опц. TF 39–45; опц. audio 9–13, 53.
+Занято платой: **C5 SDIO 14–19, RESET 54**; UART0 37/38; TF/audio по возможности выкл.
 
-| Функция | Кандидаты (черновик) |
-|---------|----------------------|
+| Функция | Кандидат |
+|---------|----------|
 | TWAI0 TX/RX | GPIO2 / 3 |
 | TWAI1 TX/RX | GPIO4 / 5 |
 | TWAI2 TX/RX | GPIO20 / 21 |
-| UM980 UART | GPIO22 / 23 |
-| I2C SDA/SCL (mag) | GPIO7 / 8 (общая шина платы) |
-| ADC напряжение | GPIO49 или 50 (ADC2; 16–19 заняты Wi‑Fi) |
-| Ignition in | GPIO28 |
-| Relay 0/1 | GPIO29 / 30 |
-| Extra inputs | GPIO31–33 |
-| USB gadget | штатный HS OTG → ГУ |
-| USB host modem | второй OTG / 4PIN header |
+| UM980 UART TX/RX | GPIO22 / 23 |
+| I2C SDA/SCL (mag) | GPIO7 / 8 |
+| ADC борт | GPIO49 (ADC2) |
+| Ignition | GPIO28 |
+| Input 0 / 1 | GPIO31 / 32 |
+| Relay 0 / 1 | GPIO29 / 30 |
+| MODEM_PWR_EN | GPIO33 (hard VBAT) |
+| MODEM_PWRKEY | GPIO46 (через согласователь уровня) |
+| USB gadget → ГУ | HS OTG |
+| USB host → EG25 | второй OTG / 4PIN |
 
-Финальную таблицу вынести в `ESP32_P4_COMPANION_WIRING_RU.md` после первого стенда.
+Финальная таблица — в `ESP32_P4_COMPANION_WIRING_RU.md` после стенда.
 
-**Ограничения чипа:** TWAI = CAN 2.0 (не FD). Три контроллера — потолок без MCP2515/внешних SPI-CAN.
+**Ограничения:** TWAI = CAN 2.0; ровно 3 контроллера.
 
 ## 4. Софт: модули
 
-Новый (или ветка) проект: `firmware/esp32-p4-companion/` (имя черновое), target `esp32p4`, IDF ≥ версии BSP Waveshare DB.
+Проект (черновое имя): `firmware/esp32-p4-companion/`, target `esp32p4`.
 
 | Модуль | Содержание |
 |--------|------------|
-| `board_bsp` | Пины DB-M, питание TF/audio off |
-| `usb_gadget_net` | TinyUSB RNDIS (или ECM), DHCP server |
-| `usb_host_modem` | CDC-ECM/MBIM/AT — по выбранному модему |
-| `net_nat` | Forward + NAPT SoftAP ↔ modem ↔ USB net |
-| `wifi_hosted` | SoftAP credentials, канал |
-| `companion_tcp` | JSON framing = текущий CDC протокол |
-| `gnss_uart` | Порт с S3 |
-| `mag_i2c` | Порт с S3 |
-| `twai_triple` | 3 инстанса, фильтры, light stream |
-| `gpio_io` | inputs / relays / ignition / adc |
-| `ble_hosted` | port Blu / phone / relay |
-| `ota_tcp` | образ app |
+| `board_bsp` | Пины DB-M |
+| `usb_gadget_rndis` | TinyUSB RNDIS + DHCP |
+| `usb_host_eg25` | ECM uplink + AT port |
+| `modem_power` | sleep / QPOWD / PWRKEY / VBAT cut |
+| `net_nat` | SoftAP ↔ modem ↔ USB RNDIS |
+| `wifi_hosted` | SoftAP |
+| `companion_tcp` | JSON = текущий CDC-протокол |
+| `gnss_uart` / `mag_i2c` / `twai_triple` / `gpio_io` | порт с S3 |
+| `ble_hosted` | Blu / phone / relay |
+| `ota_tcp` | OTA |
 
-На Android (`:app`):
-
-1. `CompanionTransport` interface: `UsbCdc` | `TcpRndis`.
-2. Детект RNDIS iface компаньона (subnet / USB vid-pid гаджета).
-3. OTA / can console / BLE UI без смены семантики кадров.
-4. Документация вкладки «Компаньон»: два поколения железа.
+Android: `CompanionTransport` UsbCdc \| TcpRndis; детект iface `192.168.226.*`.
 
 ## 5. Этапы
 
-### Фаза 0 — Решение и BOM
-- Зафиксировать модем (модель, USB vs UART).
-- Заказать DB-M + 3× TJA + UM980 + mag + модем + DC-DC.
-- Проверить на ГУ: два ethernet (TBox + тестовый RNDIS), default route.
+### Фаза 0 — BOM
+- Заказать по §3.2; на ГУ проверить два RNDIS (TBox + тестовый гаджет).
 
-### Фаза 1 — Bring-up платы
-- IDF + BSP DB без экрана.
-- USB gadget RNDIS → ПК/ГУ, ping `192.168.226.1`.
-- SoftAP C5, телефон получает IP.
-- Один TWAI loopback / одна шина.
+### Фаза 1 — Bring-up
+- RNDIS gadget → ping `.1`; SoftAP; один TWAI.
 
 ### Фаза 2 — TCP протокол
-- Минимальный `hello`/`hb`/`gpio` по TCP.
-- Порт сессии в TBox Monitor (feature flag).
-- Параллельная поддержка S3 CDC.
+- `hello`/`hb`/`gpio` (2 in / 2 relay); Monitor feature flag.
 
-### Фаза 3 — GNSS / mag / IO / 3× CAN
-- Порт с S3; canlog / light; делитель и ignition в `hello`/telemetry.
+### Фаза 3 — GNSS / mag / 3× CAN / ADC / ignition
 
-### Фаза 4 — 4G + NAT
-- Uplink модема; интернет на ГУ по USB; SoftAP для телефонов.
-- Стабильность при reboot ГУ / unplug.
+### Фаза 4 — EG25-G + NAT + `modemPower`
+- Интернет на ГУ (RNDIS) и телефонах (SoftAP); hard off измерен током.
 
-### Фаза 5 — BLE экосистема
-- Shelly Blu → phone link → BLE-реле (в этом порядке).
-- Регрессия автоматизаций на ГУ.
+### Фаза 5 — BLE Blu → phone → relay
 
-### Фаза 6 — Полировка
-- OTA TCP, wiring-док, BOM, инструкция прошивки, pack `прошивка/` при необходимости.
-- Решение по EOL S3-компаньона (оставить read-only / оба поколения).
+### Фаза 6 — OTA, wiring-док, инструкция; политика EOL S3
 
 ## 6. Риски
 
 | Риск | Митигация |
 |------|-----------|
-| Два RNDIS на ГУ ломают маршруты / TBox UDP | Разная subnet; тест A9/A10; опц. policy «интернет только с компаньона» |
-| BLE через Hosted не тянет BTHome scan + phone GATT | Прототип фазы 5 рано; запас — второй ESP только BLE (уже есть relay) |
-| USB Host модем + gadget одновременно | Два OTG на P4; иначе модем UART |
-| Плотность 3×CAN + TCP + NAT | Фильтры TWAI; backpressure; не ACCEPT_ALL на все шины в UI |
-| Питание | Не питать модем с 5 В ГУ |
-| Срок порта | Держать S3 компаньон рабочим до конца фазы 5 |
+| Два RNDIS на ГУ | subnet 226; тест A9/A10 |
+| BLE Hosted | ранний прототип фазы 5 |
+| Host+gadget USB | два OTG P4; иначе AT/data только UART у модема (хуже) |
+| Пиковые 2 A EG25 | отдельный 3.8 В DC-DC |
+| 3×CAN нагрузка | фильтры; не ACCEPT_ALL на все шины в UI |
 
-## 7. Открытые решения (нужен выбор до фазы 1–2)
+## 7. Зафиксированные решения
 
-1. **Модем:** конкретная модель и интерфейс (USB ECM / MBIM / UART).
-2. **Гаджет:** RNDIS first vs ECM (под Android 9 mbCAN / A10).
-3. **TCP порт** и нужен ли TLS на локальном USB (скорее нет для MVP).
-4. Число **реле/входов** на первом ревиз. платы разводки.
-5. Нужны ли **все 3 CAN** в MVP или 1–2 + задел под третий.
+1. **Модем:** Quectel **EG25-G**, USB ECM к P4; питание: soft AT + **hard VBAT cut** с GPIO. Запас — EC25-E.
+2. **Гаджет к ГУ:** **RNDIS**.
+3. **CAN:** **3 шины** в MVP (3× TJA).
+4. **IO:** **2 входа + 2 реле** (+ ignition + ADC борт отдельно).
+5. **TCP:** без TLS на USB-LAN в MVP; порт `8766` до уточнения.
 
 ## 8. Критерий «готово»
 
-- ГУ получает IPv4 по USB от компаньона и ходит в интернет через 4G.
-- Телефон в SoftAP выходит в интернет через тот же 4G.
-- Вкладка «Компаньон» по TCP: GNSS, mag, GPIO, CAN console, BLE кнопки/телефон/реле — без регрессии автоматизаций.
-- TBox UDP на `192.168.225.1` жив одновременно с компаньоном.
-- Документы wiring + BOM + инструкция прошивки в `docs/` / `firmware/…`.
+- ГУ: IPv4 по RNDIS и интернет через EG25-G.
+- Телефон: SoftAP → тот же 4G.
+- `modemPower off` даёт измеримое падение тока (hard cut).
+- TCP-компаньон: GNSS, mag, 2 in / 2 relay, 3×CAN, BLE — без регрессии автоматизаций.
+- TBox UDP `192.168.225.1` жив рядом.
+- Wiring + BOM + инструкция в репо.
 
 ## 9. Связанные документы
 
-- [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md) — текущий S3 протокол  
-- [ESP32_COMPANION_WIRING_RU.md](ESP32_COMPANION_WIRING_RU.md) — S3 схемы  
-- [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md) — BLE-реле  
-- [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md) — телефонный канал  
-- [WIFI_SOFTAP_ESP32_ROUTER_RU.md](WIFI_SOFTAP_ESP32_ROUTER_RU.md) — SoftAP/роутер исследования на ГУ  
-- Waveshare: [ESP32-P4-WIFI6-DB](https://docs.waveshare.com/ESP32-P4-WIFI6-DB)
+- [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md)  
+- [ESP32_COMPANION_WIRING_RU.md](ESP32_COMPANION_WIRING_RU.md)  
+- [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md)  
+- [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md)  
+- [WIFI_SOFTAP_ESP32_ROUTER_RU.md](WIFI_SOFTAP_ESP32_ROUTER_RU.md)  
+- Waveshare: [ESP32-P4-WIFI6-DB](https://docs.waveshare.com/ESP32-P4-WIFI6-DB)  
+- Quectel EG25-G Hardware Design / AT (usbnet ECM, PWRKEY, VBAT)
