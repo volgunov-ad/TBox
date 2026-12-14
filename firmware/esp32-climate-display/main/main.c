@@ -25,11 +25,17 @@ static TaskHandle_t s_boot_done = NULL;
 static esp_lcd_panel_handle_t s_panel = NULL;
 static lv_display_t *s_disp = NULL;
 static lv_display_flush_cb_t s_panel_flush;
+/* ui_task may run during dark CAN settle — skip refresh until BL path finishes. */
+static volatile bool s_ui_live = false;
 
 /* app_main's stack is 3584 bytes. A direct-mode refresh does not fit there, and
  * a stack-canary panic reboots before esp_lcd_panel_init, so the RGB clock
  * never starts. Draw on this stack instead, then start the stream once. */
 #define BOOT_DRAW_STACK_BYTES 16384
+
+/* After RGB warm: quiet CAN burst with BL off, then one dark refresh. */
+#define BOOT_CAN_BURST_MS 1500
+#define BOOT_CAN_DARK_SETTLE_MS 200
 
 static void boot_draw_task(void *arg);
 
@@ -83,6 +89,9 @@ static void ui_task(void *arg)
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
         while (ulTaskNotifyTake(pdTRUE, 0) > 0) {
         }
+        if (!s_ui_live) {
+            continue;
+        }
         TickType_t now = xTaskGetTickCount();
         if (last != 0 && (TickType_t)(now - last) < pdMS_TO_TICKS(250)) {
             vTaskDelay(pdMS_TO_TICKS(250) - (now - last));
@@ -105,6 +114,21 @@ static void can_proc_task(void *arg)
     }
 }
 
+static void dark_refresh_then_backlight(void)
+{
+    /* One tear-avoid flush still with BL off, then quiet bounce, then light. */
+    lvgl_port_lock(0);
+    refresh_ui();
+    lv_obj_t *scr = lv_screen_active();
+    if (scr != NULL) {
+        lv_obj_invalidate(scr);
+    }
+    lv_refr_now(s_disp);
+    lvgl_port_unlock();
+    vTaskDelay(pdMS_TO_TICKS(BOOT_CAN_DARK_SETTLE_MS));
+    ESP_ERROR_CHECK(board_bsp_set_backlight(true));
+}
+
 void app_main(void)
 {
     climate_model_init();
@@ -115,8 +139,8 @@ void app_main(void)
 
     bool can_mode = CONFIG_CLIMATE_CAN_MODE;
     /* Switch EXIO5 to CAN pins early, but do NOT start TWAI yet — RX task +
-     * bus traffic during RGB warm/settle races bounce DMA (field: OK without
-     * CAN, blink/shift with CAN). TWAI starts after backlight is on. */
+     * bus traffic during RGB warm/settle races bounce DMA. TWAI starts after
+     * the RGB stream is up, still with backlight off. */
     ESP_ERROR_CHECK(board_bsp_mux_set_can(can_mode));
 
     const lvgl_port_cfg_t lvgl_cfg = ESP_LVGL_PORT_INIT_CONFIG();
@@ -195,19 +219,29 @@ void app_main(void)
     }
     climate_model_set_change_cb(on_model_changed);
 
-    /* Unlike 0.2.6 (TWAI mid-settle + heavy redraw → stuck shift / dead touch),
-     * start the bus only after FBs are warm, stream settled, and BL is on.
-     * 0.2.15 still ghosted when the first CAN RX + LVGL wake hit ~1 s later —
-     * give bounce more quiet time, then mute climate UI wakes for the burst. */
+    /* 0.2.21: first CAN burst + coalesced UI refresh stay in the dark.
+     * Turning BL on before TWAI (0.2.14–0.2.20) still showed bounce underruns
+     * when the first climate wake / poll hit a dense car bus. */
     if (can_mode) {
-        vTaskDelay(pdMS_TO_TICKS(800));
-        can_map_hold_ui_wakes(1500);
-        can_link_hold_online(1500);
+        /* Hold longer than the dark burst so no climate→UI wake races BL. */
+        can_map_hold_ui_wakes(BOOT_CAN_BURST_MS + 2000);
+        can_link_hold_online(BOOT_CAN_BURST_MS + 500);
         ESP_ERROR_CHECK(can_link_start());
         ESP_ERROR_CHECK(can_log_init());
         if (xTaskCreate(can_proc_task, "canproc", 4096, NULL, 3, NULL) != pdPASS) {
             ESP_LOGE(TAG, "canproc task create failed");
         }
+        vTaskDelay(pdMS_TO_TICKS(BOOT_CAN_BURST_MS));
+        /* Model has the first burst; paint once in the dark before BL. */
+        dark_refresh_then_backlight();
+        can_map_hold_ui_wakes(0);
+    } else {
+        dark_refresh_then_backlight();
+    }
+
+    s_ui_live = true;
+    if (s_ui_task_handle != NULL) {
+        xTaskNotifyGive(s_ui_task_handle);
     }
 
     companion_link_start(can_mode, CONFIG_CLIMATE_CAN_BAUD);
@@ -215,10 +249,9 @@ void app_main(void)
 
 static void start_stream_on_finished_frames(void)
 {
-    /* Backlight is forced off in board_bsp_init. Offline warm + mirror fills
-     * both RGB FBs before scanout. One live flush stays in the dark so any
-     * bounce underrun/recovery finishes before EXIO2 turns on (0.2.12 video:
-     * blank blue early, then UI blink/shift at first light). */
+    /* Backlight stays off here. Offline warm + mirror fills both RGB FBs
+     * before scanout; one live flush in the dark lets bounce EOF recover.
+     * BL turns on later — after the first CAN burst (if any) is painted. */
     climate_view_warm_screens(s_disp);
     ESP_ERROR_CHECK(board_bsp_mirror_framebuffers(s_panel));
     ESP_ERROR_CHECK(board_bsp_panel_start(s_panel));
@@ -235,9 +268,7 @@ static void start_stream_on_finished_frames(void)
     }
     lv_refr_now(s_disp);
     lvgl_port_unlock();
-    /* Let EOF recovery from that flush settle before the panel is visible. */
     vTaskDelay(pdMS_TO_TICKS(200));
-    ESP_ERROR_CHECK(board_bsp_set_backlight(true));
     lvgl_port_lock(0);
 }
 

@@ -16,11 +16,13 @@
   Код и константы остаются во flash, не в PSRAM.
   Развёртка стартует после того, как «Климат» и «Машина» уже нарисованы в оба кадра: иначе первый показ климата пишется в буфер, который DMA уже читает, и помехи держатся, пока не открыть второй экран.
   Оба кадра перед стартом заливаются чёрным; warm-draw без swap красит только fb0,
-  поэтому fb0 зеркалится в fb1. Подсветка (EXIO2) гасится в `board_bsp_init`
-  **до** `panel_init` (0.2.14; dance без EXIO2). Включается после settle +
-  flush в темноте + 200 ms.   TWAI стартует только после этого (+800 ms; 0.2.16) — с шиной CAN ранний
-  RX + LVGL wake на первом `CAN приём` давали ghosting (0.2.15). Первые 1.5 с
-  climate→UI без wake; `canrx` ниже LVGL. Runtime LVGL flush — `esp_lvgl_port`
+  поэтому fb0 зеркалится в fb1.   Подсветка (EXIO2) гасится в `board_bsp_init`
+  **до** `panel_init` (0.2.14; dance без EXIO2). RGB warm + flush в темноте;
+  TWAI стартует ещё при BL off, ~1.5 с тихий burst в модель, один coalesced
+  refresh в темноте, settle 200 ms, затем BL on (0.2.21). Раньше BL до TWAI
+  (0.2.14–0.2.20) оставлял видимыми bounce-underrun на плотной машине.
+  `ui_task` не рисует до BL; climate→UI wake только при дельте климат-полей;
+  `canrx` ниже LVGL. Runtime LVGL flush — `esp_lvgl_port`
   без `esp_cache_msync`
   (bounce копирует FB через DCache; C2M на каждый redraw давал сдвиг). Tear-avoid
   ждёт `on_bounce_frame_finish` (`bb_mode`). Bounce 30 строк. `RESTART_IN_VSYNC`
