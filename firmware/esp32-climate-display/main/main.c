@@ -15,6 +15,7 @@
 #include "can_log.h"
 #include "can_map.h"
 #include "climate_model.h"
+#include "climate_settings.h"
 #include "climate_view.h"
 #include "companion_link.h"
 
@@ -131,6 +132,7 @@ static void dark_refresh_then_backlight(void)
 
 void app_main(void)
 {
+    climate_settings_init();
     climate_model_init();
 
     esp_lcd_panel_handle_t panel = NULL;

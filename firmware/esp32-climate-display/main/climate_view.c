@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "can_map.h"
+#include "climate_settings.h"
 #include "companion_link.h"
 #include "ui/actions.h"
 #include "ui/fonts.h"
@@ -87,10 +88,20 @@ static lv_obj_t *s_fan_buttons[CLIMATE_FAN_MAX + 1];
 static lv_obj_t *s_auto_button = NULL;
 static lv_obj_t *s_ac_button = NULL;
 static lv_obj_t *s_sync_button = NULL;
+static lv_obj_t *s_front_button = NULL;
 static lv_obj_t *s_recirc_button = NULL;
 static lv_obj_t *s_rear_button = NULL;
+static lv_obj_t *s_ws_button = NULL;
+static lv_obj_t *s_seat_fl = NULL;
+static lv_obj_t *s_seat_fr = NULL;
+static lv_obj_t *s_seat_rl = NULL;
+static lv_obj_t *s_seat_rr = NULL;
+static lv_obj_t *s_lbl_passenger = NULL;
 static lv_obj_t *s_can_log_button = NULL;
 static lv_obj_t *s_can_log_status = NULL;
+static lv_obj_t *s_hvac_ordinary = NULL;
+static lv_obj_t *s_hvac_single = NULL;
+static lv_obj_t *s_hvac_dual = NULL;
 static lv_obj_t *s_car[CAR_COUNT];
 
 static void c10_text(char *buf, size_t n, int16_t c10, bool known)
@@ -215,6 +226,15 @@ static void push_control(ihu5_delta_field_t field)
 #endif
 }
 
+static void push_temp_left(void)
+{
+    if (climate_settings_uses_temp_knob()) {
+        push_control(IHU5_DELTA_TEMP_KNOB);
+    } else {
+        push_control(IHU5_DELTA_TEMP_LEFT);
+    }
+}
+
 void action_show_vehicle(lv_event_t *e)
 {
     (void)e;
@@ -227,23 +247,32 @@ void action_show_climate(lv_event_t *e)
     loadScreen(SCREEN_ID_CLIMATE);
 }
 
+void action_show_settings(lv_event_t *e)
+{
+    (void)e;
+    loadScreen(SCREEN_ID_SETTINGS);
+}
+
 void action_temp_left_minus(lv_event_t *e)
 {
     (void)e;
     climate_model_adjust_temp(true, -CLIMATE_TEMP_STEP_C10);
-    push_control(IHU5_DELTA_TEMP_LEFT);
+    push_temp_left();
 }
 
 void action_temp_left_plus(lv_event_t *e)
 {
     (void)e;
     climate_model_adjust_temp(true, CLIMATE_TEMP_STEP_C10);
-    push_control(IHU5_DELTA_TEMP_LEFT);
+    push_temp_left();
 }
 
 void action_temp_right_minus(lv_event_t *e)
 {
     (void)e;
+    if (!climate_settings_is_dual()) {
+        return;
+    }
     climate_model_adjust_temp(false, -CLIMATE_TEMP_STEP_C10);
     push_control(IHU5_DELTA_TEMP_RIGHT);
 }
@@ -251,6 +280,9 @@ void action_temp_right_minus(lv_event_t *e)
 void action_temp_right_plus(lv_event_t *e)
 {
     (void)e;
+    if (!climate_settings_is_dual()) {
+        return;
+    }
     climate_model_adjust_temp(false, CLIMATE_TEMP_STEP_C10);
     push_control(IHU5_DELTA_TEMP_RIGHT);
 }
@@ -270,6 +302,9 @@ void action_fan(lv_event_t *e)
 void action_auto(lv_event_t *e)
 {
     (void)e;
+    if (climate_settings_is_ordinary()) {
+        return;
+    }
     climate_model_toggle_fan_auto();
     push_control(IHU5_DELTA_FAN_AUTO);
 }
@@ -284,8 +319,18 @@ void action_ac(lv_event_t *e)
 void action_sync(lv_event_t *e)
 {
     (void)e;
+    if (!climate_settings_is_dual()) {
+        return;
+    }
     climate_model_toggle_sync();
     push_control(IHU5_DELTA_SYNC);
+}
+
+void action_front(lv_event_t *e)
+{
+    (void)e;
+    climate_model_toggle_climate_on();
+    push_control(IHU5_DELTA_FRONT_OFF);
 }
 
 void action_recirc(lv_event_t *e)
@@ -309,6 +354,57 @@ void action_rear(lv_event_t *e)
     push_control(IHU5_DELTA_REAR);
 }
 
+void action_ws_heat(lv_event_t *e)
+{
+    (void)e;
+    climate_model_toggle_ws_heat();
+#if defined(ESP_PLATFORM)
+    climate_state_t state;
+    climate_model_get(&state);
+    can_map_send_rbcm(RBCM_DELTA_WS_HEAT, &state);
+#endif
+}
+
+static void push_seat(uint8_t seat)
+{
+    climate_model_cycle_seat(seat);
+#if defined(ESP_PLATFORM)
+    climate_state_t state;
+    climate_model_get(&state);
+    if (seat <= 1) {
+        uint8_t level = seat == 0 ? state.seat_left : state.seat_right;
+        can_map_send_ihu15_seat(seat == 0, level);
+    } else {
+        can_map_send_rbcm(seat == 2 ? RBCM_DELTA_SEAT_REAR_L : RBCM_DELTA_SEAT_REAR_R,
+                          &state);
+    }
+#endif
+}
+
+void action_seat_fl(lv_event_t *e)
+{
+    (void)e;
+    push_seat(0);
+}
+
+void action_seat_fr(lv_event_t *e)
+{
+    (void)e;
+    push_seat(1);
+}
+
+void action_seat_rl(lv_event_t *e)
+{
+    (void)e;
+    push_seat(2);
+}
+
+void action_seat_rr(lv_event_t *e)
+{
+    (void)e;
+    push_seat(3);
+}
+
 void action_can_log_toggle(lv_event_t *e)
 {
     (void)e;
@@ -318,6 +414,30 @@ void action_can_log_toggle(lv_event_t *e)
 #else
     /* PC simulator: no TF slot. */
 #endif
+}
+
+static void apply_hvac_type(climate_hvac_type_t type)
+{
+    climate_settings_set_hvac_type(type);
+    climate_model_notify_ui();
+}
+
+void action_hvac_ordinary(lv_event_t *e)
+{
+    (void)e;
+    apply_hvac_type(CLIMATE_HVAC_ORDINARY);
+}
+
+void action_hvac_single(lv_event_t *e)
+{
+    (void)e;
+    apply_hvac_type(CLIMATE_HVAC_SINGLE);
+}
+
+void action_hvac_dual(lv_event_t *e)
+{
+    (void)e;
+    apply_hvac_type(CLIMATE_HVAC_DUAL);
 }
 
 static void bind_objects(void)
@@ -342,8 +462,15 @@ static void bind_objects(void)
     s_auto_button = objects.auto_btn;
     s_ac_button = objects.ac_btn;
     s_sync_button = objects.sync_btn;
+    s_front_button = objects.front_btn;
     s_recirc_button = objects.recirc_btn;
     s_rear_button = objects.rear_btn;
+    s_ws_button = objects.ws_btn;
+    s_seat_fl = objects.seat_fl_btn;
+    s_seat_fr = objects.seat_fr_btn;
+    s_seat_rl = objects.seat_rl_btn;
+    s_seat_rr = objects.seat_rr_btn;
+    s_lbl_passenger = objects.lbl_passenger;
 
     for (int i = 0; i <= CLIMATE_FAN_MAX; i++) {
         style_toggle(s_fan_buttons[i]);
@@ -351,11 +478,19 @@ static void bind_objects(void)
     style_toggle(s_auto_button);
     style_toggle(s_ac_button);
     style_toggle(s_sync_button);
+    style_toggle(s_front_button);
     style_toggle(s_recirc_button);
     style_toggle(s_rear_button);
+    style_toggle(s_ws_button);
     wrap_button_label(s_mode_label != NULL ? lv_obj_get_parent(s_mode_label) : NULL);
+    wrap_button_label(s_front_button);
     wrap_button_label(s_recirc_button);
     wrap_button_label(s_rear_button);
+    wrap_button_label(s_ws_button);
+    wrap_button_label(s_seat_fl);
+    wrap_button_label(s_seat_fr);
+    wrap_button_label(s_seat_rl);
+    wrap_button_label(s_seat_rr);
 
     /* Hide EEZ placeholders; rebuild a scrollable two-column list that can
      * hold every TBM CanFramesProcess field without editing screens.c. */
@@ -400,6 +535,18 @@ static void bind_objects(void)
     s_can_log_status = objects.can_log_status;
     style_toggle(s_can_log_button);
     wrap_button_label(s_can_log_button);
+    s_hvac_ordinary = objects.hvac_ordinary_btn;
+    s_hvac_single = objects.hvac_single_btn;
+    s_hvac_dual = objects.hvac_dual_btn;
+    style_toggle(s_hvac_ordinary);
+    style_toggle(s_hvac_single);
+    style_toggle(s_hvac_dual);
+    wrap_button_label(s_hvac_ordinary);
+    wrap_button_label(s_hvac_single);
+    wrap_button_label(s_hvac_dual);
+    if (objects.fw_version_s != NULL) {
+        set_label(objects.fw_version_s, CLIMATE_FW_VERSION);
+    }
 }
 
 void climate_view_create(lv_obj_t *parent)
@@ -758,6 +905,31 @@ static void refresh_car(const climate_state_t *state, const climate_link_info_t 
     set_checked(s_can_log_button, false);
     set_label(s_can_log_status, "лог SIM");
 #endif
+
+    climate_hvac_type_t hvac = climate_settings_hvac_type();
+    set_checked(s_hvac_ordinary, hvac == CLIMATE_HVAC_ORDINARY);
+    set_checked(s_hvac_single, hvac == CLIMATE_HVAC_SINGLE);
+    set_checked(s_hvac_dual, hvac == CLIMATE_HVAC_DUAL);
+}
+
+static void set_seat_btn(lv_obj_t *btn, const char *prefix, uint8_t mode, bool known, bool rear)
+{
+    if (btn == NULL) {
+        return;
+    }
+    char text[24];
+    const char *name = known ? seat_name(mode) : NULL;
+    if (!known || name == NULL) {
+        if (rear && mode > 4) {
+            snprintf(text, sizeof(text), "%s --", prefix);
+        } else {
+            snprintf(text, sizeof(text), "%s --", prefix);
+        }
+    } else {
+        snprintf(text, sizeof(text), "%s %s", prefix, name);
+    }
+    lv_obj_t *label = lv_obj_get_child(btn, 0);
+    set_label(label, text);
 }
 
 void climate_view_refresh(const climate_state_t *state, const climate_link_info_t *link)
@@ -765,6 +937,8 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     if (state == NULL || s_temp_left_label == NULL) {
         return;
     }
+    bool dual = climate_settings_is_dual();
+    bool ordinary = climate_settings_is_ordinary();
     char left[16];
     char right[16];
     char info[192];
@@ -772,6 +946,12 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     c10_text(right, sizeof(right), state->temp_right_c10, state->temp_right_known);
     set_label(s_temp_left_label, left);
     set_label(s_temp_right_label, right);
+    set_hidden(s_lbl_passenger, !dual);
+    set_hidden(s_temp_right_label, !dual);
+    set_hidden(objects.btn_temp_right_minus, !dual);
+    set_hidden(objects.btn_temp_right_plus, !dual);
+    set_hidden(s_sync_button, !dual);
+    set_hidden(s_auto_button, ordinary);
 
     /* Cabin / outside / AQ / seats: TBM 0x535 / 0x53A / 0x5C4. */
     {
@@ -834,8 +1014,14 @@ void climate_view_refresh(const climate_state_t *state, const climate_link_info_
     set_checked(s_auto_button, state->fan_auto);
     set_checked(s_ac_button, state->ac_on);
     set_checked(s_sync_button, state->sync_on);
+    set_checked(s_front_button, state->climate_on_known && state->climate_on);
     set_checked(s_recirc_button, state->recirc_on);
     set_checked(s_rear_button, state->rear_defrost);
+    set_checked(s_ws_button, state->ws_heat_known && state->ws_heat_on);
+    set_seat_btn(s_seat_fl, "ВЛ", state->seat_left, state->seat_known, false);
+    set_seat_btn(s_seat_fr, "ВП", state->seat_right, state->seat_known, false);
+    set_seat_btn(s_seat_rl, "ЗЛ", state->seat_rear_left, state->seat_rear_known, true);
+    set_seat_btn(s_seat_rr, "ЗП", state->seat_rear_right, state->seat_rear_known, true);
     if (state->blow_known) {
         char blow_btn[24];
         snprintf(blow_btn, sizeof(blow_btn), "обдув %u", state->blow_direction);

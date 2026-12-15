@@ -284,7 +284,7 @@ int main(void)
     feed(&st, 0x51A, f);
     expect_i("51a left", st.temp_left_c10, 230);
     expect_i("51a left known", st.temp_left_known, 1);
-    expect_i("51a right held", st.temp_right_c10, 111);
+    expect_i("51a right fr", st.temp_right_c10, 230);
     expect_i("51a fan", st.fan_speed, 6);
     expect_i("51a mode feet", st.mode, CLIMATE_MODE_FEET);
     expect_i("51a recirc off", st.recirc_on, 0);
@@ -292,6 +292,7 @@ int main(void)
     expect_i("51a auto off", st.fan_auto, 0);
     expect_i("51a sync off", st.sync_on, 0);
     expect_i("51a ac off", st.ac_on, 0);
+    expect_i("51a climate on", st.climate_on, 1);
 
     /* AUTO + SYNC + AC bits in b5; rear on F0; setpoint 23.5. */
     f[0] = 0xBE;
@@ -413,6 +414,71 @@ int main(void)
         expect_i("delta temp22 b0", f[0], 0xF7);
         expect_i("delta temp22 b5", f[5], 0x58);
         expect_i("delta temp22 b6", f[6], 0);
+
+        want.climate_on = true;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_FRONT_OFF, &want);
+        expect_i("delta front on", f[1], 0x08);
+
+        want.climate_on = false;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_FRONT_OFF, &want);
+        expect_i("delta front off", f[1], 0x04);
+
+        want.temp_left_c10 = 160;
+        want.temp_left_known = true;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_TEMP_KNOB, &want);
+        expect_i("delta knob 16C", f[2], 1);
+        want.temp_left_c10 = 300;
+        can_decode_pack_ihu5_delta(f, IHU5_DELTA_TEMP_KNOB, &want);
+        expect_i("delta knob 30C", f[2], 29);
+
+        can_decode_pack_ihu15_seat(f, true, 1);
+        expect_i("ihu15 fl1 b0", f[0], 0x04);
+        expect_i("ihu15 fl1 b1", f[1], 0xE0);
+        expect_i("ihu15 fl1 b6", f[6], 0x38);
+
+        want.ws_heat_on = true;
+        can_decode_pack_rbcm_delta(f, RBCM_DELTA_WS_HEAT, &want);
+        expect_i("rbcm ws on", f[2], 0x02);
+        want.seat_rear_left = 3;
+        want.seat_rear_known = true;
+        can_decode_pack_rbcm_delta(f, RBCM_DELTA_SEAT_REAR_L, &want);
+        expect_i("rbcm rl3", f[0], 0x03);
+    }
+
+    /* Single-zone panel: FL moves, FR stuck — can_000002 style. */
+    {
+        climate_state_t one;
+        memset(&one, 0, sizeof(one));
+        memset(f, 0, sizeof(f));
+        f[0] = 0xD2;
+        f[1] = 0x01; /* FL=32 → 16.0; fan=1; FrontOFFSts=0 → climate on */
+        f[2] = 0x8C;
+        f[3] = 0xB0;
+        f[5] = 0x00;
+        feed(&one, 0x51A, f);
+        expect_i("fl 16 left", one.temp_left_c10, 160);
+        expect_i("fr 26 right", one.temp_right_c10, 260);
+        expect_i("fl climate on", one.climate_on, 1);
+
+        f[2] = 0x8E; /* FrontOFFSts bit1 */
+        feed(&one, 0x51A, f);
+        expect_i("fl climate off", one.climate_on, 0);
+    }
+
+    /* 0x4E0 RBCM: rear seats + windscreen FB. */
+    {
+        climate_state_t rb;
+        memset(&rb, 0, sizeof(rb));
+        memset(f, 0, sizeof(f));
+        f[0] = (uint8_t)((2u << 3) | 4u); /* RL=4 RR=2 */
+        f[1] = 0x01; /* FGHeat on */
+        f[2] = 0x05;
+        f[3] = 0x00;
+        feed(&rb, 0x4E0, f);
+        expect_i("rear l", rb.seat_rear_left, 4);
+        expect_i("rear r", rb.seat_rear_right, 2);
+        expect_i("ws heat", rb.ws_heat_on, 1);
+        expect_i("cons still", rb.cons_c10, 80);
     }
 
     /* IHU_7 (0x453) wall clock — vehicle canlog 2026-12: 14 2B 01 10 00 13 86 80. */

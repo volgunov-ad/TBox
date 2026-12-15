@@ -43,6 +43,8 @@ typedef enum {
     IHU5_DELTA_REAR,
     IHU5_DELTA_TEMP_LEFT,
     IHU5_DELTA_TEMP_RIGHT,
+    IHU5_DELTA_FRONT_OFF,
+    IHU5_DELTA_TEMP_KNOB,
 } ihu5_delta_field_t;
 
 /* Build a sparse IHU_5 request like the stock HU: zeros everywhere except the
@@ -50,3 +52,20 @@ typedef enum {
  * not the subject of the pulse. */
 void can_decode_pack_ihu5_delta(uint8_t frame[8], ihu5_delta_field_t field,
                                 const climate_state_t *state);
+
+/* IHU_15 (0x57F) front seat heat/vent. left=true → FL, false → FR. level 1..7.
+ * Background MirrorCtrl idle E0/38 as in HU fingerprints. */
+void can_decode_pack_ihu15_seat(uint8_t frame[8], bool left, uint8_t level);
+
+typedef enum {
+    RBCM_DELTA_SEAT_REAR_L = 0,
+    RBCM_DELTA_SEAT_REAR_R,
+    RBCM_DELTA_WS_HEAT,
+} rbcm_delta_field_t;
+
+/* Sparse IHU_RBCM (0x52A): rear seats 1..4 or windscreen heat 1=off/2=on. */
+void can_decode_pack_rbcm_delta(uint8_t frame[8], rbcm_delta_field_t field,
+                                const climate_state_t *state);
+
+/* TempknobRollingCounterReq wire from setpoint °C×10 (16.0→1 … 30.0→29). */
+uint8_t can_decode_temp_to_knob(int16_t temp_c10);
