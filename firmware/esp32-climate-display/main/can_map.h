@@ -36,6 +36,12 @@ void can_map_clock_note(const can_map_clock_t *clock);
  * 100 ms (same cadence as the stock head unit). Cancels any in-flight pulse. */
 bool can_map_send_control(ihu5_delta_field_t field, const climate_state_t *state);
 
+/* Front seat heat/vent on IHU_15 (0x57F), 3×100 ms. */
+bool can_map_send_ihu15_seat(bool left, uint8_t level);
+
+/* Rear seat or windscreen heat on IHU_RBCM (0x52A), 3×100 ms. */
+bool can_map_send_rbcm(rbcm_delta_field_t field, const climate_state_t *state);
+
 size_t can_map_seen_count(void);
 
 const uint32_t *can_map_seen_ids(void);

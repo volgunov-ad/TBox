@@ -208,6 +208,12 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     if (recirc == 1 || recirc == 2) {
         st->recirc_on = recirc == 1;
     }
+    uint8_t front_off = field_bits(d[1], 2, 2);
+    if (front_off == 1 || front_off == 2) {
+        /* Req: 2 = climate on, 1 = climate off (same as Monitor encode). */
+        st->climate_on = front_off == 2;
+        st->climate_on_known = true;
+    }
     uint8_t ac = field_bits(d[1], 4, 2);
     if (ac == 1 || ac == 2) {
         st->ac_on = ac == 2;
@@ -243,12 +249,12 @@ static void apply_climate(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     }
 }
 
-/* 0x51A — climate status on the vehicle bus (car canlog 018/020 + MARK).
+/* 0x51A — climate status on the vehicle bus (car canlog 002/018/020 + MARK).
  * MCU DWARF names this id CGW_FRM_3 (ADAS); on the panel TWAI segment the
- * payload co-moves with HVAC. Ignore b6/b7 (counter/CRC-like).
- *   b0[2:7] setpoint °C×2
+ * payload co-moves with HVAC using CEM_IPM bit layout. Ignore b6/b7.
+ *   FL °C×2 = b0[0:1]<<4 | b1[4:7]; FR °C×2 = b0[2:7]
  *   b1[0:3] fan 0..7 (when not auto)
- *   b2[6]=recirc in, b2[7]=recirc out; b2[2:4] blow 0..4 when either flag set
+ *   b2[1] FrontOFFSts (1=off / 0=on); b2[6]=recirc in, b2[7]=out; b2[2:4] blow
  *   b3[7:4] F0 rear on / B0 rear off
  *   b5 bit3 auto, bit4 sync, bit5 AC
  */
@@ -261,17 +267,26 @@ static void apply_climate_status_51a(climate_state_t *st, const uint8_t *d, uint
     st->sync_on = (d[5] & 0x10u) != 0;
     st->ac_on = (d[5] & 0x20u) != 0;
 
-    uint8_t setp = field_bits(d[0], 2, 6);
-    if (temp_raw2_ok(setp)) {
-        int16_t c10 = temp_raw2_to_c10(setp);
-        st->temp_left_c10 = c10;
+    uint8_t fl = (uint8_t)((field_bits(d[0], 0, 2) << 4) | field_bits(d[1], 4, 4));
+    uint8_t fr = field_bits(d[0], 2, 6);
+    if (temp_raw2_ok(fl)) {
+        st->temp_left_c10 = temp_raw2_to_c10(fl);
         st->temp_left_known = true;
-        /* 0x51A carries one setpoint echo; mirror to right while SYNC is on. */
-        if (st->sync_on) {
-            st->temp_right_c10 = c10;
-            st->temp_right_known = true;
-        }
     }
+    if (temp_raw2_ok(fr)) {
+        st->temp_right_c10 = temp_raw2_to_c10(fr);
+        st->temp_right_known = true;
+    }
+    /* SYNC / single-zone: FL is the live setpoint — mirror to the right. */
+    if (st->sync_on && st->temp_left_known) {
+        st->temp_right_c10 = st->temp_left_c10;
+        st->temp_right_known = true;
+    }
+
+    /* FrontOFFSts=1 → climate off (idle); 0 → zone on. */
+    st->climate_on = (d[2] & 0x02u) == 0;
+    st->climate_on_known = true;
+
     if (!st->fan_auto) {
         uint8_t fan = field_bits(d[1], 0, 4);
         if (fan <= 7) {
@@ -418,6 +433,88 @@ void can_decode_pack_ihu5_delta(uint8_t frame[8], ihu5_delta_field_t field,
         set_bits(&frame[6], 2, 6, (uint8_t)(right & 0x3Fu));
         break;
     }
+    case IHU5_DELTA_FRONT_OFF:
+        ihu5_delta_idle_b0(frame);
+        /* 2 = climate on, 1 = climate off. */
+        set_bits(&frame[1], 2, 2, state->climate_on ? 2u : 1u);
+        break;
+    case IHU5_DELTA_TEMP_KNOB: {
+        ihu5_delta_idle_b0(frame);
+        int16_t c10 = 220;
+        if (state->temp_left_known) {
+            c10 = state->temp_left_c10;
+        }
+        set_bits(&frame[2], 0, 5, can_decode_temp_to_knob(c10));
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+uint8_t can_decode_temp_to_knob(int16_t temp_c10)
+{
+    /* 16.0 °C → 1 … 30.0 °C → 29 (0.5 °C steps in 5-bit field). */
+    int v = ((int)temp_c10 - 160) / 5 + 1;
+    if (v < 1) {
+        return 1;
+    }
+    if (v > 31) {
+        return 31;
+    }
+    return (uint8_t)v;
+}
+
+void can_decode_pack_ihu15_seat(uint8_t frame[8], bool left, uint8_t level)
+{
+    if (frame == NULL) {
+        return;
+    }
+    memset(frame, 0, 8);
+    if (level < 1) {
+        level = 1;
+    }
+    if (level > 7) {
+        level = 7;
+    }
+    /* Fingerprints: MirrorCtrl idle background b1=E0, b6=38. */
+    frame[1] = 0xE0;
+    frame[6] = 0x38;
+    if (left) {
+        set_bits(&frame[0], 2, 3, level);
+    } else {
+        set_bits(&frame[0], 5, 3, level);
+    }
+}
+
+void can_decode_pack_rbcm_delta(uint8_t frame[8], rbcm_delta_field_t field,
+                                const climate_state_t *state)
+{
+    if (frame == NULL || state == NULL) {
+        return;
+    }
+    memset(frame, 0, 8);
+    switch (field) {
+    case RBCM_DELTA_SEAT_REAR_L: {
+        uint8_t lvl = state->seat_rear_known ? state->seat_rear_left : 1u;
+        if (lvl < 1 || lvl > 4) {
+            lvl = 1;
+        }
+        set_bits(&frame[0], 0, 3, lvl);
+        break;
+    }
+    case RBCM_DELTA_SEAT_REAR_R: {
+        uint8_t lvl = state->seat_rear_known ? state->seat_rear_right : 1u;
+        if (lvl < 1 || lvl > 4) {
+            lvl = 1;
+        }
+        set_bits(&frame[0], 3, 3, lvl);
+        break;
+    }
+    case RBCM_DELTA_WS_HEAT:
+        /* 1 = off, 2 = on. */
+        set_bits(&frame[2], 0, 2, state->ws_heat_on ? 2u : 1u);
+        break;
     default:
         break;
     }
@@ -745,9 +842,26 @@ static void apply_ambient(climate_state_t *st, const uint8_t *d, uint8_t dlc)
     }
 }
 
-/* 0x4E0 — instant fuel consumption L/100km. */
+/* 0x4E0 — on the panel bus this is CGW_RBCM_1 (rear seats + FGHeat FB).
+ * TBM also uses 0x4E0 for instant fuel (bytes 2..3); decode both when present. */
 static void apply_fuel_cons(climate_state_t *st, const uint8_t *d, uint8_t dlc)
 {
+    if (dlc >= 1) {
+        uint8_t rl = field_bits(d[0], 0, 3);
+        uint8_t rr = field_bits(d[0], 3, 3);
+        if (rl >= 1 && rl <= 4) {
+            st->seat_rear_left = rl;
+            st->seat_rear_known = true;
+        }
+        if (rr >= 1 && rr <= 4) {
+            st->seat_rear_right = rr;
+            st->seat_rear_known = true;
+        }
+    }
+    if (dlc >= 2) {
+        st->ws_heat_on = (d[1] & 0x01u) != 0;
+        st->ws_heat_known = true;
+    }
     if (dlc < 4) {
         return;
     }

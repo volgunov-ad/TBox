@@ -32,8 +32,14 @@ typedef struct {
     bool fan_auto;
     bool ac_on;
     bool sync_on;
+    /* Front zone power: true = climate on (FrontOFF_Req=2 / FrontOFFSts=0). */
+    bool climate_on;
+    bool climate_on_known;
     bool front_defrost;
     bool rear_defrost;
+    /* Electrical front windscreen heat (0x52A), not blow Mode=4. */
+    bool ws_heat_on;
+    bool ws_heat_known;
     bool recirc_on;
     climate_mode_t mode;
     uint8_t blow_direction;
@@ -126,8 +132,11 @@ typedef struct {
     uint8_t atmo_color;
 
     bool seat_known;
-    uint8_t seat_left;
-    uint8_t seat_right;
+    uint8_t seat_left;  /* FL heat/vent 1..7 */
+    uint8_t seat_right; /* FR heat/vent 1..7 */
+    bool seat_rear_known;
+    uint8_t seat_rear_left;  /* RL heat 1..4 */
+    uint8_t seat_rear_right; /* RR heat 1..4 */
     bool win_known;
     bool win_locked;
 
@@ -179,8 +188,15 @@ void climate_model_toggle_ac(void);
 
 void climate_model_toggle_sync(void);
 
+void climate_model_toggle_climate_on(void);
+
 void climate_model_toggle_recirc(void);
 
 void climate_model_toggle_defrost(bool front);
 
+void climate_model_toggle_ws_heat(void);
+
 void climate_model_cycle_mode(void);
+
+/* seat: 0=FL 1=FR (1..7), 2=RL 3=RR (1..4). Cycles off→heat→(vent)→off. */
+void climate_model_cycle_seat(uint8_t seat);
