@@ -9,6 +9,7 @@
 2. Профили UI/TX: обычный и 1-зона — Tempknob + уставка FL с `0x51A`; 2-зона — absolute L/R + SYNC; FrontOFF («климат») на всех типах.
 3. Сиденья на вкладке климата: перед heat+vent (`0x57F`), зад только heat (`0x52A`); электрообогрев лобового TX `0x52A` / RX FB `0x4E0`.
 4. В `прошивка/` — собранный **0.2.22** (CI).
+5. EEZ Studio: `eez/climate-display.eez-project` синхронизирован с UI 0.2.22 (Settings, seats/FrontOFF/ws, canlog на Настройках) — Build из Studio не затирает вёрстку.
 
 0.2.21
 1. Старт без видимых морганий/сдвигов на плотной шине: TWAI и первый coalesced UI refresh при выключенной подсветке; `ui_task` заморожен до BL on. Climate→LVGL wake только при дельте климат-полей (`0x52F`/`0x51A`).
