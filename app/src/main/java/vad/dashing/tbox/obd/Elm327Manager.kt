@@ -666,10 +666,15 @@ class Elm327Manager(
     ) {
         if (pids.isEmpty()) return
         val byHdr = pids.groupBy { it.hdr }
-        withContext(Dispatchers.IO) {
+        val setupOk = withContext(Dispatchers.IO) {
+            // Jetour / CarScanner path: force ISO 15765-4 CAN 11/500 and a
+            // slightly longer adaptive timeout (ATST64 ≈ 400 ms) before Mode 22.
             val sp6 = timedTransact(sess, "ATSP6", timeoutMs = RAW_AT_TIMEOUT_MS)
-            if (Elm327Protocol.isElmError(sp6)) return@withContext
+            if (Elm327Protocol.isElmError(sp6)) return@withContext false
+            timedTransact(sess, "ATST64", timeoutMs = RAW_AT_TIMEOUT_MS)
+            true
         }
+        if (!setupOk) return
         for ((hdr, group) in byHdr) {
             if (!running || hasHighPriorityRequest()) return
             val sample = group.first()
