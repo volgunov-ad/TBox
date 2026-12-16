@@ -40,8 +40,11 @@ class WinPatchCodecTest {
         assertEquals(FileState.Stock, WinPatchCodec.fileState("821cf2db51435747bd974a81fd52d1bb", t))
         assertEquals(FileState.Stock, WinPatchCodec.fileState("5bbdbcb35d8c895912534ef3f9e46dee", t))
         assertEquals(FileState.Stock, WinPatchCodec.fileState(t.stockMd5.uppercase(), t))
+        assertEquals("86920d2343a30d3516a18ef0e85bf117", t.patchedMd5)
         assertEquals(FileState.Patched, WinPatchCodec.fileState(t.patchedMd5, t))
         assertEquals(FileState.LegacyPatched, WinPatchCodec.fileState("f91c1def77c9105db35eed2dc0732c27", t))
+        assertEquals(FileState.LegacyPatched, WinPatchCodec.fileState("c8616f493d884aa7780bb166676846fd", t))
+        assertEquals(FileState.LegacyPatched, WinPatchCodec.fileState("232e13900aaa361305c72a1583279e9d", t))
         assertEquals(FileState.Unknown, WinPatchCodec.fileState("0123456789abcdef0123456789abcdef", t))
     }
 

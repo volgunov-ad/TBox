@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `winpatch-<versionName>-<debug|release>.apk`.
 
+0.2.9
+1. Исправлены частые обрывы Android Auto («Плохая сеть…») в режиме «Окно лаунчера»: ложный `VIDEO_DECODER_TIMEOUT` из‑за проверки только первого кадра в `getKeyFrameData`, отсутствия флага в `handleCodecConfig`, `Thread.sleep(300)` на UI при `VIDEO_FOCUS_NATIVE` и повторных стартов `AAActivity` на display=0, когда окно уже на `ActivityViewVirtualDisplay`. MD5 `AndroidAuto_p6.apk`: `86920d2343a30d3516a18ef0e85bf117`.
+
 0.2.8
 1. Плавающая кнопка Android Auto рисуется поверх верхнего и нижнего баров через службу доступности. Разрешения «поверх окон», запись secure-настроек и включение службы выдаются сами, без экрана настроек.
 

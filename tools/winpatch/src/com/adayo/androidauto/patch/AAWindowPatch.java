@@ -30,6 +30,17 @@ public final class AAWindowPatch {
 
     public static void track(Activity activity) {
         current = new WeakReference<Activity>(activity);
+        if (activity == null) {
+            activityVisible = false;
+            activeDisplayId = -1;
+            return;
+        }
+        try {
+            activeDisplayId = activity.getWindowManager().getDefaultDisplay().getDisplayId();
+            activityVisible = true;
+        } catch (RuntimeException error) {
+            Log.w("AAWindowPatch", "track display failed", error);
+        }
     }
 
     private static final String REDIRECTED = "com.adayo.androidauto.patch.REDIRECTED";
@@ -63,13 +74,60 @@ public final class AAWindowPatch {
      * not require replugging the phone.
      */
     private static final long SUPPRESS_MS = 3_000L;
+    /** Debounce duplicate display-0 → ActivityView redirects that cascade onPause/onNewIntent/clear(). */
+    private static final long DISPLAY_REDIRECT_DEBOUNCE_MS = 600L;
+    /** How long VIDEO_DECODER_TIMEOUT is suppressed around an in-place layout switch. */
+    private static final long LAYOUT_SWITCH_WINDOW_MS = 12_000L;
     private static volatile long suppressUntilMs;
+    private static volatile long lastDisplayRedirectAtMs;
+    private static volatile int lastDisplayRedirectTarget = -1;
+    private static volatile long layoutSwitchUntilMs;
+    private static volatile boolean activityVisible;
+    private static volatile int activeDisplayId = -1;
     private static boolean receiverRegistered;
     /** Sticky ACC_OFF from an earlier stop is delivered inside registerReceiver. Ignore that copy. */
     private static volatile boolean accWatchReady;
 
     private static boolean uiSuppressed() {
         return SystemClock.uptimeMillis() < suppressUntilMs;
+    }
+
+    /**
+     * Annex-B H.264: true when the first few start codes include SPS (7), PPS (8) or IDR (5).
+     * Used by {@code AAProjectionRenderer.getKeyFrameData} so a leading P-frame does not latch
+     * {@code isKeyFrameData=false} forever.
+     */
+    public static boolean isVideoKeyframe(byte[] data) {
+        if (data == null || data.length < 4) return false;
+        int limit = Math.min(data.length - 3, 64);
+        for (int i = 0; i < limit; i++) {
+            if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1) {
+                int nalType = data[i + 3] & 0x1F;
+                if (nalType == 7 || nalType == 8 || nalType == 5) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** True while an in-place layout switch is reconnecting (suppresses false decoder timeouts). */
+    public static boolean isLayoutSwitching() {
+        long until = layoutSwitchUntilMs;
+        return until > 0L && SystemClock.uptimeMillis() < until;
+    }
+
+    /** Arms the layout-switch latch (e.g. before an in-place Wireless mode change). */
+    public static void markLayoutSwitching() {
+        layoutSwitchUntilMs = SystemClock.uptimeMillis() + LAYOUT_SWITCH_WINDOW_MS;
+    }
+
+    /** Clears the in-place layout switch latch once AA is back on the target display. */
+    public static void clearLayoutSwitching() {
+        if (layoutSwitchUntilMs != 0L) {
+            layoutSwitchUntilMs = 0L;
+            Log.d("AAWindowPatch", "layout switch settled");
+        }
     }
 
     private static void allowUi() {
@@ -267,7 +325,12 @@ public final class AAWindowPatch {
             }
         }
         if (displayId > 0) {
+            lastDisplayRedirectAtMs = 0L;
+            lastDisplayRedirectTarget = -1;
             track(activity);
+            if (isLayoutSwitching()) {
+                clearLayoutSwitching();
+            }
             return false;
         }
         Intent intent = activity.getIntent();
@@ -282,7 +345,23 @@ public final class AAWindowPatch {
             track(activity);
             return false;
         }
+        Activity existing = current.get();
+        if (existing != null && !existing.isFinishing()
+                && activityVisible && activeDisplayId == targetDisplay) {
+            activity.finish();
+            Log.d("AAWindowPatch", "interceptOnCreate: already visible on display=" + targetDisplay + ", absorbing");
+            return true;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (lastDisplayRedirectTarget == targetDisplay
+                && (now - lastDisplayRedirectAtMs) < DISPLAY_REDIRECT_DEBOUNCE_MS) {
+            activity.finish();
+            Log.d("AAWindowPatch", "interceptOnCreate: redirect to display=" + targetDisplay + " in flight, absorbing");
+            return true;
+        }
         try {
+            lastDisplayRedirectAtMs = now;
+            lastDisplayRedirectTarget = targetDisplay;
             activity.finish();
             startOnDisplay(activity.getApplicationContext(), intent, targetDisplay, true);
             Log.d("AAWindowPatch", "interceptOnCreate display=0 -> display=" + targetDisplay);
@@ -352,10 +431,15 @@ public final class AAWindowPatch {
             startOnDisplay(context, intent, 0, false);
             return;
         }
+        int liveWindowDisplay = windowDisplay(context);
         Activity existing = current.get();
         if (existing != null && !existing.isFinishing()) {
             int d = existing.getWindowManager().getDefaultDisplay().getDisplayId();
-            if (d > 0) {
+            if (d > 0 && d == liveWindowDisplay) {
+                if (activityVisible && activeDisplayId == d) {
+                    Log.d("AAWindowPatch", "start: already visible on display=" + d + ", absorbing");
+                    return;
+                }
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchDisplayId(d);
                 context.getApplicationContext().startActivity(intent, options.toBundle());
@@ -364,9 +448,10 @@ public final class AAWindowPatch {
             }
             existing.finish();
         }
-        int display = windowDisplay(context);
-        if (display > 0) {
-            startOnDisplay(context, intent, display, true);
+        if (liveWindowDisplay > 0) {
+            lastDisplayRedirectAtMs = SystemClock.uptimeMillis();
+            lastDisplayRedirectTarget = liveWindowDisplay;
+            startOnDisplay(context, intent, liveWindowDisplay, true);
             return;
         }
         Intent window = new Intent("com.adayo.launcher.LAUNCH_APP");

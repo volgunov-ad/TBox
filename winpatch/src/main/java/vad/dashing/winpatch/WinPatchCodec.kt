@@ -132,7 +132,7 @@ object WinPatchCodec {
         assetName = "AndroidAuto_p6.apk",
         // Default when a caller does not pass a per-firmware hash. Same bytes as the newest variant.
         stockMd5 = "5bbdbcb35d8c895912534ef3f9e46dee",
-        patchedMd5 = "c8616f493d884aa7780bb166676846fd",
+        patchedMd5 = "86920d2343a30d3516a18ef0e85bf117",
         processName = "com.adayo.androidauto",
         stockVariants = ANDROID_AUTO_STOCK_VARIANTS,
         legacyPatchedMd5s = mapOf(
@@ -158,6 +158,8 @@ object WinPatchCodec {
             "85ba1bfecf397cd9b65dc4b13a6bb50a" to "p6-rebuild3",
             "14325504ae3961e08138ab39c9151366" to "p6",
             "11e8726d8b850482f04a3ac8c4e6c7d3" to "p6",
+            "c8616f493d884aa7780bb166676846fd" to "p6",
+            "232e13900aaa361305c72a1583279e9d" to "p6-in-place-v1",
         ),
     )
 

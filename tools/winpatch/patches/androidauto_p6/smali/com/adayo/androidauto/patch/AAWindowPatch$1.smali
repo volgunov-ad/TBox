@@ -18,7 +18,7 @@
 .method constructor <init>()V
     .locals 0
 
-    .line 97
+    .line 155
     invoke-direct {p0}, Landroid/content/BroadcastReceiver;-><init>()V
 
     return-void
@@ -29,7 +29,7 @@
 .method public onReceive(Landroid/content/Context;Landroid/content/Intent;)V
     .locals 3
 
-    .line 100
+    .line 158
     invoke-static {}, Lcom/adayo/androidauto/patch/AAWindowPatch;->access$000()Z
 
     move-result v0
@@ -38,7 +38,7 @@
 
     return-void
 
-    .line 101
+    .line 159
     :cond_0
     if-nez p2, :cond_1
 
@@ -51,20 +51,20 @@
 
     move-result-object p2
 
-    .line 102
+    .line 160
     :goto_0
     invoke-static {}, Landroid/os/Binder;->getCallingUid()I
 
     move-result v0
 
-    .line 103
+    .line 161
     const/16 v1, 0x2710
 
     const-string v2, "AAWindowPatch"
 
     if-lt v0, v1, :cond_2
 
-    .line 104
+    .line 162
     new-instance p1, Ljava/lang/StringBuilder;
 
     invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
@@ -95,10 +95,10 @@
 
     invoke-static {v2, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 105
+    .line 163
     return-void
 
-    .line 107
+    .line 165
     :cond_2
     const-string v0, "com.device.accon"
 
@@ -118,11 +118,11 @@
 
     goto :goto_1
 
-    .line 112
+    .line 170
     :cond_3
     invoke-static {}, Lcom/adayo/androidauto/patch/AAWindowPatch;->access$200()V
 
-    .line 113
+    .line 171
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
@@ -143,18 +143,18 @@
 
     invoke-static {v2, p2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 114
+    .line 172
     invoke-static {p1}, Lcom/adayo/androidauto/patch/AAWindowPatch;->access$300(Landroid/content/Context;)V
 
-    .line 115
+    .line 173
     return-void
 
-    .line 108
+    .line 166
     :cond_4
     :goto_1
     invoke-static {}, Lcom/adayo/androidauto/patch/AAWindowPatch;->access$100()V
 
-    .line 109
+    .line 167
     new-instance p1, Ljava/lang/StringBuilder;
 
     invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
@@ -175,6 +175,6 @@
 
     invoke-static {v2, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 110
+    .line 168
     return-void
 .end method
