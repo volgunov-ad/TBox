@@ -26,10 +26,12 @@ import java.util.Locale
  * ([RecorderFiles.SEGMENT_MS]): MediaMuxer places moov at each segment close, so a
  * power cut loses at most one in-flight segment (~[SEGMENT_MS], user-selectable, 0.8.6),
  * and every finished file remains playable.
- * A failure of one segment (muxer/IO error on a corrupted file) skips that segment and
- * starts the next one — the recording thread survives ([onSegmentError]). The thread
- * parks itself only when the media folder is unavailable ([nextSegment] returns null),
- * retrying every few seconds until stopped.
+ *
+ * A one-off muxer glitch skips the segment ([onSegmentError]) and retries after a short
+ * backoff. Persistent media I/O (EIO / open failed) — or [RecorderSegmentFault.MAX_TRANSIENT_FAILURES]
+ * skips in a row — parks like a missing folder ([onWaiting] / [onMediaIoFault]): no new
+ * segment open every ~3 s, so empty stubs stop piling up and STATUS `rec_active` drops.
+ * The thread also parks when [nextSegment] returns null, retrying every few seconds.
  */
 internal class RecorderEngine(
     private val inputId: Int,
@@ -40,6 +42,11 @@ internal class RecorderEngine(
     private val onWaiting: (Boolean, String) -> Unit,
     private val onError: (String) -> Unit,
     private val onSegmentError: (String) -> Unit = onError,
+    /**
+     * Sticky media-volume fault (EIO / repeated open failures). Controller blocks
+     * [nextSegment] until the folder remounts, the path changes, or recording restarts.
+     */
+    private val onMediaIoFault: (String) -> Unit = {},
     /** Segment wall-clock length; re-read per segment, so a settings change applies to the next segment. */
     private val segmentMs: () -> Long = { RecorderFiles.SEGMENT_MS },
     /** Records every [fpsDivisor]-th sensor frame ([RecorderFps]). */
@@ -100,12 +107,13 @@ internal class RecorderEngine(
 
     override fun run() {
         var gl: Gl? = null
+        var consecutiveFailures = 0
         try {
             while (running) {
                 val segment = nextSegment(inputId)
                 if (segment == null) {
                     onWaiting(true, "камера $inputId: жду носитель")
-                    sleep(5_000)
+                    sleep(RecorderSegmentFault.MEDIA_WAIT_MS)
                     continue
                 }
                 onWaiting(false, "")
@@ -118,18 +126,30 @@ internal class RecorderEngine(
                 }
                 try {
                     recordSegment(segment, gl)
+                    consecutiveFailures = 0
                 } catch (error: InterruptedException) {
                     // Stop request: recordSegment's finally already closed (or removed) the
                     // segment; deleting here would drop the last finished video.
                     throw error
                 } catch (error: Throwable) {
-                    // A corrupted segment (muxer failure, IO error) must not kill the
-                    // recording thread: recordSegment's finally either closes the file
-                    // with a moov or removes it, the loop starts the next segment after
-                    // a short backoff so the skip reason stays visible in the UI.
+                    // A corrupted segment must not kill the recording thread: finally either
+                    // closes with a moov or removes the stub. EIO / open failed parks right
+                    // away; other glitches skip a few times, then park the same way.
                     if (!running) break
-                    onSegmentError("камера $inputId: сегмент пропущен — ${error.message ?: error.javaClass.simpleName}")
-                    sleep(3_000)
+                    consecutiveFailures += 1
+                    val detail = error.message ?: error.javaClass.simpleName
+                    val mediaIo = RecorderSegmentFault.isMediaIoFailure(error)
+                    if (RecorderSegmentFault.shouldPark(consecutiveFailures, mediaIo)) {
+                        val message = RecorderSegmentFault.waitingMessage(inputId, mediaIo, detail)
+                        Log.w(LOG_TAG, "cam$inputId: park after segment fault (mediaIo=$mediaIo, n=$consecutiveFailures): $detail")
+                        onMediaIoFault(message)
+                        onWaiting(true, message)
+                        consecutiveFailures = 0
+                        sleep(RecorderSegmentFault.MEDIA_WAIT_MS)
+                    } else {
+                        onSegmentError(RecorderSegmentFault.skipMessage(inputId, detail))
+                        sleep(RecorderSegmentFault.TRANSIENT_BACKOFF_MS)
+                    }
                 }
             }
         } catch (_: InterruptedException) {

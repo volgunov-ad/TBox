@@ -1379,6 +1379,9 @@ private fun RecorderTab(
             "Видеорегистратор"
         },
         description = when {
+            recorderState.runState == RecorderController.RunState.WAITING_MEDIA &&
+                recorderState.message.contains("ошибка носителя") ->
+                "Ошибка записи на носитель — смените папку или флешку; запись не идёт, пока носитель снова не заработает"
             recorderState.runState == RecorderController.RunState.WAITING_MEDIA ->
                 "Носитель пропал — жду его возвращения, запись продолжится автоматически"
             recorderState.runState == RecorderController.RunState.OVERFLOW ->

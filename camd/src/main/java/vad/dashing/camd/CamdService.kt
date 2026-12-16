@@ -92,19 +92,28 @@ class CamdService : Service() {
         if (notificationJob?.isActive == true) return
         notificationJob = scope.launch {
             recorder.state
-                .map { it.runState to if (it.enabled) it.inputs else emptySet() }
+                .map { Triple(it.runState, if (it.enabled) it.inputs else emptySet(), it.message) }
                 .distinctUntilChanged()
-                .collect { (runState, inputs) ->
-                    manager.notify(NOTIFICATION_ID, buildNotification(runState, inputs))
+                .collect { (runState, inputs, message) ->
+                    manager.notify(NOTIFICATION_ID, buildNotification(runState, inputs, message))
                 }
         }
     }
 
-    private fun buildNotification(runState: RecorderController.RunState, inputs: Set<Int>): Notification {
+    private fun buildNotification(
+        runState: RecorderController.RunState,
+        inputs: Set<Int>,
+        message: String = "",
+    ): Notification {
         val cameras = inputs.sorted().joinToString(" ") { "cam$it" }
         val text = when (runState) {
             RecorderController.RunState.RECORDING -> "Идёт запись: $cameras"
-            RecorderController.RunState.WAITING_MEDIA -> "Регистратор ждёт носитель"
+            RecorderController.RunState.WAITING_MEDIA ->
+                if (message.contains("ошибка носителя")) {
+                    "Регистратор: ошибка носителя"
+                } else {
+                    "Регистратор ждёт носитель"
+                }
             RecorderController.RunState.OVERFLOW -> "Регистратор: нет места"
             RecorderController.RunState.STOPPED -> "Окна камер и регистратор"
         }
