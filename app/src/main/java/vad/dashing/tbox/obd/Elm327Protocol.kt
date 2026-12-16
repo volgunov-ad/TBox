@@ -306,11 +306,12 @@ object Elm327Protocol {
                     continue
                 }
             }
-            // Fallback: whole line is hex byte pairs (`62 DE AD 00 …`).
-            val data = tokens
-                .mapNotNull { tok -> tok.takeIf { it.length == 2 }?.toIntOrNull(16) }
-                .filter { it != null }
-                .map { it!! }
+            // Fallback: spaced (`62 DE AD …`) or ATS0 compact (`62010A0B1C`).
+            // Token length==2 only misses compact single-frame Jetour/ECM replies
+            // (init uses ATS0; CarScanner ATH1 avoids this shape).
+            val plain = parsePlainHexLine(effectiveLine) ?: continue
+            if (plain.isEmpty()) continue
+            val data = stripLeadingIsoTpSingleFramePci(plain)
             if (data.isNotEmpty()) lines2 += Line(null, data)
         }
         if (lines2.isEmpty()) return null
@@ -911,6 +912,24 @@ object Elm327Protocol {
         if (compact.length < 2) return null
         if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
         return hexPairs(compact)
+    }
+
+    /**
+     * Some ATH0 clones still leave the ISO-TP Single-Frame PCI (`0N`) in front of
+     * the UDS payload (`0462010A…`). Strip it when the body looks like a service
+     * response; leave pure payloads (`62010A…`) unchanged.
+     */
+    private fun stripLeadingIsoTpSingleFramePci(data: List<Int>): List<Int> {
+        if (data.size < 2) return data
+        val pci = data[0]
+        if (pci and 0xF0 != 0x00) return data
+        val len = pci and 0x0F
+        if (len == 0 || len >= data.size) return data
+        val body = data.subList(1, 1 + len)
+        val sid = body.firstOrNull() ?: return data
+        val looksLikeService =
+            sid == 0x50 || sid == 0x59 || sid == 0x62 || sid == 0x7F || (sid and 0xF0) == 0x40
+        return if (looksLikeService) body else data
     }
 
     private fun hexPairs(text: String): List<Int>? {
