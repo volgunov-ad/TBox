@@ -949,10 +949,14 @@ object Elm327Protocol {
         }
     }
 
-    /** Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) are rejected. */
+    /**
+     * Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) and an
+     * odd nibble count are rejected so a truncated reply cannot become a short
+     * false payload.
+     */
     private fun parsePlainHexLine(line: String): List<Int>? {
         val compact = line.replace(Regex("""\s+"""), "")
-        if (compact.length < 2) return null
+        if (compact.length < 2 || compact.length % 2 != 0) return null
         if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
         return hexPairs(compact)
     }
@@ -979,9 +983,8 @@ object Elm327Protocol {
         val compact = text.replace(Regex("""\s+"""), "")
         if (compact.isEmpty()) return emptyList()
         if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
-        val even = if (compact.length % 2 == 0) compact else compact.dropLast(1)
-        if (even.isEmpty()) return emptyList()
-        return even.chunked(2).map { it.toInt(16) }
+        if (compact.length % 2 != 0) return null
+        return compact.chunked(2).map { it.toInt(16) }
     }
 
     private val DANGEROUS_TERMINAL_SERVICES: Set<Int> = setOf(
