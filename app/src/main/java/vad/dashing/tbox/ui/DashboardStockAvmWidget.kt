@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -15,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
 import vad.dashing.tbox.R
 import vad.dashing.tbox.STOCK_AVM_WIDGET_CENTER_LABEL
 import vad.dashing.tbox.StockAvmLaunchResult
@@ -33,6 +39,8 @@ internal fun DashboardStockAvmWidgetItem(
     titleOverride: String = "",
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     val defaultTitle = stringResource(R.string.data_title_stock_avm_widget)
     val titleText = titleOverride.trim().ifBlank { defaultTitle }
 
@@ -42,15 +50,23 @@ internal fun DashboardStockAvmWidgetItem(
                 onEditClick()
                 return@DashboardWidgetScaffold
             }
+            if (busy) return@DashboardWidgetScaffold
             val app = context.applicationContext
-            val message = when (launchStockAvm(app)) {
-                StockAvmLaunchResult.Opened -> null
-                StockAvmLaunchResult.Missing -> app.getString(R.string.widget_stock_avm_missing)
-                StockAvmLaunchResult.HeldOff -> app.getString(R.string.widget_stock_avm_held_off)
-                StockAvmLaunchResult.Failed -> app.getString(R.string.widget_stock_avm_failed)
-            }
-            if (message != null) {
-                Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+            busy = true
+            scope.launch {
+                try {
+                    val message = when (launchStockAvm(context)) {
+                        StockAvmLaunchResult.Opened -> null
+                        StockAvmLaunchResult.Missing -> app.getString(R.string.widget_stock_avm_missing)
+                        StockAvmLaunchResult.HeldOff -> app.getString(R.string.widget_stock_avm_held_off)
+                        StockAvmLaunchResult.Failed -> app.getString(R.string.widget_stock_avm_failed)
+                    }
+                    if (message != null) {
+                        Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    busy = false
+                }
             }
         },
         onLongClick = onLongClick,
