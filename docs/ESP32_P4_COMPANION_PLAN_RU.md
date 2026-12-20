@@ -1,8 +1,8 @@
 # План: компаньон на ESP32-P4-WIFI6-M
 
 > Статус: **железо в KiCad** (схема + PCB, **2026-12-19**); USB-хаб **CH334F** разведён и проверен (DRC 0; USB-пары length-match; CAN/UART/питание ок). Прошивка P4 ещё не начата. Решения §7: **RNDIS к ГУ отказались**; модем MVP — UART A7670E; опционально USB-модем с DN2 хаба. Mini-PCIe **не** делаем.  
-> Производственный комплект: `D:\Dashing\Компаньон\компаньон\production\`.
-> Модуль: [Waveshare ESP32-P4-WIFI6-M](https://docs.waveshare.com/ESP32-P4-WIFI6) (2×20 штыри, 71×21 мм; то же семейство, что DB-M). Проект платы: `D:\Dashing\Компаньон\компаньон\`.  
+> **Исходники KiCad живут вне git и в этом репозитории их нет.** Проект платы: `D:\Dashing\Компаньон\компаньон\`. Производственный комплект: `D:\Dashing\Компаньон\компаньон\production\`. Каталог `hardware/` в git не возвращать без отдельного решения.  
+> Модуль: [Waveshare ESP32-P4-WIFI6-M](https://docs.waveshare.com/ESP32-P4-WIFI6) (2×20 штыри, 71×21 мм; то же семейство, что DB-M).  
 > База сегодняшнего компаньона (S3): [`firmware/esp32-companion/`](../firmware/esp32-companion/), [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md), [ESP32_COMPANION_WIRING_RU.md](ESP32_COMPANION_WIRING_RU.md).  
 > BLE-реле / телефоны: [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md), [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md).  
 > Климат-дисплей на P4 (другая плата 7B) — **не** этот документ.
@@ -148,7 +148,7 @@ SoftAP: C5 ESP-Hosted + NAPT с uplink **PPP**; DNS/firewall — в фазе 4.
 
 ### 3.1 Плата
 
-- Модуль **ESP32-P4-WIFI6-M** (без MIPI-экрана) на carrier в KiCad.
+- Модуль **ESP32-P4-WIFI6-M** (без MIPI-экрана) на carrier в KiCad. Исходники схемы и PCB — локальный проект на диске разработчика (шапка); в git их нет.
 - Питание блока: **12 В борта** → K7805 (логика `+5V`) + отдельный K7805 на модем (`+5V_MDM`) + `+3.3V` с модуля / обвязки для UM980 и логики; P‑FET load switch на **`+5V_GNSS`** и **`MDM_PWR1`** (hard cut).
 - Прошивка/отладка: Type-C UART на модуле. К ГУ — **USB FS CDC** (J8). К модему — **UART J4** (A7670E), не USB HS.
 
@@ -199,7 +199,7 @@ SoftAP: C5 ESP-Hosted + NAPT с uplink **PPP**; DNS/firewall — в фазе 4.
 
 **Свап относительно раннего черновика:** UART модема убран с GPIO24/25 (USB PHY0 / Serial‑JTAG) на **GPIO52/51** (короче к разъёму модема); GPIO24/25 заняты gate’ами `GNSS_PWR` / `MDM_PWRKEY`. Старый кандидат PWRKEY на GPIO46 снят.
 
-Wiring-док для жгутов — обновить в `ESP32_P4_COMPANION_WIRING_RU.md` после стенда; **источник правды по GPIO — KiCad-схема**.
+Wiring-док для жгутов — обновить в `ESP32_P4_COMPANION_WIRING_RU.md` после стенда; **источник правды по GPIO — KiCad-схема вне git** (в репозитории схемы нет).
 
 **Ограничения:** TWAI = CAN 2.0; ровно 3 контроллера.
 
@@ -213,7 +213,7 @@ Wiring-док для жгутов — обновить в `ESP32_P4_COMPANION_WI
 | UART | треки ок; смотреть распиновку жгутов J4/J5 (§2.3 / §3.2) |
 | Питание | F1→+12V; U5→D4→+5V; U4→+5V_MDM; Q3/Q4 hard cut; F2+Q7 USB-A |
 
-Производство: `компаньон/production/` (`GERBER-companion.zip`, `ASSEMBLY-companion.zip`, `PRODUCTION-companion.zip`). DNP: **U6**, **J4**, **J5**.
+Производство: локальный комплект вне git, `D:\Dashing\Компаньон\компаньон\production\` (`GERBER-companion.zip`, `ASSEMBLY-companion.zip`, `PRODUCTION-companion.zip`). DNP: **U6**, **J4**, **J5**.
 
 ## 4. Софт: модули
 
@@ -283,7 +283,7 @@ Android: `CompanionTransport` = **`UsbCdc`** (без `TcpRndis` в MVP).
 - Телефон: SoftAP → интернет на малой скорости с того же модема.
 - `modemPower off` даёт измеримое падение тока (hard cut).
 - TBox UDP `192.168.225.1` жив рядом (свой RNDIS; компаньон его не заменяет).
-- Wiring + BOM + инструкция в репо.
+- Wiring + инструкция в репо. Исходники KiCad и производственный комплект — вне git, в репозиторий не входят.
 
 ## 9. Связанные документы
 
@@ -292,6 +292,7 @@ Android: `CompanionTransport` = **`UsbCdc`** (без `TcpRndis` в MVP).
 - [ESP32_RELAY_PLAN_RU.md](ESP32_RELAY_PLAN_RU.md)  
 - [PHONE_COMPANION_BLE_PLAN_RU.md](PHONE_COMPANION_BLE_PLAN_RU.md)  
 - [WIFI_SOFTAP_ESP32_ROUTER_RU.md](WIFI_SOFTAP_ESP32_ROUTER_RU.md)  
+- Исходники платы KiCad — вне git, каталог `D:\Dashing\Компаньон\компаньон\` (в репозитории `hardware/` нет)  
 - UM980 AE: [item 1005009578760958](https://aliexpress.ru/item/1005009578760958.html) (sku `12000049520356660`)  
 - Waveshare: [ESP32-P4-WIFI6](https://docs.waveshare.com/ESP32-P4-WIFI6) (M / DB)  
 - SIMCom A7670E Hardware Design / AT (`esp_modem` PPP)
