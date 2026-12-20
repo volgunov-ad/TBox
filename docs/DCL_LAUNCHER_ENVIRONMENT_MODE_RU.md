@@ -34,7 +34,7 @@ Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetu
 
 **Main не переоткрывает себя через DCL:** `MainActivity` **не** вызывает DCL `launchApp` из `onCreate` / `onNewIntent`. Dock / лаунчер сами выбирают layout (в т.ч. `DEFAULT_FULL_WIDTH_PACKAGES` → `FULL_WIDTH`). Настройка Main DCL mode применяется **только** через `MainActivityIntentHelper` (виджеты, boot/автозапуск, broadcast «показать Main», открытие плитки floating). Автоматизации `LaunchApplication` для **сторонних** пакетов — через env routing; keep-split `ignored`/`already_in_split` по-прежнему на стороне DCL.
 
-**A10 Adayo — отдельно:** при **выключенной** среде DCL внешний старт Main на display 0 (ярлык, ADB) может уйти в штатное окно Adayo `LAUNCH_APP`, если включена опция «в области приложений». При **включённой** среде DCL этот перенос не выполняется.
+**A10 Adayo — отдельно:** при **выключенной** среде DCL внешний старт Main на display 0 (ярлык, ADB), в том числе повторный тап при уже открытом полноэкранном Main, может уйти в штатное окно Adayo `LAUNCH_APP`, если включена опция «в области приложений». При **включённой** среде DCL этот перенос не выполняется.
 
 **Не путать** с режимом дилера в `tools/dcl_install` (hide DCL / unhide `wt.launcher3` + SystemUI): env-toggle в Monitor только меняет маршрутизацию launch, не прячет лаунчер.
 

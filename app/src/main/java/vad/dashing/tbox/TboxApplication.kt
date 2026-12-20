@@ -8,9 +8,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.cacerts.HuCaCertsClient
+import vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting
 import vad.dashing.tbox.dexopt.AppDexoptCompiler
 import vad.dashing.tbox.huaudio.HuUsbAudioPolicyClient
 import vad.dashing.tbox.hufirewall.HuAppNetworkClient
@@ -40,9 +43,25 @@ class TboxApplication : Application() {
         MainActivityForegroundTracker.register(this)
         val appDataManager = AppDataManager(this)
         val settingsManager = SettingsManager(this)
+        seedAdayoExternalLaunchRedirectSettings(settingsManager)
         applicationScope.launch {
             settingsManager.headUnitCanModeFlow.collectLatest { mode ->
                 UniversalCanRepository.setMode(mode)
+            }
+        }
+        applicationScope.launch {
+            combine(
+                settingsManager.dclLauncherEnvironmentEnabledFlow,
+                settingsManager.launchMainInStockAppWindowFlow,
+                settingsManager.headUnitCanModeFlow,
+            ) { dclEnabled, stockWindowEnabled, mode ->
+                Triple(dclEnabled, stockWindowEnabled, mode)
+            }.collectLatest { (dclEnabled, stockWindowEnabled, mode) ->
+                AdayoExternalLaunchRedirect.updateSettings(
+                    dclEnvironmentEnabled = dclEnabled,
+                    stockWindowEnabled = stockWindowEnabled,
+                    storedMode = mode,
+                )
             }
         }
         applicationScope.launch {
@@ -67,7 +86,7 @@ class TboxApplication : Application() {
         }
         applicationScope.launch {
             settingsManager.dclLauncherEnvironmentEnabledFlow.collectLatest { enabled ->
-                vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting.update(enabled)
+                DclLauncherEnvironmentSetting.update(enabled)
             }
         }
         applicationScope.launch {
@@ -135,6 +154,32 @@ class TboxApplication : Application() {
             } catch (_: Exception) {
                 // [BackgroundService.onCreate] reloads trips; motor hours stay at default until service.
             }
+        }
+    }
+
+    /**
+     * Fill the A10 redirect cache before [MainActivity] starts. A timeout leaves
+     * the snapshot unread so Main does not block on DataStore.
+     */
+    private fun seedAdayoExternalLaunchRedirectSettings(settingsManager: SettingsManager) {
+        try {
+            val stored = runBlocking {
+                withTimeoutOrNull(AdayoExternalLaunchRedirect.SETTINGS_TIMEOUT_MS) {
+                    Triple(
+                        settingsManager.dclLauncherEnvironmentEnabledFlow.first(),
+                        settingsManager.launchMainInStockAppWindowFlow.first(),
+                        settingsManager.headUnitCanModeFlow.first(),
+                    )
+                }
+            } ?: return
+            DclLauncherEnvironmentSetting.update(stored.first)
+            LaunchMainInStockAppWindowSetting.update(stored.second)
+            AdayoExternalLaunchRedirect.updateSettings(
+                dclEnvironmentEnabled = stored.first,
+                stockWindowEnabled = stored.second,
+                storedMode = stored.third,
+            )
+        } catch (_: Exception) {
         }
     }
 

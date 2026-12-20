@@ -35,13 +35,9 @@ import vad.dashing.tbox.freeform.FreeformCompanionSession
 import vad.dashing.tbox.freeform.FreeformLaunchHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting
-import vad.dashing.tbox.mbcan.UniversalCanRepository
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -168,7 +164,7 @@ class MainActivity : ComponentActivity() {
         // broadcasts). Do not self-reopen via DCL launchApp — dock/launcher owns layout.
         // A10 Adayo ActivityView is independent: external starts on display 0 may
         // redirect here when the stock-window option is on and DCL environment is off.
-        if (redirectExternalLaunchToAdayoStockWindow(savedInstanceState)) return
+        if (redirectExternalLaunchToAdayoStockWindow(instanceMayRedirect = savedInstanceState == null)) return
 
         MainActivityLoadTimings.mark("main_before_setContent")
         setContent {
@@ -236,6 +232,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         consumeFloatingDashboardTileEditIntent(intent)
         consumeThemeOpenIntent(intent)
+        redirectExternalLaunchToAdayoStockWindow(instanceMayRedirect = true)
     }
 
     /**
@@ -244,55 +241,56 @@ class MainActivity : ComponentActivity() {
      * the Adayo launcher ActivityView. Does not call DCL `launchApp`.
      *
      * Pending tile-edit / theme requests are already on their buses for the relaunched
-     * instance. Already-open Main (`onNewIntent`) and recents are not intercepted.
+     * instance. A repeat launcher tap on an already-open fullscreen Main (`onNewIntent`,
+     * `singleTask`) uses the same gate when the instance is still on display 0.
      */
-    private fun redirectExternalLaunchToAdayoStockWindow(savedInstanceState: Bundle?): Boolean {
+    private fun redirectExternalLaunchToAdayoStockWindow(instanceMayRedirect: Boolean): Boolean {
         @Suppress("DEPRECATION")
         val displayId = windowManager.defaultDisplay?.displayId ?: Display.DEFAULT_DISPLAY
-        if (savedInstanceState != null || displayId != Display.DEFAULT_DISPLAY) return false
-        if (!AdayoStockAppWindow.isAvailable(this)) return false
-        // Application-level caches may still hold defaults on a cold start, so read DataStore,
-        // but never stall the first frame: on timeout fall back to the caches.
-        val readStartMs = SystemClock.elapsedRealtime()
-        val stored = runCatching {
-            runBlocking {
-                withTimeoutOrNull(AdayoExternalLaunchRedirect.SETTINGS_TIMEOUT_MS) {
-                    Triple(
-                        settingsManager.dclLauncherEnvironmentEnabledFlow.first(),
-                        settingsManager.launchMainInStockAppWindowFlow.first(),
-                        settingsManager.headUnitCanModeFlow.first(),
-                    )
-                }
-            }
-        }.getOrNull()
+        if (!instanceMayRedirect || displayId != Display.DEFAULT_DISPLAY) return false
+        val launcherAvailable = AdayoStockAppWindow.isAvailable(this)
+        if (!launcherAvailable) return false
+        // Application seeds this cache before Main starts. Do not block the UI
+        // thread on DataStore. An unread CAN mode stays unset so the process
+        // default Android 9 is not treated as "not A10".
+        val settings = AdayoExternalLaunchRedirect.resolveSettingsForRedirect(
+            snapshot = AdayoExternalLaunchRedirect.currentSettings(),
+            fallbackDclEnvironmentEnabled = DclLauncherEnvironmentSetting.enabled,
+            fallbackStockWindowEnabled = LaunchMainInStockAppWindowSetting.enabled,
+        )
         val now = SystemClock.elapsedRealtime()
-        if (stored == null) {
-            Log.w(
-                TAG,
-                "Adayo stock-window redirect: settings read timed out after ${now - readStartMs} ms, using cache",
-            )
-        }
-        val dclEnv = stored?.first ?: DclLauncherEnvironmentSetting.enabled
-        val settingEnabled = stored?.second ?: LaunchMainInStockAppWindowSetting.enabled
-        val canMode = stored?.third ?: UniversalCanRepository.mode.value
         val redirect = AdayoExternalLaunchRedirect.shouldRedirect(
-            dclEnvironmentEnabled = dclEnv,
-            stockWindowEnabled = settingEnabled,
-            headUnitIsAndroid10 = canMode == HeadUnitCanMode.Android10Vhal,
-            adayoLauncherAvailable = true,
-            freshInstance = true,
+            dclEnvironmentEnabled = settings.dclEnvironmentEnabled,
+            stockWindowEnabled = settings.stockWindowEnabled,
+            headUnitIsAndroid10 = AdayoExternalLaunchRedirect.headUnitIsAndroid10ForRedirect(
+                storedMode = settings.storedMode,
+                adayoLauncherAvailable = launcherAvailable,
+                adayoLauncherPackagePresent = AdayoStockAppWindow.isLauncherPackagePresent(this),
+            ),
+            adayoLauncherAvailable = launcherAvailable,
+            instanceMayRedirect = true,
             displayId = displayId,
             nowMs = now,
             lastRedirectAtMs = lastAdayoExternalRedirectAtMs,
         )
         if (!redirect) return false
-        val launched = AdayoStockAppWindow.launchInAppWindow(
-            context = this,
-            packageName = packageName,
-            activityClass = MainActivity::class.java.name,
-        )
-        if (!launched) return false
-        lastAdayoExternalRedirectAtMs = now
+        val launched = AdayoStockAppWindow.canHandleLaunchApp(this) &&
+            AdayoStockAppWindow.launchInAppWindow(
+                context = this,
+                packageName = packageName,
+                activityClass = MainActivity::class.java.name,
+            )
+        val commit = AdayoExternalLaunchRedirect.afterLaunchAttempt(launched)
+        if (commit.startBackgroundService) {
+            startBackgroundService()
+        }
+        if (!commit.finishDisplay0Main) {
+            Log.w(TAG, "Adayo stock-window redirect: LAUNCH_APP failed, keeping fullscreen Main")
+            return false
+        }
+        if (commit.recordCooldown) {
+            lastAdayoExternalRedirectAtMs = now
+        }
         Log.i(TAG, "External launch on default display redirected to Adayo stock app window")
         finish()
         @Suppress("DEPRECATION")

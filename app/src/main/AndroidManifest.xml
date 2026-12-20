@@ -123,6 +123,7 @@
 
     <!-- Info tab: detect companion APKs (package visibility on API 30+ / targetSdk 36).
          DCL launcher provider: ContentResolver.call visibility on API 30+ / targetSdk 36.
+         Adayo launcher: getPackageInfo / LAUNCH_APP resolveActivity for the A10 stock window.
          File pickers (AutomationsTab import, MainScreenSettingsTab wallpaper): resolveActivity
          visibility on API 30+ when the SAF handler is not a platform-signed system app. -->
     <queries>
@@ -130,6 +131,7 @@
         <package android:name="vad.dashing.camd" />
         <package android:name="com.mengbo.avm" />
         <package android:name="com.adayo.app.avm" />
+        <package android:name="com.adayo.launcher" />
         <package android:name="vad.dashing.store" />
         <package android:name="vad.dashing.rootsvc" />
         <package android:name="ras.dashing.tbox.launcher" />
