@@ -2775,6 +2775,9 @@
     <string name="widget_http_request_paste_clipboard">Вставить из буфера</string>
     <string name="widget_http_request_yandex_route">Яндекс — маршрут до точки</string>
     <string name="widget_http_request_yandex_show_point">Яндекс — открыть на точке</string>
+    <string name="widget_http_request_yandex_overwrite_title">Заменить YAML?</string>
+    <string name="widget_http_request_yandex_overwrite_message">Текущий YAML не стандартный. Кнопка Яндекса полностью перепишет его: method, headers, timeout и остальные поля пропадут.</string>
+    <string name="widget_http_request_yandex_overwrite_confirm">Заменить</string>
     <string name="widget_http_request_clipboard_empty">Буфер обмена пуст</string>
     <string name="widget_http_request_clipboard_coords_error">В буфере нет координат или ссылки Яндекс Карт</string>
     <string name="widget_http_request_insert_new_line">Вставить перенос строки</string>

@@ -9,6 +9,15 @@ internal enum class HttpRequestYandexNaviKind {
 }
 
 /**
+ * Yandex clipboard buttons fully replace the YAML. Ask first when the current
+ * text is no longer the factory default (blank is treated as default).
+ */
+internal fun httpRequestYamlNeedsOverwriteConfirm(currentYaml: String): Boolean {
+    val trimmed = currentYaml.trim()
+    return trimmed.isNotEmpty() && trimmed != DEFAULT_HTTP_REQUEST_WIDGET_YAML
+}
+
+/**
  * Rewrite the HTTP-widget YAML from clipboard text: raw coordinates or a
  * Yandex Maps link. Returns null when lat/lon cannot be extracted.
  */

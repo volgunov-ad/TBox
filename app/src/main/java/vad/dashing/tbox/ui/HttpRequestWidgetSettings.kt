@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +46,7 @@ import vad.dashing.tbox.DEFAULT_HTTP_REQUEST_WIDGET_YAML
 import vad.dashing.tbox.HttpRequestIconPaths
 import vad.dashing.tbox.HttpRequestYandexNaviKind
 import vad.dashing.tbox.httpRequestYamlFromClipboardCoordinates
+import vad.dashing.tbox.httpRequestYamlNeedsOverwriteConfirm
 import vad.dashing.tbox.MAX_HTTP_LAUNCH_APP_DELAY_SEC
 import vad.dashing.tbox.MIN_HTTP_LAUNCH_APP_DELAY_SEC
 import vad.dashing.tbox.R
@@ -157,13 +160,46 @@ internal fun HttpRequestWidgetSettingsSection(
         }
         applyYamlText(clip)
     }
+    var pendingYandexYaml by rememberSaveable { mutableStateOf<String?>(null) }
     fun rewriteYamlFromClipboard(kind: HttpRequestYandexNaviKind) {
         val yaml = httpRequestYamlFromClipboardCoordinates(httpRequestClipboardText(context), kind)
         if (yaml == null) {
             Toast.makeText(context, clipboardCoordsErrorToast, Toast.LENGTH_SHORT).show()
             return
         }
+        if (httpRequestYamlNeedsOverwriteConfirm(yamlFieldValue.text)) {
+            pendingYandexYaml = yaml
+            return
+        }
         applyYamlText(yaml)
+    }
+    pendingYandexYaml?.let { yaml ->
+        AlertDialog(
+            onDismissRequest = { pendingYandexYaml = null },
+            title = {
+                AppAlertDialogTitle(stringResource(R.string.widget_http_request_yandex_overwrite_title))
+            },
+            text = {
+                AppAlertDialogText(stringResource(R.string.widget_http_request_yandex_overwrite_message))
+            },
+            confirmButton = {
+                Button(
+                    onClick = rememberWrappedOnClick {
+                        pendingYandexYaml = null
+                        applyYamlText(yaml)
+                    },
+                ) {
+                    AppAlertDialogButtonLabel(
+                        stringResource(R.string.widget_http_request_yandex_overwrite_confirm),
+                    )
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = rememberWrappedOnClick { pendingYandexYaml = null }) {
+                    AppAlertDialogButtonLabel(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(

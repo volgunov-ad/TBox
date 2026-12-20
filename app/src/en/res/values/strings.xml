@@ -2771,6 +2771,9 @@
     <string name="widget_http_request_paste_clipboard">Paste from clipboard</string>
     <string name="widget_http_request_yandex_route">Yandex — route to point</string>
     <string name="widget_http_request_yandex_show_point">Yandex — show point</string>
+    <string name="widget_http_request_yandex_overwrite_title">Replace YAML?</string>
+    <string name="widget_http_request_yandex_overwrite_message">The current YAML is not the default. The Yandex button will fully rewrite it: method, headers, timeout, and other fields will be lost.</string>
+    <string name="widget_http_request_yandex_overwrite_confirm">Replace</string>
     <string name="widget_http_request_clipboard_empty">Clipboard is empty</string>
     <string name="widget_http_request_clipboard_coords_error">Clipboard has no coordinates or Yandex Maps link</string>
     <string name="widget_http_request_insert_new_line">Insert line break</string>
