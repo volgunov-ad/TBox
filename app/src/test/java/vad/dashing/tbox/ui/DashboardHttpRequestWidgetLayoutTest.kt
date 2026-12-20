@@ -7,12 +7,18 @@ import org.junit.Test
 class DashboardHttpRequestWidgetLayoutTest {
 
     @Test
-    fun httpRequestWidgetShowsTitleOnly_whenIconMissing() {
-        assertTrue(httpRequestWidgetShowsTitleOnly(hasIcon = false))
+    fun httpRequestWidgetShowsTitleOnly_whenIconMissingAndTitleOn() {
+        assertTrue(httpRequestWidgetShowsTitleOnly(hasIcon = false, showTitle = true))
+    }
+
+    @Test
+    fun httpRequestWidgetShowsTitleOnly_showsQuestionMarkWhenIconMissingAndTitleOff() {
+        assertFalse(httpRequestWidgetShowsTitleOnly(hasIcon = false, showTitle = false))
     }
 
     @Test
     fun httpRequestWidgetShowsTitleOnly_keepsTitleAndIconWhenIconPresent() {
-        assertFalse(httpRequestWidgetShowsTitleOnly(hasIcon = true))
+        assertFalse(httpRequestWidgetShowsTitleOnly(hasIcon = true, showTitle = true))
+        assertFalse(httpRequestWidgetShowsTitleOnly(hasIcon = true, showTitle = false))
     }
 }
