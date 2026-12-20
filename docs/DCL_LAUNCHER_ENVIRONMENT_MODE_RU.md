@@ -12,7 +12,7 @@
 
 **Миграция:** если `launch_main_dcl_mode` отсутствует — `launch_main_in_stock_app_window` true → `app_area`, false → `fullscreen`.
 
-Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetupDialog` показывает только DCL-env (default OFF). Если пакет `ras.dashing.tbox.launcher` не установлен, переключатель среды **заблокирован**, рядом текст «Лаунчер DCL не установлен». Preference при этом **не** сбрасывается: уже включённая среда продолжает runtime fallback (обычный запуск). Блокировка не связана с окном Adayo. При env ON вместо boolean Main — трёхпозиционный выбор («полный экран» / «полный экран с барами (по ширине)» / «окно приложений»). A10 boolean «Запуск в окне приложений» **не меняется** при env OFF. A9 без DCL / env OFF — прежнее поведение (без picker).
+Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetupDialog` показывает только DCL-env (default OFF). Если пакет `ras.dashing.tbox.launcher` не установлен, переключатель среды **заблокирован**, рядом текст «Лаунчер DCL не установлен». Наличие пакета перечитывается при `ON_RESUME` и по `PACKAGE_ADDED` / `PACKAGE_REMOVED` / `PACKAGE_REPLACED` этого пакета, поэтому после установки DCL переключатель разблокируется без пересоздания экрана. Preference при этом **не** сбрасывается: уже включённая среда продолжает runtime fallback (обычный запуск). Блокировка не связана с окном Adayo. При env ON вместо boolean Main — трёхпозиционный выбор («полный экран» / «полный экран с барами (по ширине)» / «окно приложений»). A10 boolean «Запуск в окне приложений» **не меняется** при env OFF. A9 без DCL / env OFF — прежнее поведение (без picker).
 
 ## v1 — маршрутизация при env ON
 

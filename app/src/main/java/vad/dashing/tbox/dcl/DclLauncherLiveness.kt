@@ -2,6 +2,7 @@ package vad.dashing.tbox.dcl
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 
 /**
@@ -21,6 +22,23 @@ object DclLauncherLiveness {
             packageManager.getPackageInfo(DclLauncherApiContract.LAUNCHER_PACKAGE, 0)
             true
         }.getOrDefault(false)
+
+    /**
+     * Settings switch re-reads install state on these package broadcasts.
+     * A missing package extra still refreshes: some installers omit the URI.
+     */
+    fun shouldRefreshInstallState(action: String?, packageName: String?): Boolean {
+        val relevant = when (action) {
+            Intent.ACTION_PACKAGE_ADDED,
+            Intent.ACTION_PACKAGE_REMOVED,
+            Intent.ACTION_PACKAGE_REPLACED,
+            -> true
+            else -> false
+        }
+        if (!relevant) return false
+        val pkg = packageName?.trim().orEmpty()
+        return pkg.isEmpty() || pkg == DclLauncherApiContract.LAUNCHER_PACKAGE
+    }
 
     /**
      * Collects package names visible in the running-process list. Empty / self-only lists are
