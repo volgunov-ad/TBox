@@ -11,6 +11,7 @@ import vad.dashing.tbox.CAMD_WINDOW_CAMERA_IDS
 import vad.dashing.tbox.camdPresetNameIssue
 import vad.dashing.tbox.camdWindowCropIssue
 import vad.dashing.tbox.camdWindowGeometryIssue
+import vad.dashing.tbox.parseAmbientEffectAutomationString
 import vad.dashing.tbox.parseCamdAutomationWindowArgs
 import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.browserUrlFromHttpRequestYaml
@@ -1018,6 +1019,19 @@ object AutomationValidator {
                     issues += AutomationValidationIssue(
                         "$path.stringValue",
                         ruEn("Окно камеры: open, close или close_all", "Camera window: open, close, or close_all"),
+                    )
+                }
+            }
+
+            AutomationBuiltinActionType.AMBIENT_EFFECT_START -> {
+                val raw = action.stringValue.trim()
+                if (raw.isNotEmpty() && parseAmbientEffectAutomationString(raw) == null) {
+                    issues += AutomationValidationIssue(
+                        "$path.stringValue",
+                        ruEn(
+                            "Анимация: kind=…;opacity=0.15…1.0;density=40…120 шаг 10;fps=10/15/20/30",
+                            "Animation: kind=…;opacity=0.15…1.0;density=40…120 step 10;fps=10/15/20/30",
+                        ),
                     )
                 }
             }

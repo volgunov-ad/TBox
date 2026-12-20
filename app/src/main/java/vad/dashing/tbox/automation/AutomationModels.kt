@@ -1137,7 +1137,18 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      * Hide the screensaver overlay if it is shown.
      * Mirrors [vad.dashing.tbox.ScreensaverActions.hideAwait]. No parameters.
      */
-    SCREENSAVER_HIDE("screensaver_hide");
+    SCREENSAVER_HIDE("screensaver_hide"),
+    /**
+     * Show the fullscreen ambient-effect overlay (touch-through).
+     * [AutomationAction.Builtin.stringValue]: `kind=…;opacity=…;density=…;fps=…`
+     * (same Behavior fields as the tile). Blank uses the first ambient-effect tile
+     * settings, or defaults.
+     */
+    AMBIENT_EFFECT_START("ambient_effect_start"),
+    /**
+     * Hide the ambient-effect overlay if it is shown. No parameters.
+     */
+    AMBIENT_EFFECT_STOP("ambient_effect_stop");
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =

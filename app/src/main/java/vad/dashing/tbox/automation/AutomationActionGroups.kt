@@ -135,6 +135,10 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
         listOf("заставка", "screensaver", "экран отдыха", "показать заставку")
     AutomationBuiltinActionType.SCREENSAVER_HIDE ->
         listOf("убрать заставку", "скрыть заставку", "screensaver hide")
+    AutomationBuiltinActionType.AMBIENT_EFFECT_START ->
+        listOf("анимация", "эффект", "снег", "плотность", "кадры", "animation", "overlay", "fps")
+    AutomationBuiltinActionType.AMBIENT_EFFECT_STOP ->
+        listOf("убрать анимацию", "скрыть анимацию", "animation hide")
 }
 
 fun canActionKeywords(bus: AutomationCanBus, propertyId: Int): List<String> = when (bus) {
@@ -386,6 +390,8 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.NAV_BACK,
     AutomationBuiltinActionType.SCREENSAVER_SHOW,
     AutomationBuiltinActionType.SCREENSAVER_HIDE,
+    AutomationBuiltinActionType.AMBIENT_EFFECT_START,
+    AutomationBuiltinActionType.AMBIENT_EFFECT_STOP,
     -> AutomationActionGroup.SCREEN
 
     AutomationBuiltinActionType.SHOW_TOAST,

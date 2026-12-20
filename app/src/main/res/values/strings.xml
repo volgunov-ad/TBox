@@ -2681,6 +2681,7 @@
     <string name="data_title_android_nav_back_widget">Назад</string>
     <string name="data_title_android_nav_home_widget">Домой</string>
     <string name="data_title_screensaver_widget">Заставка</string>
+    <string name="data_title_ambient_effect_widget">Анимация экрана</string>
     <string name="data_title_http_request_widget">HTTP-запрос</string>
     <string name="data_title_phone_dial_widget">Набрать номер</string>
     <string name="data_title_automation_trigger_widget">Триггер автоматизации</string>
@@ -2974,6 +2975,7 @@
     <string name="widget_desc_android_nav_back">Системное действие «Назад» (мягкая навигация Android, не аппаратная кнопка).</string>
     <string name="widget_desc_android_nav_home">Системное действие «Домой» (мягкая навигация Android, не аппаратная кнопка).</string>
     <string name="widget_desc_screensaver">Полноэкранная заставка поверх штатных баров (служба доступности): фон и часы.</string>
+    <string name="widget_desc_ambient_effect">Полноэкранная декоративная анимация: касания проходят сквозь overlay, плитки и прокрутка остаются доступны. В «Поведении» — эффект, прозрачность, плотность объектов и лимит кадров.</string>
     <string name="widget_desc_http_request">Выполняет настроенный HTTP-запрос или открывает адрес в браузере.</string>
     <string name="widget_desc_phone_dial">Исходящий звонок на сохранённый номер через Bluetooth HFP. Только главный экран и плавающие панели.</string>
     <string name="widget_desc_automation_trigger">Кнопка для запуска автоматизаций: активируется действием «Триггер автоматизации (виджет)», а одиночное или двойное нажатие запускает автоматизации с триггером «Нажатие виджета-триггера» (тип нажатия single/double) и совпадающим ID.</string>
@@ -3065,6 +3067,28 @@
     <string name="widget_actions_android_nav_back">Одиночное нажатие — системное «Назад».</string>
     <string name="widget_actions_android_nav_home">Одиночное нажатие — системное «Домой».</string>
     <string name="widget_actions_screensaver">Одиночное нажатие — показать заставку (повторный тап при открытой — без действия).</string>
+    <string name="widget_actions_ambient_effect">Одиночное нажатие — включить анимацию; повторное нажатие той же плитки — выключить. Другая такая плитка заменяет эффект.</string>
+    <string name="ambient_effect_a11y_unavailable">Анимация недоступна: включите службу доступности TBox</string>
+    <string name="ambient_effect_show_failed">Не удалось показать анимацию</string>
+    <string name="widget_ambient_effect_kind">Эффект</string>
+    <string name="widget_ambient_effect_transparency">Прозрачность</string>
+    <string name="widget_ambient_effect_transparency_desc" formatted="false">0 % — эффект полностью виден, 85 % — почти прозрачный.</string>
+    <string name="widget_ambient_effect_density_value">Плотность объектов: %1$d %%</string>
+    <string name="widget_ambient_effect_density_desc" formatted="false">40–120 % от базового числа объектов эффекта. По умолчанию 80 %. Максимум остаётся лёгким для ГУ.</string>
+    <string name="widget_ambient_effect_fps">Лимит кадров</string>
+    <string name="widget_ambient_effect_fps_desc">Ограничивает частоту отрисовки, чтобы анимация не нагружала головное устройство. По умолчанию 15 кадр/с.</string>
+    <string name="widget_ambient_effect_fps_value">%1$d кадр/с</string>
+    <string name="widget_ambient_effect_snow">Падающие снежинки</string>
+    <string name="widget_ambient_effect_butterflies">Летящие бабочки</string>
+    <string name="widget_ambient_effect_rain">Капли дождя</string>
+    <string name="widget_ambient_effect_leaves">Осенние листья</string>
+    <string name="widget_ambient_effect_fireflies">Светлячки</string>
+    <string name="widget_ambient_effect_bubbles">Пузыри вверх</string>
+    <string name="widget_ambient_effect_sparks">Искры и конфетти</string>
+    <string name="widget_ambient_effect_fog">Лёгкий туман</string>
+    <string name="widget_ambient_effect_stars">Звёздное небо</string>
+    <string name="widget_ambient_effect_petals">Лепестки</string>
+    <string name="widget_ambient_effect_hearts">Сердечки</string>
     <string name="screensaver_a11y_unavailable">Заставка недоступна: включите службу доступности TBox</string>
     <string name="screensaver_show_failed">Не удалось показать заставку</string>
     <string name="widget_screensaver_clock_mode">Часы на заставке</string>

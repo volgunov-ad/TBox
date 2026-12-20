@@ -59,6 +59,10 @@ import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.isAndroidNavWidgetDataKey
+import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
+import vad.dashing.tbox.AmbientEffectActions
+import vad.dashing.tbox.ambientEffectDisplaySnapshotOf
+import vad.dashing.tbox.ambientEffectTileSourceKey
 import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.ScreensaverActions
 import vad.dashing.tbox.screensaverDisplaySnapshotOf
@@ -679,6 +683,12 @@ fun MainScreenDashboardPanel(
                     AndroidNavActions.perform(context, cfg.dataKey)
                 } else if (cfg?.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
                     ScreensaverActions.show(context, screensaverDisplaySnapshotOf(cfg))
+                } else if (cfg?.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                    AmbientEffectActions.toggle(
+                        context,
+                        ambientEffectDisplaySnapshotOf(cfg),
+                        ambientEffectTileSourceKey(panel.id, index),
+                    )
                 } else if (
                     panel.clickAction &&
                     cfg != null &&

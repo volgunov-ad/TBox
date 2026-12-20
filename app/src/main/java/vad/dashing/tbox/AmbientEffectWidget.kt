@@ -1,0 +1,330 @@
+package vad.dashing.tbox
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager
+import android.widget.Toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Dashboard tile: fullscreen decorative overlay that lets touches pass through. */
+const val AMBIENT_EFFECT_WIDGET_DATA_KEY = "ambientEffectWidget"
+
+const val AMBIENT_EFFECT_OPACITY_DEFAULT = 0.75f
+const val AMBIENT_EFFECT_OPACITY_MIN = 0.15f
+const val AMBIENT_EFFECT_OPACITY_MAX = 1.0f
+
+/** Percent of the per-effect base particle count. Max stays modest for the HU. */
+const val AMBIENT_EFFECT_DENSITY_DEFAULT = 80
+const val AMBIENT_EFFECT_DENSITY_MIN = 40
+const val AMBIENT_EFFECT_DENSITY_MAX = 120
+const val AMBIENT_EFFECT_DENSITY_STEP = 10
+
+val AMBIENT_EFFECT_FPS_OPTIONS = listOf(10, 15, 20, 30)
+const val AMBIENT_EFFECT_FPS_DEFAULT = 15
+
+/** Source key used when an automation / External API starts the overlay. */
+const val AMBIENT_EFFECT_AUTOMATION_SOURCE = "automation"
+
+enum class AmbientEffectKind(val storageKey: String) {
+    SNOW("snow"),
+    BUTTERFLIES("butterflies"),
+    RAIN("rain"),
+    LEAVES("leaves"),
+    FIREFLIES("fireflies"),
+    BUBBLES("bubbles"),
+    SPARKS("sparks"),
+    FOG("fog"),
+    STARS("stars"),
+    PETALS("petals"),
+    HEARTS("hearts"),
+    ;
+
+    companion object {
+        val DEFAULT = SNOW
+
+        fun fromStorageKey(raw: String?): AmbientEffectKind {
+            val key = raw?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.storageKey == key } ?: DEFAULT
+        }
+    }
+}
+
+fun isAmbientEffectWidgetDataKey(dataKey: String): Boolean =
+    dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY
+
+fun normalizeAmbientEffectKind(raw: String?): AmbientEffectKind =
+    AmbientEffectKind.fromStorageKey(raw)
+
+fun normalizeAmbientEffectOpacity(raw: Float): Float {
+    if (!raw.isFinite()) return AMBIENT_EFFECT_OPACITY_DEFAULT
+    val clamped = raw.coerceIn(AMBIENT_EFFECT_OPACITY_MIN, AMBIENT_EFFECT_OPACITY_MAX)
+    return (clamped * 100f).roundToInt() / 100f
+}
+
+/** UI slider: 0 % = fully visible, higher = more see-through. */
+fun ambientEffectTransparencyPercent(opacity: Float): Int {
+    val normalized = normalizeAmbientEffectOpacity(opacity)
+    return ((1f - normalized) * 100f).roundToInt().coerceIn(0, 85)
+}
+
+fun ambientEffectOpacityFromTransparencyPercent(percent: Int): Float =
+    normalizeAmbientEffectOpacity(1f - percent.coerceIn(0, 85) / 100f)
+
+fun normalizeAmbientEffectDensity(raw: Int): Int {
+    val clamped = raw.coerceIn(AMBIENT_EFFECT_DENSITY_MIN, AMBIENT_EFFECT_DENSITY_MAX)
+    val stepped = ((clamped - AMBIENT_EFFECT_DENSITY_MIN + AMBIENT_EFFECT_DENSITY_STEP / 2) /
+        AMBIENT_EFFECT_DENSITY_STEP) * AMBIENT_EFFECT_DENSITY_STEP + AMBIENT_EFFECT_DENSITY_MIN
+    return stepped.coerceIn(AMBIENT_EFFECT_DENSITY_MIN, AMBIENT_EFFECT_DENSITY_MAX)
+}
+
+fun normalizeAmbientEffectFps(raw: Int): Int =
+    AMBIENT_EFFECT_FPS_OPTIONS.minByOrNull { abs(it - raw) }
+        ?.takeIf { raw in 1..60 }
+        ?: AMBIENT_EFFECT_FPS_DEFAULT
+
+fun ambientEffectFrameIntervalNs(fps: Int): Long =
+    1_000_000_000L / normalizeAmbientEffectFps(fps)
+
+fun ambientEffectBaseParticleCount(kind: AmbientEffectKind): Int = when (kind) {
+    AmbientEffectKind.SNOW -> 42
+    AmbientEffectKind.BUTTERFLIES -> 12
+    AmbientEffectKind.RAIN -> 56
+    AmbientEffectKind.LEAVES -> 24
+    AmbientEffectKind.FIREFLIES -> 22
+    AmbientEffectKind.BUBBLES -> 26
+    AmbientEffectKind.SPARKS -> 36
+    AmbientEffectKind.FOG -> 8
+    AmbientEffectKind.STARS -> 70
+    AmbientEffectKind.PETALS -> 28
+    AmbientEffectKind.HEARTS -> 16
+}
+
+fun ambientEffectParticleCount(kind: AmbientEffectKind, densityPercent: Int): Int {
+    val density = normalizeAmbientEffectDensity(densityPercent)
+    val scaled = (ambientEffectBaseParticleCount(kind) * density + 50) / 100
+    return scaled.coerceAtLeast(1)
+}
+
+fun ambientEffectTileSourceKey(panelStorageId: String, widgetIndex: Int): String =
+    "tile:$panelStorageId:$widgetIndex"
+
+/**
+ * Window flags for the decorative overlay. [WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE]
+ * is required so clicks, scrolls, and widget taps reach the windows underneath.
+ */
+fun ambientEffectOverlayWindowFlags(): Int =
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
+/** Display fields snapshotted at show — later tile edits do not affect the open session. */
+data class AmbientEffectDisplaySnapshot(
+    val effect: AmbientEffectKind = AmbientEffectKind.DEFAULT,
+    val opacity: Float = AMBIENT_EFFECT_OPACITY_DEFAULT,
+    val densityPercent: Int = AMBIENT_EFFECT_DENSITY_DEFAULT,
+    val fps: Int = AMBIENT_EFFECT_FPS_DEFAULT,
+)
+
+fun ambientEffectDisplaySnapshotOf(config: FloatingDashboardWidgetConfig): AmbientEffectDisplaySnapshot =
+    AmbientEffectDisplaySnapshot(
+        effect = config.ambientEffectKind,
+        opacity = normalizeAmbientEffectOpacity(config.ambientEffectOpacity),
+        densityPercent = normalizeAmbientEffectDensity(config.ambientEffectDensity),
+        fps = normalizeAmbientEffectFps(config.ambientEffectFps),
+    )
+
+fun ambientEffectDisplaySnapshotDefaults(): AmbientEffectDisplaySnapshot =
+    AmbientEffectDisplaySnapshot()
+
+/**
+ * Canonical automation / External API payload for [ambient_effect_start].
+ * Same four Behavior fields as the tile: kind, opacity, density, fps.
+ */
+fun formatAmbientEffectAutomationString(snapshot: AmbientEffectDisplaySnapshot): String {
+    val effect = snapshot.effect
+    val opacity = normalizeAmbientEffectOpacity(snapshot.opacity)
+    val density = normalizeAmbientEffectDensity(snapshot.densityPercent)
+    val fps = normalizeAmbientEffectFps(snapshot.fps)
+    return "kind=${effect.storageKey};opacity=${"%.2f".format(Locale.US, opacity)};density=$density;fps=$fps"
+}
+
+fun ambientEffectAutomationDefaultsString(): String =
+    formatAmbientEffectAutomationString(ambientEffectDisplaySnapshotDefaults())
+
+/**
+ * Parse a start-action payload. Blank means "use the first ambient tile / defaults".
+ * Returns null when the payload is present but not a valid settings string.
+ */
+fun parseAmbientEffectAutomationString(raw: String): AmbientEffectDisplaySnapshot? {
+    val text = raw.trim()
+    if (text.isEmpty()) return null
+    val fields = linkedMapOf<String, String>()
+    text.split(';').forEach { part ->
+        val token = part.trim()
+        if (token.isEmpty()) return@forEach
+        val eq = token.indexOf('=')
+        if (eq <= 0 || eq == token.lastIndex) return null
+        val key = token.substring(0, eq).trim().lowercase()
+        val value = token.substring(eq + 1).trim()
+        if (key.isEmpty() || value.isEmpty() || fields.containsKey(key)) return null
+        fields[key] = value
+    }
+    val kindRaw = fields["kind"] ?: return null
+    val kind = AmbientEffectKind.entries.firstOrNull { it.storageKey == kindRaw.lowercase() }
+        ?: return null
+    val opacity = fields["opacity"]?.toFloatOrNull() ?: AMBIENT_EFFECT_OPACITY_DEFAULT
+    if (!opacity.isFinite() || opacity < AMBIENT_EFFECT_OPACITY_MIN || opacity > AMBIENT_EFFECT_OPACITY_MAX) {
+        return null
+    }
+    val density = fields["density"]?.toIntOrNull() ?: AMBIENT_EFFECT_DENSITY_DEFAULT
+    if (density !in AMBIENT_EFFECT_DENSITY_MIN..AMBIENT_EFFECT_DENSITY_MAX) return null
+    if (normalizeAmbientEffectDensity(density) != density) return null
+    val fps = fields["fps"]?.toIntOrNull() ?: AMBIENT_EFFECT_FPS_DEFAULT
+    if (fps !in AMBIENT_EFFECT_FPS_OPTIONS) return null
+    val unknown = fields.keys - setOf("kind", "opacity", "density", "fps")
+    if (unknown.isNotEmpty()) return null
+    return AmbientEffectDisplaySnapshot(
+        effect = kind,
+        opacity = normalizeAmbientEffectOpacity(opacity),
+        densityPercent = density,
+        fps = fps,
+    )
+}
+
+/**
+ * Prefer a customized ambient-effect tile across dashboard → floating → main-screen panels;
+ * else the first such tile; else defaults. Used by automations / External API.
+ */
+fun resolveAmbientEffectDisplaySnapshot(
+    dashboardWidgets: List<FloatingDashboardWidgetConfig>,
+    floatingPanels: List<FloatingDashboardConfig>,
+    mainScreenPanels: List<MainScreenPanelConfig>,
+): AmbientEffectDisplaySnapshot {
+    val candidates = buildList {
+        dashboardWidgets.filter { isAmbientEffectWidgetDataKey(it.dataKey) }.forEach(::add)
+        floatingPanels.forEach { panel ->
+            panel.widgetsConfig.filter { isAmbientEffectWidgetDataKey(it.dataKey) }.forEach(::add)
+        }
+        mainScreenPanels.forEach { panel ->
+            panel.widgetsConfig.filter { isAmbientEffectWidgetDataKey(it.dataKey) }.forEach(::add)
+        }
+    }
+    if (candidates.isEmpty()) return ambientEffectDisplaySnapshotDefaults()
+    val defaults = ambientEffectDisplaySnapshotDefaults()
+    val customized = candidates.firstOrNull { ambientEffectDisplaySnapshotOf(it) != defaults }
+    return ambientEffectDisplaySnapshotOf(customized ?: candidates.first())
+}
+
+enum class AmbientEffectTapDecision {
+    Hide,
+    Show,
+}
+
+/**
+ * One overlay at a time. A tap on the same tile that started the current overlay hides it;
+ * a tap on a different tile (or after an automation start) replaces the overlay with that
+ * tile's snapshot.
+ */
+fun ambientEffectTapDecision(
+    shown: Boolean,
+    activeSourceKey: String?,
+    tapSourceKey: String,
+): AmbientEffectTapDecision =
+    if (shown && activeSourceKey == tapSourceKey) {
+        AmbientEffectTapDecision.Hide
+    } else {
+        AmbientEffectTapDecision.Show
+    }
+
+/**
+ * Show / hide / toggle entry points for the ambient-effect tile, buttonBinding,
+ * automations, and External API.
+ */
+object AmbientEffectActions {
+    private const val TAG = "AmbientEffect"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun toggle(context: Context, snapshot: AmbientEffectDisplaySnapshot, sourceKey: String) {
+        scope.launch { toggleAwait(context, snapshot, sourceKey) }
+    }
+
+    fun show(context: Context, snapshot: AmbientEffectDisplaySnapshot, sourceKey: String) {
+        scope.launch { showAwait(context, snapshot, sourceKey) }
+    }
+
+    fun hide() {
+        scope.launch { hideAwait() }
+    }
+
+    suspend fun toggleAwait(
+        context: Context,
+        snapshot: AmbientEffectDisplaySnapshot,
+        sourceKey: String,
+    ): Boolean {
+        val decision = ambientEffectTapDecision(
+            shown = AmbientEffectOverlayController.isShown.value,
+            activeSourceKey = AmbientEffectOverlayController.activeSourceKey,
+            tapSourceKey = sourceKey,
+        )
+        return when (decision) {
+            AmbientEffectTapDecision.Hide -> hideAwait()
+            AmbientEffectTapDecision.Show -> showAwait(context, snapshot, sourceKey)
+        }
+    }
+
+    suspend fun showAwait(
+        context: Context,
+        snapshot: AmbientEffectDisplaySnapshot,
+        sourceKey: String,
+    ): Boolean = when (showAwaitResult(context, snapshot, sourceKey)) {
+        AmbientEffectShowResult.Shown,
+        AmbientEffectShowResult.Replaced,
+        -> true
+        AmbientEffectShowResult.AccessibilityUnavailable,
+        AmbientEffectShowResult.Failed,
+        -> false
+    }
+
+    suspend fun showAwaitResult(
+        context: Context,
+        snapshot: AmbientEffectDisplaySnapshot,
+        sourceKey: String,
+    ): AmbientEffectShowResult {
+        val appContext = context.applicationContext
+        val result = AmbientEffectOverlayController.show(appContext, snapshot, sourceKey)
+        when (result) {
+            AmbientEffectShowResult.Shown,
+            AmbientEffectShowResult.Replaced,
+            -> Unit
+            AmbientEffectShowResult.AccessibilityUnavailable -> {
+                toast(appContext, R.string.ambient_effect_a11y_unavailable)
+                TboxRepository.addLog("ERROR", TAG, "accessibility not connected")
+            }
+            AmbientEffectShowResult.Failed -> {
+                toast(appContext, R.string.ambient_effect_show_failed)
+                TboxRepository.addLog("ERROR", TAG, "show failed")
+            }
+        }
+        return result
+    }
+
+    suspend fun hideAwait(): Boolean {
+        AmbientEffectOverlayController.hideAwait()
+        return true
+    }
+
+    private fun toast(context: Context, resId: Int) {
+        mainHandler.post {
+            Toast.makeText(context, resId, Toast.LENGTH_SHORT).show()
+        }
+    }
+}

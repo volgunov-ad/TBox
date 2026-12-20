@@ -109,6 +109,14 @@ import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
 import vad.dashing.tbox.SCREENSAVER_BG_COLOR_DEFAULT
 import vad.dashing.tbox.SCREENSAVER_CLOCK_COLOR_DEFAULT
 import vad.dashing.tbox.SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_FPS_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_OPACITY_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
+import vad.dashing.tbox.AmbientEffectKind
+import vad.dashing.tbox.normalizeAmbientEffectDensity
+import vad.dashing.tbox.normalizeAmbientEffectFps
+import vad.dashing.tbox.normalizeAmbientEffectOpacity
 import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.ScreensaverBackgroundImageStorage
 import vad.dashing.tbox.ScreensaverClockMode
@@ -971,6 +979,34 @@ internal class WidgetSelectionDialogState(
             ScreensaverDismissMode.DEFAULT
         },
     )
+    var ambientEffectKind by mutableStateOf(
+        if (initialConfig.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            initialConfig.ambientEffectKind
+        } else {
+            AmbientEffectKind.DEFAULT
+        },
+    )
+    var ambientEffectOpacity by mutableFloatStateOf(
+        if (initialConfig.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            normalizeAmbientEffectOpacity(initialConfig.ambientEffectOpacity)
+        } else {
+            AMBIENT_EFFECT_OPACITY_DEFAULT
+        },
+    )
+    var ambientEffectDensity by mutableIntStateOf(
+        if (initialConfig.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            normalizeAmbientEffectDensity(initialConfig.ambientEffectDensity)
+        } else {
+            AMBIENT_EFFECT_DENSITY_DEFAULT
+        },
+    )
+    var ambientEffectFps by mutableIntStateOf(
+        if (initialConfig.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            normalizeAmbientEffectFps(initialConfig.ambientEffectFps)
+        } else {
+            AMBIENT_EFFECT_FPS_DEFAULT
+        },
+    )
     var buttonBinding by mutableStateOf(
         if (supportsWidgetButtonBinding(initialConfig.dataKey)) {
             normalizeWidgetButtonBinding(initialConfig.buttonBinding)
@@ -1306,6 +1342,8 @@ internal class WidgetSelectionDialogState(
         get() = selectedDataKey == CAMD_WINDOW_WIDGET_DATA_KEY
     val isScreensaverWidgetSelected: Boolean
         get() = selectedDataKey == SCREENSAVER_WIDGET_DATA_KEY
+    val isAmbientEffectWidgetSelected: Boolean
+        get() = selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY
 
     val isExternalAppWidgetSelected: Boolean
         get() = selectedDataKey == WidgetsRepository.EXTERNAL_WIDGET_DATA_KEY
@@ -1805,6 +1843,26 @@ internal class WidgetSelectionDialogState(
             } else {
                 ScreensaverDismissMode.DEFAULT
             },
+            ambientEffectKind = if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                ambientEffectKind
+            } else {
+                AmbientEffectKind.DEFAULT
+            },
+            ambientEffectOpacity = if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                normalizeAmbientEffectOpacity(ambientEffectOpacity)
+            } else {
+                AMBIENT_EFFECT_OPACITY_DEFAULT
+            },
+            ambientEffectDensity = if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                normalizeAmbientEffectDensity(ambientEffectDensity)
+            } else {
+                AMBIENT_EFFECT_DENSITY_DEFAULT
+            },
+            ambientEffectFps = if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                normalizeAmbientEffectFps(ambientEffectFps)
+            } else {
+                AMBIENT_EFFECT_FPS_DEFAULT
+            },
         )
     }
 
@@ -2113,6 +2171,17 @@ internal class WidgetSelectionDialogState(
             screensaverClockColor = SCREENSAVER_CLOCK_COLOR_DEFAULT
             screensaverClockSizeScale = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
             screensaverDismissMode = ScreensaverDismissMode.DEFAULT
+        }
+        if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            ambientEffectKind = cfg.ambientEffectKind
+            ambientEffectOpacity = normalizeAmbientEffectOpacity(cfg.ambientEffectOpacity)
+            ambientEffectDensity = normalizeAmbientEffectDensity(cfg.ambientEffectDensity)
+            ambientEffectFps = normalizeAmbientEffectFps(cfg.ambientEffectFps)
+        } else {
+            ambientEffectKind = AmbientEffectKind.DEFAULT
+            ambientEffectOpacity = AMBIENT_EFFECT_OPACITY_DEFAULT
+            ambientEffectDensity = AMBIENT_EFFECT_DENSITY_DEFAULT
+            ambientEffectFps = AMBIENT_EFFECT_FPS_DEFAULT
         }
         buttonBinding = if (supportsWidgetButtonBinding(selectedDataKey)) {
             normalizeWidgetButtonBinding(cfg.buttonBinding)

@@ -684,6 +684,9 @@ internal class FloatingOverlayController(
      */
     private fun ensureScreensaverAbovePanelsIfNeeded() {
         if (accessibilityWindowManager == null) return
+        if (AmbientEffectOverlayController.isShown.value) {
+            AmbientEffectOverlayController.ensureOnTop()
+        }
         if (!ScreensaverOverlayController.isShown.value) return
         ScreensaverOverlayController.ensureOnTop()
     }

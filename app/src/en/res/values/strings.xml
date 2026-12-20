@@ -2667,6 +2667,7 @@
     <string name="data_title_android_nav_back_widget">Back</string>
     <string name="data_title_android_nav_home_widget">Home</string>
     <string name="data_title_screensaver_widget">Screensaver</string>
+    <string name="data_title_ambient_effect_widget">Screen animation</string>
     <string name="data_title_empty_tile_widget">Empty</string>
     <string name="data_title_external_app_widget">Third-party app widget</string>
     <string name="data_title_hide_floating_panels_widget">Hide floating panels</string>
@@ -2959,6 +2960,7 @@
     <string name="widget_desc_android_nav_back">System Back action (Android soft navigation, not a hardware key).</string>
     <string name="widget_desc_android_nav_home">System Home action (Android soft navigation, not a hardware key).</string>
     <string name="widget_desc_screensaver">Fullscreen screensaver above system bars (accessibility service): background and clock.</string>
+    <string name="widget_desc_ambient_effect">Fullscreen decorative animation: touches pass through the overlay, so tiles and scrolling stay usable. Behavior settings: effect, transparency, object density, and frame-rate limit.</string>
     <string name="widget_desc_http_request">Runs a configured HTTP request or opens an address in the browser.</string>
     <string name="widget_desc_phone_dial">Places an outgoing HFP Bluetooth call to a saved number. Main screen and floating panels only.</string>
     <string name="widget_desc_automation_trigger">A button for automations: activated by the “Automation trigger (widget)” action, while a single or double tap runs automations with the “Widget trigger pressed” trigger (press kind single/double) and a matching id.</string>
@@ -3049,6 +3051,28 @@
     <string name="widget_actions_android_nav_back">Single tap — system Back.</string>
     <string name="widget_actions_android_nav_home">Single tap — system Home.</string>
     <string name="widget_actions_screensaver">Single tap — show screensaver (tap again while shown does nothing).</string>
+    <string name="widget_actions_ambient_effect">Single tap — start the animation; tap the same tile again to stop it. Another animation tile replaces the effect.</string>
+    <string name="ambient_effect_a11y_unavailable">Animation unavailable: enable the TBox accessibility service</string>
+    <string name="ambient_effect_show_failed">Could not show the animation</string>
+    <string name="widget_ambient_effect_kind">Effect</string>
+    <string name="widget_ambient_effect_transparency">Transparency</string>
+    <string name="widget_ambient_effect_transparency_desc" formatted="false">0% — effect fully visible, 85% — almost transparent.</string>
+    <string name="widget_ambient_effect_density_value">Object density: %1$d%%</string>
+    <string name="widget_ambient_effect_density_desc" formatted="false">40–120% of the effect’s base object count. Default 80%. The maximum stays light for the head unit.</string>
+    <string name="widget_ambient_effect_fps">Frame-rate limit</string>
+    <string name="widget_ambient_effect_fps_desc">Caps how often the animation redraws so it does not heavily load the head unit. Default 15 fps.</string>
+    <string name="widget_ambient_effect_fps_value">%1$d fps</string>
+    <string name="widget_ambient_effect_snow">Falling snowflakes</string>
+    <string name="widget_ambient_effect_butterflies">Flying butterflies</string>
+    <string name="widget_ambient_effect_rain">Rain drops</string>
+    <string name="widget_ambient_effect_leaves">Autumn leaves</string>
+    <string name="widget_ambient_effect_fireflies">Fireflies</string>
+    <string name="widget_ambient_effect_bubbles">Rising bubbles</string>
+    <string name="widget_ambient_effect_sparks">Sparks and confetti</string>
+    <string name="widget_ambient_effect_fog">Light fog</string>
+    <string name="widget_ambient_effect_stars">Starry sky</string>
+    <string name="widget_ambient_effect_petals">Petals</string>
+    <string name="widget_ambient_effect_hearts">Floating hearts</string>
     <string name="screensaver_a11y_unavailable">Screensaver unavailable: enable the TBox accessibility service</string>
     <string name="screensaver_show_failed">Could not show the screensaver</string>
     <string name="widget_screensaver_clock_mode">Screensaver clock</string>

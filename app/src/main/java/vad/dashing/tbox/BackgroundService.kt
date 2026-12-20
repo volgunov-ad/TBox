@@ -8013,6 +8013,7 @@ class BackgroundService : Service() {
         }
 
         ScreensaverOverlayController.onHostDisconnected()
+        AmbientEffectOverlayController.onHostDisconnected()
         if (overlayControllerLazy.isInitialized()) {
             overlayController.onDestroy()
         }

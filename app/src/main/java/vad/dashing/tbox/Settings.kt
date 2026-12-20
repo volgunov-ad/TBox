@@ -452,6 +452,25 @@ data class FloatingDashboardWidgetConfig(
      * (single / double / long-press anywhere).
      */
     val screensaverDismissMode: ScreensaverDismissMode = ScreensaverDismissMode.DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: fullscreen decorative effect.
+     */
+    val ambientEffectKind: AmbientEffectKind = AmbientEffectKind.DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: effect opacity in
+     * [AMBIENT_EFFECT_OPACITY_MIN]..[AMBIENT_EFFECT_OPACITY_MAX].
+     */
+    val ambientEffectOpacity: Float = AMBIENT_EFFECT_OPACITY_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: particle density percent in
+     * [AMBIENT_EFFECT_DENSITY_MIN]..[AMBIENT_EFFECT_DENSITY_MAX].
+     */
+    val ambientEffectDensity: Int = AMBIENT_EFFECT_DENSITY_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: animation frame-rate cap.
+     * One of [AMBIENT_EFFECT_FPS_OPTIONS]; default [AMBIENT_EFFECT_FPS_DEFAULT].
+     */
+    val ambientEffectFps: Int = AMBIENT_EFFECT_FPS_DEFAULT,
 )
 
 /** Normalized top-left of the MainScreen settings button: x,y in [0,1] vs usable width/height. */

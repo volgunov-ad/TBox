@@ -774,6 +774,8 @@
 | Назад | `nav_back` | без параметров. `GLOBAL_ACTION_BACK`, тот же путь, что плитка «Назад». Класс `confirm` |
 | Заставка — показать | `screensaver_show` | без параметров. Fullscreen `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (настройки с первой такой плитки или дефолты). Повторный show при уже открытой — no-op. Класс `confirm` |
 | Заставка — скрыть | `screensaver_hide` | без параметров. Снимает overlay заставки. Класс `confirm` |
+| Анимация экрана — включить | `ambient_effect_start` | `stringValue`: `kind=<эффект>;opacity=<0.15..1.0>;density=<40..120 шаг 10>;fps=<10\|15\|20\|30>`. Эффекты: `snow`, `butterflies`, `rain`, `leaves`, `fireflies`, `bubbles`, `sparks`, `fog`, `stars`, `petals`, `hearts`. Пустой `stringValue` — настройки первой плитки `ambientEffectWidget` или дефолты (снег, opacity 0.75, плотность 80, 15 кадр/с). Fullscreen overlay с пропуском касаний; заменяет уже показанный эффект. Класс `confirm` |
+| Анимация экрана — выключить | `ambient_effect_stop` | без параметров. Снимает overlay анимации. Класс `confirm` |
 | Яркость экрана ГУ | `set_hu_screen_brightness` | `intValue`: `1..10` (как Car Settings → Экраны; не HUD/ICM) |
 | Автояркость экрана ГУ | `set_hu_screen_auto_brightness` | `boolValue`: включить/выключить |
 | Короткий Toast | `show_toast` | `stringValue`: непустой текст до 1000 символов |

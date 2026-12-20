@@ -37,7 +37,7 @@ class UptimeSignalsTest {
                 ),
             )
         }
-        assertEquals(22, ExternalApiConstants.CATALOG_VERSION)
+        assertEquals(23, ExternalApiConstants.CATALOG_VERSION)
         assertEquals(1_000L, UptimeSignals.SAMPLE_PERIOD_MS)
         assertEquals(
             ruEn("Время работы фоновой службы", "Background service uptime"),

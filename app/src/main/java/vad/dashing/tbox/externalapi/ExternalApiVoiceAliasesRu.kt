@@ -727,6 +727,8 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.NAV_BACK to "Назад",
         AutomationBuiltinActionType.SCREENSAVER_SHOW to "Заставка — показать",
         AutomationBuiltinActionType.SCREENSAVER_HIDE to "Заставка — скрыть",
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START to "Анимация экрана — включить",
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP to "Анимация экрана — выключить",
     )
 
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
@@ -749,6 +751,16 @@ object ExternalApiVoiceAliasesRu {
             "убери заставку",
             "скрой заставку",
             "выключи заставку",
+        ),
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START to listOf(
+            "анимация",
+            "включи анимацию",
+            "покажи снег",
+        ),
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP to listOf(
+            "убери анимацию",
+            "выключи анимацию",
+            "скрой анимацию",
         ),
         AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
         AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),

@@ -67,6 +67,7 @@ class OverlayAccessibilityService : AccessibilityService() {
             connectedWindowManager.value = null
             // System drops a11y-token windows; clear screensaver zombie state (H2).
             ScreensaverOverlayController.onHostDisconnected()
+            AmbientEffectOverlayController.onHostDisconnected()
         }
 
         fun performGlobalAction(action: Int): Boolean {
