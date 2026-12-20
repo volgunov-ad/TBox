@@ -66,11 +66,24 @@ class RecorderController(
     /**
      * After EIO / repeated segment-open failures the engines must not keep creating
      * empty stubs every few seconds. While blocked, [nextSegment] returns null →
-     * WAITING_MEDIA and `rec_active=0`. Cleared on folder change, recording stop/start,
-     * or remount ([RecorderMediaIoBlock]).
+     * WAITING_MEDIA and `rec_active=0`. The park then retries [RecorderFiles.isWritable]
+     * and one probe segment on a delay, even if the volume never went unwritable.
+     * Folder change / recording stop/start still clear immediately ([RecorderMediaIoBlock]).
      */
-    @Volatile
+    private val mediaIoLock = Any()
     private var mediaIoBlock = RecorderMediaIoBlock.clear()
+
+    private fun nowMs(): Long = System.currentTimeMillis()
+
+    private fun clearMediaIoBlock() {
+        synchronized(mediaIoLock) { mediaIoBlock = RecorderMediaIoBlock.clear() }
+    }
+
+    private fun engageMediaIoBlock() {
+        synchronized(mediaIoLock) {
+            mediaIoBlock = RecorderMediaIoBlock.engage(nowMs(), mediaIoBlock)
+        }
+    }
 
     init {
         val osd = RecorderOsdPrefs.load(prefs)
@@ -105,7 +118,7 @@ class RecorderController(
 
     fun setFolder(path: String) {
         if (enabledNow) return
-        mediaIoBlock = RecorderMediaIoBlock.clear()
+        clearMediaIoBlock()
         prefs.edit().putString(PREF_FOLDER, path).apply()
         _state.update { it.copy(folder = path, message = "") }
     }
@@ -547,7 +560,7 @@ class RecorderController(
         synchronized(this) {
             if (enabledNow) return true
             enabledNow = true
-            mediaIoBlock = RecorderMediaIoBlock.clear()
+            clearMediaIoBlock()
             val inputs = _state.value.inputs
             val folder = currentFolder()
             if (folder != null && !folder.isDirectory && folder.parentFile?.isDirectory == true) {
@@ -605,18 +618,31 @@ class RecorderController(
                     onSegmentClosed = { recountBytes() },
                     onWaiting = { waiting, reason ->
                         mediaWaitChanged(inputId, waiting)
-                        val message = if (
-                            waiting &&
-                            mediaIoBlock.blocked &&
-                            reason.contains("жду носитель") &&
-                            _state.value.message.contains("ошибка носителя")
-                        ) {
-                            // Keep the EIO line while the sticky block polls nextSegment.
-                            _state.value.message
-                        } else {
-                            reason
+                        val parked = synchronized(mediaIoLock) { mediaIoBlock }
+                        val siblingProbeWait = waiting &&
+                            parked.probing &&
+                            parked.probeInputId != null &&
+                            parked.probeInputId != inputId
+                        // Other cameras stay parked until the probe segment holds;
+                        // do not flip STATUS off RECORDING while that probe writes.
+                        if (!siblingProbeWait) {
+                            val keepParked = parked.blocked || parked.probing
+                            val message = if (
+                                waiting &&
+                                keepParked &&
+                                reason.contains("жду носитель") &&
+                                _state.value.message.contains("ошибка носителя")
+                            ) {
+                                // Keep the EIO line while the park polls nextSegment.
+                                _state.value.message
+                            } else {
+                                reason
+                            }
+                            updateRunState(
+                                if (waiting) RunState.WAITING_MEDIA else RunState.RECORDING,
+                                message,
+                            )
                         }
-                        updateRunState(if (waiting) RunState.WAITING_MEDIA else RunState.RECORDING, message)
                     },
                     onSegmentError = { message ->
                         // Transient skip: next segment still opens, status stays RECORDING.
@@ -628,9 +654,9 @@ class RecorderController(
                         }
                     },
                     onMediaIoFault = { message ->
-                        // Sticky block: nextSegment returns null until remount / new folder /
-                        // recording restart — stops empty stubs and drops rec_active.
-                        mediaIoBlock = RecorderMediaIoBlock.engage()
+                        // Park: nextSegment returns null until a delayed isWritable +
+                        // probe segment, remount, new folder, or recording restart.
+                        engageMediaIoBlock()
                         updateRunState(RunState.WAITING_MEDIA, message)
                     },
                     onError = { message ->
@@ -650,7 +676,7 @@ class RecorderController(
         synchronized(this) {
             if (!enabledNow) return
             enabledNow = false
-            mediaIoBlock = RecorderMediaIoBlock.clear()
+            clearMediaIoBlock()
             watcher?.interrupt()
             watcher = null
             osdPoller.stop()
@@ -727,17 +753,26 @@ class RecorderController(
         val folder = currentFolder() ?: return null
         if (!folder.isDirectory && folder.parentFile?.isDirectory == true) folder.mkdirs()
         val writable = RecorderFiles.isWritable(folder)
-        val block = mediaIoBlock
-        if (block.blocked) {
-            val next = RecorderMediaIoBlock.afterProbe(block, writable)
-            mediaIoBlock = next
-            if (block.blocked && !next.blocked) {
-                Log.i(LOG_TAG, "носитель снова пишет после ошибки I/O — продолжаю запись")
-            } else if (next.blocked) {
-                return null
+        val allowed = synchronized(mediaIoLock) {
+            val previous = mediaIoBlock
+            var next = RecorderMediaIoBlock.afterProbe(previous, writable, nowMs())
+            if (previous.blocked && !next.blocked) {
+                Log.i(
+                    LOG_TAG,
+                    if (previous.seenUnwritable) {
+                        "носитель снова пишет после ошибки I/O — пробный сегмент"
+                    } else {
+                        "повтор записи после ошибки I/O — проверяю папку и пробный сегмент"
+                    },
+                )
             }
+            if (next.probing && next.probeInputId == null && writable) {
+                next = RecorderMediaIoBlock.assignProbe(next, inputId, nowMs())
+            }
+            mediaIoBlock = next
+            writable && RecorderMediaIoBlock.allowsSegment(next, inputId)
         }
-        if (!writable) return null
+        if (!allowed) return null
         val quota = quotaBytes()
         // The reserve follows the selected segment length (0.8.6): a 5-minute segment
         // needs more headroom than the default one.
