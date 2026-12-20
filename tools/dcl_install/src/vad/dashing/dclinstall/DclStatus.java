@@ -53,6 +53,7 @@ final class DclStatus {
                 && permission(packages, "android.permission.ACCESS_COARSE_LOCATION"), false, ""));
         rows.add(row("Память", permission(packages, "android.permission.READ_EXTERNAL_STORAGE")
                 && permission(packages, "android.permission.WRITE_EXTERNAL_STORAGE"), false, ""));
+        addRequestedPermissionRows(rows, packages);
         rows.add(state("Поверх других окон", appOp("SYSTEM_ALERT_WINDOW")));
         rows.add(state("Изменение настроек", appOp("WRITE_SETTINGS")));
         rows.add(state("Установка пакетов", appOp("REQUEST_INSTALL_PACKAGES")));
@@ -145,6 +146,42 @@ final class DclStatus {
 
     private static boolean permission(PackageManager packages, String name) {
         return packages.checkPermission(name, InstallPlan.DCL_PACKAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Phone and Bluetooth rows only when this launcher APK asked for them. */
+    private static void addRequestedPermissionRows(List<DclStatus> rows, PackageManager packages) {
+        boolean call = requests(packages, InstallPlan.PERM_CALL_PHONE);
+        boolean answer = requests(packages, InstallPlan.PERM_ANSWER_CALLS);
+        if (call || answer) {
+            boolean granted = (!call || permission(packages, InstallPlan.PERM_CALL_PHONE))
+                    && (!answer || permission(packages, InstallPlan.PERM_ANSWER_CALLS));
+            rows.add(row("Звонки", granted, false, ""));
+        }
+        if (requests(packages, InstallPlan.PERM_BLUETOOTH_CONNECT)
+                && defined(packages, InstallPlan.PERM_BLUETOOTH_CONNECT)) {
+            rows.add(row("Bluetooth", permission(packages, InstallPlan.PERM_BLUETOOTH_CONNECT), false, ""));
+        }
+    }
+
+    private static boolean requests(PackageManager packages, String name) {
+        try {
+            PackageInfo info = packages.getPackageInfo(InstallPlan.DCL_PACKAGE, PackageManager.GET_PERMISSIONS);
+            if (info.requestedPermissions == null) return false;
+            for (int i = 0; i < info.requestedPermissions.length; i++) {
+                if (name.equals(info.requestedPermissions[i])) return true;
+            }
+            return false;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static boolean defined(PackageManager packages, String name) {
+        try {
+            return packages.getPermissionInfo(name, 0) != null;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private static final String OP_READ = "android.permission.GET_APP_OPS_STATS";

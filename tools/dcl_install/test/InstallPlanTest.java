@@ -305,6 +305,14 @@ public final class InstallPlanTest {
         if (!script.contains("fail grant_WRITE_SECURE_SETTINGS")) return "secure settings is not required";
         if (!script.contains("fail grant_WRITE_EXTERNAL_STORAGE")) return "storage is not required";
         if (!script.contains("fail grant_ACCESS_FINE_LOCATION")) return "location is not required";
+        if (!script.contains("fail grant_CALL_PHONE")) return "call is not required";
+        if (!script.contains("skip grant_CALL_PHONE")) return "call grant is not skipped for an old launcher";
+        if (!script.contains("fail grant_ANSWER_PHONE_CALLS")) return "answer calls is not required";
+        if (!script.contains("skip grant_ANSWER_PHONE_CALLS")) return "answer grant is not skipped for an old launcher";
+        if (!script.contains("echo WARN grant_BLUETOOTH_CONNECT")) return "bluetooth connect still fails the install";
+        if (!script.contains("pm list permissions -g")) return "bluetooth grant does not check the firmware";
+        if (!script.contains("skip grant_BLUETOOTH_CONNECT")) return "bluetooth grant is not skipped on Android 9";
+        if (script.contains("fail grant_BLUETOOTH_CONNECT")) return "bluetooth connect has both fail and warn";
         if (!script.contains("fail appops_SYSTEM_ALERT_WINDOW")) return "overlay is not required";
         if (!script.contains("echo WARN grant_READ_LOGS")) return "READ_LOGS still fails the install";
         if (!script.contains("echo WARN grant_MANAGE_ACTIVITY_STACKS")) return "window grant still fails the install";

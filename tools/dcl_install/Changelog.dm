@@ -4,6 +4,11 @@
 При публикации поднять **versionCode** на 1 и править **versionName**; сюда — блок с тем же номером сверху.
 Сборка: `tools/dcl_install/build.ps1` (Windows) или `tools/dcl_install/build.sh` (Linux), не Gradle. Готовый файл — `tools/dcl_install/DclInstall.apk` (версия только в манифесте). После сборки этот APK нужно закоммитить: CI сверяет его versionCode с манифестом.
 
+1.34
+1. Установка и «Выдать разрешения» выдают `CALL_PHONE` и `ANSWER_PHONE_CALLS`, если выбранный лаунчер их запросил. Без них звонок с лаунчера остаётся без разрешения. Старый APK без этих прав шаг пропускает.
+2. `BLUETOOTH_CONNECT` выдаётся, когда лаунчер его запросил и прошивка его знает. На Android 9 такого права нет, шаг пропускается.
+3. В списке на экране — «Звонки», и «Bluetooth», если это право есть в системе.
+
 1.33
 1. Вшитая rootsvc 1.1.2: `wm.force_stop` в DCL_CAPS, `ForceStopPolicy` denylist, Session `ERR launcher` → JSON `forbidden`/`launcher`.
 

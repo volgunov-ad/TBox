@@ -62,7 +62,10 @@ $appSources = @(Get-ChildItem -Recurse "$here\src\vad" -Filter *.java).FullName 
     @(Get-ChildItem -Recurse "$repo\shared\rootsvc\java" -Filter *.java).FullName
 & javac -Xlint:-options -source 8 -target 8 -bootclasspath $androidJar -d "$b\app-classes" $appSources
 Fail-Native "app javac"
-& "$BuildTools\d8.bat" --min-api 22 --lib $androidJar --output "$b\dex" (Get-ChildItem -Recurse "$b\app-classes" -Filter *.class).FullName
+# A class-file list exceeds the Windows command-line limit. d8 accepts the jar.
+& jar cf "$b\app-classes.jar" -C "$b\app-classes" .
+Fail-Native "app jar"
+& "$BuildTools\d8.bat" --min-api 22 --lib $androidJar --output "$b\dex" "$b\app-classes.jar"
 Fail-Native "app d8"
 
 & "$BuildTools\aapt.exe" package -f -M "$here\AndroidManifest.xml" -S "$here\res" -A "$b\assets" -I $androidJar -F "$b\unsigned.apk"

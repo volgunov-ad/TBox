@@ -57,6 +57,9 @@ final class InstallPlan {
     static final String PERM_MANAGE_STACKS = "android.permission.MANAGE_ACTIVITY_STACKS";
     static final String PERM_EMBEDDING = "android.permission.ACTIVITY_EMBEDDING";
     static final String PERM_READ_LOGS = "android.permission.READ_LOGS";
+    static final String PERM_CALL_PHONE = "android.permission.CALL_PHONE";
+    static final String PERM_ANSWER_CALLS = "android.permission.ANSWER_PHONE_CALLS";
+    static final String PERM_BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT";
 
     final String dclApkPath;
     final boolean uninstallExisting;
@@ -566,6 +569,9 @@ final class InstallPlan {
         grant(sh, PERM_COARSE_LOCATION, true);
         grant(sh, PERM_READ_STORAGE, true);
         grant(sh, PERM_WRITE_STORAGE, true);
+        grantIfRequested(sh, PERM_CALL_PHONE, true);
+        grantIfRequested(sh, PERM_ANSWER_CALLS, true);
+        grantIfRequested(sh, PERM_BLUETOOTH_CONNECT, false);
         grant(sh, PERM_WRITE_SECURE, true);
         grant(sh, PERM_MANAGE_STACKS, false);
         grant(sh, PERM_EMBEDDING, false);
@@ -640,6 +646,28 @@ final class InstallPlan {
         String name = permission.substring(permission.lastIndexOf('.') + 1);
         sh.append("pm grant ").append(DCL_PACKAGE).append(' ').append(permission).append(" || ");
         sh.append(required ? "fail grant_" : "echo WARN grant_").append(name).append("\n");
+    }
+
+    /**
+     * Skip when this launcher APK did not request the permission, so an older DCL still installs.
+     * When {@code required} is false, also skip a permission this firmware does not define
+     * ({@code BLUETOOTH_CONNECT} on Android 9) and only warn if the grant itself fails.
+     */
+    private static void grantIfRequested(StringBuilder sh, String permission, boolean required) {
+        String name = permission.substring(permission.lastIndexOf('.') + 1);
+        sh.append("if dumpsys package ").append(DCL_PACKAGE);
+        sh.append(" | grep -F ").append(q(permission)).append(" >/dev/null; then\n");
+        if (!required) {
+            sh.append("if pm list permissions -g | grep -F ").append(q(permission)).append(" >/dev/null; then\n");
+        }
+        sh.append("pm grant ").append(DCL_PACKAGE).append(' ').append(permission).append(" || ");
+        sh.append(required ? "fail grant_" : "echo WARN grant_").append(name).append("\n");
+        if (!required) {
+            sh.append("else echo skip grant_").append(name).append("\n");
+            sh.append("fi\n");
+        }
+        sh.append("else echo skip grant_").append(name).append("\n");
+        sh.append("fi\n");
     }
 
     private static void appops(StringBuilder sh, String op, boolean required) {
