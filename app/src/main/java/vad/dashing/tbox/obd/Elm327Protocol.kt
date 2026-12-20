@@ -13,6 +13,31 @@ object Elm327Protocol {
         "ATSP0",
     )
 
+    /**
+     * ELM327 default timeout after [INIT_COMMANDS] (`ATZ`): `0x32` × 4 ms = 200 ms.
+     * Init does not send `ATST`; restore after Jetour UDS returns to this value.
+     */
+    const val INIT_ST_HEX = "32"
+
+    /** Jetour UDS timeout: `ATST64` ≈ 400 ms (`0x64` × 4 ms), as in the Jetour profile. */
+    const val JETOUR_UDS_ST_HEX = "64"
+
+    const val INIT_TIMEOUT_COMMAND = "ATST32"
+    const val JETOUR_UDS_TIMEOUT_COMMAND = "ATST64"
+
+    /**
+     * Adapter state after selective Jetour UDS / IHU config: drop the CRA filter
+     * (`ATAR`; this clone rejects bare `ATCRA`), auto flow-control, functional
+     * header, auto protocol, and the init-profile timeout.
+     */
+    val RESTORE_OBD_ADAPTER_COMMANDS: List<String> = listOf(
+        "ATAR",
+        "ATFC SM 0",
+        "ATSH 7DF",
+        "ATSP0",
+        INIT_TIMEOUT_COMMAND,
+    )
+
     const val ADAPTER_VOLTAGE_REQUEST = "ATRV"
     const val STORED_DTC_REQUEST = "03"
     const val PENDING_DTC_REQUEST = "07"
@@ -87,6 +112,24 @@ object Elm327Protocol {
         if (Regex("""(?<![0-9A-F])\?(?![0-9A-F])""").containsMatchIn(u)) return true
         return false
     }
+
+    /**
+     * AT setup command succeeded: the adapter returned a non-blank reply that is
+     * not an ELM error. A `>`-only / empty reply is not success — [isElmError]
+     * treats blank as non-error, so clones that ignore `ATST64` would otherwise
+     * look like a completed Jetour UDS setup.
+     */
+    fun isAtCommandOk(response: String): Boolean {
+        if (normalizeResponse(response).isBlank()) return false
+        return !isElmError(response)
+    }
+
+    /**
+     * Jetour UDS poll may proceed only when `ATSP6` is accepted and the required
+     * `ATST64` reply is checked. Failed or silent `ATST64` must not count as setup.
+     */
+    fun jetourUdsAdapterSetupOk(atsp6Reply: String, atst64Reply: String): Boolean =
+        !isElmError(atsp6Reply) && isAtCommandOk(atst64Reply)
 
     /**
      * True when [Elm327BluetoothSession.transact] ended without the ELM `>` prompt:

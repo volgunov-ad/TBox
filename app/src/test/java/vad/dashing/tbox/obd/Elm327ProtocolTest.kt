@@ -293,6 +293,30 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun restoreObdAdapterCommands_returnsInitTimeout() {
+        assertEquals("ATST32", Elm327Protocol.INIT_TIMEOUT_COMMAND)
+        assertEquals("ATST64", Elm327Protocol.JETOUR_UDS_TIMEOUT_COMMAND)
+        assertEquals(
+            listOf("ATAR", "ATFC SM 0", "ATSH 7DF", "ATSP0", "ATST32"),
+            Elm327Protocol.RESTORE_OBD_ADAPTER_COMMANDS,
+        )
+        assertTrue(Elm327Protocol.INIT_COMMANDS.none { it.startsWith("ATST") })
+    }
+
+    @Test
+    fun jetourUdsAdapterSetupOk_requiresCheckedAtst64Reply() {
+        assertTrue(Elm327Protocol.jetourUdsAdapterSetupOk("OK", "OK"))
+        assertTrue(Elm327Protocol.isAtCommandOk("OK\r>"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("?", "OK"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", "?"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", ""))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", ">"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", "ERROR"))
+        assertTrue(!Elm327Protocol.isAtCommandOk(""))
+        assertTrue(!Elm327Protocol.isElmError(""))
+    }
+
+    @Test
     fun isElmError_busInitOk_isNotError() {
         assertTrue(!Elm327Protocol.isElmError("BUS INIT: OK"))
         assertTrue(!Elm327Protocol.isElmError("SEARCHING...\rBUS INIT: OK\r41 0C 1A F8"))

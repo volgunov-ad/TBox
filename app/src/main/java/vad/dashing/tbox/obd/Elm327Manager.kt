@@ -671,7 +671,15 @@ class Elm327Manager(
             // slightly longer adaptive timeout (ATST64 ≈ 400 ms) before Mode 22.
             val sp6 = timedTransact(sess, "ATSP6", timeoutMs = RAW_AT_TIMEOUT_MS)
             if (Elm327Protocol.isElmError(sp6)) return@withContext false
-            timedTransact(sess, "ATST64", timeoutMs = RAW_AT_TIMEOUT_MS)
+            val stCmd = Elm327Protocol.JETOUR_UDS_TIMEOUT_COMMAND
+            val st = timedTransact(sess, stCmd, timeoutMs = RAW_AT_TIMEOUT_MS)
+            if (!Elm327Protocol.jetourUdsAdapterSetupOk(sp6, st)) {
+                val shown = Elm327Protocol.normalizeResponse(st).ifBlank { "(no response)" }
+                ObdRepository.appendRawLog("> $stCmd")
+                ObdRepository.appendRawLog(shown)
+                Log.w(TAG, "$stCmd rejected: $shown")
+                return@withContext false
+            }
             true
         }
         if (!setupOk) return
@@ -1134,7 +1142,7 @@ class Elm327Manager(
      * to functional `ATSH 7DF` before the DID got `7F 22 22`. S3 ~5 s forbids
      * UI-paced gaps. UDS payload `62 D0 09` + 32 bytes; shorter = truncated.
      * `ATSP6` is required (init leaves `ATSP0`). Every exit restores OBD
-     * defaults (`ATAR`, `ATFC SM 0`, `ATSH 7DF`, `ATSP0`) — bare `ATCRA` is
+     * defaults (`ATAR`, `ATFC SM 0`, `ATSH 7DF`, `ATSP0`, `ATST32`) — bare `ATCRA` is
      * `?` on this clone and left the 75A filter stuck.
      */
     private suspend fun runReadMcuConfig(sess: Elm327BluetoothSession) {
@@ -1221,11 +1229,11 @@ class Elm327Manager(
         }
     }
 
-    /** Clear the MCU receive filter and flow-control header left by [runReadMcuConfig]. */
+    /** Clear UDS/IHU adapter state and return the init-profile timeout (`ATST32`). */
     private suspend fun restoreObdAdapterDefaults(sess: Elm327BluetoothSession) {
         // ATAR: this clone rejects bare ATCRA with `?` and leaves CRA 75A stuck.
-        val steps = listOf("ATAR", "ATFC SM 0", "ATSH 7DF", "ATSP0")
-        for (cmd in steps) {
+        // ATST32: Jetour UDS leaves ATST64 (≈400 ms); Mode 01 must use the ATZ default.
+        for (cmd in Elm327Protocol.RESTORE_OBD_ADAPTER_COMMANDS) {
             if (!running) return
             val raw = withContext(Dispatchers.IO) {
                 timedTransact(sess, cmd, timeoutMs = RAW_AT_TIMEOUT_MS)
