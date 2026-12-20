@@ -13,22 +13,27 @@ class RadioPlayerTest {
     fun `radioBand adayo ids map both ways`() {
         assertEquals(RadioBand.AM, RadioBand.fromAdayoBandId(1))
         assertEquals(RadioBand.FM, RadioBand.fromAdayoBandId(2))
+        assertEquals(RadioBand.DAB, RadioBand.fromAdayoBandId(3))
         assertNull(RadioBand.fromAdayoBandId(0))
-        assertNull(RadioBand.fromAdayoBandId(3))
-    }
-
-    @Test
-    fun `radioBand mbCan mode values map both ways`() {
-        assertEquals(RadioBand.FM, RadioBand.fromMbCanModeValue(1))
-        assertEquals(RadioBand.AM, RadioBand.fromMbCanModeValue(2))
-        assertNull(RadioBand.fromMbCanModeValue(0))
-        assertNull(RadioBand.fromMbCanModeValue(3))
+        assertNull(RadioBand.fromAdayoBandId(4))
     }
 
     @Test
     fun `frequencyLabel fm hundredths renders one decimal mhz`() {
         val label = RadioFrequencyFormat.frequencyLabel(RadioBand.FM, 10170, Locale.ENGLISH)
         assertEquals("101.7 MHz", label)
+    }
+
+    @Test
+    fun `frequencyLabel a10 fm keeps hundredths when step is 0_05`() {
+        val label = RadioFrequencyFormat.frequencyLabel(RadioBand.FM, 9915, Locale.ENGLISH)
+        assertEquals("99.15 MHz", label)
+    }
+
+    @Test
+    fun `frequencyLabel a9 fm khz renders one decimal mhz`() {
+        val label = RadioFrequencyFormat.frequencyLabel(RadioBand.FM, 87500, Locale.ENGLISH)
+        assertEquals("87.5 MHz", label)
     }
 
     @Test
@@ -41,6 +46,17 @@ class RadioPlayerTest {
     fun `frequencyLabel fm whole mhz renders without decimals`() {
         assertEquals("103 MHz", RadioFrequencyFormat.frequencyLabel(RadioBand.FM, 103, Locale.ENGLISH))
         assertEquals("65.9 MHz", RadioFrequencyFormat.frequencyLabel(RadioBand.FM, 65900, Locale.ENGLISH))
+    }
+
+    @Test
+    fun `dab band label is DAB`() {
+        val state = RadioPlayerState(
+            backendAvailable = true,
+            band = RadioBand.DAB,
+            frequencyRaw = 0,
+            isPlaying = false,
+        )
+        assertEquals("DAB", state.bandLabel)
     }
 
     @Test

@@ -1,20 +1,20 @@
-# Радио штатных ГУ: управление из TBox Monitor (A9 mbCAN / A10 VHAL)
+# Радио штатных ГУ: управление из TBox Monitor (A9 IWTRadioService / A10 IAdayoDAB)
 
 Исследование штатного радио (FM/AM/DAB) на обеих прошивках Jetour Dashing — цель: добавить управление радио в виджет музыки TBox Monitor (как ранее Bluetooth).
 
-Статус: **исследование завершено, интеграция реализована** (виджет музыки, виртуальный плеер `vad.dashing.tbox.radio`, `radio/RadioPlayer.kt`; масштаб частот и play/pause A9 остались бенч-пунктами §5). Главный вывод: на обеих прошивках управление возможно, причём на A9 гипотеза «радио через mbCAN» **подтверждена**.
+Статус: **интеграция переведена на штатные API**. A10 — binder `IAdayoDAB`. A9 — bind к `com.tinnove.radioservice` / `IWTRadioService` (тот же сервис, что открывает Broadcast Radio HAL). mbCAN 154–161 и `canRadioSet` остаются заводским/MCU TX-контуром, штатный плеер ими не управляет. Стенд A9 (`192.168.1.128`) — урезанная ГУ **без радио**: bind/crash сервиса на этом стенде не проверяет машину.
 
 Связанные доки: [STOCK_APPS_ANDROID9_MBCAN_RU.md](STOCK_APPS_ANDROID9_MBCAN_RU.md), [STOCK_APPS_ANDROID10_VHAL_RU.md](STOCK_APPS_ANDROID10_VHAL_RU.md), [MBCAN_VHAL_PARAMETERS_RU.md](MBCAN_VHAL_PARAMETERS_RU.md), [MBCAN_JNI_THREADING_RU.md](MBCAN_JNI_THREADING_RU.md).
 
 ## Кратко
 
-| | A10 (VHAL, Adayo) | A9 (mbCAN, Mengbo/TINNOVE) |
+| | A10 (VHAL, Adayo) | A9 (Mengbo/TINNOVE) |
 |---|---|---|
-| Основной API | Binder `IAdayoDAB` (`com.adayo.service.AdayoDABService`) | mbCAN: `canSetVehicleParam` (id 154/155/156/158/159/161) + `canRadioSet` (cmd 1..10) |
+| Основной API | Binder `IAdayoDAB` (`com.adayo.service.AdayoDABService`) | bind `IWTRadioService` (`com.tinnove.radioservice`) |
 | Fallback | Broadcast `action.adayo.app.media.control` (только prev/next, только когда радио — активный источник) | нет |
-| Состояние (частота и т.п.) | Колбэк `IProjectCallBack` (mode=1002), `getCurFreq()`/`getBand()`/`getPSName()`/`getRTInfo()` | RX `eMBCAN_RADIO_FREQUENCYINFO` (тип 19) / `eMBCAN_RADIO_PROGRAMSTATE` (тип 30) через `getMbCanData` |
+| Состояние (частота и т.п.) | `getCurFreq()` / `getBand()` / `getPSName()` / `isPlaying()` | `getFrequency(band)` / `getRadioBand()` / `isRadioMuted()` / `getStationNameWithFrequency` |
 | MediaSession | нет (grep по MediaService — 0) | нет |
-| Декларации API в исходниках | `D:\Dashing\Android10-VHAL\MediaService\sources\com\adayo\project\aidl\IAdayoDAB.java` | `MBVehicleProperty.java`, `MBRadioCmdType.java` |
+| Декларации API в исходниках | `D:\Dashing\Android10-VHAL\MediaService\sources\com\adayo\project\aidl\IAdayoDAB.java` | APK `/system/priv-app/WT_RadioService/WT_RadioService.apk` |
 
 Виджет музыки TBox (`MediaControlService.kt`, `MediaSessionManager` + `OnActiveSessionsChangedListener`) радио **не видит** — нужен отдельный `RadioController` рядом с MediaSession-путём.
 
@@ -107,13 +107,10 @@ A9 mbCAN JNI **не потокобезопасен**: `canRadioSet`, `getMbCanDa
 5. Fallback: broadcast `action.adayo.app.media.control` (только prev/next и только когда радио — активный источник).
 
 ### A9
-1. `MbCanEngineFacade`: добавить `canRadioSetMethod` (рефлексия `canRadioSet`) и read-хелперы `getMbCanData(19/30)`.
-2. Кнопки (через `MbCanRepository` на `mbcan-state-apply`):
-   - prev/next (seek): `canRadioSet(2/3, 0)`; шаг: `canRadioSet(7/8, 0)`; диапазон FM/AM: `canSetVehicleParam(154, 1|2)` (или `canRadioSet(1, band)` — уточнить).
-   - play/pause: `canSetVehicleParam(161, 2|1)` — низкая достоверность, проверить.
-3. Состояние: поллинг `getMbCanData(19)` (частота, valid, level, stereo) + `getMbCanData(30)` (radioType, noise) в существующем цикле mbCAN-состояния.
-4. Метаданные: только частота/уровень (RDS-текста над mbCAN нет).
-5. При реализации параметров 154–161 обновить [MBCAN_VHAL_PARAMETERS_RU.md](MBCAN_VHAL_PARAMETERS_RU.md) в том же изменении (требование AGENTS.md).
+1. Bind `Intent(com.tinnove.radioservice.action.WTRadioService)` пакет `com.tinnove.radioservice`.
+2. Кнопки: play → `requestRadioAudioFocus` + `setRadioMute(false)`; pause → `setRadioMute(true)`; next/prev → `seekUpDown(1/0)`; FM/AM → `switchBand(1/0)`.
+3. Состояние: poll `getRadioBand` / `getFrequency` / `isRadioMuted` / `getStationNameWithFrequency`. Частота FM в кГц (`87500` = 87.5 МГц).
+4. Реализация: `radio/A9RadioServiceClient.kt` + `radio/RadioPlayer.kt`.
 
 ---
 
@@ -132,9 +129,9 @@ A9 mbCAN JNI **не потокобезопасен**: `canRadioSet`, `getMbCanDa
 | RX-сущности 19/30 и пустые dispatch-ветки | `app/src/main/java/com/mengbo/mbCan/entity/MBCanRadioFrequencyInfo.java`, `MBRadioProgramState.java`; `MBCanEngine.java:362,502` (копия TBox), `:401,:586` (копия AIS) |
 | Сущности/типы уже в TBox | `app/src/main/java/com/mengbo/mbCan/entity/*`, `DeepDiagnosticsCatalog.kt:284,326` |
 
-## 5. Что проверить на машине (бенч)
+## 5. Что проверить на машине
 
-1. Масштаб частоты: FM 158 (МГц vs 0,1 МГц, OIRT) и AM 159 (кГц); поле `nFrequency` типа 19.
-2. Реакция тюнера на `canRadioSet(2/3/7/8, 0)` vs `canSetVehicleParam(154/155/156, ...)` — что реально двигает частоту.
-3. 161 PlayOn/PlayOff — реально ли mute радио.
-4. Приложение радио на машине: появляется ли у `com.tinnove.radioservice`/`com.adayo.service.dab` (A9) и пишет ли оно те же id — сверить CAN-лог (deep-диагностика `CANDIAG_MBCAN`, типы 19/30 уже в каталоге).
+Стенд A9 без радиомодуля для этой проверки не подходит.
+
+1. A9 на машине: bind к `WTRadioService`, частота FM в кГц, mute как play/pause, seek, смена FM/AM.
+2. A10: `play()` не должен ставить паузу уже играющему радио; FM `9915` показывать как `99.15`.

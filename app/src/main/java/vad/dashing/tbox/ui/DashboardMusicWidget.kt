@@ -241,8 +241,12 @@ fun DashboardMusicWidgetItem(
     val playerStates by SharedMediaControlService.playerStates.collectAsStateWithLifecycle()
     val isRadioSelected = remember(selectedPackage) { RadioPlayer.isRadioPackage(selectedPackage) }
     val radioState by RadioPlayer.state.collectAsStateWithLifecycle()
+    val radioContext = LocalContext.current
     DisposableEffect(isRadioSelected) {
-        if (isRadioSelected) RadioPlayer.beginWatch()
+        if (isRadioSelected) {
+            RadioPlayer.attach(radioContext)
+            RadioPlayer.beginWatch()
+        }
         onDispose {
             if (isRadioSelected) RadioPlayer.endWatch()
         }

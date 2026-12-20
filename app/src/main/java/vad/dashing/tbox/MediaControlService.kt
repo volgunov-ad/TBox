@@ -465,7 +465,9 @@ object SharedMediaControlService {
         keepPlayerForeground: Boolean = false, // anymani: опция независима от автозапуска
         launchWidgetConfig: FloatingDashboardWidgetConfig? = null,
     ) {
-        if (preferredPackage.isNotBlank() && RadioPlayer.isRadioPackage(preferredPackage)) {
+        if (RadioPlayer.isRadioPackage(preferredPackage) ||
+            (preferredPackage.isBlank() && preferredTargetsRadio(selectedPackages))
+        ) {
             RadioPlayer.commandPlayPause()
             return
         }
@@ -511,8 +513,10 @@ object SharedMediaControlService {
         keepPlayerForeground: Boolean = false, // anymani: опция для отключения возврата лаунчера
         launchWidgetConfig: FloatingDashboardWidgetConfig? = null,
     ) {
-        if (preferredPackage.isNotBlank() && RadioPlayer.isRadioPackage(preferredPackage)) {
-            RadioPlayer.commandPlayPause()
+        if (RadioPlayer.isRadioPackage(preferredPackage) ||
+            (preferredPackage.isBlank() && preferredTargetsRadio(selectedPackages))
+        ) {
+            RadioPlayer.commandPlay()
             return
         }
         var controllerHandled = false
@@ -707,6 +711,7 @@ object SharedMediaControlService {
         if (appContext == null) {
             appContext = context.applicationContext
         }
+        RadioPlayer.attach(context)
         val contextRef = appContext ?: return
         if (!lastPlayedLoaded) {
             lastPlayedLoaded = true
