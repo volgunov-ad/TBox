@@ -32,6 +32,7 @@ import java.util.Locale
  * skips in a row — parks like a missing folder ([onWaiting] / [onMediaIoFault]): no new
  * segment open every ~3 s, so empty stubs stop piling up and STATUS `rec_active` drops.
  * The thread also parks when [nextSegment] returns null, retrying every few seconds.
+ * After a park the controller re-probes the folder and may open one probe segment.
  */
 internal class RecorderEngine(
     private val inputId: Int,
@@ -43,8 +44,9 @@ internal class RecorderEngine(
     private val onError: (String) -> Unit,
     private val onSegmentError: (String) -> Unit = onError,
     /**
-     * Sticky media-volume fault (EIO / repeated open failures). Controller blocks
-     * [nextSegment] until the folder remounts, the path changes, or recording restarts.
+     * Sticky media-volume fault (EIO / repeated open failures). Controller parks
+     * [nextSegment] and later retries a write probe plus one segment, or until the
+     * path changes / recording restarts.
      */
     private val onMediaIoFault: (String) -> Unit = {},
     /** Segment wall-clock length; re-read per segment, so a settings change applies to the next segment. */
