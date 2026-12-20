@@ -1859,8 +1859,8 @@ private fun AmbientEffectStartActionFields(
     ) {
         Text(
             text = ruEn(
-                "Полноэкранный overlay: касания проходят сквозь него. Старт задаёт те же поля, что «Поведение» плитки, и заменяет уже показанный эффект.",
-                "Fullscreen overlay that lets touches pass through. Start sets the same fields as the tile Behavior tab and replaces any effect already shown.",
+                "Полноэкранный overlay TYPE_APPLICATION_OVERLAY, как плавающие панели: служба доступности не нужна. Касания проходят сквозь него. Старт задаёт те же поля, что «Поведение» плитки, и заменяет уже показанный эффект.",
+                "Fullscreen TYPE_APPLICATION_OVERLAY, same default layer as floating panels: no accessibility service. Touches pass through. Start sets the same fields as the tile Behavior tab and replaces any effect already shown.",
             ),
             style = MaterialTheme.typography.tboxCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

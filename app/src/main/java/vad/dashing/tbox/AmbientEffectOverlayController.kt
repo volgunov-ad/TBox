@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
@@ -19,9 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.ui.AmbientEffectOverlayUI
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.ui.theme.TboxAppTheme
@@ -29,18 +28,19 @@ import vad.dashing.tbox.ui.theme.TboxAppTheme
 enum class AmbientEffectShowResult {
     Shown,
     Replaced,
-    AccessibilityUnavailable,
+    OverlayPermissionMissing,
     Failed,
 }
 
 /**
- * Fullscreen decorative overlay hosted as [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY].
- * The window is [WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE], so every touch goes to the
- * windows underneath. Size uses real display metrics like the screensaver overlay.
+ * Fullscreen decorative overlay hosted as [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY],
+ * the same default layer floating panels use. Does not enable or require an accessibility
+ * service. The window is [WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE], so every touch goes
+ * to the windows underneath. Hosted from the application context so the tile and automations
+ * can show it while TBox Monitor is in the background or in the Adayo window.
  */
 object AmbientEffectOverlayController {
     private const val TAG = "AmbientEffectOverlay"
-    private const val CONNECT_WAIT_MS = 3_000L
 
     private val shownState = MutableStateFlow(false)
     val isShown: StateFlow<Boolean> = shownState.asStateFlow()
@@ -76,8 +76,11 @@ object AmbientEffectOverlayController {
             }
         }
         val appContext = context.applicationContext
-        val a11yWm = ensureAccessibilityWindowManager(appContext)
-            ?: return AmbientEffectShowResult.AccessibilityUnavailable
+        if (!Settings.canDrawOverlays(appContext)) {
+            return AmbientEffectShowResult.OverlayPermissionMissing
+        }
+        val wm = appContext.getSystemService(WindowManager::class.java)
+            ?: return AmbientEffectShowResult.Failed
         return withContext(Dispatchers.Main.immediate) {
             if (isActivelyShown()) {
                 replaceInternal(snapshot, sourceKey)
@@ -104,11 +107,11 @@ object AmbientEffectOverlayController {
                         }
                     }
                 }
-                val (widthPx, heightPx) = realDisplaySizePx(a11yWm)
+                val (widthPx, heightPx) = realDisplaySizePx(wm)
                 val params = WindowManager.LayoutParams(
                     widthPx,
                     heightPx,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    ambientEffectOverlayWindowType(),
                     ambientEffectOverlayWindowFlags(),
                     PixelFormat.TRANSLUCENT,
                 ).apply {
@@ -121,9 +124,9 @@ object AmbientEffectOverlayController {
                             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     }
                 }
-                a11yWm.addView(view, params)
+                wm.addView(view, params)
                 composeView = view
-                windowManager = a11yWm
+                windowManager = wm
                 lifecycleOwner = owner
                 snapshotState.value = snapshot
                 activeSourceKey = sourceKey
@@ -139,8 +142,8 @@ object AmbientEffectOverlayController {
     }
 
     /**
-     * Re-adds the overlay last on its WindowManager so it stays above floating panels.
-     * Screensaver (touch-modal) is raised after this by [FloatingOverlayController].
+     * Re-adds the overlay last on its WindowManager so it stays above other
+     * [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY] windows such as floating panels.
      */
     fun ensureOnTop() {
         val view = composeView ?: return
@@ -202,23 +205,6 @@ object AmbientEffectOverlayController {
         if (shownState.value) {
             shownState.value = false
             TboxRepository.addLog("INFO", TAG, "hidden")
-        }
-    }
-
-    private suspend fun ensureAccessibilityWindowManager(appContext: Context): WindowManager? {
-        OverlayAccessibilityService.windowManager.value?.let { return it }
-        if (!OverlayAccessibilityService.connected.value) {
-            val enabled = withContext(Dispatchers.IO) {
-                OverlayAccessibilityEnabler.apply(appContext, true)
-            }
-            if (!enabled) return null
-            val connected = withTimeoutOrNull(CONNECT_WAIT_MS) {
-                OverlayAccessibilityService.connected.first { it }
-            }
-            if (connected == null) return null
-        }
-        return withTimeoutOrNull(CONNECT_WAIT_MS) {
-            OverlayAccessibilityService.windowManager.first { it != null }
         }
     }
 

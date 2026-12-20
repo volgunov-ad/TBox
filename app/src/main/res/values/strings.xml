@@ -3068,7 +3068,7 @@
     <string name="widget_actions_android_nav_home">Одиночное нажатие — системное «Домой».</string>
     <string name="widget_actions_screensaver">Одиночное нажатие — показать заставку (повторный тап при открытой — без действия).</string>
     <string name="widget_actions_ambient_effect">Одиночное нажатие — включить анимацию; повторное нажатие той же плитки — выключить. Другая такая плитка заменяет эффект.</string>
-    <string name="ambient_effect_a11y_unavailable">Анимация недоступна: включите службу доступности TBox</string>
+    <string name="ambient_effect_overlay_unavailable">Анимация недоступна: разрешите показ поверх других окон</string>
     <string name="ambient_effect_show_failed">Не удалось показать анимацию</string>
     <string name="widget_ambient_effect_kind">Эффект</string>
     <string name="widget_ambient_effect_transparency">Прозрачность</string>

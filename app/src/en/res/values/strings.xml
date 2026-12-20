@@ -3052,7 +3052,7 @@
     <string name="widget_actions_android_nav_home">Single tap — system Home.</string>
     <string name="widget_actions_screensaver">Single tap — show screensaver (tap again while shown does nothing).</string>
     <string name="widget_actions_ambient_effect">Single tap — start the animation; tap the same tile again to stop it. Another animation tile replaces the effect.</string>
-    <string name="ambient_effect_a11y_unavailable">Animation unavailable: enable the TBox accessibility service</string>
+    <string name="ambient_effect_overlay_unavailable">Animation unavailable: allow display over other apps</string>
     <string name="ambient_effect_show_failed">Could not show the animation</string>
     <string name="widget_ambient_effect_kind">Effect</string>
     <string name="widget_ambient_effect_transparency">Transparency</string>

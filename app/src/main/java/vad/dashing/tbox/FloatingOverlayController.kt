@@ -683,10 +683,11 @@ internal class FloatingOverlayController(
      * screensaver, any later [WindowManager.addView] puts panels on top — re-assert screensaver.
      */
     private fun ensureScreensaverAbovePanelsIfNeeded() {
-        if (accessibilityWindowManager == null) return
+        // Animation uses TYPE_APPLICATION_OVERLAY even when panels are on that layer.
         if (AmbientEffectOverlayController.isShown.value) {
             AmbientEffectOverlayController.ensureOnTop()
         }
+        if (accessibilityWindowManager == null) return
         if (!ScreensaverOverlayController.isShown.value) return
         ScreensaverOverlayController.ensureOnTop()
     }

@@ -120,6 +120,10 @@ class AmbientEffectWidgetTest {
         val flags = ambientEffectOverlayWindowFlags()
         assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
         assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+        assertEquals(
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            ambientEffectOverlayWindowType(),
+        )
     }
 
     @Test

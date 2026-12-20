@@ -1118,11 +1118,11 @@ class AutomationActionExecutor(
             AmbientEffectShowResult.Shown,
             AmbientEffectShowResult.Replaced,
             -> AutomationActionResult.ok(ruEn("Анимация экрана", "Screen animation"))
-            AmbientEffectShowResult.AccessibilityUnavailable ->
+            AmbientEffectShowResult.OverlayPermissionMissing ->
                 AutomationActionResult.failure(
                     ruEn(
-                        "Анимация недоступна: служба доступности не подключена",
-                        "Animation unavailable: the accessibility service is not connected",
+                        "Анимация недоступна: нужно разрешение «Поверх других окон»",
+                        "Animation unavailable: overlay permission is required",
                     ),
                 )
             AmbientEffectShowResult.Failed ->

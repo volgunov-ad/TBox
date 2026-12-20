@@ -125,6 +125,10 @@ fun ambientEffectOverlayWindowFlags(): Int =
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
+/** Same default host type as floating panels: no accessibility service. */
+fun ambientEffectOverlayWindowType(): Int =
+    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+
 /** Display fields snapshotted at show — later tile edits do not affect the open session. */
 data class AmbientEffectDisplaySnapshot(
     val effect: AmbientEffectKind = AmbientEffectKind.DEFAULT,
@@ -289,7 +293,7 @@ object AmbientEffectActions {
         AmbientEffectShowResult.Shown,
         AmbientEffectShowResult.Replaced,
         -> true
-        AmbientEffectShowResult.AccessibilityUnavailable,
+        AmbientEffectShowResult.OverlayPermissionMissing,
         AmbientEffectShowResult.Failed,
         -> false
     }
@@ -305,9 +309,9 @@ object AmbientEffectActions {
             AmbientEffectShowResult.Shown,
             AmbientEffectShowResult.Replaced,
             -> Unit
-            AmbientEffectShowResult.AccessibilityUnavailable -> {
-                toast(appContext, R.string.ambient_effect_a11y_unavailable)
-                TboxRepository.addLog("ERROR", TAG, "accessibility not connected")
+            AmbientEffectShowResult.OverlayPermissionMissing -> {
+                toast(appContext, R.string.ambient_effect_overlay_unavailable)
+                TboxRepository.addLog("ERROR", TAG, "overlay permission missing")
             }
             AmbientEffectShowResult.Failed -> {
                 toast(appContext, R.string.ambient_effect_show_failed)
