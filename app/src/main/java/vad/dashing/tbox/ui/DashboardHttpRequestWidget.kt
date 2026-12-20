@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,10 +43,16 @@ import vad.dashing.tbox.httpRequestWidgetErrorMessage
 import vad.dashing.tbox.normalizeHttpLaunchAppDelaySec
 import vad.dashing.tbox.openHttpRequestWidgetUrlInBrowser
 import vad.dashing.tbox.parseHttpRequestWidgetYaml
-import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.WIDGET_TITLE_POSITION_BOTTOM
 import vad.dashing.tbox.normalizeWidgetScale
 import vad.dashing.tbox.normalizeWidgetTitlePosition
+
+/**
+ * HTTP tiles have no built-in icon. When the custom PNG is missing or cannot
+ * be decoded, the tile is title-only and fills the widget; with an icon the
+ * current title + icon layout stays.
+ */
+internal fun httpRequestWidgetShowsTitleOnly(hasIcon: Boolean): Boolean = !hasIcon
 
 @Composable
 internal fun DashboardHttpRequestWidgetItem(
@@ -180,72 +186,92 @@ internal fun DashboardHttpRequestWidgetItem(
         textColor = textColor,
         backgroundColor = animatedBackground,
     ) { availableHeight, resolvedTextColor ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp),
-            horizontalAlignment = widgetColumnHorizontalAlignment(LocalWidgetTextAlign.current)
-        ) {
-            val titleAtBottom =
-                normalizeWidgetTitlePosition(LocalWidgetTitlePosition.current) ==
-                    WIDGET_TITLE_POSITION_BOTTOM
-            val titleLine = titleOverride.trim().ifBlank { widget.title }
-            if (showTitle && titleLine.isNotEmpty() && !titleAtBottom) {
-                val titleStyle = calculateResponsiveTextStyle(
-                    containerHeight = availableHeight,
-                    textType = TextType.TITLE,
-                    forWidgetTitle = true,
-                )
-                Text(
-                    text = titleLine,
-                    style = titleStyle,
-                    color = resolvedTextColor,
-                    textAlign = LocalWidgetTextAlign.current,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 2.dp)
-                )
-            }
+        val titleLine = titleOverride.trim().ifBlank { widget.title }
+        val decodedIcon = imageBitmap
+        if (httpRequestWidgetShowsTitleOnly(hasIcon = decodedIcon != null) || decodedIcon == null) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                if (imageBitmap != null) {
+                if (titleLine.isNotEmpty()) {
+                    val titleStyle = calculateResponsiveTextStyle(
+                        containerHeight = availableHeight,
+                        textType = TextType.TITLE,
+                        forWidgetTitle = true,
+                    )
+                    Text(
+                        text = titleLine,
+                        style = titleStyle,
+                        color = resolvedTextColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        softWrap = true,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp),
+                horizontalAlignment = widgetColumnHorizontalAlignment(LocalWidgetTextAlign.current)
+            ) {
+                val titleAtBottom =
+                    normalizeWidgetTitlePosition(LocalWidgetTitlePosition.current) ==
+                        WIDGET_TITLE_POSITION_BOTTOM
+                if (showTitle && titleLine.isNotEmpty() && !titleAtBottom) {
+                    val titleStyle = calculateResponsiveTextStyle(
+                        containerHeight = availableHeight,
+                        textType = TextType.TITLE,
+                        forWidgetTitle = true,
+                    )
+                    Text(
+                        text = titleLine,
+                        style = titleStyle,
+                        color = resolvedTextColor,
+                        textAlign = LocalWidgetTextAlign.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 2.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
                     Image(
-                        bitmap = imageBitmap,
+                        bitmap = decodedIcon,
                         contentDescription = widget.title,
                         modifier = Modifier.fillMaxSize().scale(iconScale),
                         contentScale = ContentScale.Fit
                     )
-                } else {
+                }
+                if (showTitle && titleLine.isNotEmpty() && titleAtBottom) {
+                    val titleStyle = calculateResponsiveTextStyle(
+                        containerHeight = availableHeight,
+                        textType = TextType.TITLE,
+                        forWidgetTitle = true,
+                    )
                     Text(
-                        text = stringResource(R.string.widget_app_launcher_no_icon),
-                        style = MaterialTheme.typography.tboxCaption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = titleLine,
+                        style = titleStyle,
+                        color = resolvedTextColor,
+                        textAlign = LocalWidgetTextAlign.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
                     )
                 }
-            }
-            if (showTitle && titleLine.isNotEmpty() && titleAtBottom) {
-                val titleStyle = calculateResponsiveTextStyle(
-                    containerHeight = availableHeight,
-                    textType = TextType.TITLE,
-                    forWidgetTitle = true,
-                )
-                Text(
-                    text = titleLine,
-                    style = titleStyle,
-                    color = resolvedTextColor,
-                    textAlign = LocalWidgetTextAlign.current,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                )
             }
         }
     }

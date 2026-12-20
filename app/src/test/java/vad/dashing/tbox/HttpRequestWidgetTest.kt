@@ -54,4 +54,63 @@ class HttpRequestWidgetTest {
         assertTrue(httpRequestWidgetIsSuccess(HttpRequestWidgetResult.Success(204)))
         assertFalse(httpRequestWidgetIsSuccess(HttpRequestWidgetResult.Failure("HTTP 500", 500)))
     }
+
+    @Test
+    fun httpRequestYamlFromClipboardCoordinates_rewritesRawCoordinates() {
+        assertEquals(
+            "url: \"yandexnavi://build_route_on_map?lat_to=57.650525&lon_to=39.824286\"",
+            httpRequestYamlFromClipboardCoordinates(
+                "57.650525, 39.824286",
+                HttpRequestYandexNaviKind.BUILD_ROUTE,
+            ),
+        )
+        assertEquals(
+            "url: \"yandexnavi://show_point_on_map?lat=57.650525&lon=39.824286\"",
+            httpRequestYamlFromClipboardCoordinates(
+                "57.650525 39.824286",
+                HttpRequestYandexNaviKind.SHOW_POINT,
+            ),
+        )
+    }
+
+    @Test
+    fun httpRequestYamlFromClipboardCoordinates_rewritesYandexMapsLinks() {
+        assertEquals(
+            "url: \"yandexnavi://build_route_on_map?lat_to=57.650525&lon_to=39.824286\"",
+            httpRequestYamlFromClipboardCoordinates(
+                "https://yandex.ru/maps/?ll=39.824286%2C57.650525&z=16",
+                HttpRequestYandexNaviKind.BUILD_ROUTE,
+            ),
+        )
+        assertEquals(
+            "url: \"yandexnavi://show_point_on_map?lat=57.650525&lon=39.824286\"",
+            httpRequestYamlFromClipboardCoordinates(
+                "https://yandex.ru/maps/?pt=39.824286,57.650525",
+                HttpRequestYandexNaviKind.SHOW_POINT,
+            ),
+        )
+    }
+
+    @Test
+    fun httpRequestYamlFromClipboardCoordinates_rejectsUnrecognizedClipboard() {
+        assertEquals(
+            null,
+            httpRequestYamlFromClipboardCoordinates(null, HttpRequestYandexNaviKind.BUILD_ROUTE),
+        )
+        assertEquals(
+            null,
+            httpRequestYamlFromClipboardCoordinates("", HttpRequestYandexNaviKind.SHOW_POINT),
+        )
+        assertEquals(
+            null,
+            httpRequestYamlFromClipboardCoordinates("hello", HttpRequestYandexNaviKind.BUILD_ROUTE),
+        )
+        assertEquals(
+            null,
+            httpRequestYamlFromClipboardCoordinates(
+                "https://example.com/not-a-map",
+                HttpRequestYandexNaviKind.SHOW_POINT,
+            ),
+        )
+    }
 }

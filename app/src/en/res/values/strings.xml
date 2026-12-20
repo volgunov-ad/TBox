@@ -2768,6 +2768,11 @@
     <string name="widget_http_request_yaml_label">Request YAML</string>
     <string name="widget_http_request_yaml_hint">Supported: url, method, headers, payload, authentication, username, password, timeout, content_type, verify_ssl, insecure_cipher, skip_url_encoding. Non-HTTP schemes (e.g. yandexmaps://maps.yandex.ru/?pt=37.62,55.75) are opened as intents instead of an HTTP request.</string>
     <string name="widget_http_request_reset_yaml">Reset</string>
+    <string name="widget_http_request_paste_clipboard">Paste from clipboard</string>
+    <string name="widget_http_request_yandex_route">Yandex — route to point</string>
+    <string name="widget_http_request_yandex_show_point">Yandex — show point</string>
+    <string name="widget_http_request_clipboard_empty">Clipboard is empty</string>
+    <string name="widget_http_request_clipboard_coords_error">Clipboard has no coordinates or Yandex Maps link</string>
     <string name="widget_http_request_insert_new_line">Insert line break</string>
     <string name="widget_http_request_open_browser">Open in browser</string>
     <string name="widget_http_request_open_browser_desc">When enabled, the tile opens the url in a browser, does not send an HTTP request, and does not show the color flash.</string>
