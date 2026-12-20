@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,13 +47,16 @@ import vad.dashing.tbox.parseHttpRequestWidgetYaml
 import vad.dashing.tbox.WIDGET_TITLE_POSITION_BOTTOM
 import vad.dashing.tbox.normalizeWidgetScale
 import vad.dashing.tbox.normalizeWidgetTitlePosition
+import vad.dashing.tbox.ui.theme.tboxCaption
 
 /**
  * HTTP tiles have no built-in icon. When the custom PNG is missing or cannot
- * be decoded, the tile is title-only and fills the widget; with an icon the
- * current title + icon layout stays.
+ * be decoded and the title is on, the tile is title-only and fills the widget.
+ * With the title off and no icon the tile shows "?". With an icon the current
+ * title + icon layout stays.
  */
-internal fun httpRequestWidgetShowsTitleOnly(hasIcon: Boolean): Boolean = !hasIcon
+internal fun httpRequestWidgetShowsTitleOnly(hasIcon: Boolean, showTitle: Boolean): Boolean =
+    !hasIcon && showTitle
 
 @Composable
 internal fun DashboardHttpRequestWidgetItem(
@@ -188,28 +192,36 @@ internal fun DashboardHttpRequestWidgetItem(
     ) { availableHeight, resolvedTextColor ->
         val titleLine = titleOverride.trim().ifBlank { widget.title }
         val decodedIcon = imageBitmap
-        if (httpRequestWidgetShowsTitleOnly(hasIcon = decodedIcon != null) || decodedIcon == null) {
+        if (decodedIcon == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (titleLine.isNotEmpty()) {
-                    val titleStyle = calculateResponsiveTextStyle(
-                        containerHeight = availableHeight,
-                        textType = TextType.TITLE,
-                        forWidgetTitle = true,
-                    )
+                if (httpRequestWidgetShowsTitleOnly(hasIcon = false, showTitle = showTitle)) {
+                    if (titleLine.isNotEmpty()) {
+                        val titleStyle = calculateResponsiveTextStyle(
+                            containerHeight = availableHeight,
+                            textType = TextType.TITLE,
+                            forWidgetTitle = true,
+                        )
+                        Text(
+                            text = titleLine,
+                            style = titleStyle,
+                            color = resolvedTextColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            softWrap = true,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
                     Text(
-                        text = titleLine,
-                        style = titleStyle,
-                        color = resolvedTextColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        softWrap = true,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
+                        text = stringResource(R.string.widget_app_launcher_no_icon),
+                        style = MaterialTheme.typography.tboxCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
