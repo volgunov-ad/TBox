@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vad.dashing.tbox.DEFAULT_HTTP_REQUEST_WIDGET_YAML
 import vad.dashing.tbox.HttpRequestIconPaths
+import vad.dashing.tbox.HttpRequestYandexNaviKind
+import vad.dashing.tbox.httpRequestYamlFromClipboardCoordinates
 import vad.dashing.tbox.MAX_HTTP_LAUNCH_APP_DELAY_SEC
 import vad.dashing.tbox.MIN_HTTP_LAUNCH_APP_DELAY_SEC
 import vad.dashing.tbox.R
@@ -136,6 +140,31 @@ internal fun HttpRequestWidgetSettingsSection(
         yamlFieldValue = updated
         state.httpRequestYaml = DEFAULT_HTTP_REQUEST_WIDGET_YAML
     }
+    fun applyYamlText(text: String) {
+        yamlFieldValue = TextFieldValue(
+            text = text,
+            selection = TextRange(text.length),
+        )
+        state.httpRequestYaml = text
+    }
+    val clipboardEmptyToast = stringResource(R.string.widget_http_request_clipboard_empty)
+    val clipboardCoordsErrorToast = stringResource(R.string.widget_http_request_clipboard_coords_error)
+    fun pasteClipboardYamlAsIs() {
+        val clip = httpRequestClipboardText(context)
+        if (clip.isNullOrEmpty()) {
+            Toast.makeText(context, clipboardEmptyToast, Toast.LENGTH_SHORT).show()
+            return
+        }
+        applyYamlText(clip)
+    }
+    fun rewriteYamlFromClipboard(kind: HttpRequestYandexNaviKind) {
+        val yaml = httpRequestYamlFromClipboardCoordinates(httpRequestClipboardText(context), kind)
+        if (yaml == null) {
+            Toast.makeText(context, clipboardCoordsErrorToast, Toast.LENGTH_SHORT).show()
+            return
+        }
+        applyYamlText(yaml)
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -156,6 +185,17 @@ internal fun HttpRequestWidgetSettingsSection(
                 Text(
                     text = stringResource(R.string.widget_http_request_reset_yaml),
                     style = MaterialTheme.typography.tboxCaption
+                )
+            }
+            OutlinedButton(
+                onClick = rememberWrappedOnClick { pasteClipboardYamlAsIs() },
+                enabled = state.togglesEnabled,
+            ) {
+                Text(
+                    text = stringResource(R.string.widget_http_request_paste_clipboard),
+                    style = MaterialTheme.typography.tboxCaption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             OutlinedButton(
@@ -220,6 +260,41 @@ internal fun HttpRequestWidgetSettingsSection(
                     }
                 }
         )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(
+                onClick = rememberWrappedOnClick {
+                    rewriteYamlFromClipboard(HttpRequestYandexNaviKind.BUILD_ROUTE)
+                },
+                enabled = state.togglesEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.widget_http_request_yandex_route),
+                    style = MaterialTheme.typography.tboxCaption,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OutlinedButton(
+                onClick = rememberWrappedOnClick {
+                    rewriteYamlFromClipboard(HttpRequestYandexNaviKind.SHOW_POINT)
+                },
+                enabled = state.togglesEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.widget_http_request_yandex_show_point),
+                    style = MaterialTheme.typography.tboxCaption,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         SettingSwitch(
             state.httpOpenBrowser,
             {
@@ -305,4 +380,11 @@ internal fun HttpRequestWidgetSettingsSection(
             }
         }
     }
+}
+
+private fun httpRequestClipboardText(context: Context): String? {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val clip = cm.primaryClip ?: return null
+    if (clip.itemCount <= 0) return null
+    return clip.getItemAt(0).coerceToText(context)?.toString()
 }

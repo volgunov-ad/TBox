@@ -2768,6 +2768,11 @@
     <string name="widget_http_request_yaml_label">YAML запроса</string>
     <string name="widget_http_request_yaml_hint">Поддерживаются: url, method, headers, payload, authentication, username, password, timeout, content_type, verify_ssl, insecure_cipher, skip_url_encoding. Нестандартные схемы (например, yandexmaps://maps.yandex.ru/?pt=37.62,55.75) открываются как intent вместо HTTP-запроса.</string>
     <string name="widget_http_request_reset_yaml">Сброс</string>
+    <string name="widget_http_request_paste_clipboard">Вставить из буфера</string>
+    <string name="widget_http_request_yandex_route">Яндекс — маршрут до точки</string>
+    <string name="widget_http_request_yandex_show_point">Яндекс — открыть на точке</string>
+    <string name="widget_http_request_clipboard_empty">Буфер обмена пуст</string>
+    <string name="widget_http_request_clipboard_coords_error">В буфере нет координат или ссылки Яндекс Карт</string>
     <string name="widget_http_request_insert_new_line">Вставить перенос строки</string>
     <string name="widget_http_request_open_browser">Открыть браузер</string>
     <string name="widget_http_request_open_browser_desc">Если включено, плитка открывает url в браузере, не выполняет HTTP-запрос и не показывает цветовую анимацию.</string>
