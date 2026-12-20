@@ -142,7 +142,31 @@ class Elm327ProtocolTest {
         assertEquals("7F2222", Elm327Protocol.formatUdsNegativeResponseCode("7F2222"))
         assertEquals("7F2222", Elm327Protocol.formatUdsNegativeResponseCode("7F 22 22"))
         assertEquals("7F2231", Elm327Protocol.formatUdsNegativeResponseCode("0:7F2231"))
+        assertEquals("7F2231", Elm327Protocol.formatUdsNegativeResponseCode("037F2231"))
         assertNull(Elm327Protocol.formatUdsNegativeResponseCode("023 0:62D009FFFFFFF"))
+    }
+
+    @Test
+    fun parseIsoTp_negativeResponseCompactAndPciIsNull() {
+        // ATS0 compact NRC, and the same reply with leftover SF PCI (`03` = 3 bytes).
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("7F2231"))
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("037F2231"))
+    }
+
+    @Test
+    fun parseIsoTp_oddLengthCompactHexIsNull() {
+        // Truncated ATS0 blob: dropping the last nibble used to yield a short payload.
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("62010A0B1"))
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("037F223"))
+    }
+
+    @Test
+    fun assembleObdPayloadBytes_oddLengthHexIsRejected() {
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("62010A0B1").isEmpty())
+        assertEquals(
+            listOf(0x62, 0x01, 0x0A, 0x0B, 0x1C),
+            Elm327Protocol.assembleObdPayloadBytes("62010A0B1C"),
+        )
     }
 
     @Test
