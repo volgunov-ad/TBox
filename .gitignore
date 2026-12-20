@@ -72,3 +72,10 @@ tools/hu_rescue/partitions_2026-10-20/*.img
 
 # Local apktool binary if placed in tools/winpatch/
 tools/winpatch/apktool.jar
+
+# Checkpoint leftovers from local agent sessions (not product source)
+.rufp/
+/ truncated deliberately
+
+# EEZ Studio editor tab / layout state (the .eez-project file stays tracked)
+firmware/esp32-climate-display/eez/climate-display.eez-project-ui-state
