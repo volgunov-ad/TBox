@@ -32,6 +32,7 @@ This is an Android application (**TBox Monitor** for Jetour Dashing, v1.1.9). Th
 | **Boot / autostart** | `BootCompleteReceiver`, `MainScreenBootOpen.kt`, `BackgroundService` | [docs/BOOT_AUTOSTART_DEVICE_RU.md](docs/BOOT_AUTOSTART_DEVICE_RU.md) |
 | **Wi-Fi SoftAP → ESP32 router** | (firmware research, `app_process` helper) | [docs/WIFI_SOFTAP_ESP32_ROUTER_RU.md](docs/WIFI_SOFTAP_ESP32_ROUTER_RU.md) (A9), [docs/WIFI_SOFTAP_A10_RU.md](docs/WIFI_SOFTAP_A10_RU.md) (A10) |
 | **A9 camera preview (AIS)** | `:camview` (processed `*_sharecamera`); `:camd` (clean qcarcam window) | [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md) — `ais_server` sockets, qcarcam XML windows, root-only connect, inputs 0/1/3/4/5/8/9 |
+| **A10 surround-view test** | `:camda10` (`AtcAvm`, `MainActivity`) | test app; reflective `com.autochips.atcavm.ATCAVM`; stock AVM is not stopped; not in Store until an A10 car run |
 | **A9 shared root service** | `:rootsvc` (watchdog APK + `app_process` daemon); client `:rootclient` / `shared/rootsvc/` | [docs/ROOT_SERVICE_A9_RU.md](docs/ROOT_SERVICE_A9_RU.md) — abstract socket `vad.dashing.rootsvc`, JSON v1, mb_daemon channel lock, A9 only in v1 |
 
 Trips and refuels are tightly coupled: filtered fuel % and calibrated liters are computed **only during an active trip** (`CanFramesProcess` gate); refuel records are created inside `BackgroundService.applyActiveTripFuelStep`.
@@ -204,6 +205,15 @@ Separate app **Камеры ГУ** (`vad.dashing.camd`). Plan and done/not-done:
 ./gradlew :camd:testDebugUnitTest
 ./gradlew :camd:assembleDebug
 ./gradlew :camd:assembleRelease
+```
+
+### A10 surround-view test APK (`:camda10`)
+
+Separate test app **Камеры A10** (`vad.dashing.camda10`) for A10 (AutoChips) head units. It requests the four surround cameras through reflective calls on the framework class `com.autochips.atcavm.ATCAVM` in `/system/framework/autochips.jar` (`init`, `setRenderSurface`, `startRender`, `setCurView`); Camera2 is unused. Stock AVM (`com.adayo.app.avm`) is not stopped: the process only asks the running AVM service to draw into the app `SurfaceView`. There are no unit tests; the launcher activity is `exported`. Version 0.1.0 has not been run on an A10 car. Do not publish it to Dashing Store until that run.
+
+```
+./gradlew :camda10:assembleDebug
+./gradlew :camda10:assembleRelease
 ```
 
 ### HU CPU benchmark (`:camdbench`)
