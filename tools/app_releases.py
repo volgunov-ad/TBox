@@ -143,6 +143,16 @@ APPS: tuple[AppRelease, ...] = (
         "camd",
     ),
     AppRelease(
+        "camda10",
+        "Камеры A10",
+        "camda10",
+        "camda10/build.gradle.kts",
+        "gradle",
+        "camda10/Changelog.dm",
+        (),
+        "camda10",
+    ),
+    AppRelease(
         "camdbench",
         "Тест нагрузки камер",
         "camdbench",
