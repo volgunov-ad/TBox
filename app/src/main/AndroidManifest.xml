@@ -132,6 +132,10 @@
         <package android:name="com.mengbo.avm" />
         <package android:name="com.adayo.app.avm" />
         <package android:name="com.adayo.launcher" />
+        <package android:name="com.tinnove.radioservice" />
+        <intent>
+            <action android:name="com.tinnove.radioservice.action.WTRadioService" />
+        </intent>
         <package android:name="vad.dashing.store" />
         <package android:name="vad.dashing.rootsvc" />
         <package android:name="ras.dashing.tbox.launcher" />
