@@ -1048,12 +1048,11 @@ fun SettingsTabContent(
         val dclCapabilities by
             vad.dashing.tbox.dcl.DclLauncherApiRepository.capabilities.collectAsStateWithLifecycle()
         val resources = LocalResources.current
-        SettingSwitch(
-            dclEnvEnabled,
-            { enabled -> settingsViewModel.saveDclLauncherEnvironmentEnabled(enabled) },
-            stringResource(R.string.settings_dcl_launcher_environment_title),
-            stringResource(R.string.settings_dcl_launcher_environment_desc),
-            true,
+        DclLauncherEnvironmentSettingSwitch(
+            isChecked = dclEnvEnabled,
+            onCheckedChange = { enabled ->
+                settingsViewModel.saveDclLauncherEnvironmentEnabled(enabled)
+            },
         )
         Text(
             text = if (dclApiAvailable) {

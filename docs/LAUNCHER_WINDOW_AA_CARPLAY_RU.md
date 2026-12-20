@@ -67,6 +67,9 @@ $ adb shell dumpsys window displays | grep -A2 'mDisplayId=1'
    `app/src/main/java/vad/dashing/tbox/AdayoStockAppWindow.kt`):
    action `com.adayo.launcher.LAUNCH_APP`, extras `app_pkg` / `app_cls` / `app_action`
    (строки, опциональны) → `AppUtil.getAppIntent(...)` → окно.
+   На A10 при выключенной среде DCL и включённой опции «в области приложений»
+   внешний старт Main (ярлык, ADB) сам шлёт этот `LAUNCH_APP` из `MainActivity.onCreate`
+   и закрывает полноэкранный экземпляр на display 0. Среда DCL этот путь не использует.
 2. **Переключение источника**: интент лаунчеру с extras-`Bundle "map"` (`HashMap`) и ключом
    `"SourceType"` → `openSourcetype(String)` (hashCode-sparse-switch по строке → int →
    packed-switch по int). Подтверждённые ветки:
