@@ -66,6 +66,7 @@ import vad.dashing.tbox.CAMD_KEEP_AVM_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_SOS_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.STOCK_AVM_WIDGET_DATA_KEY
 import vad.dashing.tbox.CamdWindowCrop
 import vad.dashing.tbox.HTTP_REQUEST_WIDGET_DATA_KEY
 import vad.dashing.tbox.normalizeCamdWindowFrameMode
@@ -1504,6 +1505,20 @@ fun DashboardWidgetRenderer(
 
         CAMD_KEEP_AVM_WIDGET_DATA_KEY -> {
             DashboardCamdKeepAvmWidgetItem(
+                isEditMode = isEditMode,
+                onEditClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                backgroundColor = widgetBackgroundColor,
+                textColor = widgetTextColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+            )
+        }
+
+        STOCK_AVM_WIDGET_DATA_KEY -> {
+            DashboardStockAvmWidgetItem(
                 isEditMode = isEditMode,
                 onEditClick = onClick,
                 onLongClick = onLongClick,

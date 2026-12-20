@@ -128,6 +128,8 @@
     <queries>
         <package android:name="vad.dashing.mqtt" />
         <package android:name="vad.dashing.camd" />
+        <package android:name="com.mengbo.avm" />
+        <package android:name="com.adayo.app.avm" />
         <package android:name="vad.dashing.store" />
         <package android:name="vad.dashing.rootsvc" />
         <package android:name="ras.dashing.tbox.launcher" />

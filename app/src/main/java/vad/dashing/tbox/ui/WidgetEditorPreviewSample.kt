@@ -7,6 +7,7 @@ import vad.dashing.tbox.CAMD_KEEP_AVM_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_SOS_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.STOCK_AVM_WIDGET_DATA_KEY
 import vad.dashing.tbox.DAY_NIGHT_THEME_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
@@ -121,6 +122,7 @@ private fun specialSample(dataKey: String): WidgetPreviewSample? = when (dataKey
     AUTOMATION_TRIGGER_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "▶")
     CAMD_WINDOW_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "CAM")
     CAMD_KEEP_AVM_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "AVM")
+    STOCK_AVM_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "AVM")
     CAMD_RECORDER_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "REC")
     CAMD_RECORDER_SOS_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "SOS")
     WidgetsRepository.EXTERNAL_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "Ext")

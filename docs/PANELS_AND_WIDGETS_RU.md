@@ -306,6 +306,15 @@ flowchart TB
 - **Тап** шлёт `AVM ON` / `AVM OFF` через `CamdWindowClient` (будит службу при необходимости). Состояние берётся из общего опроса `CamdStatusRepository` (STATUS раз в 5 с, без wake); после команды — немедленный refresh.
 - Код: `ui/DashboardCamdAvmRecWidgets.kt`.
 
+### Вызов штатного AVM
+
+`dataKey = stockAvmWidget`, секция «Система». Одна плитка для обеих линеек ГУ. По центру подпись **`AVM`**.
+
+- **Тап** открывает штатный круговой обзор тем же способом, что штатный лаунчер. Пакет выбирается по тому, что установлено: `com.adayo.app.avm` или `com.mengbo.avm`. Если пакетов не видно, берётся режим CAN ГУ.
+- **Android 9:** `startService` с action `com.mengbo.avm.showView` и пакетом `com.mengbo.avm`. Если «Камеры ГУ» держат штатный AVM выключенным, плитка показывает отказ и сервис не вызывает.
+- **Android 10:** broadcast `action.adayo.app.avm.panoramic_parking` в пакет `com.adayo.app.avm`. Повторный тап закрывает окно, если его открыла эта кнопка: так устроен штатный обработчик. При скорости 30 км/ч и выше штатный AVM окно не открывает. Задняя передача не подделывается.
+- Код: `StockAvmWidget.kt`, `ui/DashboardStockAvmWidget.kt`.
+
 ### Регистратор (Камеры ГУ)
 
 `dataKey = camdRecorderWidget`, секция «Система». Мастер-переключатель dashcam (`REC ON` / `REC OFF`), как действие `camd_recorder`.

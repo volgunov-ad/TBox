@@ -2802,6 +2802,10 @@
     <string name="data_title_automation_trigger_widget">Automation trigger</string>
     <string name="data_title_camd_window_widget">HU camera</string>
     <string name="data_title_camd_keep_avm_widget">Keep stock AVM off</string>
+    <string name="data_title_stock_avm_widget">Open stock AVM</string>
+    <string name="widget_stock_avm_missing">Stock AVM was not found on this head unit</string>
+    <string name="widget_stock_avm_held_off">Stock AVM is held off</string>
+    <string name="widget_stock_avm_failed">Could not open stock AVM</string>
     <string name="data_title_camd_recorder_widget">Recorder</string>
 
     <!-- Descriptions shown below the selected tile type. -->
@@ -2957,6 +2961,7 @@
     <string name="widget_desc_automation_trigger">A button for automations: activated by the “Automation trigger (widget)” action, while a single or double tap runs automations with the “Widget trigger pressed” trigger (press kind single/double) and a matching id.</string>
     <string name="widget_desc_camd_window">A clean frame from a head-unit camera. Camera, size, and position are set on the tile. The HU Cameras app must be installed.</string>
     <string name="widget_desc_camd_keep_avm">Toggle «keep stock AVM off» via HU Cameras. Center label AVM: active color when keep-off is off (stock AVM runs); inactive when keep-off is on. Requires HU Cameras.</string>
+    <string name="widget_desc_stock_avm">Opens the stock surround view. On Android 9 this starts the com.mengbo.avm service; on Android 10 it sends the same request as the launcher icon. On Android 10 a second tap closes the view if this button opened it, and stock AVM itself refuses to open at 30 km/h or faster.</string>
     <string name="widget_desc_camd_recorder">HU Cameras dashcam master switch. Center label REC: inactive when off, active when on and not recording, always red while recording. Folder and cameras are set in HU Cameras (0.8.2+).</string>
     <string name="widget_desc_empty_tile">Empty tile used to create free space in the grid.</string>
     <string name="widget_desc_restart_tbox">Reboots the TBox module.</string>
@@ -3062,6 +3067,7 @@
     <string name="widget_actions_automation_trigger">Single or double tap — run automations with a matching trigger id and press kind. In edit mode — open widget settings.</string>
     <string name="widget_actions_camd_window">Single tap — open the window. Double tap — close it. In edit mode — open widget settings.</string>
     <string name="widget_actions_camd_keep_avm">Tap — toggle keep stock AVM off via HU Cameras. In edit mode — open tile settings.</string>
+    <string name="widget_actions_stock_avm">Tap — open stock AVM. In edit mode — open tile settings.</string>
     <string name="widget_actions_camd_recorder">Tap — enable or disable the recorder (REC ON/OFF). In edit mode — open tile settings.</string>
     <string name="widget_camd_window_camera">Camera</string>
     <string name="widget_camd_window_x">From the left, %</string>
