@@ -1,6 +1,6 @@
 {
   "navigation": {
-    "selectedUserPageObject": "[climate-display.eez-project]:/userPages/0",
+    "selectedUserPageObject": "[climate-display.eez-project]:/userPages/1",
     "selectedThemeObject": "[climate-display.eez-project]:/themes/0",
     "subnavigationSelectedItems": {}
   },
@@ -193,12 +193,23 @@
               "children": [
                 {
                   "type": "tab",
+                  "id": "#e9eba9cd-5176-4bd4-94e4-83c8d8d81433",
+                  "name": "Vehicle",
+                  "component": "editor",
+                  "config": {
+                    "objectPath": "[climate-display.eez-project]:/userPages/1",
+                    "permanent": true
+                  },
+                  "icon": "svg:page"
+                },
+                {
+                  "type": "tab",
                   "id": "#875908e8-67b6-4268-bca1-ec5d76ba67ac",
                   "name": "Climate",
                   "component": "editor",
                   "config": {
                     "objectPath": "[climate-display.eez-project]:/userPages/0",
-                    "permanent": false
+                    "permanent": true
                   },
                   "icon": "svg:page"
                 }
