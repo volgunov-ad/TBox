@@ -311,9 +311,9 @@ flowchart TB
 `dataKey = stockAvmWidget`, секция «Система». Одна плитка для обеих линеек ГУ. По центру подпись **`AVM`**.
 
 - **Тап** открывает штатный круговой обзор тем же способом, что штатный лаунчер. Пакет выбирается по тому, что установлено: `com.adayo.app.avm` или `com.mengbo.avm`. Если пакетов не видно, берётся режим CAN ГУ.
-- **Android 9:** `startService` с action `com.mengbo.avm.showView` и пакетом `com.mengbo.avm`. Если «Камеры ГУ» держат штатный AVM выключенным, плитка показывает отказ и сервис не вызывает.
+- **Android 9:** сначала `getLaunchIntentForPackage(com.mengbo.avm)` — тот же MAIN/LAUNCHER, что у иконки лаунчера. Если launcher-intent нет, `startService` с action `com.mengbo.avm.showView` и пакетом `com.mengbo.avm`. Старт идёт из видимой Activity: на главном экране это окно Monitor, на плавающей панели — прозрачная `StockAvmLaunchActivity` (как у плитки звонка). Перед вызовом плитка делает `CamdStatusRepository.refreshNow()` и стартует общий опрос STATUS, если он ещё не шёл. Если «Камеры ГУ» держат штатный AVM выключенным (`keep_avm=1`), плитка показывает отказ и сервис не вызывает. Если пакет «Камеры ГУ» установлен, а STATUS после refresh всё ещё пустой, это тоже отказ: пустой кэш не считается отсутствием удержания.
 - **Android 10:** broadcast `action.adayo.app.avm.panoramic_parking` в пакет `com.adayo.app.avm`. Повторный тап закрывает окно, если его открыла эта кнопка: так устроен штатный обработчик. При скорости 30 км/ч и выше штатный AVM окно не открывает. Задняя передача не подделывается.
-- Код: `StockAvmWidget.kt`, `ui/DashboardStockAvmWidget.kt`.
+- Код: `StockAvmWidget.kt`, `StockAvmLaunchActivity.kt`, `ui/DashboardStockAvmWidget.kt`.
 
 ### Регистратор (Камеры ГУ)
 
