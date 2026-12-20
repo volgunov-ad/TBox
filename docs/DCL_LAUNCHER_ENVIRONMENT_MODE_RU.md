@@ -12,7 +12,7 @@
 
 **Миграция:** если `launch_main_dcl_mode` отсутствует — `launch_main_in_stock_app_window` true → `app_area`, false → `fullscreen`.
 
-Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetupDialog` показывает только DCL-env (default OFF). При env ON вместо boolean Main — трёхпозиционный выбор («полный экран» / «полный экран с барами (по ширине)» / «окно приложений»). A10 boolean «Запуск в окне приложений» **не меняется** при env OFF. A9 без DCL / env OFF — прежнее поведение (без picker).
+Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetupDialog` показывает только DCL-env (default OFF). Если пакет `ras.dashing.tbox.launcher` не установлен, переключатель среды **заблокирован**, рядом текст «Лаунчер DCL не установлен». Preference при этом **не** сбрасывается: уже включённая среда продолжает runtime fallback (обычный запуск). Блокировка не связана с окном Adayo. При env ON вместо boolean Main — трёхпозиционный выбор («полный экран» / «полный экран с барами (по ширине)» / «окно приложений»). A10 boolean «Запуск в окне приложений» **не меняется** при env OFF. A9 без DCL / env OFF — прежнее поведение (без picker).
 
 ## v1 — маршрутизация при env ON
 
@@ -32,7 +32,9 @@ Settings: блок типа ГУ / лаунчер. First-run `VehicleFeatureSetu
 | Main `full_width` | DCL `full_width` → иначе `app_area` → Adayo → fullscreen |
 | Main `fullscreen` | DCL `fullscreen` если capability есть, иначе raw fullscreen |
 
-**Main не переоткрывает себя:** `MainActivity` **не** вызывает DCL/Adayo `launchApp` из `onCreate` / `onNewIntent`. Dock / лаунчер сами выбирают layout (в т.ч. `DEFAULT_FULL_WIDTH_PACKAGES` → `FULL_WIDTH`). Настройка Main DCL mode / «окно приложений» применяется **только** через `MainActivityIntentHelper` (виджеты, boot/автозапуск, broadcast «показать Main», открытие плитки floating). Автоматизации `LaunchApplication` для **сторонних** пакетов — через env routing; keep-split `ignored`/`already_in_split` по-прежнему на стороне DCL.
+**Main не переоткрывает себя через DCL:** `MainActivity` **не** вызывает DCL `launchApp` из `onCreate` / `onNewIntent`. Dock / лаунчер сами выбирают layout (в т.ч. `DEFAULT_FULL_WIDTH_PACKAGES` → `FULL_WIDTH`). Настройка Main DCL mode применяется **только** через `MainActivityIntentHelper` (виджеты, boot/автозапуск, broadcast «показать Main», открытие плитки floating). Автоматизации `LaunchApplication` для **сторонних** пакетов — через env routing; keep-split `ignored`/`already_in_split` по-прежнему на стороне DCL.
+
+**A10 Adayo — отдельно:** при **выключенной** среде DCL внешний старт Main на display 0 (ярлык, ADB) может уйти в штатное окно Adayo `LAUNCH_APP`, если включена опция «в области приложений». При **включённой** среде DCL этот перенос не выполняется.
 
 **Не путать** с режимом дилера в `tools/dcl_install` (hide DCL / unhide `wt.launcher3` + SystemUI): env-toggle в Monitor только меняет маршрутизацию launch, не прячет лаунчер.
 

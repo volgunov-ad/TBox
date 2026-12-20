@@ -116,14 +116,11 @@ fun VehicleFeatureSetupDialog(
 
                 val dclEnvEnabled by
                     settingsViewModel.dclLauncherEnvironmentEnabled.collectAsStateWithLifecycle()
-                SettingSwitch(
+                DclLauncherEnvironmentSettingSwitch(
                     isChecked = dclEnvEnabled,
                     onCheckedChange = { enabled ->
                         settingsViewModel.saveDclLauncherEnvironmentEnabled(enabled)
                     },
-                    text = stringResource(R.string.settings_dcl_launcher_environment_title),
-                    description = stringResource(R.string.settings_dcl_launcher_environment_desc),
-                    enabled = true,
                 )
 
                 SettingsTitle(stringResource(R.string.settings_cruise_type_title))

@@ -12,8 +12,9 @@ import vad.dashing.tbox.dcl.dclCanLaunchFullscreen
  * Default [true] matches DataStore when the key is absent.
  * Updated from [TboxApplication] / settings saves.
  *
- * Applied only by [MainActivityIntentHelper] (widgets, boot/autostart, broadcasts) —
- * never by [MainActivity] itself (no self-reopen via DCL/Adayo).
+ * Programmatic opens apply this via [MainActivityIntentHelper] (widgets, boot/autostart,
+ * broadcasts). [MainActivity] never calls DCL `launchApp` on itself. On A10, an external
+ * start may still redirect to the Adayo stock window when DCL environment is off.
  */
 object LaunchMainInStockAppWindowSetting {
     @Volatile
@@ -33,7 +34,7 @@ object LaunchMainInStockAppWindowSetting {
  * `true` → [APP_AREA], `false` → [FULLSCREEN].
  *
  * Applied only by [MainActivityIntentHelper] (and callers that go through it).
- * Dock / launcher opens are owned by DCL; [MainActivity] must not call `launchApp` on itself.
+ * Dock / launcher opens are owned by DCL; [MainActivity] must not call DCL `launchApp` on itself.
  */
 enum class MainDclLaunchMode(val storageKey: String) {
     FULLSCREEN(DclLauncherApiContract.MODE_FULLSCREEN),
@@ -98,9 +99,10 @@ enum class MainAppWindowBackend {
 /**
  * Pure decision: open TBox [MainActivity] via DCL mode, Adayo stock window, or fullscreen.
  *
- * Call sites: [MainActivityIntentHelper] only (widgets, boot open, external broadcast).
- * [MainActivity] must not redirect or re-apply these modes on itself — dock/launcher owns
- * that layout.
+ * Call sites: [MainActivityIntentHelper] (widgets, boot open, external broadcast).
+ * [MainActivity] must not call DCL `launchApp` or re-apply DCL modes on itself —
+ * dock/launcher owns that layout. A10 Adayo external redirect is gated separately
+ * by [AdayoExternalLaunchRedirect] and is skipped while DCL environment is on.
  *
  * When DCL environment is ON: use [MainDclLaunchMode] (fullscreen / full_width / app_area).
  * When OFF: legacy boolean — DCL app_area → Adayo stock (A10) → fullscreen.

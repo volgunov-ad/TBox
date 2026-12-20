@@ -2396,6 +2396,8 @@ class SettingsManager(private val context: Context) {
     /**
      * When true (default), programmatic [MainActivity] opens use DCL app_area (if available)
      * or Adayo stock app window instead of fullscreen. Used when DCL environment is OFF.
+     * On A10, external Main starts also move into the Adayo window when this is on
+     * and DCL environment is off.
      */
     val launchMainInStockAppWindowFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[LAUNCH_MAIN_IN_STOCK_APP_WINDOW_KEY] ?: true }
