@@ -113,4 +113,26 @@ class HttpRequestWidgetTest {
             ),
         )
     }
+
+    @Test
+    fun httpRequestYamlNeedsOverwriteConfirm_skipsDefaultAndBlank() {
+        assertFalse(httpRequestYamlNeedsOverwriteConfirm(DEFAULT_HTTP_REQUEST_WIDGET_YAML))
+        assertFalse(httpRequestYamlNeedsOverwriteConfirm("  $DEFAULT_HTTP_REQUEST_WIDGET_YAML  "))
+        assertFalse(httpRequestYamlNeedsOverwriteConfirm(""))
+        assertFalse(httpRequestYamlNeedsOverwriteConfirm("   \n"))
+    }
+
+    @Test
+    fun httpRequestYamlNeedsOverwriteConfirm_requiresConfirmForEditedYaml() {
+        assertTrue(
+            httpRequestYamlNeedsOverwriteConfirm(
+                "url: \"https://example.com/api\"\nmethod: POST",
+            ),
+        )
+        assertTrue(
+            httpRequestYamlNeedsOverwriteConfirm(
+                "url: \"yandexnavi://build_route_on_map?lat_to=57.65&lon_to=39.82\"",
+            ),
+        )
+    }
 }
