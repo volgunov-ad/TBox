@@ -12,6 +12,7 @@ import android.view.WindowManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -97,6 +98,8 @@ object AmbientEffectOverlayController {
                     isClickable = false
                     isFocusable = false
                     importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    // keep composition across ensureOnTop detach/re-add (owned lifecycle)
+                    setViewCompositionStrategy(ambientEffectOverlayCompositionStrategy())
                     setViewTreeLifecycleOwner(owner)
                     setViewTreeSavedStateRegistryOwner(owner)
                     setViewTreeViewModelStoreOwner(owner)
@@ -144,6 +147,10 @@ object AmbientEffectOverlayController {
     /**
      * Re-adds the overlay last on its WindowManager so it stays above other
      * [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY] windows such as floating panels.
+     *
+     * The [ComposeView] uses [ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed]
+     * so this detach/re-add does not dispose the particle composition (default
+     * [ViewCompositionStrategy.DisposeOnDetachedFromWindow] would respawn effects).
      */
     fun ensureOnTop() {
         val view = composeView ?: return
@@ -230,3 +237,10 @@ object AmbientEffectOverlayController {
         }
     }
 }
+
+/**
+ * Composition lives until [MyLifecycleOwner] is destroyed in [AmbientEffectOverlayController]
+ * hide paths — not when [AmbientEffectOverlayController.ensureOnTop] briefly detaches the view.
+ */
+internal fun ambientEffectOverlayCompositionStrategy(): ViewCompositionStrategy =
+    ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
