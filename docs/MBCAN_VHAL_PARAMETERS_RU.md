@@ -11,7 +11,7 @@
 - Общий API: `UniversalCanRepository.kt`
 - ACC/CCS step-loop: `AccCruiseController.kt`
 
-См. также: [CAN_BACKENDS_RU.md](CAN_BACKENDS_RU.md), сводная таблица scale/offset — [RAW_VALUE_FORMULAS_RU.md](RAW_VALUE_FORMULAS_RU.md). Радио ГУ (FM/AM) в виджете музыки: исследование и механизмы — [RADIO_CONTROL_STOCK_APPS_RU.md](RADIO_CONTROL_STOCK_APPS_RU.md); реализация — `radio/RadioPlayer.kt` + `A9RadioServiceClient` (A9 `IWTRadioService`), binder `IAdayoDAB` (A10). Радио не читает и не пишет mbCAN/VHAL property.
+См. также: [CAN_BACKENDS_RU.md](CAN_BACKENDS_RU.md), сводная таблица scale/offset — [RAW_VALUE_FORMULAS_RU.md](RAW_VALUE_FORMULAS_RU.md). Радио ГУ (FM/AM) в виджете музыки: исследование и механизмы — [RADIO_CONTROL_STOCK_APPS_RU.md](RADIO_CONTROL_STOCK_APPS_RU.md); реализация — `radio/RadioPlayer.kt` + `A9RadioHalClient` (A9 Broadcast Radio helper), binder `IAdayoDAB` (A10). Радио не читает и не пишет mbCAN/VHAL property.
 
 ---
 
@@ -498,7 +498,7 @@ UI ограничителя (раздел автонастроек «Огран�
 | **Android 10** — ICM manual brightness | VHAL **289415087** `T_0901_IHU_ICMBrightnessManualAdj` (T-эхо; как штатный `MeterLightFragment`) | **1…10** | VHAL **289415087** `T_0901_IHU_ICMBrightnessManualAdj` | 1…10 | onChange + pull |
 | **Android 9** — ICM brightness mode | Vehicle **208** `eVEHICLE_SET_ICM_BRIGHTNESS_MODE` | **0** auto / **1** manual | **208** | 0 auto / 1 manual | cfg_vehicle push + pull `IcmBrightnessMode` |
 | **Android 10** — ICM brightness mode | VHAL **289415088** `T_0901_IHU_SET_ICMBrightnessMode` | **0** auto / **1** manual | VHAL **289415088** | 0 auto / 1 manual | onChange + pull |
-| **Android 9** — Радио ГУ FM/AM (виджет музыки) | bind `IWTRadioService`: `getRadioBand` / `getFrequency` / `isRadioMuted` / `getStationNameWithFrequency` | band: **0** AM / **1** FM; FM **87500…108000** кГц, AM **531…1629** кГц | `setRadioMute`, `seekUpDown`, `switchBand`, `requestRadioAudioFocus` | — | poll 1.5 с из `RadioPlayer`; стенд A9 без радиомодуля |
+| **Android 9** — Радио ГУ FM/AM (виджет музыки) | helper `A9RadioHalMain` (`RadioTuner`): `ProgramInfo` / `getMute` / RDS PS | band: **0** AM / **1** FM; FM **87500…108000** кГц, AM **531…1629** кГц | `setMute`, `scan`, `tune(createAmFmSelector)` | — | poll 1.5 с из `RadioPlayer`; helper на `127.0.0.1:8771`; TBox без `ACCESS_BROADCAST_RADIO` |
 | **Android 10** — Радио ГУ FM/AM (виджет музыки) | binder `com.adayo.service.AdayoDABService` `IAdayoDAB`: `getBand()` / `getCurFreq()` / `getPSName()` / `isPlaying()` (raw Parcel-транзакции 4/21/94/7) | band: **1** AM / **2** FM / **3** DAB; FM **8750…10800** (0.01 МГц), AM в кГц; PS-имя станции — RDS | `enterBand` (**1** AM / **2** FM) (txn 3), `play`/`pause` (txn 5/6), `prev`/`next` seek (txn 8/9) | — | poll 2 с из `RadioPlayer` (Dispatchers.Default); колбэк `IProjectCallBack` mode=1002 не используется |
 
 ---

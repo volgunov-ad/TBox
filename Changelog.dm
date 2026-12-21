@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.51
+1. Виджет музыки на A9: радио ГУ управляется через Broadcast Radio HAL тем же путём, что штатный плеер. Helper стартует от root-службы или ADB shell, потому что у Monitor нет `ACCESS_BROADCAST_RADIO`. Bind к `com.tinnove.radioservice` больше не используется: на машине этот сервис падает при подключении к `WtAudio`.
+
 1.2.50
 1. Анимация экрана (аудит Low): описание плитки и текст validation для `ambient_effect_start` упоминают скорость и размер; parse отклоняет весь `stringValue`, если у присутствующего ключа битое значение; пустой `stringValue` по-прежнему берёт настройки плитки, невалидный — failure; плитка подсвечивается active, пока overlay включён с её `sourceKey`.
 

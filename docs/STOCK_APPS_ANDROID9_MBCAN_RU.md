@@ -22,7 +22,7 @@ Package name и label сняты через `aapt dump badging` со всех AP
 
 В этом `system.img` отдельных `vendor/app` / `product/app` нет — все 110 APK лежат в `system/app` + `system/priv-app`.
 
-Связанные доки: [CAN_BACKENDS_RU.md](CAN_BACKENDS_RU.md), [MBCAN_VHAL_PARAMETERS_RU.md](MBCAN_VHAL_PARAMETERS_RU.md), [STOCK_APPS_ANDROID10_VHAL_RU.md](STOCK_APPS_ANDROID10_VHAL_RU.md). Окно приложений и полный экран штатного лаунчера `com.wt.launcher3` 2.1.0.ov — [LAUNCHER_A9_APP_WINDOW_RU.md](LAUNCHER_A9_APP_WINDOW_RU.md). Управление радио из TBox (`IWTRadioService` / `com.tinnove.radioservice`) — [RADIO_CONTROL_STOCK_APPS_RU.md](RADIO_CONTROL_STOCK_APPS_RU.md).
+Связанные доки: [CAN_BACKENDS_RU.md](CAN_BACKENDS_RU.md), [MBCAN_VHAL_PARAMETERS_RU.md](MBCAN_VHAL_PARAMETERS_RU.md), [STOCK_APPS_ANDROID10_VHAL_RU.md](STOCK_APPS_ANDROID10_VHAL_RU.md). Окно приложений и полный экран штатного лаунчера `com.wt.launcher3` 2.1.0.ov — [LAUNCHER_A9_APP_WINDOW_RU.md](LAUNCHER_A9_APP_WINDOW_RU.md). Управление радио из TBox (A9 Broadcast Radio helper / A10 `IAdayoDAB`) — [RADIO_CONTROL_STOCK_APPS_RU.md](RADIO_CONTROL_STOCK_APPS_RU.md).
 
 ### VirtualCar и mbCAN decode/encode
 
@@ -54,7 +54,7 @@ Package name и label сняты через `aapt dump badging` со всех AP
 | WT_MLLocalMediaOpen | `com.wt.multimedia.local` | Локальный медиаплеер |
 | WT_MLVideoOpen | `com.wt.multimedia.video` | Видеоплеер |
 | WT_BTPhone | `com.autopai.car.dialer` | Bluetooth-телефон |
-| WT_RadioService | `com.tinnove.radioservice` | Сервис радио |
+| WT_RadioService | `com.tinnove.radioservice` | Сервис радио. На машине 20.12.2026 падает в `WtAudio` при старте; виджет TBox его не биндит |
 | MB_DABService | `com.adayo.service.dab` | DAB-радио (Adayo) |
 | MB_IflytekSpeech | `com.iflytek.cutefly.speechclient.hmi` | Голосовой ассистент iFlytek (HMI) |
 | MB_IFlySpeechClient | `com.mengbo.speechclient` | Клиент голосового ассистента |

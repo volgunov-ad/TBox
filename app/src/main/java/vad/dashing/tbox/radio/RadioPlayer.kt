@@ -26,7 +26,7 @@ const val RADIO_PLAYER_PACKAGE = "vad.dashing.tbox.radio"
 
 /**
  * Radio band ids: A10 `IAdayoDAB` AM=1 / FM=2 / DAB=3.
- * A9 `IWTRadioService` uses AM=0 / FM=1 internally; [RadioBand] stays platform-agnostic.
+ * A9 Broadcast Radio uses AM=0 / FM=1 internally; [RadioBand] stays platform-agnostic.
  */
 enum class RadioBand(val adayoBandId: Int) {
     FM(adayoBandId = 2),
@@ -40,7 +40,7 @@ enum class RadioBand(val adayoBandId: Int) {
 
 /**
  * Frequency display formatting.
- * A9 `IWTRadioService`: FM 87500…108000 kHz, AM 531…1629 kHz.
+ * A9 Broadcast Radio: FM 87500…108000 kHz, AM 531…1629 kHz.
  * A10 `IAdayoDAB.getCurFreq`: FM 8750…10800 (0.01 MHz), AM in kHz.
  */
 object RadioFrequencyFormat {
@@ -110,8 +110,8 @@ data class RadioPlayerState(
 
 /**
  * Head-unit FM/AM radio control for the music widget: A10 via the system binder
- * `com.adayo.service.AdayoDABService` (`IAdayoDAB`), A9 via `IWTRadioService`
- * (`com.tinnove.radioservice`).
+ * `com.adayo.service.AdayoDABService` (`IAdayoDAB`), A9 via a privileged
+ * Broadcast Radio helper (`A9RadioHalMain`).
  */
 object RadioPlayer {
     private const val TAG = "RadioPlayer"
@@ -151,7 +151,7 @@ object RadioPlayer {
     private var localBand = RadioBand.FM
 
     @Volatile
-    private var a9Client: A9RadioServiceClient? = null
+    private var a9Client: A9RadioHalClient? = null
 
     fun attach(context: Context) {
         appContext = context.applicationContext
@@ -315,10 +315,10 @@ object RadioPlayer {
         )
     }
 
-    private fun ensureA9Client(): A9RadioServiceClient? {
+    private fun ensureA9Client(): A9RadioHalClient? {
         a9Client?.let { return it }
         val context = appContext ?: return null
-        return A9RadioServiceClient(context).also { a9Client = it }
+        return A9RadioHalClient(context).also { a9Client = it }
     }
 
     private fun kick() {
