@@ -1140,7 +1140,7 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
     SCREENSAVER_HIDE("screensaver_hide"),
     /**
      * Show the fullscreen ambient-effect overlay (`TYPE_APPLICATION_OVERLAY`, touch-through).
-     * [AutomationAction.Builtin.stringValue]: `kind=…;opacity=…;density=…;fps=…`
+     * [AutomationAction.Builtin.stringValue]: `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`
      * (same Behavior fields as the tile). Blank uses the first ambient-effect tile
      * settings, or defaults.
      */

@@ -17,12 +17,20 @@ import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_MAX
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_MIN
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_STEP
 import vad.dashing.tbox.AMBIENT_EFFECT_FPS_OPTIONS
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_STEP
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_STEP
 import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.R
 import vad.dashing.tbox.ambientEffectOpacityFromTransparencyPercent
 import vad.dashing.tbox.ambientEffectTransparencyPercent
 import vad.dashing.tbox.normalizeAmbientEffectDensity
 import vad.dashing.tbox.normalizeAmbientEffectFps
+import vad.dashing.tbox.normalizeAmbientEffectSize
+import vad.dashing.tbox.normalizeAmbientEffectSpeed
 import vad.dashing.tbox.ui.theme.tboxButton
 import vad.dashing.tbox.ui.theme.tboxCaption
 
@@ -72,6 +80,26 @@ internal fun AmbientEffectWidgetSettingsSection(
             maxValue = AMBIENT_EFFECT_DENSITY_MAX,
             enabled = state.togglesEnabled,
             step = AMBIENT_EFFECT_DENSITY_STEP,
+        )
+        SettingSliderInt(
+            value = state.ambientEffectSpeed,
+            onValueChange = { state.ambientEffectSpeed = normalizeAmbientEffectSpeed(it) },
+            text = stringResource(R.string.widget_ambient_effect_speed_value, state.ambientEffectSpeed),
+            description = stringResource(R.string.widget_ambient_effect_speed_desc),
+            minValue = AMBIENT_EFFECT_SPEED_MIN,
+            maxValue = AMBIENT_EFFECT_SPEED_MAX,
+            enabled = state.togglesEnabled,
+            step = AMBIENT_EFFECT_SPEED_STEP,
+        )
+        SettingSliderInt(
+            value = state.ambientEffectSize,
+            onValueChange = { state.ambientEffectSize = normalizeAmbientEffectSize(it) },
+            text = stringResource(R.string.widget_ambient_effect_size_value, state.ambientEffectSize),
+            description = stringResource(R.string.widget_ambient_effect_size_desc),
+            minValue = AMBIENT_EFFECT_SIZE_MIN,
+            maxValue = AMBIENT_EFFECT_SIZE_MAX,
+            enabled = state.togglesEnabled,
+            step = AMBIENT_EFFECT_SIZE_STEP,
         )
         Text(
             text = stringResource(R.string.widget_ambient_effect_fps),

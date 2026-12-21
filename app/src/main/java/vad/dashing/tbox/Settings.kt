@@ -471,6 +471,16 @@ data class FloatingDashboardWidgetConfig(
      * One of [AMBIENT_EFFECT_FPS_OPTIONS]; default [AMBIENT_EFFECT_FPS_DEFAULT].
      */
     val ambientEffectFps: Int = AMBIENT_EFFECT_FPS_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: motion speed percent in
+     * [AMBIENT_EFFECT_SPEED_MIN]..[AMBIENT_EFFECT_SPEED_MAX]. 100 % is the original speed.
+     */
+    val ambientEffectSpeed: Int = AMBIENT_EFFECT_SPEED_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: average particle size percent in
+     * [AMBIENT_EFFECT_SIZE_MIN]..[AMBIENT_EFFECT_SIZE_MAX]. 100 % is the original size.
+     */
+    val ambientEffectSize: Int = AMBIENT_EFFECT_SIZE_DEFAULT,
 )
 
 /** Normalized top-left of the MainScreen settings button: x,y in [0,1] vs usable width/height. */

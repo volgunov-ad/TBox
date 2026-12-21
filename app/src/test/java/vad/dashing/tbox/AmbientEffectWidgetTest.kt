@@ -42,6 +42,8 @@ class AmbientEffectWidgetTest {
         assertEquals(AMBIENT_EFFECT_OPACITY_DEFAULT, defaults.opacity, 0.001f)
         assertEquals(AMBIENT_EFFECT_DENSITY_DEFAULT, defaults.densityPercent)
         assertEquals(AMBIENT_EFFECT_FPS_DEFAULT, defaults.fps)
+        assertEquals(AMBIENT_EFFECT_SPEED_DEFAULT, defaults.speedPercent)
+        assertEquals(AMBIENT_EFFECT_SIZE_DEFAULT, defaults.sizePercent)
 
         val cfg = FloatingDashboardWidgetConfig(
             dataKey = AMBIENT_EFFECT_WIDGET_DATA_KEY,
@@ -49,12 +51,16 @@ class AmbientEffectWidgetTest {
             ambientEffectOpacity = 0.4f,
             ambientEffectDensity = 100,
             ambientEffectFps = 20,
+            ambientEffectSpeed = 70,
+            ambientEffectSize = 130,
         )
         val snap = ambientEffectDisplaySnapshotOf(cfg)
         assertEquals(AmbientEffectKind.HEARTS, snap.effect)
         assertEquals(0.4f, snap.opacity, 0.001f)
         assertEquals(100, snap.densityPercent)
         assertEquals(20, snap.fps)
+        assertEquals(70, snap.speedPercent)
+        assertEquals(130, snap.sizePercent)
     }
 
     @Test
@@ -157,20 +163,45 @@ class AmbientEffectWidgetTest {
     }
 
     @Test
+    fun speedAndSize_areLimitedAndScaleMotionAndParticles() {
+        assertEquals(AMBIENT_EFFECT_SPEED_DEFAULT, normalizeAmbientEffectSpeed(100))
+        assertEquals(AMBIENT_EFFECT_SPEED_MIN, normalizeAmbientEffectSpeed(10))
+        assertEquals(AMBIENT_EFFECT_SPEED_MAX, normalizeAmbientEffectSpeed(200))
+        assertEquals(70, normalizeAmbientEffectSpeed(66))
+        assertEquals(AMBIENT_EFFECT_SIZE_DEFAULT, normalizeAmbientEffectSize(100))
+        assertEquals(AMBIENT_EFFECT_SIZE_MIN, normalizeAmbientEffectSize(10))
+        assertEquals(AMBIENT_EFFECT_SIZE_MAX, normalizeAmbientEffectSize(200))
+        assertEquals(80, normalizeAmbientEffectSize(76))
+        assertEquals(1.0f, ambientEffectSpeedScale(100), 0.001f)
+        assertEquals(0.4f, ambientEffectSpeedScale(40), 0.001f)
+        assertEquals(1.6f, ambientEffectSpeedScale(160), 0.001f)
+        assertEquals(1.0f, ambientEffectSizeScale(100), 0.001f)
+        assertEquals(0.5f, ambientEffectSizeScale(50), 0.001f)
+        assertEquals(1.5f, ambientEffectSizeScale(150), 0.001f)
+    }
+
+    @Test
     fun automationString_roundTripsBehaviorFields() {
         val snap = AmbientEffectDisplaySnapshot(
             effect = AmbientEffectKind.RAIN,
             opacity = 0.4f,
             densityPercent = 110,
             fps = 20,
+            speedPercent = 70,
+            sizePercent = 130,
         )
         val encoded = formatAmbientEffectAutomationString(snap)
-        assertEquals("kind=rain;opacity=0.40;density=110;fps=20", encoded)
+        assertEquals("kind=rain;opacity=0.40;density=110;fps=20;speed=70;size=130", encoded)
         assertEquals(snap, parseAmbientEffectAutomationString(encoded))
+        val legacy = parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15")
+        assertEquals(AMBIENT_EFFECT_SPEED_DEFAULT, legacy?.speedPercent)
+        assertEquals(AMBIENT_EFFECT_SIZE_DEFAULT, legacy?.sizePercent)
         assertEquals(null, parseAmbientEffectAutomationString(""))
         assertEquals(null, parseAmbientEffectAutomationString("kind=nope;opacity=0.75;density=80;fps=15"))
         assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=85;fps=15"))
         assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=60"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;speed=65;size=100"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;speed=100;size=200"))
     }
 
     @Test

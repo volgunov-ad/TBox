@@ -32,6 +32,12 @@ import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_MAX
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_MIN
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_STEP
 import vad.dashing.tbox.AMBIENT_EFFECT_FPS_OPTIONS
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_STEP
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_STEP
 import vad.dashing.tbox.AmbientEffectDisplaySnapshot
 import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.AppPermissions
@@ -42,6 +48,8 @@ import vad.dashing.tbox.ambientEffectTransparencyPercent
 import vad.dashing.tbox.formatAmbientEffectAutomationString
 import vad.dashing.tbox.normalizeAmbientEffectDensity
 import vad.dashing.tbox.normalizeAmbientEffectFps
+import vad.dashing.tbox.normalizeAmbientEffectSize
+import vad.dashing.tbox.normalizeAmbientEffectSpeed
 import vad.dashing.tbox.parseAmbientEffectAutomationString
 import vad.dashing.tbox.AUTOMATION_TRIGGER_ID_MAX_CHARS
 import vad.dashing.tbox.CAMD_ACTION_CLOSE
@@ -1899,6 +1907,30 @@ private fun AmbientEffectStartActionFields(
             options = AMBIENT_EFFECT_FPS_OPTIONS,
             optionLabel = { fps -> ruEn("$fps кадр/с", "$fps fps") },
             onValueChange = { emit(snapshot.copy(fps = normalizeAmbientEffectFps(it))) },
+        )
+        AutomationIntField(
+            label = ruEn(
+                "Скорость движения, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, шаг $AMBIENT_EFFECT_SPEED_STEP)",
+                "Motion speed, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, step $AMBIENT_EFFECT_SPEED_STEP)",
+            ),
+            value = snapshot.speedPercent,
+            onValueChange = { raw ->
+                if (raw == Int.MIN_VALUE) return@AutomationIntField
+                emit(snapshot.copy(speedPercent = normalizeAmbientEffectSpeed(raw)))
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        AutomationIntField(
+            label = ruEn(
+                "Средний размер частиц, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, шаг $AMBIENT_EFFECT_SIZE_STEP)",
+                "Average particle size, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, step $AMBIENT_EFFECT_SIZE_STEP)",
+            ),
+            value = snapshot.sizePercent,
+            onValueChange = { raw ->
+                if (raw == Int.MIN_VALUE) return@AutomationIntField
+                emit(snapshot.copy(sizePercent = normalizeAmbientEffectSize(raw)))
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

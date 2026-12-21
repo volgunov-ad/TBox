@@ -6,6 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_FPS_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_DEFAULT
 import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.ambientEffectAutomationDefaultsString
 import vad.dashing.tbox.externalapi.ExternalApiActionSafety
@@ -59,13 +61,17 @@ class AutomationAmbientEffectActionsTest {
         assertEquals(AmbientEffectKind.SNOW, parsed?.effect)
         assertEquals(AMBIENT_EFFECT_DENSITY_DEFAULT, parsed?.densityPercent)
         assertEquals(AMBIENT_EFFECT_FPS_DEFAULT, parsed?.fps)
+        assertEquals(AMBIENT_EFFECT_SPEED_DEFAULT, parsed?.speedPercent)
+        assertEquals(AMBIENT_EFFECT_SIZE_DEFAULT, parsed?.sizePercent)
 
-        val custom = "kind=hearts;opacity=0.40;density=90;fps=10"
+        val custom = "kind=hearts;opacity=0.40;density=90;fps=10;speed=70;size=130"
         val snap = parseAmbientEffectAutomationString(custom)
         assertEquals(AmbientEffectKind.HEARTS, snap?.effect)
         assertEquals(0.4f, snap?.opacity ?: 0f, 0.001f)
         assertEquals(90, snap?.densityPercent)
         assertEquals(10, snap?.fps)
+        assertEquals(70, snap?.speedPercent)
+        assertEquals(130, snap?.sizePercent)
 
         val definition = AutomationDefinition(
             id = "ambient",

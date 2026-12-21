@@ -112,11 +112,15 @@ import vad.dashing.tbox.SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_FPS_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_OPACITY_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_DEFAULT
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
 import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.normalizeAmbientEffectDensity
 import vad.dashing.tbox.normalizeAmbientEffectFps
 import vad.dashing.tbox.normalizeAmbientEffectOpacity
+import vad.dashing.tbox.normalizeAmbientEffectSize
+import vad.dashing.tbox.normalizeAmbientEffectSpeed
 import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.ScreensaverBackgroundImageStorage
 import vad.dashing.tbox.ScreensaverClockMode
@@ -1007,6 +1011,20 @@ internal class WidgetSelectionDialogState(
             AMBIENT_EFFECT_FPS_DEFAULT
         },
     )
+    var ambientEffectSpeed by mutableIntStateOf(
+        if (initialConfig.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            normalizeAmbientEffectSpeed(initialConfig.ambientEffectSpeed)
+        } else {
+            AMBIENT_EFFECT_SPEED_DEFAULT
+        },
+    )
+    var ambientEffectSize by mutableIntStateOf(
+        if (initialConfig.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            normalizeAmbientEffectSize(initialConfig.ambientEffectSize)
+        } else {
+            AMBIENT_EFFECT_SIZE_DEFAULT
+        },
+    )
     var buttonBinding by mutableStateOf(
         if (supportsWidgetButtonBinding(initialConfig.dataKey)) {
             normalizeWidgetButtonBinding(initialConfig.buttonBinding)
@@ -1863,6 +1881,16 @@ internal class WidgetSelectionDialogState(
             } else {
                 AMBIENT_EFFECT_FPS_DEFAULT
             },
+            ambientEffectSpeed = if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                normalizeAmbientEffectSpeed(ambientEffectSpeed)
+            } else {
+                AMBIENT_EFFECT_SPEED_DEFAULT
+            },
+            ambientEffectSize = if (selectedDataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                normalizeAmbientEffectSize(ambientEffectSize)
+            } else {
+                AMBIENT_EFFECT_SIZE_DEFAULT
+            },
         )
     }
 
@@ -2177,11 +2205,15 @@ internal class WidgetSelectionDialogState(
             ambientEffectOpacity = normalizeAmbientEffectOpacity(cfg.ambientEffectOpacity)
             ambientEffectDensity = normalizeAmbientEffectDensity(cfg.ambientEffectDensity)
             ambientEffectFps = normalizeAmbientEffectFps(cfg.ambientEffectFps)
+            ambientEffectSpeed = normalizeAmbientEffectSpeed(cfg.ambientEffectSpeed)
+            ambientEffectSize = normalizeAmbientEffectSize(cfg.ambientEffectSize)
         } else {
             ambientEffectKind = AmbientEffectKind.DEFAULT
             ambientEffectOpacity = AMBIENT_EFFECT_OPACITY_DEFAULT
             ambientEffectDensity = AMBIENT_EFFECT_DENSITY_DEFAULT
             ambientEffectFps = AMBIENT_EFFECT_FPS_DEFAULT
+            ambientEffectSpeed = AMBIENT_EFFECT_SPEED_DEFAULT
+            ambientEffectSize = AMBIENT_EFFECT_SIZE_DEFAULT
         }
         buttonBinding = if (supportsWidgetButtonBinding(selectedDataKey)) {
             normalizeWidgetButtonBinding(cfg.buttonBinding)

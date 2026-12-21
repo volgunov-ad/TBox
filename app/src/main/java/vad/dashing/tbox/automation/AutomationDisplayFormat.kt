@@ -207,6 +207,8 @@ object AutomationDisplayFormat {
                         add("${ambientEffectTransparencyPercent(snap.opacity)}%")
                         add("${snap.densityPercent}%")
                         add("${snap.fps} fps")
+                        add(ruEn("скор. ${snap.speedPercent}%", "spd ${snap.speedPercent}%"))
+                        add(ruEn("разм. ${snap.sizePercent}%", "size ${snap.sizePercent}%"))
                     } else if (action.stringValue.isNotBlank()) {
                         add(action.stringValue)
                     }

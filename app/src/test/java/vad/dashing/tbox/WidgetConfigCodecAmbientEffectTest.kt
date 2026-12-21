@@ -21,6 +21,8 @@ class WidgetConfigCodecAmbientEffectTest {
                     ambientEffectOpacity = 0.4f,
                     ambientEffectDensity = 110,
                     ambientEffectFps = 20,
+                    ambientEffectSpeed = 70,
+                    ambientEffectSize = 130,
                 ),
             ),
         )
@@ -29,6 +31,8 @@ class WidgetConfigCodecAmbientEffectTest {
         assertEquals(0.4f, parsed.ambientEffectOpacity, 0.001f)
         assertEquals(110, parsed.ambientEffectDensity)
         assertEquals(20, parsed.ambientEffectFps)
+        assertEquals(70, parsed.ambientEffectSpeed)
+        assertEquals(130, parsed.ambientEffectSize)
     }
 
     @Test
@@ -40,11 +44,15 @@ class WidgetConfigCodecAmbientEffectTest {
         assertFalse(serialized.contains("ambientEffectOpacity"))
         assertFalse(serialized.contains("ambientEffectDensity"))
         assertFalse(serialized.contains("ambientEffectFps"))
+        assertFalse(serialized.contains("ambientEffectSpeed"))
+        assertFalse(serialized.contains("ambientEffectSize"))
         val parsed = parseWidgetConfigsFromString(serialized).single()
         assertEquals(AmbientEffectKind.DEFAULT, parsed.ambientEffectKind)
         assertEquals(AMBIENT_EFFECT_OPACITY_DEFAULT, parsed.ambientEffectOpacity, 0.001f)
         assertEquals(AMBIENT_EFFECT_DENSITY_DEFAULT, parsed.ambientEffectDensity)
         assertEquals(AMBIENT_EFFECT_FPS_DEFAULT, parsed.ambientEffectFps)
+        assertEquals(AMBIENT_EFFECT_SPEED_DEFAULT, parsed.ambientEffectSpeed)
+        assertEquals(AMBIENT_EFFECT_SIZE_DEFAULT, parsed.ambientEffectSize)
     }
 
     @Test
@@ -78,5 +86,17 @@ class WidgetConfigCodecAmbientEffectTest {
         assertEquals(AMBIENT_EFFECT_OPACITY_DEFAULT, parsed.ambientEffectOpacity, 0.001f)
         assertEquals(AMBIENT_EFFECT_DENSITY_DEFAULT, parsed.ambientEffectDensity)
         assertEquals(AMBIENT_EFFECT_FPS_DEFAULT, parsed.ambientEffectFps)
+        assertEquals(AMBIENT_EFFECT_SPEED_DEFAULT, parsed.ambientEffectSpeed)
+        assertEquals(AMBIENT_EFFECT_SIZE_DEFAULT, parsed.ambientEffectSize)
+    }
+
+    @Test
+    fun parseClampsSpeedAndSize() {
+        val raw = """
+            [{"dataKey":"ambientEffectWidget","ambientEffectSpeed":200,"ambientEffectSize":10}]
+        """.trimIndent()
+        val parsed = parseWidgetConfigsFromString(raw).single()
+        assertEquals(AMBIENT_EFFECT_SPEED_MAX, parsed.ambientEffectSpeed)
+        assertEquals(AMBIENT_EFFECT_SIZE_MIN, parsed.ambientEffectSize)
     }
 }

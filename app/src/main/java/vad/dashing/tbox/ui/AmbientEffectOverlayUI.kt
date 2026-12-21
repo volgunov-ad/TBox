@@ -27,18 +27,26 @@ import vad.dashing.tbox.AmbientEffectDisplaySnapshot
 import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.ambientEffectFrameIntervalNs
 import vad.dashing.tbox.ambientEffectParticleCount
+import vad.dashing.tbox.ambientEffectSizeScale
+import vad.dashing.tbox.ambientEffectSpeedScale
 import vad.dashing.tbox.normalizeAmbientEffectDensity
 import vad.dashing.tbox.normalizeAmbientEffectFps
 import vad.dashing.tbox.normalizeAmbientEffectOpacity
+import vad.dashing.tbox.normalizeAmbientEffectSize
+import vad.dashing.tbox.normalizeAmbientEffectSpeed
 
 @Composable
 fun AmbientEffectOverlayUI(snapshot: AmbientEffectDisplaySnapshot) {
     val opacity = normalizeAmbientEffectOpacity(snapshot.opacity)
     val density = normalizeAmbientEffectDensity(snapshot.densityPercent)
     val fps = normalizeAmbientEffectFps(snapshot.fps)
-    val engine = remember(snapshot.effect, density) { AmbientEffectEngine(snapshot.effect, density) }
+    val speed = normalizeAmbientEffectSpeed(snapshot.speedPercent)
+    val size = normalizeAmbientEffectSize(snapshot.sizePercent)
+    val engine = remember(snapshot.effect, density, speed, size) {
+        AmbientEffectEngine(snapshot.effect, density, speed, size)
+    }
     var frameNanos by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(snapshot.effect, density, fps) {
+    LaunchedEffect(snapshot.effect, density, fps, speed, size) {
         val intervalNs = ambientEffectFrameIntervalNs(fps)
         val intervalMs = (intervalNs / 1_000_000L).coerceAtLeast(1L)
         var last = 0L
@@ -81,7 +89,11 @@ private class AmbientParticle(
 private class AmbientEffectEngine(
     private val kind: AmbientEffectKind,
     private val densityPercent: Int,
+    speedPercent: Int,
+    sizePercent: Int,
 ) {
+    private val speedScale = ambientEffectSpeedScale(speedPercent)
+    private val sizeScale = ambientEffectSizeScale(sizePercent)
     private val rng = Random(kind.ordinal * 31 + 7)
     private val particles = ArrayList<AmbientParticle>()
     private var width = 1f
@@ -90,45 +102,46 @@ private class AmbientEffectEngine(
     private var spawned = false
 
     fun step(dt: Float) {
-        time += dt
+        val motionDt = dt * speedScale
+        time += motionDt
         particles.forEach { p ->
-            p.phase += dt
-            p.rot += p.spin * dt
+            p.phase += motionDt
+            p.rot += p.spin * motionDt
             when (kind) {
                 AmbientEffectKind.SNOW,
                 AmbientEffectKind.LEAVES,
                 AmbientEffectKind.PETALS,
                 -> {
-                    p.x += (p.vx + sin(p.phase * 1.4f) * 18f) * dt
-                    p.y += p.vy * dt
+                    p.x += (p.vx + sin(p.phase * 1.4f) * 18f) * motionDt
+                    p.y += p.vy * motionDt
                 }
                 AmbientEffectKind.RAIN -> {
-                    p.x += p.vx * dt
-                    p.y += p.vy * dt
+                    p.x += p.vx * motionDt
+                    p.y += p.vy * motionDt
                 }
                 AmbientEffectKind.BUTTERFLIES,
                 AmbientEffectKind.FIREFLIES,
                 AmbientEffectKind.HEARTS,
                 -> {
-                    p.x += (p.vx + sin(p.phase * p.extra) * 22f) * dt
-                    p.y += (p.vy + cos(p.phase * (p.extra * 0.7f)) * 16f) * dt
+                    p.x += (p.vx + sin(p.phase * p.extra) * 22f) * motionDt
+                    p.y += (p.vy + cos(p.phase * (p.extra * 0.7f)) * 16f) * motionDt
                 }
                 AmbientEffectKind.BUBBLES -> {
-                    p.x += (p.vx + sin(p.phase * 1.8f) * 10f) * dt
-                    p.y += p.vy * dt
+                    p.x += (p.vx + sin(p.phase * 1.8f) * 10f) * motionDt
+                    p.y += p.vy * motionDt
                 }
                 AmbientEffectKind.SPARKS -> {
-                    p.vy += 80f * dt
-                    p.x += p.vx * dt
-                    p.y += p.vy * dt
-                    p.extra = (p.extra - dt * 0.7f).coerceAtLeast(0f)
+                    p.vy += 80f * motionDt
+                    p.x += p.vx * motionDt
+                    p.y += p.vy * motionDt
+                    p.extra = (p.extra - motionDt * 0.7f).coerceAtLeast(0f)
                 }
                 AmbientEffectKind.FOG -> {
-                    p.x += p.vx * dt
-                    p.y += p.vy * dt
+                    p.x += p.vx * motionDt
+                    p.y += p.vy * motionDt
                 }
                 AmbientEffectKind.STARS -> {
-                    // Twinkle only.
+                    // Twinkle only; phase already advances with motion speed.
                 }
             }
             wrap(p)
@@ -187,7 +200,7 @@ private class AmbientEffectEngine(
             AmbientEffectKind.SPARKS -> height * (0.35f + rng.nextFloat() * 0.5f)
             else -> -rng.nextFloat() * 40f
         }
-        return when (kind) {
+        val particle = when (kind) {
             AmbientEffectKind.SNOW -> AmbientParticle(
                 x, y, vx = rng.nextFloat() * 12f - 6f, vy = 28f + rng.nextFloat() * 36f,
                 size = 3.5f + rng.nextFloat() * 5.5f, rot = rng.nextFloat() * 360f,
@@ -255,6 +268,8 @@ private class AmbientEffectEngine(
                 extra = 1.4f + rng.nextFloat(),
             )
         }
+        particle.size *= sizeScale
+        return particle
     }
 
     private fun wrap(p: AmbientParticle) {

@@ -29,6 +29,18 @@ const val AMBIENT_EFFECT_DENSITY_STEP = 10
 val AMBIENT_EFFECT_FPS_OPTIONS = listOf(10, 15, 20, 30)
 const val AMBIENT_EFFECT_FPS_DEFAULT = 15
 
+/** Percent of the effect’s current motion. 100 % is the original speed. */
+const val AMBIENT_EFFECT_SPEED_DEFAULT = 100
+const val AMBIENT_EFFECT_SPEED_MIN = 40
+const val AMBIENT_EFFECT_SPEED_MAX = 160
+const val AMBIENT_EFFECT_SPEED_STEP = 10
+
+/** Percent of the effect’s current particle size. Max stays modest for fog overdraw. */
+const val AMBIENT_EFFECT_SIZE_DEFAULT = 100
+const val AMBIENT_EFFECT_SIZE_MIN = 50
+const val AMBIENT_EFFECT_SIZE_MAX = 150
+const val AMBIENT_EFFECT_SIZE_STEP = 10
+
 /** Source key used when an automation / External API starts the overlay. */
 const val AMBIENT_EFFECT_AUTOMATION_SOURCE = "automation"
 
@@ -89,6 +101,39 @@ fun normalizeAmbientEffectFps(raw: Int): Int =
         ?.takeIf { raw in 1..60 }
         ?: AMBIENT_EFFECT_FPS_DEFAULT
 
+fun normalizeAmbientEffectSpeed(raw: Int): Int =
+    normalizeAmbientEffectSteppedPercent(
+        raw,
+        AMBIENT_EFFECT_SPEED_MIN,
+        AMBIENT_EFFECT_SPEED_MAX,
+        AMBIENT_EFFECT_SPEED_STEP,
+    )
+
+fun normalizeAmbientEffectSize(raw: Int): Int =
+    normalizeAmbientEffectSteppedPercent(
+        raw,
+        AMBIENT_EFFECT_SIZE_MIN,
+        AMBIENT_EFFECT_SIZE_MAX,
+        AMBIENT_EFFECT_SIZE_STEP,
+    )
+
+private fun normalizeAmbientEffectSteppedPercent(
+    raw: Int,
+    min: Int,
+    max: Int,
+    step: Int,
+): Int {
+    val clamped = raw.coerceIn(min, max)
+    val stepped = ((clamped - min + step / 2) / step) * step + min
+    return stepped.coerceIn(min, max)
+}
+
+fun ambientEffectSpeedScale(speedPercent: Int): Float =
+    normalizeAmbientEffectSpeed(speedPercent) / 100f
+
+fun ambientEffectSizeScale(sizePercent: Int): Float =
+    normalizeAmbientEffectSize(sizePercent) / 100f
+
 fun ambientEffectFrameIntervalNs(fps: Int): Long =
     1_000_000_000L / normalizeAmbientEffectFps(fps)
 
@@ -135,6 +180,8 @@ data class AmbientEffectDisplaySnapshot(
     val opacity: Float = AMBIENT_EFFECT_OPACITY_DEFAULT,
     val densityPercent: Int = AMBIENT_EFFECT_DENSITY_DEFAULT,
     val fps: Int = AMBIENT_EFFECT_FPS_DEFAULT,
+    val speedPercent: Int = AMBIENT_EFFECT_SPEED_DEFAULT,
+    val sizePercent: Int = AMBIENT_EFFECT_SIZE_DEFAULT,
 )
 
 fun ambientEffectDisplaySnapshotOf(config: FloatingDashboardWidgetConfig): AmbientEffectDisplaySnapshot =
@@ -143,6 +190,8 @@ fun ambientEffectDisplaySnapshotOf(config: FloatingDashboardWidgetConfig): Ambie
         opacity = normalizeAmbientEffectOpacity(config.ambientEffectOpacity),
         densityPercent = normalizeAmbientEffectDensity(config.ambientEffectDensity),
         fps = normalizeAmbientEffectFps(config.ambientEffectFps),
+        speedPercent = normalizeAmbientEffectSpeed(config.ambientEffectSpeed),
+        sizePercent = normalizeAmbientEffectSize(config.ambientEffectSize),
     )
 
 fun ambientEffectDisplaySnapshotDefaults(): AmbientEffectDisplaySnapshot =
@@ -150,14 +199,16 @@ fun ambientEffectDisplaySnapshotDefaults(): AmbientEffectDisplaySnapshot =
 
 /**
  * Canonical automation / External API payload for [ambient_effect_start].
- * Same four Behavior fields as the tile: kind, opacity, density, fps.
+ * Same Behavior fields as the tile: kind, opacity, density, fps, speed, size.
  */
 fun formatAmbientEffectAutomationString(snapshot: AmbientEffectDisplaySnapshot): String {
     val effect = snapshot.effect
     val opacity = normalizeAmbientEffectOpacity(snapshot.opacity)
     val density = normalizeAmbientEffectDensity(snapshot.densityPercent)
     val fps = normalizeAmbientEffectFps(snapshot.fps)
-    return "kind=${effect.storageKey};opacity=${"%.2f".format(Locale.US, opacity)};density=$density;fps=$fps"
+    val speed = normalizeAmbientEffectSpeed(snapshot.speedPercent)
+    val size = normalizeAmbientEffectSize(snapshot.sizePercent)
+    return "kind=${effect.storageKey};opacity=${"%.2f".format(Locale.US, opacity)};density=$density;fps=$fps;speed=$speed;size=$size"
 }
 
 fun ambientEffectAutomationDefaultsString(): String =
@@ -193,13 +244,29 @@ fun parseAmbientEffectAutomationString(raw: String): AmbientEffectDisplaySnapsho
     if (normalizeAmbientEffectDensity(density) != density) return null
     val fps = fields["fps"]?.toIntOrNull() ?: AMBIENT_EFFECT_FPS_DEFAULT
     if (fps !in AMBIENT_EFFECT_FPS_OPTIONS) return null
-    val unknown = fields.keys - setOf("kind", "opacity", "density", "fps")
+    val speed = fields["speed"]?.toIntOrNull() ?: AMBIENT_EFFECT_SPEED_DEFAULT
+    if (fields.containsKey("speed") &&
+        (speed !in AMBIENT_EFFECT_SPEED_MIN..AMBIENT_EFFECT_SPEED_MAX ||
+            normalizeAmbientEffectSpeed(speed) != speed)
+    ) {
+        return null
+    }
+    val size = fields["size"]?.toIntOrNull() ?: AMBIENT_EFFECT_SIZE_DEFAULT
+    if (fields.containsKey("size") &&
+        (size !in AMBIENT_EFFECT_SIZE_MIN..AMBIENT_EFFECT_SIZE_MAX ||
+            normalizeAmbientEffectSize(size) != size)
+    ) {
+        return null
+    }
+    val unknown = fields.keys - setOf("kind", "opacity", "density", "fps", "speed", "size")
     if (unknown.isNotEmpty()) return null
     return AmbientEffectDisplaySnapshot(
         effect = kind,
         opacity = normalizeAmbientEffectOpacity(opacity),
         densityPercent = density,
         fps = fps,
+        speedPercent = speed,
+        sizePercent = size,
     )
 }
 

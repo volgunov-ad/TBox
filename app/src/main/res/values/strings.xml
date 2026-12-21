@@ -3075,6 +3075,10 @@
     <string name="widget_ambient_effect_transparency_desc" formatted="false">0 % — эффект полностью виден, 85 % — почти прозрачный.</string>
     <string name="widget_ambient_effect_density_value">Плотность объектов: %1$d %%</string>
     <string name="widget_ambient_effect_density_desc" formatted="false">40–120 % от базового числа объектов эффекта. По умолчанию 80 %. Максимум остаётся лёгким для ГУ.</string>
+    <string name="widget_ambient_effect_speed_value">Скорость движения: %1$d %%</string>
+    <string name="widget_ambient_effect_speed_desc" formatted="false">40–160 % от обычной скорости эффекта. По умолчанию 100 %.</string>
+    <string name="widget_ambient_effect_size_value">Средний размер частиц: %1$d %%</string>
+    <string name="widget_ambient_effect_size_desc" formatted="false">50–150 % от обычного размера частиц. По умолчанию 100 %. Максимум ограничен, чтобы туман не перегружал ГУ.</string>
     <string name="widget_ambient_effect_fps">Лимит кадров</string>
     <string name="widget_ambient_effect_fps_desc">Ограничивает частоту отрисовки, чтобы анимация не нагружала головное устройство. По умолчанию 15 кадр/с.</string>
     <string name="widget_ambient_effect_fps_value">%1$d кадр/с</string>

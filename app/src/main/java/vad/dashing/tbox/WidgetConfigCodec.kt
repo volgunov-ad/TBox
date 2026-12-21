@@ -357,6 +357,14 @@ fun serializeWidgetConfigsToJsonArray(
             if (fps != AMBIENT_EFFECT_FPS_DEFAULT) {
                 obj.put("ambientEffectFps", fps)
             }
+            val speed = normalizeAmbientEffectSpeed(config.ambientEffectSpeed)
+            if (speed != AMBIENT_EFFECT_SPEED_DEFAULT) {
+                obj.put("ambientEffectSpeed", speed)
+            }
+            val size = normalizeAmbientEffectSize(config.ambientEffectSize)
+            if (size != AMBIENT_EFFECT_SIZE_DEFAULT) {
+                obj.put("ambientEffectSize", size)
+            }
         }
         if (supportsWidgetButtonBinding(config.dataKey)) {
             normalizeWidgetButtonBinding(config.buttonBinding)?.let { binding ->
@@ -1291,6 +1299,20 @@ private fun parseWidgetConfigsFromJsonArray(
                             )
                         } else {
                             AMBIENT_EFFECT_FPS_DEFAULT
+                        },
+                        ambientEffectSpeed = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectSpeed(
+                                item.optInt("ambientEffectSpeed", AMBIENT_EFFECT_SPEED_DEFAULT),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_SPEED_DEFAULT
+                        },
+                        ambientEffectSize = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectSize(
+                                item.optInt("ambientEffectSize", AMBIENT_EFFECT_SIZE_DEFAULT),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_SIZE_DEFAULT
                         },
                     )
                 )
