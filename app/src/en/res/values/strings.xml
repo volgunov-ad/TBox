@@ -1047,7 +1047,7 @@
     <string name="settings_main_screen_corner_buttons_reset">Reset size and colors</string>
     <string name="settings_main_screen_panels_title">Main screen panels</string>
     <string name="settings_main_screen_page_count_title">Page count</string>
-    <string name="settings_main_screen_page_count_hint">From 1 to 5. When greater than 1, swipe the main screen to change pages; arrow buttons change wallpapers (when the folder has multiple images).</string>
+    <string name="settings_main_screen_page_count_hint">From 1 to 5. When greater than 1, swipe the main screen to change pages in a loop (after the last comes the first); arrow buttons change wallpapers (when the folder has multiple images).</string>
     <string name="settings_main_screen_panel_page_title">Panel page</string>
     <string name="settings_main_screen_panel_page_desc">Page number where this panel is shown.</string>
     <string name="main_screen_page_prev_cd">Previous page</string>

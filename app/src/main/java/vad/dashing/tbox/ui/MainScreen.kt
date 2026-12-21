@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.absoluteValue
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import vad.dashing.tbox.AppDataViewModel
 import vad.dashing.tbox.CanDataViewModel
@@ -45,6 +46,9 @@ import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.TboxViewModel
 import vad.dashing.tbox.freeform.FreeformCompanionSession
+import vad.dashing.tbox.logicalPageFromMainScreenPagePagerPage
+import vad.dashing.tbox.mainScreenPagePagerPageCount
+import vad.dashing.tbox.mainScreenPagePagerPageForLogicalPage
 import vad.dashing.tbox.normalizePanelLayoutSnapDp
 
 private const val MAIN_SCREEN_PANEL_FADE_MS = 300
@@ -181,14 +185,15 @@ fun MainScreen(
 
         if (multiPage) {
             key(pageCount) {
+                val pagerPageCount = mainScreenPagePagerPageCount(pageCount)
                 val pagePagerState = rememberPagerState(
-                    initialPage = (currentPage - 1).coerceIn(0, pageCount - 1),
-                    pageCount = { pageCount },
+                    initialPage = mainScreenPagePagerPageForLogicalPage(currentPage, pageCount),
+                    pageCount = { pagerPageCount },
                 )
                 val currentPageState by rememberUpdatedState(currentPage)
                 val pinnedOverlayPageState by rememberUpdatedState(pinnedOverlayPage)
                 LaunchedEffect(currentPage, pageCount) {
-                    val want = (currentPage - 1).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                    val want = mainScreenPagePagerPageForLogicalPage(currentPage, pageCount)
                     if (pagePagerState.currentPage != want) {
                         pagePagerState.animateScrollToPage(want)
                     }
@@ -196,8 +201,22 @@ fun MainScreen(
                 LaunchedEffect(pagePagerState, pageCount) {
                     snapshotFlow { pagePagerState.settledPage }
                         .distinctUntilChanged()
-                        .collect { settled ->
-                            val page = (settled + 1).coerceIn(1, pageCount)
+                        .collectLatest { settled ->
+                            // Wrap edges: jump to the real first/last without animating.
+                            if (pageCount > 1) {
+                                when (settled) {
+                                    0 -> {
+                                        pagePagerState.scrollToPage(pageCount)
+                                        return@collectLatest
+                                    }
+                                    pageCount + 1 -> {
+                                        pagePagerState.scrollToPage(1)
+                                        return@collectLatest
+                                    }
+                                }
+                            }
+                            val page = logicalPageFromMainScreenPagePagerPage(settled, pageCount)
+                                ?: return@collectLatest
                             if (page != currentPageState) {
                                 if (windowMode && pinnedOverlayPageState != null) {
                                     // A user-selected page takes over from the launcher pin.
@@ -211,10 +230,12 @@ fun MainScreen(
                 HorizontalPager(
                     state = pagePagerState,
                     modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = 0,
-                ) { pageIndex ->
+                    beyondViewportPageCount = 1,
+                ) { pagerPage ->
+                    val logicalPage = logicalPageFromMainScreenPagePagerPage(pagerPage, pageCount)
+                        ?: return@HorizontalPager
                     val pageOffset = (
-                        (pagePagerState.currentPage - pageIndex) + pagePagerState.currentPageOffsetFraction
+                        (pagePagerState.currentPage - pagerPage) + pagePagerState.currentPageOffsetFraction
                         ).absoluteValue
                     val panelAlpha by animateFloatAsState(
                         targetValue = (1f - pageOffset.coerceIn(0f, 1f) * 0.9f).coerceIn(0.1f, 1f),
@@ -222,7 +243,7 @@ fun MainScreen(
                         label = "main_screen_page_panels_fade",
                     )
                     MainScreenPagePanels(
-                        pageNumber = pageIndex + 1,
+                        pageNumber = logicalPage,
                         pageCount = pageCount,
                         mainPanels = mainPanels,
                         maxWpx = maxWpx,
