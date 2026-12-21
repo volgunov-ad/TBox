@@ -35,14 +35,17 @@ enum class ScreensaverClockMode(val storageKey: String) {
 enum class ScreensaverDismissMode(val storageKey: String) {
     SINGLE("single"),
     DOUBLE("double"),
-    LONG_PRESS("long_press"),
     ;
 
     companion object {
         val DEFAULT = SINGLE
 
+        /** Removed dismiss gesture; saved tiles with this key become [SINGLE]. */
+        const val LEGACY_LONG_PRESS_STORAGE_KEY = "long_press"
+
         fun fromStorageKey(raw: String?): ScreensaverDismissMode {
             val key = raw?.trim()?.lowercase().orEmpty()
+            if (key == LEGACY_LONG_PRESS_STORAGE_KEY) return SINGLE
             return entries.firstOrNull { it.storageKey == key } ?: DEFAULT
         }
     }
@@ -83,7 +86,7 @@ fun screensaverDisplaySnapshotOf(config: FloatingDashboardWidgetConfig): Screens
         clockMode = config.screensaverClockMode,
         clockColor = config.screensaverClockColor,
         clockSizeScale = normalizeScreensaverClockSizeScale(config.screensaverClockSizeScale),
-        dismissMode = config.screensaverDismissMode,
+        dismissMode = normalizeScreensaverDismissMode(config.screensaverDismissMode.storageKey),
     )
 }
 

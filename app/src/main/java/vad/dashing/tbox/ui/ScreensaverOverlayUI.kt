@@ -75,8 +75,6 @@ fun ScreensaverOverlayUI(
                         detectTapGestures(onTap = { onDismiss() })
                     ScreensaverDismissMode.DOUBLE ->
                         detectTapGestures(onDoubleTap = { onDismiss() })
-                    ScreensaverDismissMode.LONG_PRESS ->
-                        detectTapGestures(onLongPress = { onDismiss() })
                 }
             },
         contentAlignment = Alignment.Center,

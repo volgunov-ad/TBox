@@ -443,7 +443,7 @@ data class FloatingDashboardWidgetConfig(
     val screensaverClockSizeScale: Float = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT,
     /**
      * [SCREENSAVER_WIDGET_DATA_KEY]: dismiss gesture on the overlay
-     * (single / double / long-press anywhere).
+     * (single / double tap anywhere).
      */
     val screensaverDismissMode: ScreensaverDismissMode = ScreensaverDismissMode.DEFAULT,
     /**

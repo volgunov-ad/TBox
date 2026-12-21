@@ -3104,7 +3104,6 @@
     <string name="widget_screensaver_dismiss_mode">Снятие заставки</string>
     <string name="widget_screensaver_dismiss_single">Одиночный тап</string>
     <string name="widget_screensaver_dismiss_double">Двойной тап</string>
-    <string name="widget_screensaver_dismiss_long">Долгое нажатие</string>
     <string name="widget_screensaver_bg_color">Фон заставки</string>
     <string name="widget_screensaver_bg_image">Картинка фона</string>
     <string name="widget_screensaver_bg_image_pick">Выбрать картинку</string>

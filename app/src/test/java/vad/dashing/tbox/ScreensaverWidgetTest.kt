@@ -117,7 +117,9 @@ class ScreensaverWidgetTest {
     fun normalize_modesAndScale() {
         assertEquals(ScreensaverClockMode.DIGITAL, normalizeScreensaverClockMode(""))
         assertEquals(ScreensaverClockMode.ANALOG, normalizeScreensaverClockMode("analog"))
-        assertEquals(ScreensaverDismissMode.LONG_PRESS, normalizeScreensaverDismissMode("long_press"))
+        assertEquals(ScreensaverDismissMode.SINGLE, normalizeScreensaverDismissMode("long_press"))
+        assertEquals(ScreensaverDismissMode.DOUBLE, normalizeScreensaverDismissMode("double"))
+        assertEquals(ScreensaverDismissMode.SINGLE, normalizeScreensaverDismissMode(""))
         assertEquals(2.0f, normalizeScreensaverClockSizeScale(9f), 0.001f)
         assertEquals(0.1f, normalizeScreensaverClockSizeScale(0.01f), 0.001f)
     }

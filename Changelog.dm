@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.55
+1. Заставка: снятие долгим нажатием убрано. В настройках плитки остаются одиночный и двойной тап. Сохранённый режим `long_press` при чтении становится одиночным тапом.
+
 1.2.54
 1. Заставка: при показе процесс больше не падает с `ViewTreeLifecycleOwner not found`. После обёртки окна корнем стал `ScreensaverOverlayHost`; те же lifecycle / saved-state / ViewModel owner, что уже стояли на `ComposeView`, теперь вешаются и на host до `addView`. Снятие окна и fail-closed без изменений.
 

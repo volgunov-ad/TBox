@@ -3088,7 +3088,6 @@
     <string name="widget_screensaver_dismiss_mode">Dismiss screensaver</string>
     <string name="widget_screensaver_dismiss_single">Single tap</string>
     <string name="widget_screensaver_dismiss_double">Double tap</string>
-    <string name="widget_screensaver_dismiss_long">Long press</string>
     <string name="widget_screensaver_bg_color">Screensaver background</string>
     <string name="widget_screensaver_bg_image">Background image</string>
     <string name="widget_screensaver_bg_image_pick">Choose image</string>
