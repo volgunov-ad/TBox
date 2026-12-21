@@ -1,9 +1,11 @@
 package vad.dashing.tbox
 
 import android.view.WindowManager
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.tbox.ui.ControlAppearanceKind
@@ -140,5 +142,128 @@ class ScreensaverWidgetTest {
             WindowManager.LayoutParams.MATCH_PARENT to WindowManager.LayoutParams.MATCH_PARENT,
             chooseScreensaverOverlaySizePx(1920, 0),
         )
+    }
+
+    @Test
+    fun compositionStrategy_survivesEnsureOnTopDetach() {
+        assertSame(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+            screensaverOverlayCompositionStrategy(),
+        )
+    }
+
+    @Test
+    fun hideRemove_retriesImmediateAndReportsStillAttached() {
+        var attached = true
+        var attempts = 0
+        val outcome = removeScreensaverOverlayWindowImmediate(
+            isAttached = { attached },
+            removeImmediate = {
+                attempts += 1
+                if (attempts >= 2) attached = false
+            },
+        )
+        assertEquals(ScreensaverOverlayRemoveResult.Removed, outcome)
+        assertEquals(2, attempts)
+        assertTrue(screensaverHideMayDisposeAndClear(outcome))
+    }
+
+    @Test
+    fun hideRemove_stillAttachedDoesNotAllowDisposeOrClear() {
+        var attempts = 0
+        val outcome = removeScreensaverOverlayWindowImmediate(
+            isAttached = { true },
+            removeImmediate = {
+                attempts += 1
+                throw IllegalStateException("oem remove failed")
+            },
+        )
+        assertEquals(ScreensaverOverlayRemoveResult.StillAttached, outcome)
+        assertEquals(2, attempts)
+        assertFalse(screensaverHideMayDisposeAndClear(outcome))
+    }
+
+    @Test
+    fun hideRemove_alreadyDetachedSkipsRemove() {
+        var attempts = 0
+        val outcome = removeScreensaverOverlayWindowImmediate(
+            isAttached = { false },
+            removeImmediate = { attempts += 1 },
+        )
+        assertEquals(ScreensaverOverlayRemoveResult.NotAttached, outcome)
+        assertEquals(0, attempts)
+        assertTrue(screensaverHideMayDisposeAndClear(outcome))
+    }
+
+    @Test
+    fun ensureOnTop_hidesWhenRemoveSucceededAndAddFailed() {
+        assertTrue(screensaverEnsureOnTopShouldHideAfterFailure(removed = true, added = false))
+        assertFalse(screensaverEnsureOnTopShouldHideAfterFailure(removed = true, added = true))
+        assertFalse(screensaverEnsureOnTopShouldHideAfterFailure(removed = false, added = false))
+    }
+
+    @Test
+    fun leftoverWindow_matchesScreensaverTitleOnly() {
+        // android.jar stubs do not implement LayoutParams.title; match the title string.
+        assertTrue(isScreensaverOverlayWindowTitle(ScreensaverOverlayController.WINDOW_TITLE))
+        assertTrue(isScreensaverOverlayWindowTitle("TBox Screensaver"))
+        assertFalse(isScreensaverOverlayWindowTitle("TBox Ambient Effect"))
+        assertFalse(isScreensaverOverlayWindowTitle(null))
+        assertFalse(isScreensaverOverlayWindowTitle(""))
+    }
+
+    @Test
+    fun failClosed_closesWhenRemoveSucceeds() {
+        var attached = true
+        var untouchableCalls = 0
+        val result = failClosedTouchCapturingWindow(
+            isAttached = { attached },
+            removeImmediate = { attached = false },
+            makeUntouchable = {
+                untouchableCalls += 1
+                true
+            },
+        )
+        assertEquals(TouchCapturingFailClosedResult.Closed, result)
+        assertEquals(0, untouchableCalls)
+        assertFalse(attached)
+    }
+
+    @Test
+    fun failClosed_makesUntouchableWhenRemoveFails() {
+        val result = failClosedTouchCapturingWindow(
+            isAttached = { true },
+            removeImmediate = { throw IllegalStateException("oem remove failed") },
+            makeUntouchable = { true },
+        )
+        assertEquals(TouchCapturingFailClosedResult.MadeUntouchable, result)
+        assertFalse(screensaverHideMayDisposeAndClear(ScreensaverOverlayRemoveResult.StillAttached))
+    }
+
+    @Test
+    fun failClosed_stillBlockingIfUntouchableAlsoFails() {
+        val result = failClosedTouchCapturingWindow(
+            isAttached = { true },
+            removeImmediate = { },
+            makeUntouchable = { false },
+        )
+        assertEquals(TouchCapturingFailClosedResult.StillBlocking, result)
+    }
+
+    @Test
+    fun failClosedFlags_addNotTouchableWithoutDroppingLayoutFlags() {
+        val base = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val closed = touchCapturingOverlayFailClosedFlags(base)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN != 0)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS != 0)
+    }
+
+    @Test
+    fun ambientFlags_remainNotTouchable() {
+        val flags = ambientEffectOverlayWindowFlags()
+        assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
     }
 }
