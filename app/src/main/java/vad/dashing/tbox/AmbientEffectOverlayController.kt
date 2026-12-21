@@ -58,6 +58,17 @@ object AmbientEffectOverlayController {
     var activeSourceKey: String? = null
         private set
 
+    /**
+     * When non-null, ambient was active (or requested) while the screensaver covered the
+     * screen; restore after [restoreAfterScreensaverIfNeeded]. Cleared by an explicit hide.
+     */
+    @Volatile
+    private var screensaverRestore: AmbientEffectScreensaverRestore? = null
+
+    /** Application context kept so screensaver hide can restore without a live ComposeView. */
+    @Volatile
+    private var appContextRef: Context? = null
+
     @Volatile
     private var composeView: ComposeView? = null
     @Volatile
@@ -72,18 +83,43 @@ object AmbientEffectOverlayController {
         return shownState.value && view != null && view.isAttachedToWindow
     }
 
+    /** True while a live overlay is up, or while ambient is deferred under the screensaver. */
+    fun isShownOrPendingScreensaverRestore(): Boolean =
+        shownState.value || screensaverRestore != null
+
+    /** Source of the live overlay, or of the screensaver-deferred session. */
+    fun effectiveSourceKey(): String? =
+        activeSourceKey ?: screensaverRestore?.sourceKey
+
     suspend fun show(
         context: Context,
         snapshot: AmbientEffectDisplaySnapshot,
         sourceKey: String,
     ): AmbientEffectShowResult {
+        val appContext = context.applicationContext
+        appContextRef = appContext
+        // Under the screensaver: stash only — do not mount or keep drawing (audit M5).
+        if (ambientEffectShouldDeferShowForScreensaver(ScreensaverOverlayController.isShown.value)) {
+            return withContext(Dispatchers.Main.immediate) {
+                val hadPending = screensaverRestore != null || isActivelyShown()
+                screensaverRestore = AmbientEffectScreensaverRestore(snapshot, sourceKey)
+                if (isActivelyShown()) {
+                    hideInternal(clearScreensaverRestore = false)
+                }
+                TboxRepository.addLog(
+                    "INFO",
+                    TAG,
+                    "deferred under screensaver ${snapshot.effect.storageKey}",
+                )
+                if (hadPending) AmbientEffectShowResult.Replaced else AmbientEffectShowResult.Shown
+            }
+        }
         if (isActivelyShown()) {
             return withContext(Dispatchers.Main.immediate) {
                 replaceInternal(snapshot, sourceKey)
                 AmbientEffectShowResult.Replaced
             }
         }
-        val appContext = context.applicationContext
         val panelsAboveBars = withContext(Dispatchers.IO) {
             SettingsManager(appContext).floatingPanelsAboveSystemBarsFlow.first()
         }
@@ -101,6 +137,18 @@ object AmbientEffectOverlayController {
             appContext.getSystemService(WindowManager::class.java)
         } ?: return AmbientEffectShowResult.Failed
         return withContext(Dispatchers.Main.immediate) {
+            if (ambientEffectShouldDeferShowForScreensaver(ScreensaverOverlayController.isShown.value)) {
+                val hadPending = screensaverRestore != null || isActivelyShown()
+                screensaverRestore = AmbientEffectScreensaverRestore(snapshot, sourceKey)
+                if (isActivelyShown()) {
+                    hideInternal(clearScreensaverRestore = false)
+                }
+                return@withContext if (hadPending) {
+                    AmbientEffectShowResult.Replaced
+                } else {
+                    AmbientEffectShowResult.Shown
+                }
+            }
             if (isActivelyShown()) {
                 replaceInternal(snapshot, sourceKey)
                 return@withContext AmbientEffectShowResult.Replaced
@@ -152,6 +200,7 @@ object AmbientEffectOverlayController {
                 hostedOnAccessibilityOverlay = useA11y
                 snapshotState.value = snapshot
                 activeSourceKey = sourceKey
+                screensaverRestore = null
                 shownState.value = true
                 TboxRepository.addLog(
                     "INFO",
@@ -247,6 +296,48 @@ object AmbientEffectOverlayController {
         }
     }
 
+    /**
+     * Called when the screensaver is shown: tear down the ambient window so step/draw stop,
+     * and remember the session for [restoreAfterScreensaverIfNeeded].
+     */
+    fun suppressForScreensaver() {
+        runOnMain {
+            val pending = ambientEffectSuppressForScreensaver(
+                shown = isActivelyShown(),
+                snapshot = if (isActivelyShown()) snapshotState.value else null,
+                sourceKey = activeSourceKey,
+            )
+            if (pending != null) {
+                screensaverRestore = pending
+                hideInternal(clearScreensaverRestore = false)
+                TboxRepository.addLog("INFO", TAG, "suppressed for screensaver")
+            }
+        }
+    }
+
+    /**
+     * After the screensaver hides: remount ambient only if it was active (or requested)
+     * before/during the screensaver. No-op when ambient was already off.
+     */
+    suspend fun restoreAfterScreensaverIfNeeded(context: Context? = null) {
+        val pending = withContext(Dispatchers.Main.immediate) {
+            val restore = ambientEffectRestoreAfterScreensaver(screensaverRestore)
+            screensaverRestore = null
+            restore
+        } ?: return
+        if (ScreensaverOverlayController.isShown.value) {
+            // Screensaver reappeared before we could restore — keep the stash.
+            withContext(Dispatchers.Main.immediate) {
+                screensaverRestore = pending
+            }
+            return
+        }
+        val appContext = context?.applicationContext
+            ?: appContextRef
+            ?: return
+        show(appContext, pending.snapshot, pending.sourceKey)
+    }
+
     fun hide() {
         runOnMain { hideInternal() }
     }
@@ -276,6 +367,7 @@ object AmbientEffectOverlayController {
     private fun replaceInternal(snapshot: AmbientEffectDisplaySnapshot, sourceKey: String) {
         snapshotState.value = snapshot
         activeSourceKey = sourceKey
+        screensaverRestore = null
         TboxRepository.addLog("INFO", TAG, "replaced ${snapshot.effect.storageKey}")
     }
 
@@ -288,7 +380,7 @@ object AmbientEffectOverlayController {
         }
     }
 
-    private fun hideInternal() {
+    private fun hideInternal(clearScreensaverRestore: Boolean = true) {
         val view = composeView
         if (view != null) {
             runCatching {
@@ -304,6 +396,9 @@ object AmbientEffectOverlayController {
         hostedOnAccessibilityOverlay = false
         activeSourceKey = null
         snapshotState.value = ambientEffectDisplaySnapshotDefaults()
+        if (clearScreensaverRestore) {
+            screensaverRestore = null
+        }
         if (shownState.value) {
             shownState.value = false
             TboxRepository.addLog("INFO", TAG, "hidden")
