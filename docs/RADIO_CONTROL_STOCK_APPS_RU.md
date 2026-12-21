@@ -120,15 +120,15 @@ A9 mbCAN JNI **не потокобезопасен**: `canRadioSet`, `getMbCanDa
 2. Иначе rootsvc `helper.ensure`: `name=a9radio`, `kind=dex`, `path` = `base.apk` Monitor, `mainClass=vad.dashing.tbox.radio.A9RadioHalMain`. Служба копирует APK в `/data/local/vad-rootsvc/helpers/` и запускает `app_process` от root.
 3. Иначе localhost ADB, как SoftAP: `CLASSPATH=<base.apk> app_process /system/bin vad.dashing.tbox.radio.A9RadioHalMain`, лог `/data/local/tmp/a9radio.log`.
 
-`RadioManager` создаётся на главном looper helper (иначе `Can't create handler inside thread`). `openTuner(..., withAudio=true)`. Команды — одна строка, ответ одна строка:
+`RadioManager` создаётся на главном looper helper (иначе `Can't create handler inside thread`). `openTuner(..., withAudio=true)`, затем `setConfiguration` FM как у штатного плеера (`87500…108000`, шаг 50). Без конфига журнал машины 21.12.2026 (`tbox_logcat_20261221_124630.txt`): HAL находит `94900` / `106100`, framework пишет `onTuneFailed status=6`, `RadioTuner.channel=0`, `Didn't get program info yet`. `RadioTuner.setMute` там же: `Mute via RadioService is not implemented`. Play helper запрашивает audio focus и `CarAudioManager.createAudioPatch("", 1, 1)`. Команды — одна строка, ответ одна строка:
 
 | Команда | Действие |
 |---|---|
 | `PING` | `OK pong=1` |
 | `SNAPSHOT` | `OK available=1 band=0\|1 freq=<кГц> muted=0\|1 name=<PS или ->` |
-| `MUTE 0\|1` | `RadioTuner.setMute` |
-| `SEEK 0\|1` | `scan(DOWN\|UP)` |
-| `BAND 0\|1` | `tune(createAmFmSelector)` на 531 или 87500 кГц |
+| `MUTE 0\|1` | audio focus + `createAudioPatch` / `releaseAudioPatch` |
+| `SEEK 0\|1` | `setConfiguration`, затем `scan(DOWN\|UP)`, ждать канал |
+| `BAND 0\|1` | `setConfiguration`, затем `tune` на 531 или 87500 кГц |
 | `CLOSE` | закрыть тюнер |
 
 `band` **0** AM / **1** FM. Имя станции — RDS PS, пробелы в протоколе заменены на `_`.

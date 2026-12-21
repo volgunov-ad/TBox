@@ -11,9 +11,14 @@ public abstract class RadioTuner {
 
         public void onProgramInfoChanged(RadioManager.ProgramInfo info) {
         }
+
+        public void onConfigurationChanged(RadioManager.BandConfig config) {
+        }
     }
 
     public abstract int scan(int direction, boolean skipSubChannel);
+
+    public abstract int setConfiguration(RadioManager.BandConfig config);
 
     public abstract void tune(ProgramSelector selector);
 

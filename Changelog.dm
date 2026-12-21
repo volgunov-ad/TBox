@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.52
+1. Виджет музыки на A9: helper перед настройкой и поиском задаёт FM-конфиг тюнера, как штатный плеер. Без этого на машине поиск обрывался с `onTuneFailed`, частота оставалась 0. Play открывает аудиопатч тюнера: `RadioTuner.setMute` на этой прошивке не реализован.
+
 1.2.51
 1. Виджет музыки на A9: радио ГУ управляется через Broadcast Radio HAL тем же путём, что штатный плеер. Helper стартует от root-службы или ADB shell, потому что у Monitor нет `ACCESS_BROADCAST_RADIO`. Bind к `com.tinnove.radioservice` больше не используется: на машине этот сервис падает при подключении к `WtAudio`.
 

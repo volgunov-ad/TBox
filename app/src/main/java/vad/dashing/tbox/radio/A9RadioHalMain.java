@@ -5,6 +5,7 @@ import android.hardware.radio.ProgramSelector;
 import android.hardware.radio.RadioManager;
 import android.hardware.radio.RadioMetadata;
 import android.hardware.radio.RadioTuner;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -36,6 +37,11 @@ public final class A9RadioHalMain {
     private static final int BAND_FM = 1;
 
     private final Object lock = new Object();
+    private Context appContext;
+    private AudioManager audioManager;
+    private Object carAudioManager;
+    private Object audioPatch;
+    private boolean configured;
     private RadioManager radioManager;
     private RadioTuner tuner;
     private HandlerThread callbackThread;
@@ -155,8 +161,7 @@ public final class A9RadioHalMain {
                     return snapshotLineLocked();
                 }
                 try {
-                    tuner.setMute(wantMute);
-                    muted = wantMute;
+                    setAudibleLocked(!wantMute);
                     lastError = null;
                 } catch (Throwable error) {
                     lastError = "mute " + error.getMessage();
@@ -172,7 +177,10 @@ public final class A9RadioHalMain {
                     return snapshotLineLocked();
                 }
                 try {
+                    ensureConfiguredLocked();
+                    int before = frequencyKhz;
                     tuner.scan(next ? RadioTuner.DIRECTION_UP : RadioTuner.DIRECTION_DOWN, true);
+                    waitForProgramLocked(before, 2_500);
                     lastError = null;
                 } catch (Throwable error) {
                     lastError = "seek " + error.getMessage();
@@ -189,9 +197,11 @@ public final class A9RadioHalMain {
                 }
                 try {
                     int freq = target == BAND_AM ? 531 : 87500;
+                    configureBandLocked(target);
                     tuner.tune(ProgramSelector.createAmFmSelector(target, freq));
                     band = target;
                     frequencyKhz = freq;
+                    waitForProgramLocked(0, 1_500);
                     lastError = null;
                 } catch (Throwable error) {
                     lastError = "band " + error.getMessage();
@@ -208,8 +218,14 @@ public final class A9RadioHalMain {
             return true;
         }
         try {
+            if (appContext == null) {
+                appContext = systemContext();
+            }
             if (radioManager == null) {
-                radioManager = new RadioManager(systemContext());
+                radioManager = new RadioManager(appContext);
+            }
+            if (audioManager == null) {
+                audioManager = (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
             }
             List<RadioManager.ModuleProperties> modules = new ArrayList<RadioManager.ModuleProperties>();
             int listed = radioManager.listModules(modules);
@@ -236,6 +252,13 @@ public final class A9RadioHalMain {
                         }
 
                         @Override
+                        public void onConfigurationChanged(RadioManager.BandConfig config) {
+                            synchronized (lock) {
+                                configured = true;
+                            }
+                        }
+
+                        @Override
                         public void onError(int status) {
                             synchronized (lock) {
                                 lastError = "tuner status " + status;
@@ -248,6 +271,12 @@ public final class A9RadioHalMain {
                 return false;
             }
             lastError = null;
+            configureBandLocked(BAND_FM);
+            if (frequencyKhz <= 0) {
+                tuner.tune(ProgramSelector.createAmFmSelector(BAND_FM, 87500));
+                frequencyKhz = 87500;
+                band = BAND_FM;
+            }
             refreshLocked();
             return true;
         } catch (Throwable error) {
@@ -278,9 +307,71 @@ public final class A9RadioHalMain {
             return;
         }
         try {
-            muted = tuner.getMute();
+            RadioManager.ProgramInfo[] info = new RadioManager.ProgramInfo[1];
+            int status = tuner.getProgramInformation(info);
+            if (status == RadioManager.STATUS_OK && info[0] != null) {
+                applyProgramLocked(info[0]);
+            }
         } catch (Throwable ignored) {
         }
+    }
+
+    private void ensureConfiguredLocked() throws Exception {
+        if (!configured) {
+            configureBandLocked(band);
+        }
+    }
+
+    private void configureBandLocked(int targetBand) throws Exception {
+        RadioManager.BandConfig config = bandConfig(targetBand);
+        configured = false;
+        tuner.setConfiguration(config);
+        band = targetBand;
+        long deadline = System.currentTimeMillis() + 800;
+        while (!configured && System.currentTimeMillis() < deadline) {
+            lock.wait(50);
+        }
+        configured = true;
+    }
+
+    private static RadioManager.BandConfig bandConfig(int targetBand) throws Exception {
+        if (targetBand == BAND_AM) {
+            Class<?> descClass = Class.forName("android.hardware.radio.RadioManager$AmBandDescriptor");
+            Object descriptor = descClass
+                    .getConstructor(
+                            int.class, int.class, int.class, int.class, int.class, boolean.class)
+                    .newInstance(0, BAND_AM, 531, 1629, 9, false);
+            Class<?> configClass = Class.forName("android.hardware.radio.RadioManager$AmBandConfig");
+            return (RadioManager.BandConfig) configClass.getConstructor(descClass).newInstance(descriptor);
+        }
+        Class<?> descClass = Class.forName("android.hardware.radio.RadioManager$FmBandDescriptor");
+        Object descriptor = descClass
+                .getConstructor(
+                        int.class, int.class, int.class, int.class, int.class,
+                        boolean.class, boolean.class, boolean.class, boolean.class, boolean.class)
+                .newInstance(0, BAND_FM, 87500, 108000, 50, true, false, false, false, false);
+        Class<?> configClass = Class.forName("android.hardware.radio.RadioManager$FmBandConfig");
+        return (RadioManager.BandConfig) configClass.getConstructor(descClass).newInstance(descriptor);
+    }
+
+    private void waitForProgramLocked(int previousKhz, int timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            refreshProgramLocked();
+            if (frequencyKhz > 0 && frequencyKhz != previousKhz) {
+                return;
+            }
+            try {
+                lock.wait(100);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        refreshProgramLocked();
+    }
+
+    private void refreshProgramLocked() {
         try {
             RadioManager.ProgramInfo[] info = new RadioManager.ProgramInfo[1];
             int status = tuner.getProgramInformation(info);
@@ -329,7 +420,85 @@ public final class A9RadioHalMain {
                 + " name=" + name;
     }
 
+    private void setAudibleLocked(boolean audible) throws Exception {
+        if (audible) {
+            requestFocusLocked();
+            openAudioPatchLocked();
+            muted = false;
+        } else {
+            releaseAudioPatchLocked();
+            muted = true;
+        }
+    }
+
+    private void requestFocusLocked() {
+        if (audioManager == null) {
+            return;
+        }
+        audioManager.requestAudioFocus(
+                null,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN);
+    }
+
+    private void openAudioPatchLocked() throws Exception {
+        if (audioPatch != null) {
+            return;
+        }
+        Object manager = carAudioManager();
+        if (manager == null) {
+            return;
+        }
+        Method create = manager.getClass().getMethod(
+                "createAudioPatch", String.class, int.class, int.class);
+        audioPatch = create.invoke(manager, "", 1, 1);
+    }
+
+    private void releaseAudioPatchLocked() {
+        if (audioPatch == null || carAudioManager == null) {
+            audioPatch = null;
+            return;
+        }
+        try {
+            Method release = carAudioManager.getClass().getMethod(
+                    "releaseAudioPatch", audioPatch.getClass());
+            release.invoke(carAudioManager, audioPatch);
+        } catch (Throwable ignored) {
+        }
+        audioPatch = null;
+    }
+
+    private Object carAudioManager() {
+        if (carAudioManager != null) {
+            return carAudioManager;
+        }
+        String[] audioClasses = {
+                "com.wt.media.WtAudio",
+                "com.wt.media.client.WtAudio",
+        };
+        for (int i = 0; i < audioClasses.length; i++) {
+            try {
+                Class<?> wtAudio = Class.forName(audioClasses[i]);
+                Method getter;
+                try {
+                    getter = wtAudio.getMethod("getWtAudioManager", Context.class);
+                } catch (NoSuchMethodException missing) {
+                    getter = wtAudio.getMethod("createWtAudioManager", Context.class);
+                }
+                Object manager = getter.invoke(null, appContext);
+                if (manager != null) {
+                    carAudioManager = manager;
+                    return manager;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
     private void closeTunerLocked() {
+        releaseAudioPatchLocked();
+        configured = false;
         if (tuner != null) {
             try {
                 tuner.close();
