@@ -196,9 +196,30 @@ fun ambientEffectOverlayWindowFlags(): Int =
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
-/** Same default host type as floating panels: no accessibility service. */
-fun ambientEffectOverlayWindowType(): Int =
-    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+/**
+ * Host type for the decorative overlay.
+ *
+ * When floating panels are on the accessibility layer and
+ * [OverlayAccessibilityService] is already connected, use
+ * [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] so [AmbientEffectOverlayController.ensureOnTop]
+ * can place the animation above those panels. Otherwise stay on
+ * [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY]. Never enables the accessibility service.
+ */
+fun ambientEffectOverlayWindowType(useAccessibilityOverlay: Boolean): Int =
+    if (useAccessibilityOverlay) {
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+    } else {
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    }
+
+/**
+ * True only when panels intend the a11y layer and the service token is already available.
+ * Does not force-enable accessibility.
+ */
+fun ambientEffectUsesAccessibilityOverlay(
+    panelsAboveSystemBars: Boolean,
+    accessibilityServiceConnected: Boolean,
+): Boolean = panelsAboveSystemBars && accessibilityServiceConnected
 
 /** Display fields snapshotted at show — later tile edits do not affect the open session. */
 data class AmbientEffectDisplaySnapshot(

@@ -130,8 +130,27 @@ class AmbientEffectWidgetTest {
         assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
         assertEquals(
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            ambientEffectOverlayWindowType(),
+            ambientEffectOverlayWindowType(useAccessibilityOverlay = false),
         )
+        assertEquals(
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            ambientEffectOverlayWindowType(useAccessibilityOverlay = true),
+        )
+    }
+
+    @Test
+    fun usesAccessibilityOverlay_onlyWhenPanelsAboveBarsAndServiceConnected() {
+        assertFalse(ambientEffectUsesAccessibilityOverlay(false, false))
+        assertFalse(ambientEffectUsesAccessibilityOverlay(false, true))
+        assertFalse(ambientEffectUsesAccessibilityOverlay(true, false))
+        assertTrue(ambientEffectUsesAccessibilityOverlay(true, true))
+    }
+
+    @Test
+    fun onAccessibilityHostDisconnected_noopWhenNotShown() {
+        assertFalse(AmbientEffectOverlayController.isShown.value)
+        AmbientEffectOverlayController.onAccessibilityHostDisconnected()
+        assertFalse(AmbientEffectOverlayController.isShown.value)
     }
 
     @Test

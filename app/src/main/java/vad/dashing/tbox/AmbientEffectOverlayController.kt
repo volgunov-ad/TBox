@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import vad.dashing.tbox.ui.AmbientEffectOverlayUI
 import vad.dashing.tbox.ui.MyLifecycleOwner
@@ -34,11 +35,15 @@ enum class AmbientEffectShowResult {
 }
 
 /**
- * Fullscreen decorative overlay hosted as [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY],
- * the same default layer floating panels use. Does not enable or require an accessibility
- * service. The window is [WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE], so every touch goes
- * to the windows underneath. Hosted from the application context so the tile and automations
- * can show it while TBox Monitor is in the background or in the Adayo window.
+ * Fullscreen decorative overlay. Default host is
+ * [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY] (same as floating panels).
+ * When «Панели поверх штатных баров» is on and [OverlayAccessibilityService] is already
+ * connected, the overlay uses [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] on
+ * that service WindowManager so [ensureOnTop] can sit above a11y panels. Never enables
+ * accessibility by itself. The window is [WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE],
+ * so every touch goes to the windows underneath. Hosted from the application context so
+ * the tile and automations can show it while TBox Monitor is in the background or in the
+ * Adayo window.
  */
 object AmbientEffectOverlayController {
     private const val TAG = "AmbientEffectOverlay"
@@ -59,6 +64,8 @@ object AmbientEffectOverlayController {
     private var windowManager: WindowManager? = null
     @Volatile
     private var lifecycleOwner: MyLifecycleOwner? = null
+    @Volatile
+    private var hostedOnAccessibilityOverlay: Boolean = false
 
     private fun isActivelyShown(): Boolean {
         val view = composeView
@@ -77,11 +84,22 @@ object AmbientEffectOverlayController {
             }
         }
         val appContext = context.applicationContext
-        if (!Settings.canDrawOverlays(appContext)) {
+        val panelsAboveBars = withContext(Dispatchers.IO) {
+            SettingsManager(appContext).floatingPanelsAboveSystemBarsFlow.first()
+        }
+        val a11yWm = OverlayAccessibilityService.windowManager.value
+        val useA11y = ambientEffectUsesAccessibilityOverlay(
+            panelsAboveSystemBars = panelsAboveBars,
+            accessibilityServiceConnected = a11yWm != null,
+        )
+        if (!useA11y && !Settings.canDrawOverlays(appContext)) {
             return AmbientEffectShowResult.OverlayPermissionMissing
         }
-        val wm = appContext.getSystemService(WindowManager::class.java)
-            ?: return AmbientEffectShowResult.Failed
+        val wm = if (useA11y) {
+            a11yWm
+        } else {
+            appContext.getSystemService(WindowManager::class.java)
+        } ?: return AmbientEffectShowResult.Failed
         return withContext(Dispatchers.Main.immediate) {
             if (isActivelyShown()) {
                 replaceInternal(snapshot, sourceKey)
@@ -114,7 +132,7 @@ object AmbientEffectOverlayController {
                 val params = WindowManager.LayoutParams(
                     widthPx,
                     heightPx,
-                    ambientEffectOverlayWindowType(),
+                    ambientEffectOverlayWindowType(useA11y),
                     ambientEffectOverlayWindowFlags(),
                     PixelFormat.TRANSLUCENT,
                 ).apply {
@@ -131,10 +149,16 @@ object AmbientEffectOverlayController {
                 composeView = view
                 windowManager = wm
                 lifecycleOwner = owner
+                hostedOnAccessibilityOverlay = useA11y
                 snapshotState.value = snapshot
                 activeSourceKey = sourceKey
                 shownState.value = true
-                TboxRepository.addLog("INFO", TAG, "shown ${widthPx}x${heightPx} ${snapshot.effect.storageKey}")
+                TboxRepository.addLog(
+                    "INFO",
+                    TAG,
+                    "shown ${widthPx}x${heightPx} ${snapshot.effect.storageKey} " +
+                        if (useA11y) "a11y" else "app-overlay",
+                )
                 AmbientEffectShowResult.Shown
             } catch (e: Exception) {
                 TboxRepository.addLog("ERROR", TAG, "show failed: ${e.message}")
@@ -145,8 +169,8 @@ object AmbientEffectOverlayController {
     }
 
     /**
-     * Re-adds the overlay last on its WindowManager so it stays above other
-     * [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY] windows such as floating panels.
+     * Re-adds the overlay last on its WindowManager so it stays above other windows of the
+     * same type (floating panels on application or accessibility overlay).
      *
      * The [ComposeView] uses [ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed]
      * so this detach/re-add does not dispose the particle composition (default
@@ -165,12 +189,82 @@ object AmbientEffectOverlayController {
         }
     }
 
+    /**
+     * Moves a shown overlay between application and accessibility hosts when floating panels
+     * switch layer. Main-thread only. Does not enable accessibility.
+     *
+     * @param accessibilityWm non-null while panels are on the a11y layer
+     * @param applicationWm fallback [WindowManager] from the app / service context
+     */
+    fun remountForPanelHost(accessibilityWm: WindowManager?, applicationWm: WindowManager?) {
+        val view = composeView ?: return
+        if (!shownState.value) return
+        val wantA11y = accessibilityWm != null
+        val targetWm = if (wantA11y) accessibilityWm else applicationWm
+        if (targetWm == null) {
+            hideInternal()
+            return
+        }
+        if (!wantA11y &&
+            applicationWm != null &&
+            !Settings.canDrawOverlays(view.context.applicationContext)
+        ) {
+            hideInternal()
+            return
+        }
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val targetType = ambientEffectOverlayWindowType(wantA11y)
+        // App-overlay hosts from application vs service Context may be distinct objects;
+        // stay put and only re-assert z-order when the layer already matches.
+        val sameA11yHost = wantA11y && windowManager === targetWm
+        val sameAppLayer = !wantA11y && !hostedOnAccessibilityOverlay
+        if ((sameA11yHost || sameAppLayer) &&
+            params.type == targetType &&
+            view.isAttachedToWindow
+        ) {
+            ensureOnTop()
+            return
+        }
+        val oldWm = windowManager
+        try {
+            if (view.isAttachedToWindow) {
+                oldWm?.removeViewImmediate(view)
+            }
+            params.type = targetType
+            // Accessibility WindowManager stamps its service token; clear before re-add.
+            params.token = null
+            targetWm.addView(view, params)
+            windowManager = targetWm
+            hostedOnAccessibilityOverlay = wantA11y
+            TboxRepository.addLog(
+                "INFO",
+                TAG,
+                "remounted ${if (wantA11y) "a11y" else "app-overlay"}",
+            )
+        } catch (e: Exception) {
+            TboxRepository.addLog("WARN", TAG, "remountForPanelHost failed: ${e.message}")
+            hideInternal()
+        }
+    }
+
     fun hide() {
         runOnMain { hideInternal() }
     }
 
     fun onHostDisconnected() {
         runOnMain { hideInternal() }
+    }
+
+    /**
+     * Clears overlay state when the accessibility WindowManager token dies and this overlay
+     * was hosted there. No-op while on [WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY].
+     */
+    fun onAccessibilityHostDisconnected() {
+        runOnMain {
+            if (hostedOnAccessibilityOverlay) {
+                hideInternal()
+            }
+        }
     }
 
     suspend fun hideAwait() {
@@ -207,6 +301,7 @@ object AmbientEffectOverlayController {
         composeView = null
         windowManager = null
         lifecycleOwner = null
+        hostedOnAccessibilityOverlay = false
         activeSourceKey = null
         snapshotState.value = ambientEffectDisplaySnapshotDefaults()
         if (shownState.value) {
