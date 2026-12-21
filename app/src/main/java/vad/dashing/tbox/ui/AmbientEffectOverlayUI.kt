@@ -23,8 +23,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
+import vad.dashing.tbox.AMBIENT_EFFECT_FOG_RADIUS_BASE_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_FOG_RADIUS_BASE_SPAN
 import vad.dashing.tbox.AmbientEffectDisplaySnapshot
 import vad.dashing.tbox.AmbientEffectKind
+import vad.dashing.tbox.ambientEffectFogParticleRadius
 import vad.dashing.tbox.ambientEffectFrameIntervalNs
 import vad.dashing.tbox.ambientEffectParticleCount
 import vad.dashing.tbox.ambientEffectSizeScale
@@ -90,12 +93,14 @@ private class AmbientEffectEngine(
     private val kind: AmbientEffectKind,
     private val densityPercent: Int,
     speedPercent: Int,
-    sizePercent: Int,
+    private val sizePercent: Int,
 ) {
     private val speedScale = ambientEffectSpeedScale(speedPercent)
     private val sizeScale = ambientEffectSizeScale(sizePercent)
     private val rng = Random(kind.ordinal * 31 + 7)
     private val particles = ArrayList<AmbientParticle>()
+    /** Reused by petals/hearts so draw does not allocate a Path every frame. */
+    private val scratchPath = Path()
     private var width = 1f
     private var height = 1f
     private var time = 0f
@@ -171,8 +176,8 @@ private class AmbientEffectEngine(
                 AmbientEffectKind.SPARKS -> drawSpark(scope, p, opacity)
                 AmbientEffectKind.FOG -> drawFog(scope, p, opacity)
                 AmbientEffectKind.STARS -> drawStar(scope, p, opacity)
-                AmbientEffectKind.PETALS -> drawPetal(scope, p, opacity)
-                AmbientEffectKind.HEARTS -> drawHeart(scope, p, opacity)
+                AmbientEffectKind.PETALS -> drawPetal(scope, p, opacity, scratchPath)
+                AmbientEffectKind.HEARTS -> drawHeart(scope, p, opacity, scratchPath)
             }
         }
     }
@@ -245,7 +250,9 @@ private class AmbientEffectEngine(
             )
             AmbientEffectKind.FOG -> AmbientParticle(
                 x, rng.nextFloat() * height, vx = 8f + rng.nextFloat() * 12f,
-                vy = rng.nextFloat() * 4f - 2f, size = 140f + rng.nextFloat() * 180f,
+                vy = rng.nextFloat() * 4f - 2f,
+                size = AMBIENT_EFFECT_FOG_RADIUS_BASE_MIN +
+                    rng.nextFloat() * AMBIENT_EFFECT_FOG_RADIUS_BASE_SPAN,
                 rot = 0f, spin = 0f, phase = rng.nextFloat() * 6f,
                 color = Color(0xFFDDE6F0),
             )
@@ -268,7 +275,11 @@ private class AmbientEffectEngine(
                 extra = 1.4f + rng.nextFloat(),
             )
         }
-        particle.size *= sizeScale
+        particle.size = if (kind == AmbientEffectKind.FOG) {
+            ambientEffectFogParticleRadius(particle.size, sizePercent)
+        } else {
+            particle.size * sizeScale
+        }
         return particle
     }
 
@@ -409,27 +420,25 @@ private fun drawStar(scope: DrawScope, p: AmbientParticle, opacity: Float) {
     scope.drawCircle(p.color.copy(alpha = rare * opacity), p.size, Offset(p.x, p.y))
 }
 
-private fun drawPetal(scope: DrawScope, p: AmbientParticle, opacity: Float) {
+private fun drawPetal(scope: DrawScope, p: AmbientParticle, opacity: Float, path: Path) {
+    path.reset()
+    path.moveTo(p.x, p.y - p.size)
+    path.quadraticTo(p.x + p.size * 0.7f, p.y, p.x, p.y + p.size)
+    path.quadraticTo(p.x - p.size * 0.7f, p.y, p.x, p.y - p.size)
+    path.close()
     scope.rotate(p.rot, Offset(p.x, p.y)) {
-        val path = Path().apply {
-            moveTo(p.x, p.y - p.size)
-            quadraticTo(p.x + p.size * 0.7f, p.y, p.x, p.y + p.size)
-            quadraticTo(p.x - p.size * 0.7f, p.y, p.x, p.y - p.size)
-            close()
-        }
         drawPath(path, p.color.copy(alpha = 0.88f * opacity))
     }
 }
 
-private fun drawHeart(scope: DrawScope, p: AmbientParticle, opacity: Float) {
+private fun drawHeart(scope: DrawScope, p: AmbientParticle, opacity: Float, path: Path) {
+    val s = p.size
+    path.reset()
+    path.moveTo(p.x, p.y + s * 0.7f)
+    path.cubicTo(p.x - s * 1.3f, p.y - s * 0.1f, p.x - s * 0.6f, p.y - s, p.x, p.y - s * 0.35f)
+    path.cubicTo(p.x + s * 0.6f, p.y - s, p.x + s * 1.3f, p.y - s * 0.1f, p.x, p.y + s * 0.7f)
+    path.close()
     scope.rotate(p.rot, Offset(p.x, p.y)) {
-        val s = p.size
-        val path = Path().apply {
-            moveTo(p.x, p.y + s * 0.7f)
-            cubicTo(p.x - s * 1.3f, p.y - s * 0.1f, p.x - s * 0.6f, p.y - s, p.x, p.y - s * 0.35f)
-            cubicTo(p.x + s * 0.6f, p.y - s, p.x + s * 1.3f, p.y - s * 0.1f, p.x, p.y + s * 0.7f)
-            close()
-        }
         drawPath(path, p.color.copy(alpha = 0.9f * opacity))
     }
 }
