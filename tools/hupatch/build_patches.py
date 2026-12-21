@@ -19,7 +19,7 @@ SDK = Path(os.environ.get("LOCALAPPDATA", "")) / "Android" / "Sdk"
 ANDROID_JAR = SDK / "platforms" / "android-28" / "android.jar"
 CERT_KEY = ROOT / "tools" / "winpatch" / "certs" / "platform.pk8"
 CERT_PEM = ROOT / "tools" / "winpatch" / "certs" / "aosp_platform_cert.pem"
-ASSETS = ROOT / "hupatch" / "src" / "main" / "assets"
+PACKS = ROOT / "hupatch" / "build" / "packs"
 
 FIRMWARES = ("v0307", "v0316", "v0509", "v0712")
 
@@ -213,10 +213,12 @@ def build_one(kind: str, fw: str, helper_smali: Path) -> tuple[str, str]:
         patch_systemui(dec)
     unsigned = WORK / f"{kind}-{fw}-unsigned.apk"
     run(["java", "-jar", str(APKTOOL), "b", str(dec), "-o", str(unsigned)])
-    stock_out = ASSETS / "stock" / f"{kind}_{fw}.apk"
-    stock_out.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(stock, stock_out)
-    patched_out = ASSETS / f"{kind}_{fw}.apk"
+    pack = PACKS / f"hupatch-{fw}"
+    pack.mkdir(parents=True, exist_ok=True)
+    stock_name = "stock-launcher.apk" if kind == "launcher" else "stock-systemui.apk"
+    patched_name = "launcher.apk" if kind == "launcher" else "systemui.apk"
+    shutil.copy2(stock, pack / stock_name)
+    patched_out = pack / patched_name
     md5 = sign(unsigned, patched_out)
     stock_md5 = hashlib.md5(stock.read_bytes()).hexdigest()
     print(f"{fw} {kind}: stock={stock_md5} patched={md5}")

@@ -88,6 +88,7 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
             val duckOn = shell.rootText("settings get global ${HuPatchCodec.DUCK_SETTING}").trim() == "1"
             val duckPct = shell.rootText("settings get global ${HuPatchCodec.DUCK_PCT_SETTING}")
                 .trim().toIntOrNull()?.coerceIn(5, 100) ?: 15
+            val packDir = firmware?.let { findPack(shell, it) }
             val patched = firmware != null &&
                 launcher.equals(firmware.launcherPatchedMd5, true) &&
                 systemUi.equals(firmware.systemUiPatchedMd5, true)
@@ -100,8 +101,9 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
                         "Прошивка" to (firmware?.label ?: incremental),
                         "Лаунчер" to fileLabel(launcher, firmware?.launcherStockMd5, firmware?.launcherPatchedMd5),
                         "Верхний бар" to fileLabel(systemUi, firmware?.systemUiStockMd5, firmware?.systemUiPatchedMd5),
+                        "Пакет патчей" to (packDir ?: "не найден"),
                     ),
-                    canApply = firmware != null && firmware.launcherPatchedMd5.isNotEmpty() && !patched,
+                    canApply = firmware != null && firmware.launcherPatchedMd5.isNotEmpty() && !patched && packDir != null,
                     canRestore = firmware != null && !stock,
                     perfOn = perf == "on",
                     wheel = flag(HuPatchCodec.WHEEL_SETTING),
@@ -111,10 +113,12 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
                     duck = duckOn,
                     duckPct = duckPct,
                     appsWindow = flag(HuPatchCodec.WINDOW_SETTING),
-                    banner = if (firmware == null) {
-                        "Эта прошивка не из набора V00.03.07, 03.16, 05.09, 07.12."
-                    } else {
-                        null
+                    banner = when {
+                        firmware == null ->
+                            "Эта прошивка не из набора V00.03.07, 03.16, 05.09, 07.12."
+                        packDir == null && !patched ->
+                            "Скопируйте на ГУ папку ${HuPatchCodec.packDirName(firmware)} в /sdcard/hupatch или Загрузки."
+                        else -> null
                     },
                 )
             }
@@ -123,8 +127,9 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun apply() {
         val firmware = currentFirmware()
-        val launcher = stage("launcher_${firmware.key}.apk", firmware.launcherPatchedMd5)
-        val systemUi = stage("systemui_${firmware.key}.apk", firmware.systemUiPatchedMd5)
+        val pack = requirePack(firmware)
+        val launcher = stagePackFile(pack, "launcher.apk", firmware.launcherPatchedMd5)
+        val systemUi = stagePackFile(pack, "systemui.apk", firmware.systemUiPatchedMd5)
         runScript(HuPatchCodec.applyScript(firmware, launcher, systemUi), HuPatchCodec.APPLIED_MARKER)
         inspect()
         _state.update { it.copy(banner = "Патчи записаны. Перезагрузите ГУ.") }
@@ -132,8 +137,8 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun restore() {
         val firmware = currentFirmware()
-        val launcher = stage("stock/launcher_${firmware.key}.apk", firmware.launcherStockMd5)
-        val systemUi = stage("stock/systemui_${firmware.key}.apk", firmware.systemUiStockMd5)
+        val launcher = stockForRestore(firmware, HuPatchCodec.LAUNCHER_BACKUP, "stock-launcher.apk", firmware.launcherStockMd5)
+        val systemUi = stockForRestore(firmware, HuPatchCodec.SYSTEMUI_BACKUP, "stock-systemui.apk", firmware.systemUiStockMd5)
         runScript(HuPatchCodec.restoreScript(firmware, launcher, systemUi), HuPatchCodec.RESTORED_MARKER)
         inspect()
         _state.update { it.copy(banner = "Штатные лаунчер и бар возвращены. Перезагрузите ГУ.") }
@@ -159,15 +164,47 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun stage(asset: String, expected: String): String {
-        if (expected.isEmpty()) throw IOException("патч для этой прошивки ещё не собран")
-        val app = getApplication<Application>()
-        val dir = app.getExternalFilesDir(null) ?: throw IOException("нет внешней памяти")
-        val out = File(dir, asset.replace('/', '_'))
-        app.assets.open(asset).use { input -> out.outputStream().use { input.copyTo(it) } }
-        val actual = md5(out)
-        if (!actual.equals(expected, true)) throw IOException("MD5 $asset не совпал")
-        return out.absolutePath
+    private fun findPack(shell: RootShell, firmware: HuPatchCodec.Firmware): String? {
+        for (dir in HuPatchCodec.packCandidates(firmware)) {
+            val launcher = shell.rootText("md5sum $dir/launcher.apk 2>/dev/null; true").trim().substringBefore(" ")
+            val systemUi = shell.rootText("md5sum $dir/systemui.apk 2>/dev/null; true").trim().substringBefore(" ")
+            if (launcher.equals(firmware.launcherPatchedMd5, true) &&
+                systemUi.equals(firmware.systemUiPatchedMd5, true)
+            ) {
+                return dir
+            }
+        }
+        return null
+    }
+
+    private fun requirePack(firmware: HuPatchCodec.Firmware): String {
+        openShell().use { shell ->
+            return findPack(shell, firmware)
+                ?: throw IOException("нет пакета ${HuPatchCodec.packDirName(firmware)} в /sdcard/hupatch или Загрузках")
+        }
+    }
+
+    private fun stagePackFile(pack: String, name: String, expected: String): String {
+        openShell().use { shell ->
+            val path = "$pack/$name"
+            val actual = shell.rootText("md5sum $path").trim().substringBefore(" ")
+            if (!actual.equals(expected, true)) throw IOException("MD5 $name не совпал")
+            return path
+        }
+    }
+
+    private fun stockForRestore(
+        firmware: HuPatchCodec.Firmware,
+        backup: String,
+        packName: String,
+        expected: String,
+    ): String {
+        openShell().use { shell ->
+            val backupMd5 = shell.rootText("md5sum $backup 2>/dev/null; true").trim().substringBefore(" ")
+            if (backupMd5.equals(expected, true)) return backup
+        }
+        val pack = requirePack(firmware)
+        return stagePackFile(pack, packName, expected)
     }
 
     private fun fileLabel(md5: String, stock: String?, patched: String?): String = when {

@@ -6,6 +6,17 @@ package vad.dashing.hupatch
  */
 object HuPatchCodec {
     const val WORK_DIR = "/data/local/tmp/hupatch"
+    val PACK_ROOTS = listOf(
+        "/sdcard/hupatch",
+        "/storage/emulated/0/hupatch",
+        "/sdcard/Download",
+        "/storage/emulated/0/Download",
+    )
+
+    fun packDirName(firmware: Firmware): String = "hupatch-${firmware.key}"
+
+    fun packCandidates(firmware: Firmware): List<String> =
+        PACK_ROOTS.map { "$it/${packDirName(firmware)}" }
     const val LAUNCHER_PATH = "/system/app/Launcher/Launcher.apk"
     const val SYSTEMUI_PATH = "/system/priv-app/AtcSystemUI/AtcSystemUI.apk"
     const val LAUNCHER_BACKUP = "$WORK_DIR/Launcher.orig.apk"

@@ -13,6 +13,9 @@ class HuPatchCodecTest {
         assertEquals(4, launchers.size)
         assertEquals(4, bars.size)
         assertEquals("V00.05.09", HuPatchCodec.firmwareFor("1742980640")?.label)
+        val firmware = HuPatchCodec.firmwareFor("1742980640")!!
+        assertEquals("hupatch-v0509", HuPatchCodec.packDirName(firmware))
+        assertTrue(HuPatchCodec.packCandidates(firmware).any { it.endsWith("/hupatch/hupatch-v0509") })
     }
 
     @Test
