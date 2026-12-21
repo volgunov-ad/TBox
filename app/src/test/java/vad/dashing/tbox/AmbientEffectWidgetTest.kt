@@ -1,9 +1,11 @@
 package vad.dashing.tbox
 
 import android.view.WindowManager
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.tbox.ui.ControlAppearanceKind
@@ -209,5 +211,22 @@ class AmbientEffectWidgetTest {
         assertFalse(AmbientEffectOverlayController.isShown.value)
         AmbientEffectOverlayController.onHostDisconnected()
         assertFalse(AmbientEffectOverlayController.isShown.value)
+    }
+
+    @Test
+    fun ensureOnTop_noopWhenNotShown() {
+        assertFalse(AmbientEffectOverlayController.isShown.value)
+        // Must not throw when no overlay is mounted (panel remount / sync path).
+        AmbientEffectOverlayController.ensureOnTop()
+        assertFalse(AmbientEffectOverlayController.isShown.value)
+    }
+
+    @Test
+    fun compositionStrategy_survivesEnsureOnTopDetach() {
+        // ensureOnTop removeViewImmediate+addView must not DisposeOnDetachedFromWindow.
+        assertSame(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+            ambientEffectOverlayCompositionStrategy(),
+        )
     }
 }
