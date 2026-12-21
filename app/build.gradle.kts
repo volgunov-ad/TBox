@@ -134,10 +134,6 @@ android {
             java.srcDir(
                 if (mapkitEnabled) "src/mapkitEnabled/java" else "src/mapkitDisabled/java",
             )
-            java.srcDir("../shared/src/main/java")
-            java.srcDir("../shared/localaccess/java")
-            java.srcDir("../shared/daynight/java")
-            java.srcDir("../shared/mailru/java")
         }
     }
 }
@@ -170,6 +166,8 @@ val radioStubsJar = tasks.register<Jar>("radioStubsJar") {
 dependencies {
 
     compileOnly(files(radioStubsJar.map { it.archiveFile }).builtBy(radioStubsJar))
+    implementation(project(":monitor-api"))
+    implementation(project(":monitor-shared"))
     implementation(project(":adbcore"))
     implementation(project(":rootclient"))
     implementation(libs.androidx.core.ktx)
