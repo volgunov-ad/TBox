@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.51
+1. Заставка: снятие окна идёт через `removeViewImmediate`; composition и состояние «показана» сбрасываются только после реального снятия окна. Если fullscreen-окно осталось attached, контроллер его не забывает и повторный hide / `screensaver_hide` может снять слой. `ensureOnTop` при неудачном `addView` после снятия вызывает hide. При show снимаются leftover-окна с title `TBox Screensaver`.
+
 1.2.50
 1. Анимация экрана (аудит Low): описание плитки и текст validation для `ambient_effect_start` упоминают скорость и размер; parse отклоняет весь `stringValue`, если у присутствующего ключа битое значение; пустой `stringValue` по-прежнему берёт настройки плитки, невалидный — failure; плитка подсвечивается active, пока overlay включён с её `sourceKey`.
 

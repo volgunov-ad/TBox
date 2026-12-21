@@ -600,7 +600,8 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   подключена, действие включает её и ждёт до 3 с, службу не выключает);
 - **Заставка** (`screensaver_show` / `screensaver_hide`, класс `confirm`): fullscreen
   `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (ensure службы доступности
-  при show; повторный show при уже открытой — no-op; hide снимает overlay);
+  при show; повторный show при уже открытой — no-op; hide снимает overlay через
+  `removeViewImmediate` и не считает заставку скрытой, пока окно ещё attached);
 - **Анимация экрана** (`ambient_effect_start` / `ambient_effect_stop`, класс `confirm`):
   fullscreen overlay `TYPE_APPLICATION_OVERLAY` с `FLAG_NOT_TOUCHABLE` как плитка `ambientEffectWidget` (без службы доступности; нужно «Поверх других окон»).
   В редакторе по умолчанию пустой `stringValue` («Как у плитки», как `screensaver_show`) —
