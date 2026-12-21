@@ -362,6 +362,42 @@ fun ambientEffectTapDecision(
         AmbientEffectTapDecision.Show
     }
 
+/** Snapshot + source kept while ambient is hidden under the screensaver (audit M5). */
+data class AmbientEffectScreensaverRestore(
+    val snapshot: AmbientEffectDisplaySnapshot,
+    val sourceKey: String,
+)
+
+/**
+ * When the screensaver comes up: stash the live ambient session so it can be restored after
+ * dismiss. Null when ambient was already off — leave it off after the screensaver hides.
+ */
+fun ambientEffectSuppressForScreensaver(
+    shown: Boolean,
+    snapshot: AmbientEffectDisplaySnapshot?,
+    sourceKey: String?,
+): AmbientEffectScreensaverRestore? {
+    if (!shown) return null
+    val key = sourceKey?.takeIf { it.isNotBlank() } ?: return null
+    val snap = snapshot ?: return null
+    return AmbientEffectScreensaverRestore(snapshot = snap, sourceKey = key)
+}
+
+/**
+ * Whether an ambient [show] while the screensaver is up should mount the overlay.
+ * Prefer deferring (stash only) so step/draw does not run under the screensaver.
+ */
+fun ambientEffectShouldDeferShowForScreensaver(screensaverShown: Boolean): Boolean =
+    screensaverShown
+
+/**
+ * After screensaver hide: restore only when a prior suppress (or deferred show) left a stash.
+ */
+fun ambientEffectRestoreAfterScreensaver(
+    pending: AmbientEffectScreensaverRestore?,
+): AmbientEffectScreensaverRestore? =
+    pending?.takeIf { it.sourceKey.isNotBlank() }
+
 /**
  * Show / hide / toggle entry points for the ambient-effect tile, buttonBinding,
  * automations, and External API.
@@ -389,8 +425,8 @@ object AmbientEffectActions {
         sourceKey: String,
     ): Boolean {
         val decision = ambientEffectTapDecision(
-            shown = AmbientEffectOverlayController.isShown.value,
-            activeSourceKey = AmbientEffectOverlayController.activeSourceKey,
+            shown = AmbientEffectOverlayController.isShownOrPendingScreensaverRestore(),
+            activeSourceKey = AmbientEffectOverlayController.effectiveSourceKey(),
             tapSourceKey = sourceKey,
         )
         return when (decision) {

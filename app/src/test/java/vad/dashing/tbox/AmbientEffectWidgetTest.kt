@@ -124,6 +124,61 @@ class AmbientEffectWidgetTest {
     }
 
     @Test
+    fun screensaverGate_suppressStashesOnlyWhenShown() {
+        val snap = AmbientEffectDisplaySnapshot(
+            effect = AmbientEffectKind.RAIN,
+            opacity = 0.5f,
+            densityPercent = 90,
+            fps = 20,
+            speedPercent = 110,
+            sizePercent = 120,
+        )
+        val key = ambientEffectTileSourceKey("dash", 0)
+        assertEquals(
+            AmbientEffectScreensaverRestore(snap, key),
+            ambientEffectSuppressForScreensaver(shown = true, snapshot = snap, sourceKey = key),
+        )
+        assertEquals(
+            null,
+            ambientEffectSuppressForScreensaver(shown = false, snapshot = snap, sourceKey = key),
+        )
+        assertEquals(
+            null,
+            ambientEffectSuppressForScreensaver(shown = true, snapshot = snap, sourceKey = null),
+        )
+        assertEquals(
+            null,
+            ambientEffectSuppressForScreensaver(shown = true, snapshot = snap, sourceKey = "  "),
+        )
+        assertEquals(
+            null,
+            ambientEffectSuppressForScreensaver(shown = true, snapshot = null, sourceKey = key),
+        )
+    }
+
+    @Test
+    fun screensaverGate_deferAndRestorePolicy() {
+        assertTrue(ambientEffectShouldDeferShowForScreensaver(screensaverShown = true))
+        assertFalse(ambientEffectShouldDeferShowForScreensaver(screensaverShown = false))
+
+        val pending = AmbientEffectScreensaverRestore(
+            snapshot = ambientEffectDisplaySnapshotDefaults(),
+            sourceKey = AMBIENT_EFFECT_AUTOMATION_SOURCE,
+        )
+        assertEquals(pending, ambientEffectRestoreAfterScreensaver(pending))
+        assertEquals(null, ambientEffectRestoreAfterScreensaver(null))
+        assertEquals(
+            null,
+            ambientEffectRestoreAfterScreensaver(
+                AmbientEffectScreensaverRestore(
+                    snapshot = ambientEffectDisplaySnapshotDefaults(),
+                    sourceKey = "  ",
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun overlayFlags_areNotTouchable() {
         val flags = ambientEffectOverlayWindowFlags()
         assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)

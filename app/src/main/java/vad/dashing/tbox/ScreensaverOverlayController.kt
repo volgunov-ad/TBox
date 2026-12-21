@@ -14,11 +14,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -43,10 +46,15 @@ enum class ScreensaverShowResult {
  * A10 Adayo, MATCH_PARENT resolves to the app area above SystemUI `CarNavigationBar`
  * (e.g. 1920×960 while the bar occupies y=960..1080), so the stock Home/apps/climate
  * strip stayed visible.
+ *
+ * When shown, suppresses [AmbientEffectOverlayController] so ambient step/draw stop under the
+ * screensaver (audit M5); on hide, restores ambient only if it was active before.
  */
 object ScreensaverOverlayController {
     private const val TAG = "ScreensaverOverlay"
     private const val CONNECT_WAIT_MS = 3_000L
+
+    private val restoreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val shownState = MutableStateFlow(false)
     val isShown: StateFlow<Boolean> = shownState.asStateFlow()
@@ -78,7 +86,8 @@ object ScreensaverOverlayController {
                 return@withContext ScreensaverShowResult.AlreadyShown
             }
             // Clear zombie state left after a11y death (view gone, flags still "shown").
-            hideInternal()
+            // Do not restore ambient here — suppress runs after a successful show.
+            hideInternal(restoreAmbient = false)
             try {
                 val bgImageFile = withContext(Dispatchers.IO) {
                     resolveBgImageFile(appContext, snapshot.bgImageRelPath)
@@ -129,11 +138,13 @@ object ScreensaverOverlayController {
                 lifecycleOwner = owner
                 activeSnapshot = snapshot
                 shownState.value = true
+                // Stop ambient draw under the screensaver; restore after hide if it was on (M5).
+                AmbientEffectOverlayController.suppressForScreensaver()
                 TboxRepository.addLog("INFO", TAG, "shown ${widthPx}x${heightPx}")
                 ScreensaverShowResult.Shown
             } catch (e: Exception) {
                 TboxRepository.addLog("ERROR", TAG, "show failed: ${e.message}")
-                hideInternal()
+                hideInternal(restoreAmbient = true)
                 ScreensaverShowResult.Failed
             }
         }
@@ -160,21 +171,21 @@ object ScreensaverOverlayController {
 
     fun hide() {
         // Fire-and-forget from Compose / UI / a11y detach; always hop to main.
-        runOnMain { hideInternal() }
+        runOnMain { hideInternal(restoreAmbient = true) }
     }
 
     /**
      * Clears controller state when the accessibility WindowManager token dies.
      * The system may already have removed the view; we must not leave
-     * [isShown]/true` / a stale [composeView] that makes [show] a permanent no-op.
+     * [isShown]=`true` / a stale [composeView] that makes [show] a permanent no-op.
      */
     fun onHostDisconnected() {
-        runOnMain { hideInternal() }
+        runOnMain { hideInternal(restoreAmbient = true) }
     }
 
     suspend fun hideAwait() {
         withContext(Dispatchers.Main.immediate) {
-            hideInternal()
+            hideInternal(restoreAmbient = true)
         }
     }
 
@@ -188,7 +199,9 @@ object ScreensaverOverlayController {
         }
     }
 
-    private fun hideInternal() {
+    private fun hideInternal(restoreAmbient: Boolean) {
+        val appContext = composeView?.context?.applicationContext
+        val wasShown = shownState.value
         val view = composeView
         if (view != null) {
             runCatching {
@@ -202,9 +215,14 @@ object ScreensaverOverlayController {
         windowManager = null
         lifecycleOwner = null
         activeSnapshot = null
-        if (shownState.value) {
+        if (wasShown) {
             shownState.value = false
             TboxRepository.addLog("INFO", TAG, "hidden")
+            if (restoreAmbient) {
+                restoreScope.launch {
+                    AmbientEffectOverlayController.restoreAfterScreensaverIfNeeded(appContext)
+                }
+            }
         }
     }
 
