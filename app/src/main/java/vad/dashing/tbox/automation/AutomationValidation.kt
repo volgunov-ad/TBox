@@ -1029,8 +1029,8 @@ object AutomationValidator {
                     issues += AutomationValidationIssue(
                         "$path.stringValue",
                         ruEn(
-                            "Анимация: kind=…;opacity=0.15…1.0;density=40…120 шаг 10;fps=10/15/20/30",
-                            "Animation: kind=…;opacity=0.15…1.0;density=40…120 step 10;fps=10/15/20/30",
+                            "Анимация: kind=…;opacity=0.15…1.0;density=40…120 шаг 10;fps=10/15/20/30;speed=40…160 шаг 10;size=50…150 шаг 10",
+                            "Animation: kind=…;opacity=0.15…1.0;density=40…120 step 10;fps=10/15/20/30;speed=40…160 step 10;size=50…150 step 10",
                         ),
                     )
                 }

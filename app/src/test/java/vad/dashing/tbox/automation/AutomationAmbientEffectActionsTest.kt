@@ -10,11 +10,13 @@ import vad.dashing.tbox.AMBIENT_EFFECT_FPS_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_DEFAULT
 import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_DEFAULT
 import vad.dashing.tbox.AmbientEffectKind
+import vad.dashing.tbox.AmbientEffectStartPayload
 import vad.dashing.tbox.ambientEffectAutomationDefaultsString
 import vad.dashing.tbox.externalapi.ExternalApiActionSafety
 import vad.dashing.tbox.externalapi.ExternalApiActionSafetyRules
 import vad.dashing.tbox.externalapi.ExternalApiVoiceAliasesRu
 import vad.dashing.tbox.parseAmbientEffectAutomationString
+import vad.dashing.tbox.parseAmbientEffectStartPayload
 import vad.dashing.tbox.ruEn
 import vad.dashing.tbox.ui.builtinActionLabel
 import vad.dashing.tbox.ui.defaultBuiltinAction
@@ -141,5 +143,17 @@ class AutomationAmbientEffectActionsTest {
             ),
         )
         assertTrue(AutomationValidator.validate(bad).any { it.path.contains("stringValue") })
+        val badMsg = AutomationValidator.validate(bad).first { it.path.contains("stringValue") }.message
+        assertTrue(badMsg.contains("speed"))
+        assertTrue(badMsg.contains("size"))
+
+        assertEquals(AmbientEffectStartPayload.FromTile, parseAmbientEffectStartPayload(""))
+        assertEquals(
+            AmbientEffectStartPayload.Invalid,
+            parseAmbientEffectStartPayload("kind=snow;opacity=abc;density=80;fps=15"),
+        )
+        assertTrue(
+            parseAmbientEffectStartPayload(custom) is AmbientEffectStartPayload.Explicit,
+        )
     }
 }

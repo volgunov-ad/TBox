@@ -262,8 +262,35 @@ fun ambientEffectAutomationDefaultsString(): String =
     formatAmbientEffectAutomationString(ambientEffectDisplaySnapshotDefaults())
 
 /**
+ * How `ambient_effect_start` should treat `stringValue` before showing the overlay.
+ * Blank → first ambient tile (or defaults); a present but invalid string must fail
+ * instead of silently falling back to the tile.
+ */
+sealed class AmbientEffectStartPayload {
+    data class Explicit(val snapshot: AmbientEffectDisplaySnapshot) : AmbientEffectStartPayload()
+    data object FromTile : AmbientEffectStartPayload()
+    data object Invalid : AmbientEffectStartPayload()
+}
+
+/**
+ * Blank / whitespace → [AmbientEffectStartPayload.FromTile].
+ * Valid settings string → [AmbientEffectStartPayload.Explicit].
+ * Any non-blank invalid payload → [AmbientEffectStartPayload.Invalid].
+ */
+fun parseAmbientEffectStartPayload(raw: String): AmbientEffectStartPayload {
+    val text = raw.trim()
+    if (text.isEmpty()) return AmbientEffectStartPayload.FromTile
+    val snapshot = parseAmbientEffectAutomationString(text)
+        ?: return AmbientEffectStartPayload.Invalid
+    return AmbientEffectStartPayload.Explicit(snapshot)
+}
+
+/**
  * Parse a start-action payload. Blank means "use the first ambient tile / defaults".
  * Returns null when the payload is present but not a valid settings string.
+ *
+ * A present key with an unparseable or out-of-range value rejects the whole string
+ * (no soft field defaults for garbage like `opacity=abc`).
  */
 fun parseAmbientEffectAutomationString(raw: String): AmbientEffectDisplaySnapshot? {
     val text = raw.trim()
@@ -282,26 +309,39 @@ fun parseAmbientEffectAutomationString(raw: String): AmbientEffectDisplaySnapsho
     val kindRaw = fields["kind"] ?: return null
     val kind = AmbientEffectKind.entries.firstOrNull { it.storageKey == kindRaw.lowercase() }
         ?: return null
-    val opacity = fields["opacity"]?.toFloatOrNull() ?: AMBIENT_EFFECT_OPACITY_DEFAULT
+    val opacity = when (val rawOpacity = fields["opacity"]) {
+        null -> AMBIENT_EFFECT_OPACITY_DEFAULT
+        else -> rawOpacity.toFloatOrNull() ?: return null
+    }
     if (!opacity.isFinite() || opacity < AMBIENT_EFFECT_OPACITY_MIN || opacity > AMBIENT_EFFECT_OPACITY_MAX) {
         return null
     }
-    val density = fields["density"]?.toIntOrNull() ?: AMBIENT_EFFECT_DENSITY_DEFAULT
+    val density = when (val rawDensity = fields["density"]) {
+        null -> AMBIENT_EFFECT_DENSITY_DEFAULT
+        else -> rawDensity.toIntOrNull() ?: return null
+    }
     if (density !in AMBIENT_EFFECT_DENSITY_MIN..AMBIENT_EFFECT_DENSITY_MAX) return null
     if (normalizeAmbientEffectDensity(density) != density) return null
-    val fps = fields["fps"]?.toIntOrNull() ?: AMBIENT_EFFECT_FPS_DEFAULT
+    val fps = when (val rawFps = fields["fps"]) {
+        null -> AMBIENT_EFFECT_FPS_DEFAULT
+        else -> rawFps.toIntOrNull() ?: return null
+    }
     if (fps !in AMBIENT_EFFECT_FPS_OPTIONS) return null
-    val speed = fields["speed"]?.toIntOrNull() ?: AMBIENT_EFFECT_SPEED_DEFAULT
-    if (fields.containsKey("speed") &&
-        (speed !in AMBIENT_EFFECT_SPEED_MIN..AMBIENT_EFFECT_SPEED_MAX ||
-            normalizeAmbientEffectSpeed(speed) != speed)
+    val speed = when (val rawSpeed = fields["speed"]) {
+        null -> AMBIENT_EFFECT_SPEED_DEFAULT
+        else -> rawSpeed.toIntOrNull() ?: return null
+    }
+    if (speed !in AMBIENT_EFFECT_SPEED_MIN..AMBIENT_EFFECT_SPEED_MAX ||
+        normalizeAmbientEffectSpeed(speed) != speed
     ) {
         return null
     }
-    val size = fields["size"]?.toIntOrNull() ?: AMBIENT_EFFECT_SIZE_DEFAULT
-    if (fields.containsKey("size") &&
-        (size !in AMBIENT_EFFECT_SIZE_MIN..AMBIENT_EFFECT_SIZE_MAX ||
-            normalizeAmbientEffectSize(size) != size)
+    val size = when (val rawSize = fields["size"]) {
+        null -> AMBIENT_EFFECT_SIZE_DEFAULT
+        else -> rawSize.toIntOrNull() ?: return null
+    }
+    if (size !in AMBIENT_EFFECT_SIZE_MIN..AMBIENT_EFFECT_SIZE_MAX ||
+        normalizeAmbientEffectSize(size) != size
     ) {
         return null
     }
@@ -316,6 +356,13 @@ fun parseAmbientEffectAutomationString(raw: String): AmbientEffectDisplaySnapsho
         sizePercent = size,
     )
 }
+
+/** True when the overlay is shown and was started by this tile's [sourceKey]. */
+fun ambientEffectTileIsActive(
+    shown: Boolean,
+    activeSourceKey: String?,
+    tileSourceKey: String,
+): Boolean = shown && activeSourceKey == tileSourceKey
 
 /**
  * Prefer a customized ambient-effect tile across dashboard → floating → main-screen panels;

@@ -20,7 +20,8 @@ import vad.dashing.tbox.androidNavWidgetDataKey
 import vad.dashing.tbox.AMBIENT_EFFECT_AUTOMATION_SOURCE
 import vad.dashing.tbox.AmbientEffectActions
 import vad.dashing.tbox.AmbientEffectShowResult
-import vad.dashing.tbox.parseAmbientEffectAutomationString
+import vad.dashing.tbox.AmbientEffectStartPayload
+import vad.dashing.tbox.parseAmbientEffectStartPayload
 import vad.dashing.tbox.resolveAmbientEffectDisplaySnapshot
 import vad.dashing.tbox.ScreensaverActions
 import vad.dashing.tbox.ScreensaverShowResult
@@ -1102,12 +1103,22 @@ class AutomationActionExecutor(
     private suspend fun executeAmbientEffectStart(
         action: AutomationAction.Builtin,
     ): AutomationActionResult {
-        val snapshot = parseAmbientEffectAutomationString(action.stringValue)
-            ?: resolveAmbientEffectDisplaySnapshot(
+        val snapshot = when (val payload = parseAmbientEffectStartPayload(action.stringValue)) {
+            is AmbientEffectStartPayload.Explicit -> payload.snapshot
+            AmbientEffectStartPayload.FromTile -> resolveAmbientEffectDisplaySnapshot(
                 dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
                 floatingPanels = settingsManager.floatingDashboardsFlow.first(),
                 mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
             )
+            AmbientEffectStartPayload.Invalid -> {
+                return AutomationActionResult.failure(
+                    ruEn(
+                        "Некорректные параметры анимации экрана",
+                        "Invalid screen animation parameters",
+                    ),
+                )
+            }
+        }
         return when (
             AmbientEffectActions.showAwaitResult(
                 appContext,

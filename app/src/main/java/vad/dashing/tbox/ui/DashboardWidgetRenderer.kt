@@ -54,6 +54,9 @@ import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
 import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
+import vad.dashing.tbox.AmbientEffectOverlayController
+import vad.dashing.tbox.ambientEffectTileIsActive
+import vad.dashing.tbox.ambientEffectTileSourceKey
 import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.EMPTY_TILE_WIDGET_DATA_KEY
 import vad.dashing.tbox.EspRelayWidgetMode
@@ -1414,6 +1417,10 @@ fun DashboardWidgetRenderer(
         }
 
         AMBIENT_EFFECT_WIDGET_DATA_KEY -> {
+            val ambientShown by AmbientEffectOverlayController.isShown.collectAsStateWithLifecycle()
+            val ambientSourceKey by AmbientEffectOverlayController.activeSourceKeyFlow
+                .collectAsStateWithLifecycle()
+            val tileSourceKey = ambientEffectTileSourceKey(panelStorageId, widget.id)
             DashboardAndroidNavWidgetItem(
                 iconRes = R.drawable.ic_widget_ambient_effect,
                 defaultTitleRes = R.string.data_title_ambient_effect_widget,
@@ -1428,6 +1435,11 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
+                active = ambientEffectTileIsActive(
+                    shown = ambientShown,
+                    activeSourceKey = ambientSourceKey,
+                    tileSourceKey = tileSourceKey,
+                ),
             )
         }
 
