@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.LeftMenuLayout
+import vad.dashing.tbox.LeftMenuTabField
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxTabLabel
 import vad.dashing.tbox.ui.theme.tboxHeadline
@@ -51,7 +53,7 @@ import vad.dashing.tbox.AppDataViewModel
 import vad.dashing.tbox.AppDataViewModelFactory
 import vad.dashing.tbox.automation.AutomationUiEventReporter
 import vad.dashing.tbox.automation.AutomationVisibleScreen
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.CanDataViewModel
 import vad.dashing.tbox.CycleDataViewModel
 import vad.dashing.tbox.BuildConfig
@@ -272,7 +274,7 @@ fun TboxScreen(
         }
         when (selectedTab) {
             LeftMenuTabField.MODEM.id -> onServiceCommand(
-                BackgroundService.ACTION_MODEM_CHECK,
+                BackgroundServiceContract.ACTION_MODEM_CHECK,
                 "",
                 "",
             )

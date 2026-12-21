@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.HeadUnitCanMode
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
@@ -91,9 +92,9 @@ fun EspCompanionHotspotSection(
         onCheckedChange = { want ->
             settingsViewModel.saveEspSoftApRouterEnabled(want)
             context.startService(
-                Intent(context, BackgroundService::class.java).apply {
-                    action = BackgroundService.ACTION_ESP_SOFTAP_ROUTER
-                    putExtra(BackgroundService.EXTRA_ESP_SOFTAP_ROUTER, want)
+                backgroundServiceIntent(context).apply {
+                    action = BackgroundServiceContract.ACTION_ESP_SOFTAP_ROUTER
+                    putExtra(BackgroundServiceContract.EXTRA_ESP_SOFTAP_ROUTER, want)
                 },
             )
         },
@@ -143,8 +144,8 @@ fun EspCompanionHotspotSection(
             ssidDraft = cleanSsid
             settingsViewModel.saveEspSoftApIdentity(cleanSsid, pskDraft) {
                 context.startService(
-                    Intent(context, BackgroundService::class.java).apply {
-                        action = BackgroundService.ACTION_ESP_SOFTAP_IDENTITY
+                    backgroundServiceIntent(context).apply {
+                        action = BackgroundServiceContract.ACTION_ESP_SOFTAP_IDENTITY
                     },
                 )
             }

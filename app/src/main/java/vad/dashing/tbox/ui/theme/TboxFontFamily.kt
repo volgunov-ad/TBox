@@ -4,55 +4,37 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import vad.dashing.tbox.R
+import vad.dashing.tbox.TboxFontFamily
 
-/** App font presets: system families and bundled Google Fonts. */
-enum class TboxFontFamily(val id: Int, val slug: String) {
-    Default(0, "default"),
-    SansSerif(1, "sans_serif"),
-    Serif(2, "serif"),
-    Monospace(3, "monospace"),
-    Cabin(5, "cabin"),
-    Nunito(6, "nunito"),
-    Roboto(7, "roboto"),
-    ;
+/** Compatibility alias for UI code that still imports the theme package. */
+typealias TboxFontFamily = vad.dashing.tbox.TboxFontFamily
 
-    fun toComposeFontFamily(): FontFamily = when (this) {
-        Default -> FontFamily.Default
-        SansSerif -> FontFamily.SansSerif
-        Serif -> FontFamily.Serif
-        Monospace -> FontFamily.Monospace
-        Cabin -> Bundled.cabin
-        Nunito -> Bundled.nunito
-        Roboto -> Bundled.roboto
-    }
+fun TboxFontFamily.toComposeFontFamily(): FontFamily = when (this) {
+    TboxFontFamily.Default -> FontFamily.Default
+    TboxFontFamily.SansSerif -> FontFamily.SansSerif
+    TboxFontFamily.Serif -> FontFamily.Serif
+    TboxFontFamily.Monospace -> FontFamily.Monospace
+    TboxFontFamily.Cabin -> BundledFonts.cabin
+    TboxFontFamily.Nunito -> BundledFonts.nunito
+    TboxFontFamily.Roboto -> BundledFonts.roboto
+}
 
-    companion object {
-        val all: List<TboxFontFamily> = entries
-
-        fun fromId(id: Int): TboxFontFamily =
-            all.firstOrNull { it.id == id } ?: Default
-
-        fun fromSlug(slug: String?): TboxFontFamily? =
-            slug?.takeIf { it.isNotBlank() }?.let { s -> all.firstOrNull { it.slug == s } }
-    }
-
-    private object Bundled {
-        val cabin = bundledFontFamily(
-            regular = R.font.cabin_regular,
-            medium = R.font.cabin_medium,
-            semiBold = R.font.cabin_semibold,
-        )
-        val nunito = bundledFontFamily(
-            regular = R.font.nunito_regular,
-            medium = R.font.nunito_medium,
-            semiBold = R.font.nunito_semibold,
-        )
-        val roboto = bundledFontFamily(
-            regular = R.font.roboto_regular,
-            medium = R.font.roboto_medium,
-            semiBold = R.font.roboto_semibold,
-        )
-    }
+private object BundledFonts {
+    val cabin = bundledFontFamily(
+        regular = R.font.cabin_regular,
+        medium = R.font.cabin_medium,
+        semiBold = R.font.cabin_semibold,
+    )
+    val nunito = bundledFontFamily(
+        regular = R.font.nunito_regular,
+        medium = R.font.nunito_medium,
+        semiBold = R.font.nunito_semibold,
+    )
+    val roboto = bundledFontFamily(
+        regular = R.font.roboto_regular,
+        medium = R.font.roboto_medium,
+        semiBold = R.font.roboto_semibold,
+    )
 }
 
 private fun bundledFontFamily(

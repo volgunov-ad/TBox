@@ -5,12 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.tbox.SettingsManager
-import vad.dashing.tbox.ui.DEFAULT_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.LeftMenuLayout
-import vad.dashing.tbox.ui.LeftMenuTabField
-import vad.dashing.tbox.ui.MAX_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.MIN_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.normalizeLeftMenuWidthDp
 
 class LeftMenuLayoutTest {
 

@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
+import vad.dashing.tbox.LeftMenuTabField
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -55,7 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.esp.BLE_RELAY_ONLINE_MS
@@ -158,10 +160,10 @@ private fun EspBleRelayRow(
         TextButton(
             onClick = rememberWrappedOnClick {
                 context.startService(
-                    Intent(context, BackgroundService::class.java).apply {
-                        action = BackgroundService.ACTION_ESP_BLE_RELAY_PULSE
-                        putExtra(BackgroundService.EXTRA_ESP_BLE_RELAY_ID, relay.id)
-                        putExtra(BackgroundService.EXTRA_ESP_RELAY_DURATION_MS, 300L)
+                    backgroundServiceIntent(context).apply {
+                        action = BackgroundServiceContract.ACTION_ESP_BLE_RELAY_PULSE
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_RELAY_ID, relay.id)
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_RELAY_DURATION_MS, 300L)
                     },
                 )
             },
@@ -175,11 +177,11 @@ private fun EspBleRelayRow(
         TextButton(
             onClick = rememberWrappedOnClick {
                 context.startService(
-                    Intent(context, BackgroundService::class.java).apply {
-                        action = BackgroundService.ACTION_ESP_BLE_RELAY_SET
-                        putExtra(BackgroundService.EXTRA_ESP_BLE_RELAY_ID, relay.id)
+                    backgroundServiceIntent(context).apply {
+                        action = BackgroundServiceContract.ACTION_ESP_BLE_RELAY_SET
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_RELAY_ID, relay.id)
                         // EXTRA_ESP_RELAY_MASK doubles as the boolean state extra.
-                        putExtra(BackgroundService.EXTRA_ESP_RELAY_MASK, if (closed) 0 else 1)
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_RELAY_MASK, if (closed) 0 else 1)
                     },
                 )
             },
@@ -452,9 +454,9 @@ fun EspCompanionTabContent(
                             selectedValue = selectedBaud,
                             onValueChange = { opt ->
                                 context.startService(
-                                    Intent(context, BackgroundService::class.java).apply {
-                                        action = BackgroundService.ACTION_ESP_UM980_BAUD
-                                        putExtra(BackgroundService.EXTRA_ESP_UM980_BAUD, opt.baud)
+                                    backgroundServiceIntent(context).apply {
+                                        action = BackgroundServiceContract.ACTION_ESP_UM980_BAUD
+                                        putExtra(BackgroundServiceContract.EXTRA_ESP_UM980_BAUD, opt.baud)
                                     },
                                 )
                             },
@@ -569,9 +571,9 @@ fun EspCompanionTabContent(
                             OutlinedButton(
                                 onClick = rememberWrappedOnClick {
                                     context.startService(
-                                        Intent(context, BackgroundService::class.java).apply {
-                                            action = BackgroundService.ACTION_ESP_RELAY_TOGGLE
-                                            putExtra(BackgroundService.EXTRA_ESP_RELAY_CHANNEL, ch)
+                                        backgroundServiceIntent(context).apply {
+                                            action = BackgroundServiceContract.ACTION_ESP_RELAY_TOGGLE
+                                            putExtra(BackgroundServiceContract.EXTRA_ESP_RELAY_CHANNEL, ch)
                                         },
                                     )
                                 },
@@ -665,8 +667,8 @@ fun EspCompanionTabContent(
                         Button(
                             onClick = rememberWrappedOnClick {
                                 context.startService(
-                                    Intent(context, BackgroundService::class.java).apply {
-                                        action = BackgroundService.ACTION_COMPANION_LOG_START
+                                    backgroundServiceIntent(context).apply {
+                                        action = BackgroundServiceContract.ACTION_COMPANION_LOG_START
                                     },
                                 )
                             },
@@ -682,8 +684,8 @@ fun EspCompanionTabContent(
                         OutlinedButton(
                             onClick = rememberWrappedOnClick {
                                 context.startService(
-                                    Intent(context, BackgroundService::class.java).apply {
-                                        action = BackgroundService.ACTION_COMPANION_LOG_STOP
+                                    backgroundServiceIntent(context).apply {
+                                        action = BackgroundServiceContract.ACTION_COMPANION_LOG_STOP
                                     },
                                 )
                             },
@@ -711,9 +713,9 @@ fun EspCompanionTabContent(
                             isChecked = bleOn,
                             onCheckedChange = { enabled ->
                                 context.startService(
-                                    Intent(context, BackgroundService::class.java).apply {
-                                        action = BackgroundService.ACTION_ESP_BLE_SET
-                                        putExtra(BackgroundService.EXTRA_ESP_BLE_ON, enabled)
+                                    backgroundServiceIntent(context).apply {
+                                        action = BackgroundServiceContract.ACTION_ESP_BLE_SET
+                                        putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_ON, enabled)
                                     },
                                 )
                             },
@@ -765,13 +767,13 @@ fun EspCompanionTabContent(
                             OutlinedButton(
                                 onClick = rememberWrappedOnClick {
                                     context.startService(
-                                        Intent(context, BackgroundService::class.java).apply {
+                                        backgroundServiceIntent(context).apply {
                                             if (bleLearn) {
-                                                action = BackgroundService.ACTION_ESP_BLE_LEARN_END
+                                                action = BackgroundServiceContract.ACTION_ESP_BLE_LEARN_END
                                             } else {
-                                                action = BackgroundService.ACTION_ESP_BLE_LEARN_BEGIN
+                                                action = BackgroundServiceContract.ACTION_ESP_BLE_LEARN_BEGIN
                                                 if (info.bleKey) {
-                                                    putExtra(BackgroundService.EXTRA_ESP_BLE_KEY, bleLearnKey)
+                                                    putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_KEY, bleLearnKey)
                                                 }
                                             }
                                         },
@@ -796,9 +798,9 @@ fun EspCompanionTabContent(
                                     onClick = rememberWrappedOnClick {
                                         settingsViewModel.clearEspBleDeviceNames(bleMacs)
                                         context.startService(
-                                            Intent(context, BackgroundService::class.java).apply {
-                                                action = BackgroundService.ACTION_ESP_BLE_FORGET
-                                                putExtra(BackgroundService.EXTRA_ESP_BLE_FORGET_ALL, true)
+                                            backgroundServiceIntent(context).apply {
+                                                action = BackgroundServiceContract.ACTION_ESP_BLE_FORGET
+                                                putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_FORGET_ALL, true)
                                             },
                                         )
                                     },
@@ -863,9 +865,9 @@ fun EspCompanionTabContent(
                                             onClick = rememberWrappedOnClick {
                                                 settingsViewModel.removeEspBleDeviceName(mac)
                                                 context.startService(
-                                                    Intent(context, BackgroundService::class.java).apply {
-                                                        action = BackgroundService.ACTION_ESP_BLE_FORGET
-                                                        putExtra(BackgroundService.EXTRA_ESP_BLE_MAC, mac)
+                                                    backgroundServiceIntent(context).apply {
+                                                        action = BackgroundServiceContract.ACTION_ESP_BLE_FORGET
+                                                        putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_MAC, mac)
                                                     },
                                                 )
                                             },
@@ -916,11 +918,11 @@ fun EspCompanionTabContent(
                             OutlinedButton(
                                 onClick = rememberWrappedOnClick {
                                     context.startService(
-                                        Intent(context, BackgroundService::class.java).apply {
+                                        backgroundServiceIntent(context).apply {
                                             action = if (phoneLearn) {
-                                                BackgroundService.ACTION_ESP_PHONE_LEARN_END
+                                                BackgroundServiceContract.ACTION_ESP_PHONE_LEARN_END
                                             } else {
-                                                BackgroundService.ACTION_ESP_PHONE_LEARN_BEGIN
+                                                BackgroundServiceContract.ACTION_ESP_PHONE_LEARN_BEGIN
                                             }
                                         },
                                     )
@@ -969,9 +971,9 @@ fun EspCompanionTabContent(
                                         TextButton(
                                             onClick = rememberWrappedOnClick {
                                                 context.startService(
-                                                    Intent(context, BackgroundService::class.java).apply {
-                                                        action = BackgroundService.ACTION_ESP_PHONE_FORGET
-                                                        putExtra(BackgroundService.EXTRA_ESP_PHONE_ID, phone.id)
+                                                    backgroundServiceIntent(context).apply {
+                                                        action = BackgroundServiceContract.ACTION_ESP_PHONE_FORGET
+                                                        putExtra(BackgroundServiceContract.EXTRA_ESP_PHONE_ID, phone.id)
                                                     },
                                                 )
                                             },
@@ -1022,9 +1024,9 @@ fun EspCompanionTabContent(
             onDismissRequest = {
                 EspCompanionRepository.clearPendingPhone()
                 context.startService(
-                    Intent(context, BackgroundService::class.java).apply {
-                        action = BackgroundService.ACTION_ESP_PHONE_DENY
-                        putExtra(BackgroundService.EXTRA_ESP_PHONE_ID, pending.id)
+                    backgroundServiceIntent(context).apply {
+                        action = BackgroundServiceContract.ACTION_ESP_PHONE_DENY
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_PHONE_ID, pending.id)
                     },
                 )
             },
@@ -1046,9 +1048,9 @@ fun EspCompanionTabContent(
                     onClick = rememberWrappedOnClick {
                         EspCompanionRepository.clearPendingPhone()
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_ESP_PHONE_ALLOW
-                                putExtra(BackgroundService.EXTRA_ESP_PHONE_ID, pending.id)
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_ESP_PHONE_ALLOW
+                                putExtra(BackgroundServiceContract.EXTRA_ESP_PHONE_ID, pending.id)
                             },
                         )
                     },
@@ -1061,9 +1063,9 @@ fun EspCompanionTabContent(
                     onClick = rememberWrappedOnClick {
                         EspCompanionRepository.clearPendingPhone()
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_ESP_PHONE_DENY
-                                putExtra(BackgroundService.EXTRA_ESP_PHONE_ID, pending.id)
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_ESP_PHONE_DENY
+                                putExtra(BackgroundServiceContract.EXTRA_ESP_PHONE_ID, pending.id)
                             },
                         )
                     },
@@ -1096,9 +1098,9 @@ fun EspCompanionTabContent(
                     onClick = rememberWrappedOnClick {
                         forgetRelay = null
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_ESP_PHONE_FORGET
-                                putExtra(BackgroundService.EXTRA_ESP_PHONE_ID, relay.id)
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_ESP_PHONE_FORGET
+                                putExtra(BackgroundServiceContract.EXTRA_ESP_PHONE_ID, relay.id)
                             },
                         )
                     },
@@ -1126,8 +1128,8 @@ fun EspCompanionTabContent(
                     onClick = rememberWrappedOnClick {
                         showRebootConfirm = false
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_ESP_REBOOT
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_ESP_REBOOT
                             },
                         )
                     },
@@ -1164,9 +1166,9 @@ fun EspCompanionTabContent(
                     onClick = rememberWrappedOnClick {
                         pendingOtaFile = null
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_ESP_OTA
-                                putExtra(BackgroundService.EXTRA_ESP_OTA_PATH, file.absolutePath)
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_ESP_OTA
+                                putExtra(BackgroundServiceContract.EXTRA_ESP_OTA_PATH, file.absolutePath)
                             },
                         )
                     },
@@ -1211,14 +1213,14 @@ private fun CanCompanionDialog(
 
     DisposableEffect(Unit) {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_ESP_CAN_CONSOLE_OPEN
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_ESP_CAN_CONSOLE_OPEN
             },
         )
         onDispose {
             context.startService(
-                Intent(context, BackgroundService::class.java).apply {
-                    action = BackgroundService.ACTION_ESP_CAN_CONSOLE_CLOSE
+                backgroundServiceIntent(context).apply {
+                    action = BackgroundServiceContract.ACTION_ESP_CAN_CONSOLE_CLOSE
                 },
             )
         }
@@ -1251,9 +1253,9 @@ private fun CanCompanionDialog(
                         selectedValue = selectedBaud,
                         onValueChange = { opt ->
                             context.startService(
-                                Intent(context, BackgroundService::class.java).apply {
-                                    action = BackgroundService.ACTION_ESP_CAN_BAUD
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_BAUD, opt.baud)
+                                backgroundServiceIntent(context).apply {
+                                    action = BackgroundServiceContract.ACTION_ESP_CAN_BAUD
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_BAUD, opt.baud)
                                 },
                             )
                         },
@@ -1266,9 +1268,9 @@ private fun CanCompanionDialog(
                     OutlinedButton(
                         onClick = rememberWrappedOnClick {
                             context.startService(
-                                Intent(context, BackgroundService::class.java).apply {
-                                    action = BackgroundService.ACTION_ESP_CAN_FILTER
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_FILTER_ACCEPT_ALL, true)
+                                backgroundServiceIntent(context).apply {
+                                    action = BackgroundServiceContract.ACTION_ESP_CAN_FILTER
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_FILTER_ACCEPT_ALL, true)
                                 },
                             )
                         },
@@ -1317,11 +1319,11 @@ private fun CanCompanionDialog(
                     Button(
                         onClick = rememberWrappedOnClick {
                             context.startService(
-                                Intent(context, BackgroundService::class.java).apply {
-                                    action = BackgroundService.ACTION_ESP_CAN_FILTER
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_FILTER_ID, filterId)
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_FILTER_MASK, filterMask)
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_FILTER_EXT, filterExt)
+                                backgroundServiceIntent(context).apply {
+                                    action = BackgroundServiceContract.ACTION_ESP_CAN_FILTER
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_FILTER_ID, filterId)
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_FILTER_MASK, filterMask)
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_FILTER_EXT, filterExt)
                                 },
                             )
                         },
@@ -1369,11 +1371,11 @@ private fun CanCompanionDialog(
                     Button(
                         onClick = rememberWrappedOnClick {
                             context.startService(
-                                Intent(context, BackgroundService::class.java).apply {
-                                    action = BackgroundService.ACTION_ESP_CAN_TX
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_TX_ID, sendId)
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_TX_DATA, sendData)
-                                    putExtra(BackgroundService.EXTRA_ESP_CAN_TX_EXT, sendExt)
+                                backgroundServiceIntent(context).apply {
+                                    action = BackgroundServiceContract.ACTION_ESP_CAN_TX
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_TX_ID, sendId)
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_TX_DATA, sendData)
+                                    putExtra(BackgroundServiceContract.EXTRA_ESP_CAN_TX_EXT, sendExt)
                                 },
                             )
                         },
@@ -1472,22 +1474,22 @@ private fun formatByteSize(bytes: Long): String {
 
 private fun Context.sendUm980Cmd(cmd: String) {
     startService(
-        Intent(this, BackgroundService::class.java).apply {
-            action = BackgroundService.ACTION_ESP_UM980_CMD
-            putExtra(BackgroundService.EXTRA_ESP_UM980_CMD, cmd)
+        backgroundServiceIntent(this).apply {
+            action = BackgroundServiceContract.ACTION_ESP_UM980_CMD
+            putExtra(BackgroundServiceContract.EXTRA_ESP_UM980_CMD, cmd)
         },
     )
 }
 
 private fun Context.sendUm980Cmds(cmds: List<String>, refreshAfter: Boolean = false) {
     startService(
-        Intent(this, BackgroundService::class.java).apply {
-            action = BackgroundService.ACTION_ESP_UM980_CMD
+        backgroundServiceIntent(this).apply {
+            action = BackgroundServiceContract.ACTION_ESP_UM980_CMD
             putStringArrayListExtra(
-                BackgroundService.EXTRA_ESP_UM980_CMDS,
+                BackgroundServiceContract.EXTRA_ESP_UM980_CMDS,
                 ArrayList(cmds),
             )
-            putExtra(BackgroundService.EXTRA_ESP_UM980_REFRESH_AFTER, refreshAfter)
+            putExtra(BackgroundServiceContract.EXTRA_ESP_UM980_REFRESH_AFTER, refreshAfter)
         },
     )
 }

@@ -1,10 +1,9 @@
-package vad.dashing.tbox.ui
+package vad.dashing.tbox
 
 import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 import vad.dashing.tbox.R
-import vad.dashing.tbox.SettingsManager
 
 /** Expanded left sidebar width. Collapsed icon strip stays 64 dp and is not this setting. */
 const val DEFAULT_LEFT_MENU_WIDTH_DP = 330

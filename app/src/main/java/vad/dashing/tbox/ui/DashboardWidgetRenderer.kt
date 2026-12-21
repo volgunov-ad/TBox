@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import android.appwidget.AppWidgetHost
 import android.content.Intent
 import androidx.compose.runtime.Composable
@@ -18,7 +19,7 @@ import vad.dashing.tbox.BuildConfig
 import vad.dashing.tbox.R
 import vad.dashing.tbox.boardVoltageFromHeadUnit
 import vad.dashing.tbox.AppDataViewModel
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.CanDataViewModel
 import vad.dashing.tbox.DashboardManager
 import vad.dashing.tbox.DashboardWidget
@@ -258,8 +259,8 @@ fun DashboardWidgetRenderer(
                     if (now >= rebootGuardUntilMs) {
                         rebootGuardUntilMs = now + 3_000L
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_GNSS_MODULE_REBOOT
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_GNSS_MODULE_REBOOT
                             },
                         )
                     }
@@ -2509,19 +2510,19 @@ fun DashboardWidgetRenderer(
             val relayMode = widgetConfig.espRelayMode
             fun startRelayToggle() {
                 context.startService(
-                    android.content.Intent(context, vad.dashing.tbox.BackgroundService::class.java).apply {
-                        action = vad.dashing.tbox.BackgroundService.ACTION_ESP_RELAY_TOGGLE
-                        putExtra(vad.dashing.tbox.BackgroundService.EXTRA_ESP_RELAY_CHANNEL, channel)
+                    backgroundServiceIntent(context).apply {
+                        action = BackgroundServiceContract.ACTION_ESP_RELAY_TOGGLE
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_RELAY_CHANNEL, channel)
                     }
                 )
             }
             fun startRelayPulse() {
                 context.startService(
-                    android.content.Intent(context, vad.dashing.tbox.BackgroundService::class.java).apply {
-                        action = vad.dashing.tbox.BackgroundService.ACTION_ESP_RELAY_PULSE
-                        putExtra(vad.dashing.tbox.BackgroundService.EXTRA_ESP_RELAY_CHANNEL, channel)
+                    backgroundServiceIntent(context).apply {
+                        action = BackgroundServiceContract.ACTION_ESP_RELAY_PULSE
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_RELAY_CHANNEL, channel)
                         putExtra(
-                            vad.dashing.tbox.BackgroundService.EXTRA_ESP_RELAY_DURATION_MS,
+                            BackgroundServiceContract.EXTRA_ESP_RELAY_DURATION_MS,
                             EspRelayWidgetMode.BUTTON_PULSE_MS,
                         )
                     }
@@ -2566,13 +2567,13 @@ fun DashboardWidgetRenderer(
             fun startRelay(action: String, pulse: Boolean) {
                 if (relayId.isEmpty() || !EspBleRelayChannel.inRange(channel)) return
                 context.startService(
-                    Intent(context, BackgroundService::class.java).apply {
+                    backgroundServiceIntent(context).apply {
                         this.action = action
-                        putExtra(BackgroundService.EXTRA_ESP_BLE_RELAY_ID, relayId)
-                        putExtra(BackgroundService.EXTRA_ESP_BLE_RELAY_CHANNEL, channel)
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_RELAY_ID, relayId)
+                        putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_RELAY_CHANNEL, channel)
                         if (pulse) {
                             putExtra(
-                                BackgroundService.EXTRA_ESP_RELAY_DURATION_MS,
+                                BackgroundServiceContract.EXTRA_ESP_RELAY_DURATION_MS,
                                 EspRelayWidgetMode.BUTTON_PULSE_MS,
                             )
                         }
@@ -2586,11 +2587,11 @@ fun DashboardWidgetRenderer(
                     if (enableInnerInteractions && !isEditMode) {
                         when (relayMode) {
                             EspRelayWidgetMode.BUTTON -> startRelay(
-                                BackgroundService.ACTION_ESP_BLE_RELAY_PULSE,
+                                BackgroundServiceContract.ACTION_ESP_BLE_RELAY_PULSE,
                                 pulse = true,
                             )
                             EspRelayWidgetMode.RELAY -> startRelay(
-                                BackgroundService.ACTION_ESP_BLE_RELAY_TOGGLE,
+                                BackgroundServiceContract.ACTION_ESP_BLE_RELAY_TOGGLE,
                                 pulse = false,
                             )
                         }
@@ -2601,7 +2602,7 @@ fun DashboardWidgetRenderer(
                 onDoubleClick = if (enableInnerInteractions && !isEditMode) {
                     {
                         startRelay(
-                            BackgroundService.ACTION_ESP_BLE_RELAY_TOGGLE,
+                            BackgroundServiceContract.ACTION_ESP_BLE_RELAY_TOGGLE,
                             pulse = false,
                         )
                     }

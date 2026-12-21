@@ -52,7 +52,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.FloatingDashboardConfig
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
@@ -208,8 +208,8 @@ fun AutomationsTab(
                 },
                 onRunNow = { definition ->
                     onServiceCommand(
-                        BackgroundService.ACTION_AUTOMATION_RUN_NOW,
-                        BackgroundService.EXTRA_AUTOMATION_ID,
+                        BackgroundServiceContract.ACTION_AUTOMATION_RUN_NOW,
+                        BackgroundServiceContract.EXTRA_AUTOMATION_ID,
                         definition.id,
                     )
                 },
@@ -243,8 +243,8 @@ fun AutomationsTab(
             },
             onRunNow = { definition ->
                 onServiceCommand(
-                    BackgroundService.ACTION_AUTOMATION_RUN_NOW,
-                    BackgroundService.EXTRA_AUTOMATION_ID,
+                    BackgroundServiceContract.ACTION_AUTOMATION_RUN_NOW,
+                    BackgroundServiceContract.EXTRA_AUTOMATION_ID,
                     definition.id,
                 )
             },

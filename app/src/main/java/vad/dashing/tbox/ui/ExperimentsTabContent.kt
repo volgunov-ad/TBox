@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.R
 import vad.dashing.tbox.TboxRepository
 import vad.dashing.tbox.crt.CRT_COMMAND_PRESETS
@@ -122,8 +122,8 @@ fun ExperimentsTabContent(
     fun sendVctrl(frame: ByteArray) {
         lastSentHex = toHexString(frame)
         onServiceCommand(
-            BackgroundService.ACTION_CRT_VCTRL,
-            BackgroundService.EXTRA_CRT_VCTRL_HEX,
+            BackgroundServiceContract.ACTION_CRT_VCTRL,
+            BackgroundServiceContract.EXTRA_CRT_VCTRL_HEX,
             lastSentHex,
         )
         Toast.makeText(context, vctrlSentToast, Toast.LENGTH_SHORT).show()
@@ -452,8 +452,8 @@ private fun CrtCommandSection(
             sentAtMs = System.currentTimeMillis()
             lastSent = formatCrtCommand(command)
             onServiceCommand(
-                BackgroundService.ACTION_CRT_CMD,
-                BackgroundService.EXTRA_CRT_CMD_HEX,
+                BackgroundServiceContract.ACTION_CRT_CMD,
+                BackgroundServiceContract.EXTRA_CRT_CMD_HEX,
                 lastSent,
             )
             Toast.makeText(context, sentToast, Toast.LENGTH_SHORT).show()

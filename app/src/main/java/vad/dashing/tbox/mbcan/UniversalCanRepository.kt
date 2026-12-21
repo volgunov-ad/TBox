@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vad.dashing.tbox.CanAutoBindPolicy
 import vad.dashing.tbox.HeadUnitCanMode
-import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.esp.HuCanMarkLog
 
 /**
@@ -1389,7 +1388,7 @@ object UniversalCanRepository {
     }
 
     suspend fun autoResolveModeOnStartup(
-        settingsManager: SettingsManager,
+        settingsManager: CanAutoBindSettings,
         scope: CoroutineScope,
     ) {
         modeSwitchMutex.withLock {
@@ -1504,7 +1503,7 @@ object UniversalCanRepository {
      * Saved mode already worked, or the user chose it. Retry that stack only.
      */
     private suspend fun retryPinnedMode(
-        settingsManager: SettingsManager,
+        settingsManager: CanAutoBindSettings,
         scope: CoroutineScope,
         mode: HeadUnitCanMode,
         pinSource: String,
@@ -1546,7 +1545,7 @@ object UniversalCanRepository {
         scheduleLateRetries(settingsManager, scope, mode)
     }
 
-    private suspend fun pinMode(settingsManager: SettingsManager, result: String) {
+    private suspend fun pinMode(settingsManager: CanAutoBindSettings, result: String) {
         settingsManager.saveCanAutoBindLocked(true)
         settingsManager.saveCanAutoBindLastResult(result)
     }
@@ -1559,7 +1558,7 @@ object UniversalCanRepository {
      * Retry it every [AUTO_BIND_LATE_RETRY_MS] until it connects, the mode changes, or the service stops.
      */
     private fun scheduleLateRetries(
-        settingsManager: SettingsManager,
+        settingsManager: CanAutoBindSettings,
         scope: CoroutineScope,
         mode: HeadUnitCanMode,
     ) {

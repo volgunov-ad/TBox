@@ -42,6 +42,7 @@ import vad.dashing.tbox.WIDGET_TITLE_POSITION_BOTTOM
 import kotlinx.coroutines.delay
 import vad.dashing.tbox.DashboardManager
 import vad.dashing.tbox.ui.theme.LocalTboxTextSizeScales
+import vad.dashing.tbox.ui.theme.forWidgetRole
 import vad.dashing.tbox.ui.theme.LocalTboxTextStyles
 import vad.dashing.tbox.ui.theme.TboxWidgetTextRole
 import vad.dashing.tbox.ui.theme.TboxWidgetTypography
