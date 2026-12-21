@@ -11,6 +11,8 @@ object HuPatchCodec {
         "/storage/emulated/0/hupatch",
         "/sdcard/Download",
         "/storage/emulated/0/Download",
+        "/sdcard/Download/hupatch",
+        "/storage/emulated/0/Download/hupatch",
     )
 
     fun packDirName(firmware: Firmware): String = "hupatch-${firmware.key}"

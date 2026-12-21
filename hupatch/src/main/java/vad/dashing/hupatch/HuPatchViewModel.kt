@@ -117,7 +117,7 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
                         firmware == null ->
                             "Эта прошивка не из набора V00.03.07, 03.16, 05.09, 07.12."
                         packDir == null && !patched ->
-                            "Скопируйте на ГУ папку ${HuPatchCodec.packDirName(firmware)} в /sdcard/hupatch или Загрузки."
+                            "Скопируйте на ГУ папку ${HuPatchCodec.packDirName(firmware)} в /sdcard/hupatch, Загрузки или /sdcard/Download/hupatch."
                         else -> null
                     },
                 )
@@ -180,7 +180,7 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
     private fun requirePack(firmware: HuPatchCodec.Firmware): String {
         openShell().use { shell ->
             return findPack(shell, firmware)
-                ?: throw IOException("нет пакета ${HuPatchCodec.packDirName(firmware)} в /sdcard/hupatch или Загрузках")
+                ?: throw IOException("нет пакета ${HuPatchCodec.packDirName(firmware)} в /sdcard/hupatch, Загрузках или /sdcard/Download/hupatch")
         }
     }
 

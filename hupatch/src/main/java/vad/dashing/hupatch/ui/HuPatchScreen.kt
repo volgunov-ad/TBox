@@ -38,7 +38,7 @@ fun HuPatchScreen(
         ) {
             Text("Лаунчер и бар ГУ", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Ускорение глушит сбор логов и переживает перезагрузку. Лаунчер и верхний бар пишутся в /system из пакета своей прошивки. Папку пакета положите в /sdcard/hupatch или Загрузки. После записи нужна перезагрузка.",
+                "Ускорение глушит сбор логов и переживает перезагрузку. Лаунчер и верхний бар пишутся в /system из пакета своей прошивки. Папку пакета положите в /sdcard/hupatch, Загрузки или /sdcard/Download/hupatch. После записи нужна перезагрузка.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             state.banner?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }

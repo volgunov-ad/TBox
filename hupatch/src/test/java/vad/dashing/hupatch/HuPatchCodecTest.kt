@@ -16,6 +16,7 @@ class HuPatchCodecTest {
         val firmware = HuPatchCodec.firmwareFor("1742980640")!!
         assertEquals("hupatch-v0509", HuPatchCodec.packDirName(firmware))
         assertTrue(HuPatchCodec.packCandidates(firmware).any { it.endsWith("/hupatch/hupatch-v0509") })
+        assertTrue(HuPatchCodec.packCandidates(firmware).contains("/sdcard/Download/hupatch/hupatch-v0509"))
     }
 
     @Test
