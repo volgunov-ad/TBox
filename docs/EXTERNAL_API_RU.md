@@ -339,7 +339,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
 - `catalogVersion` (сейчас **23** — builtin `ambient_effect_start` / `ambient_effect_stop`
   (класс `confirm`, fullscreen `TYPE_APPLICATION_OVERLAY` с пропуском касаний, без службы доступности;
-  start принимает `stringValue` `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`, пустой — плитка или дефолты);
+  start: пустой `stringValue` (дефолт UI) — плитка или дефолты; иначе `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`);
   **22** — builtin `screensaver_show` / `screensaver_hide`
   (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»);
   **21** — ELM327 metric / OBD catalog bump;

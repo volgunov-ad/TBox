@@ -41,7 +41,6 @@ import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_STEP
 import vad.dashing.tbox.AmbientEffectDisplaySnapshot
 import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.AppPermissions
-import vad.dashing.tbox.ambientEffectAutomationDefaultsString
 import vad.dashing.tbox.ambientEffectDisplaySnapshotDefaults
 import vad.dashing.tbox.ambientEffectOpacityFromTransparencyPercent
 import vad.dashing.tbox.ambientEffectTransparencyPercent
@@ -785,8 +784,7 @@ internal fun defaultBuiltinAction(
                 CAMD_WINDOW_DEFAULT_W,
                 CAMD_WINDOW_DEFAULT_H,
             )
-        type == AutomationBuiltinActionType.AMBIENT_EFFECT_START ->
-            ambientEffectAutomationDefaultsString()
+        // AMBIENT_EFFECT_START: blank like screensaver_show → first tile / defaults at run.
         else -> ""
     },
 )
@@ -1848,11 +1846,22 @@ private fun defaultAction(
     )
 }
 
+private enum class AmbientEffectStartParamMode {
+    TILE,
+    MANUAL,
+}
+
 @Composable
 private fun AmbientEffectStartActionFields(
     action: AutomationAction.Builtin,
     onChange: (AutomationAction.Builtin) -> Unit,
 ) {
+    val useTileSettings = action.stringValue.isBlank()
+    val paramMode = if (useTileSettings) {
+        AmbientEffectStartParamMode.TILE
+    } else {
+        AmbientEffectStartParamMode.MANUAL
+    }
     val snapshot = parseAmbientEffectAutomationString(action.stringValue)
         ?: ambientEffectDisplaySnapshotDefaults()
     val kindLabels = AmbientEffectKind.entries.associateWith { kind ->
@@ -1867,71 +1876,106 @@ private fun AmbientEffectStartActionFields(
     ) {
         Text(
             text = ruEn(
-                "Полноэкранный overlay TYPE_APPLICATION_OVERLAY, как плавающие панели: служба доступности не нужна. Касания проходят сквозь него. Старт задаёт те же поля, что «Поведение» плитки, и заменяет уже показанный эффект.",
-                "Fullscreen TYPE_APPLICATION_OVERLAY, same default layer as floating panels: no accessibility service. Touches pass through. Start sets the same fields as the tile Behavior tab and replaces any effect already shown.",
+                "Полноэкранный overlay TYPE_APPLICATION_OVERLAY, как плавающие панели: служба доступности не нужна. Касания проходят сквозь него. Старт заменяет уже показанный эффект.",
+                "Fullscreen TYPE_APPLICATION_OVERLAY, same default layer as floating panels: no accessibility service. Touches pass through. Start replaces any effect already shown.",
             ),
             style = MaterialTheme.typography.tboxCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         AutomationDropdown(
-            label = ruEn("Эффект", "Effect"),
-            value = snapshot.effect,
-            options = AmbientEffectKind.entries,
-            optionLabel = { kind -> kindLabels[kind].orEmpty() },
-            onValueChange = { emit(snapshot.copy(effect = it)) },
-        )
-        AutomationIntField(
-            label = ruEn("Прозрачность, % (0–85)", "Transparency, % (0–85)"),
-            value = ambientEffectTransparencyPercent(snapshot.opacity),
-            onValueChange = { raw ->
-                if (raw == Int.MIN_VALUE) return@AutomationIntField
-                emit(snapshot.copy(opacity = ambientEffectOpacityFromTransparencyPercent(raw)))
+            label = ruEn("Параметры", "Parameters"),
+            value = paramMode,
+            options = AmbientEffectStartParamMode.entries,
+            optionLabel = { mode ->
+                when (mode) {
+                    AmbientEffectStartParamMode.TILE ->
+                        ruEn("Как у плитки", "Use tile settings")
+                    AmbientEffectStartParamMode.MANUAL ->
+                        ruEn("Задать вручную", "Set manually")
+                }
             },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        AutomationIntField(
-            label = ruEn(
-                "Плотность объектов, % ($AMBIENT_EFFECT_DENSITY_MIN–$AMBIENT_EFFECT_DENSITY_MAX, шаг $AMBIENT_EFFECT_DENSITY_STEP)",
-                "Object density, % ($AMBIENT_EFFECT_DENSITY_MIN–$AMBIENT_EFFECT_DENSITY_MAX, step $AMBIENT_EFFECT_DENSITY_STEP)",
-            ),
-            value = snapshot.densityPercent,
-            onValueChange = { raw ->
-                if (raw == Int.MIN_VALUE) return@AutomationIntField
-                emit(snapshot.copy(densityPercent = normalizeAmbientEffectDensity(raw)))
+            onValueChange = { mode ->
+                when (mode) {
+                    AmbientEffectStartParamMode.TILE ->
+                        onChange(action.copy(stringValue = ""))
+                    AmbientEffectStartParamMode.MANUAL -> {
+                        if (useTileSettings) {
+                            emit(ambientEffectDisplaySnapshotDefaults())
+                        }
+                    }
+                }
             },
-            modifier = Modifier.fillMaxWidth(),
         )
-        AutomationDropdown(
-            label = ruEn("Лимит кадров", "Frame-rate limit"),
-            value = snapshot.fps,
-            options = AMBIENT_EFFECT_FPS_OPTIONS,
-            optionLabel = { fps -> ruEn("$fps кадр/с", "$fps fps") },
-            onValueChange = { emit(snapshot.copy(fps = normalizeAmbientEffectFps(it))) },
-        )
-        AutomationIntField(
-            label = ruEn(
-                "Скорость движения, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, шаг $AMBIENT_EFFECT_SPEED_STEP)",
-                "Motion speed, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, step $AMBIENT_EFFECT_SPEED_STEP)",
-            ),
-            value = snapshot.speedPercent,
-            onValueChange = { raw ->
-                if (raw == Int.MIN_VALUE) return@AutomationIntField
-                emit(snapshot.copy(speedPercent = normalizeAmbientEffectSpeed(raw)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        AutomationIntField(
-            label = ruEn(
-                "Средний размер частиц, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, шаг $AMBIENT_EFFECT_SIZE_STEP)",
-                "Average particle size, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, step $AMBIENT_EFFECT_SIZE_STEP)",
-            ),
-            value = snapshot.sizePercent,
-            onValueChange = { raw ->
-                if (raw == Int.MIN_VALUE) return@AutomationIntField
-                emit(snapshot.copy(sizePercent = normalizeAmbientEffectSize(raw)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (paramMode == AmbientEffectStartParamMode.TILE) {
+            Text(
+                text = ruEn(
+                    "Пустой stringValue: при запуске берутся настройки первой плитки «Анимация экрана» (dashboard → плавающие → ГЭ), иначе заводские дефолты. Поля эффекта в действии не сохраняются.",
+                    "Empty stringValue: at run time uses the first Screen animation tile settings (dashboard → floating → home), otherwise factory defaults. Effect fields are not stored on the action.",
+                ),
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            AutomationDropdown(
+                label = ruEn("Эффект", "Effect"),
+                value = snapshot.effect,
+                options = AmbientEffectKind.entries,
+                optionLabel = { kind -> kindLabels[kind].orEmpty() },
+                onValueChange = { emit(snapshot.copy(effect = it)) },
+            )
+            AutomationIntField(
+                label = ruEn("Прозрачность, % (0–85)", "Transparency, % (0–85)"),
+                value = ambientEffectTransparencyPercent(snapshot.opacity),
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(opacity = ambientEffectOpacityFromTransparencyPercent(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationIntField(
+                label = ruEn(
+                    "Плотность объектов, % ($AMBIENT_EFFECT_DENSITY_MIN–$AMBIENT_EFFECT_DENSITY_MAX, шаг $AMBIENT_EFFECT_DENSITY_STEP)",
+                    "Object density, % ($AMBIENT_EFFECT_DENSITY_MIN–$AMBIENT_EFFECT_DENSITY_MAX, step $AMBIENT_EFFECT_DENSITY_STEP)",
+                ),
+                value = snapshot.densityPercent,
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(densityPercent = normalizeAmbientEffectDensity(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationDropdown(
+                label = ruEn("Лимит кадров", "Frame-rate limit"),
+                value = snapshot.fps,
+                options = AMBIENT_EFFECT_FPS_OPTIONS,
+                optionLabel = { fps -> ruEn("$fps кадр/с", "$fps fps") },
+                onValueChange = { emit(snapshot.copy(fps = normalizeAmbientEffectFps(it))) },
+            )
+            AutomationIntField(
+                label = ruEn(
+                    "Скорость движения, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, шаг $AMBIENT_EFFECT_SPEED_STEP)",
+                    "Motion speed, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, step $AMBIENT_EFFECT_SPEED_STEP)",
+                ),
+                value = snapshot.speedPercent,
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(speedPercent = normalizeAmbientEffectSpeed(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationIntField(
+                label = ruEn(
+                    "Средний размер частиц, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, шаг $AMBIENT_EFFECT_SIZE_STEP)",
+                    "Average particle size, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, step $AMBIENT_EFFECT_SIZE_STEP)",
+                ),
+                value = snapshot.sizePercent,
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(sizePercent = normalizeAmbientEffectSize(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

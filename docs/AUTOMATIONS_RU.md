@@ -602,11 +602,12 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (ensure службы доступности
   при show; повторный show при уже открытой — no-op; hide снимает overlay);
 - **Анимация экрана** (`ambient_effect_start` / `ambient_effect_stop`, класс `confirm`):
-  fullscreen overlay `TYPE_APPLICATION_OVERLAY` с `FLAG_NOT_TOUCHABLE` как плитка `ambientEffectWidget` (без службы доступности; нужно «Поверх других окон»). Start задаёт
-  эффект, прозрачность/opacity, плотность объектов, скорость движения, средний размер
+  fullscreen overlay `TYPE_APPLICATION_OVERLAY` с `FLAG_NOT_TOUCHABLE` как плитка `ambientEffectWidget` (без службы доступности; нужно «Поверх других окон»).
+  В редакторе по умолчанию пустой `stringValue` («Как у плитки», как `screensaver_show`) —
+  при запуске берутся настройки первой такой плитки или дефолты; «Задать вручную»
+  пишет эффект, прозрачность/opacity, плотность объектов, скорость движения, средний размер
   частиц и лимит кадров (те же поля, что «Поведение» плитки) в `stringValue` вида
-  `kind=snow;opacity=0.75;density=80;fps=15;speed=100;size=100`;
-  пустой `stringValue` берёт настройки с первой такой плитки или дефолты. Start заменяет
+  `kind=snow;opacity=0.75;density=80;fps=15;speed=100;size=100`. Start заменяет
   уже показанный эффект; stop снимает overlay;
 - HTTP-запрос либо открытие URL;
 - Toast с произвольным текстом;
