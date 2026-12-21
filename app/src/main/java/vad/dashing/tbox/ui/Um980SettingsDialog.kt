@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -46,7 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.esp.EspCompanionRepository
@@ -1096,11 +1097,11 @@ fun Um980SettingsContent(
                     onClick = rememberWrappedOnClick {
                         pendingFwFile = null
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
-                                action = BackgroundService.ACTION_UM980_FW
-                                putExtra(BackgroundService.EXTRA_UM980_FW_PATH, file.absolutePath)
+                            backgroundServiceIntent(context).apply {
+                                action = BackgroundServiceContract.ACTION_UM980_FW
+                                putExtra(BackgroundServiceContract.EXTRA_UM980_FW_PATH, file.absolutePath)
                                 putExtra(
-                                    BackgroundService.EXTRA_UM980_FW_TRANSPORT,
+                                    BackgroundServiceContract.EXTRA_UM980_FW_TRANSPORT,
                                     if (transport == Um980SettingsTransport.COMPANION) "companion" else "usb",
                                 )
                             },
@@ -1177,15 +1178,15 @@ private fun um980FwErrorMessage(context: Context, code: String?): String {
 internal fun Context.sendUm980TransportCmd(transport: Um980SettingsTransport, cmd: String) {
     when (transport) {
         Um980SettingsTransport.COMPANION -> startService(
-            Intent(this, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_ESP_UM980_CMD
-                putExtra(BackgroundService.EXTRA_ESP_UM980_CMD, cmd)
+            backgroundServiceIntent(this).apply {
+                action = BackgroundServiceContract.ACTION_ESP_UM980_CMD
+                putExtra(BackgroundServiceContract.EXTRA_ESP_UM980_CMD, cmd)
             },
         )
         Um980SettingsTransport.USB -> startService(
-            Intent(this, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_USB_GNSS_UM980_CMD
-                putExtra(BackgroundService.EXTRA_USB_GNSS_UM980_CMD, cmd)
+            backgroundServiceIntent(this).apply {
+                action = BackgroundServiceContract.ACTION_USB_GNSS_UM980_CMD
+                putExtra(BackgroundServiceContract.EXTRA_USB_GNSS_UM980_CMD, cmd)
             },
         )
     }
@@ -1199,19 +1200,19 @@ internal fun Context.sendUm980TransportCmds(
 ) {
     when (transport) {
         Um980SettingsTransport.COMPANION -> startService(
-            Intent(this, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_ESP_UM980_CMD
-                putStringArrayListExtra(BackgroundService.EXTRA_ESP_UM980_CMDS, ArrayList(cmds))
-                putExtra(BackgroundService.EXTRA_ESP_UM980_REFRESH_AFTER, refreshAfter)
-                putExtra(BackgroundService.EXTRA_ESP_UM980_ENSURE_SIGNALGROUP, ensureSignalGroup)
+            backgroundServiceIntent(this).apply {
+                action = BackgroundServiceContract.ACTION_ESP_UM980_CMD
+                putStringArrayListExtra(BackgroundServiceContract.EXTRA_ESP_UM980_CMDS, ArrayList(cmds))
+                putExtra(BackgroundServiceContract.EXTRA_ESP_UM980_REFRESH_AFTER, refreshAfter)
+                putExtra(BackgroundServiceContract.EXTRA_ESP_UM980_ENSURE_SIGNALGROUP, ensureSignalGroup)
             },
         )
         Um980SettingsTransport.USB -> startService(
-            Intent(this, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_USB_GNSS_UM980_CMD
-                putStringArrayListExtra(BackgroundService.EXTRA_USB_GNSS_UM980_CMDS, ArrayList(cmds))
-                putExtra(BackgroundService.EXTRA_USB_GNSS_UM980_REFRESH_AFTER, refreshAfter)
-                putExtra(BackgroundService.EXTRA_USB_GNSS_UM980_ENSURE_SIGNALGROUP, ensureSignalGroup)
+            backgroundServiceIntent(this).apply {
+                action = BackgroundServiceContract.ACTION_USB_GNSS_UM980_CMD
+                putStringArrayListExtra(BackgroundServiceContract.EXTRA_USB_GNSS_UM980_CMDS, ArrayList(cmds))
+                putExtra(BackgroundServiceContract.EXTRA_USB_GNSS_UM980_REFRESH_AFTER, refreshAfter)
+                putExtra(BackgroundServiceContract.EXTRA_USB_GNSS_UM980_ENSURE_SIGNALGROUP, ensureSignalGroup)
             },
         )
     }

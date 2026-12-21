@@ -1,11 +1,12 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import vad.dashing.tbox.AdayoStockAppWindow
 import vad.dashing.tbox.AppListDialogRequestBus
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.FloatingDashboardWidgetConfig
 import vad.dashing.tbox.AppLauncherLaunchMode
 import vad.dashing.tbox.MainActivityIntentHelper
@@ -190,10 +191,10 @@ internal fun sendToggleHideOtherFloatingPanels(
     if (excludeOriginPanel && originPanelId.isBlank()) return
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_TOGGLE_HIDE_OTHER_FLOATING_PANELS
-                putExtra(BackgroundService.EXTRA_FLOATING_PANEL_ORIGIN_ID, originPanelId)
-                putExtra(BackgroundService.EXTRA_FLOATING_HIDE_EXCLUDE_ORIGIN, excludeOriginPanel)
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_TOGGLE_HIDE_OTHER_FLOATING_PANELS
+                putExtra(BackgroundServiceContract.EXTRA_FLOATING_PANEL_ORIGIN_ID, originPanelId)
+                putExtra(BackgroundServiceContract.EXTRA_FLOATING_HIDE_EXCLUDE_ORIGIN, excludeOriginPanel)
             }
         )
     } catch (_: Exception) {
@@ -212,10 +213,10 @@ internal fun sendToggleFloatingPanelsEnabled(
     if (!toggleAllPanels && originPanelId.isBlank()) return
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_TOGGLE_FLOATING_PANELS_ENABLED
-                putExtra(BackgroundService.EXTRA_FLOATING_PANEL_ORIGIN_ID, originPanelId)
-                putExtra(BackgroundService.EXTRA_TOGGLE_FLOATING_ENABLED_ALL, toggleAllPanels)
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_TOGGLE_FLOATING_PANELS_ENABLED
+                putExtra(BackgroundServiceContract.EXTRA_FLOATING_PANEL_ORIGIN_ID, originPanelId)
+                putExtra(BackgroundServiceContract.EXTRA_TOGGLE_FLOATING_ENABLED_ALL, toggleAllPanels)
             }
         )
     } catch (_: Exception) {
@@ -230,14 +231,14 @@ internal fun sendToggleSteeringWheelHeat(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.STEERING_WHEEL_HEAT_SWITCH
                 )
             }
@@ -254,14 +255,14 @@ internal fun sendToggleFrontWindscreenHeat(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.FRONT_WINDSCREEN_HEAT_SWITCH
                 )
             }
@@ -278,14 +279,14 @@ internal fun sendToggleWiperMaintenance(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.WIPER_MAINTENANCE_SWITCH
                 )
             }
@@ -302,14 +303,14 @@ internal fun sendToggleParkingRadar(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.PARKING_RADAR_SWITCH
                 )
             }
@@ -326,14 +327,14 @@ internal fun sendToggleRearFog(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.REAR_FOG_LIGHT
                 )
             }
@@ -350,14 +351,14 @@ internal fun sendToggleAvh(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.AVH_SWITCH
                 )
             }
@@ -374,14 +375,14 @@ internal fun sendToggleHdc(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HDC_SWITCH
                 )
             }
@@ -398,14 +399,14 @@ internal fun sendToggleEspOff(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.ESP_OFF_SWITCH
                 )
             }
@@ -422,14 +423,14 @@ internal fun sendToggleTjaIca(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.TJA_ICA_SWITCH
                 )
             }
@@ -446,14 +447,14 @@ internal fun sendToggleHma(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HMA_SWITCH
                 )
             }
@@ -470,14 +471,14 @@ internal fun sendToggleHvacAcMax(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_AC_MAX
                 )
             }
@@ -514,14 +515,14 @@ internal fun sendToggleRearWindowMirrorsDefrost(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_DEFROSTER_SWITCH
                 )
             }
@@ -538,14 +539,14 @@ internal fun sendToggleHvacAirRecirculation(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_AIR_RECIRCULATION
                 )
             }
@@ -562,14 +563,14 @@ internal fun sendToggleHvacAc(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_POWER
                 )
             }
@@ -586,14 +587,14 @@ internal fun sendToggleHvacAcCleanWhenLocked(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_BLOWER_DELAY
                 )
             }
@@ -610,14 +611,14 @@ internal fun sendToggleHvacAuto(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_AUTO_STATE
                 )
             }
@@ -634,14 +635,14 @@ internal fun sendToggleHvacDefrosterFront(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_FAN_DIRECTION
                 )
             }
@@ -658,14 +659,14 @@ internal fun sendToggleHvacSync(context: Context) {
     }
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_TOGGLE_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_TOGGLE_PROPERTY
                 )
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_PROPERTY_ID,
+                    BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID,
                     MbCanKnownVehiclePropertyId.HVAC_SYNC_SWITCH
                 )
             }
@@ -685,14 +686,14 @@ internal fun sendToggleMirrorAdjustMode(context: Context) {
 internal fun sendSetMbCanProperty(context: Context, propertyId: Int, value: Int) {
     try {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_MBCAN_COMMAND
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_MBCAN_COMMAND
                 putExtra(
-                    BackgroundService.EXTRA_MBCAN_COMMAND_TYPE,
-                    BackgroundService.MBCAN_COMMAND_SET_PROPERTY
+                    BackgroundServiceContract.EXTRA_MBCAN_COMMAND_TYPE,
+                    BackgroundServiceContract.MBCAN_COMMAND_SET_PROPERTY
                 )
-                putExtra(BackgroundService.EXTRA_MBCAN_PROPERTY_ID, propertyId)
-                putExtra(BackgroundService.EXTRA_MBCAN_VALUE, value)
+                putExtra(BackgroundServiceContract.EXTRA_MBCAN_PROPERTY_ID, propertyId)
+                putExtra(BackgroundServiceContract.EXTRA_MBCAN_VALUE, value)
             }
         )
     } catch (_: Exception) {

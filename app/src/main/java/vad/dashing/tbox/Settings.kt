@@ -33,12 +33,6 @@ import vad.dashing.tbox.freeform.FreeformLaunchSide
 import vad.dashing.tbox.hotspot.EspSoftApIdentity
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
 import vad.dashing.tbox.trip.TripWidgetTileDisplay
-import vad.dashing.tbox.ui.DEFAULT_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.normalizeLeftMenuWidthDp
-import vad.dashing.tbox.ui.theme.DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
-import vad.dashing.tbox.ui.theme.LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
-import vad.dashing.tbox.ui.theme.TboxFontFamily
-import vad.dashing.tbox.ui.theme.TboxTextSizeScales
 
 internal const val DATASTORE_NAME = "vad.dashing.tbox.settings"
 
@@ -807,7 +801,7 @@ data class BackgroundServiceSettingsSnapshot(
     val wheelPressurePersistAcrossStops: Boolean,
 )
 
-class SettingsManager(private val context: Context) {
+class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.CanAutoBindSettings {
 
     val themeActivationInProgressFlow: StateFlow<Boolean> =
         ThemeActivationCoordinator.themeActivationInProgressFlow
@@ -1243,7 +1237,7 @@ class SettingsManager(private val context: Context) {
         private val APP_DAY_NIGHT_THEME_KEY = intPreferencesKey("${KEY_PREFIX}app_day_night_theme")
         private val APP_FONT_FAMILY_ID_KEY = intPreferencesKey("${KEY_PREFIX}app_font_family_id")
 
-        /** JSON of per-role text size scales (see [vad.dashing.tbox.ui.theme.TboxTextSizeScales]). */
+        /** JSON of per-role text size scales (see [TboxTextSizeScales]). */
         private val APP_TEXT_SIZE_SCALES_JSON_KEY =
             stringPreferencesKey("${KEY_PREFIX}app_text_size_scales_json")
         private val UPDATE_CHANNEL_KEY = stringPreferencesKey("${KEY_PREFIX}update_channel")
@@ -1907,7 +1901,7 @@ class SettingsManager(private val context: Context) {
 
     val selectedTabFlow: Flow<String> = context.settingsDataStore.data
         .map { preferences ->
-            vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey(
+            LeftMenuLayout.parseSelectedTabKey(
                 preferences[SELECTED_TAB_KEY],
             )
         }
@@ -1915,11 +1909,11 @@ class SettingsManager(private val context: Context) {
 
     /**
      * Last non-main left-menu tab key. Unset / blank parses as [MAIN_SCREEN_TAB_KEY] via
-     * [vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey] (restore then falls back).
+     * [LeftMenuLayout.parseSelectedTabKey] (restore then falls back).
      */
     val lastMenuTabFlow: Flow<String> = context.settingsDataStore.data
         .map { preferences ->
-            vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey(
+            LeftMenuLayout.parseSelectedTabKey(
                 preferences[LAST_MENU_TAB_KEY],
             )
         }
@@ -2380,7 +2374,7 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[UPDATE_CHECK_ENABLED_KEY] ?: true }
         .distinctUntilChanged()
 
-    val headUnitCanModeFlow: Flow<HeadUnitCanMode> = context.settingsDataStore.data
+    override val headUnitCanModeFlow: Flow<HeadUnitCanMode> = context.settingsDataStore.data
         .map { preferences ->
             HeadUnitCanMode.fromStorageValue(preferences[HEAD_UNIT_CAN_MODE_KEY])
         }
@@ -2478,11 +2472,11 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[APP_DEXOPT_AUTO_KEY] ?: false }
         .distinctUntilChanged()
 
-    val canAutoBindEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
+    override val canAutoBindEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[CAN_AUTO_BIND_ENABLED_KEY] ?: true }
         .distinctUntilChanged()
 
-    val canAutoBindLockedFlow: Flow<Boolean> = context.settingsDataStore.data
+    override val canAutoBindLockedFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[CAN_AUTO_BIND_LOCKED_KEY] ?: false }
         .distinctUntilChanged()
 
@@ -2492,7 +2486,7 @@ class SettingsManager(private val context: Context) {
         }
         .distinctUntilChanged()
 
-    val canAutoBindLastResultFlow: Flow<String> = context.settingsDataStore.data
+    override val canAutoBindLastResultFlow: Flow<String> = context.settingsDataStore.data
         .map { preferences -> preferences[CAN_AUTO_BIND_LAST_RESULT_KEY].orEmpty() }
         .distinctUntilChanged()
 
@@ -3918,7 +3912,7 @@ class SettingsManager(private val context: Context) {
 
     /**
      * Remembers the horizontal section ([sectionKey], typically enum name) for [tabKey]
-     * (a [vad.dashing.tbox.ui.LeftMenuTabField.id]). No-op when unchanged.
+     * (a [LeftMenuTabField.id]). No-op when unchanged.
      */
     suspend fun saveLastMenuSection(tabKey: String, sectionKey: String) {
         if (tabKey.isBlank() || sectionKey.isBlank()) return
@@ -3944,11 +3938,11 @@ class SettingsManager(private val context: Context) {
     suspend fun reconcileSelectedTabWithMenuLayoutIfNeeded() {
         val prefs = context.settingsDataStore.data.first()
         val rawKey = prefs[SELECTED_TAB_KEY].orEmpty()
-        val layout = vad.dashing.tbox.ui.LeftMenuLayout.parse(
+        val layout = LeftMenuLayout.parse(
             prefs[LEFT_MENU_LAYOUT_KEY].orEmpty(),
         )
-        val resolved = vad.dashing.tbox.ui.LeftMenuLayout.resolveSelectedTab(rawKey, layout)
-        if (resolved != vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey(rawKey)) {
+        val resolved = LeftMenuLayout.resolveSelectedTab(rawKey, layout)
+        if (resolved != LeftMenuLayout.parseSelectedTabKey(rawKey)) {
             saveSelectedTab(resolved)
         }
     }
@@ -5412,7 +5406,7 @@ class SettingsManager(private val context: Context) {
         }
     }
 
-    suspend fun saveHeadUnitCanMode(mode: HeadUnitCanMode) {
+    override suspend fun saveHeadUnitCanMode(mode: HeadUnitCanMode) {
         context.settingsDataStore.edit { preferences ->
             preferences[HEAD_UNIT_CAN_MODE_KEY] = mode.storageValue
         }
@@ -5539,13 +5533,13 @@ class SettingsManager(private val context: Context) {
         }
     }
 
-    suspend fun saveCanAutoBindLocked(locked: Boolean) {
+    override suspend fun saveCanAutoBindLocked(locked: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[CAN_AUTO_BIND_LOCKED_KEY] = locked
         }
     }
 
-    suspend fun saveCanAutoBindLastPrimaryMode(mode: HeadUnitCanMode?) {
+    override suspend fun saveCanAutoBindLastPrimaryMode(mode: HeadUnitCanMode?) {
         context.settingsDataStore.edit { preferences ->
             if (mode == null) {
                 preferences.remove(CAN_AUTO_BIND_LAST_PRIMARY_MODE_KEY)
@@ -5555,7 +5549,7 @@ class SettingsManager(private val context: Context) {
         }
     }
 
-    suspend fun saveCanAutoBindLastResult(result: String) {
+    override suspend fun saveCanAutoBindLastResult(result: String) {
         context.settingsDataStore.edit { preferences ->
             if (result.isBlank()) {
                 preferences.remove(CAN_AUTO_BIND_LAST_RESULT_KEY)

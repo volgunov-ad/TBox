@@ -80,7 +80,7 @@ import vad.dashing.tbox.placeOutgoingCall
 import vad.dashing.tbox.PlaceCallFailureReason
 import vad.dashing.tbox.PlaceCallResult
 import vad.dashing.tbox.phone.PhoneDialCallActivity
-import vad.dashing.tbox.ui.LeftMenuLayout
+import vad.dashing.tbox.LeftMenuLayout
 import vad.dashing.tbox.voice.VadVoiceLaunchContract
 import android.os.SystemClock
 import kotlin.math.min

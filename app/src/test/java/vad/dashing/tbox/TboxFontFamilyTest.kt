@@ -10,8 +10,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import vad.dashing.tbox.ui.theme.TboxFontFamily
 import vad.dashing.tbox.ui.theme.resolveFontFamily
+import vad.dashing.tbox.ui.theme.toComposeFontFamily
 import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxMaterialTypography

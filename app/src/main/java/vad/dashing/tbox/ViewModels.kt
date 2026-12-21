@@ -18,8 +18,6 @@ import java.util.Date
 import java.util.Locale
 import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 import vad.dashing.tbox.esp.isEspBleRelayLegacyPickerAlias
-import vad.dashing.tbox.ui.theme.DARK_THEME_ON_SURFACE_COLOR_INT
-import vad.dashing.tbox.ui.theme.LIGHT_THEME_ON_SURFACE_COLOR_INT
 import vad.dashing.tbox.utils.GEARBOX_MODE_CURRENT_GEAR_DATA_KEY
 import kotlin.Boolean
 import kotlin.collections.List

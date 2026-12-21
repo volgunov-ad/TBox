@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.automation.systemEventLabel
 import vad.dashing.tbox.ruEn
 
 import android.content.res.Resources
@@ -1036,8 +1037,3 @@ private fun intervalValueRoundedUp(
 private fun formatGeofenceCoord(value: Double): String =
     String.format(java.util.Locale.US, "%.6f", value)
 
-internal fun systemEventLabel(event: AutomationSystemEvent): String = when (event) {
-    AutomationSystemEvent.BACKGROUND_SERVICE_STARTED -> ruEn("Фоновая служба полностью запущена", "Background service fully started")
-    AutomationSystemEvent.MAIN_SCREEN_OPENED -> ruEn("Открыт главный экран программы", "App home screen opened")
-    AutomationSystemEvent.MENU_OPENED -> ruEn("Открыто меню программы", "App menu is open")
-}

@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxTabLabel
 import vad.dashing.tbox.ui.theme.tboxHeadline
@@ -54,7 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vad.dashing.tbox.AppDataViewModel
 import vad.dashing.tbox.AppLogFileRecorder
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.CanDataViewModel
 import vad.dashing.tbox.CycleDataViewModel
 import vad.dashing.tbox.R
@@ -470,8 +471,8 @@ fun LogsTabContent(
             Button(
                 onClick = rememberWrappedOnClick {
                     context.startService(
-                        Intent(context, BackgroundService::class.java).apply {
-                            action = BackgroundService.ACTION_APP_LOG_START
+                        backgroundServiceIntent(context).apply {
+                            action = BackgroundServiceContract.ACTION_APP_LOG_START
                         },
                     )
                 },
@@ -487,8 +488,8 @@ fun LogsTabContent(
             OutlinedButton(
                 onClick = rememberWrappedOnClick {
                     context.startService(
-                        Intent(context, BackgroundService::class.java).apply {
-                            action = BackgroundService.ACTION_APP_LOG_STOP
+                        backgroundServiceIntent(context).apply {
+                            action = BackgroundServiceContract.ACTION_APP_LOG_STOP
                         },
                     )
                 },
@@ -695,8 +696,8 @@ fun ATcmdTabContent(
                     onSend = {
                         if (atCmdText.isNotEmpty()) {
                             onServiceCommand(
-                                BackgroundService.ACTION_SEND_AT,
-                                BackgroundService.EXTRA_AT_CMD,
+                                BackgroundServiceContract.ACTION_SEND_AT,
+                                BackgroundServiceContract.EXTRA_AT_CMD,
                                 atCmdText
                             )
                             //atCmdText = ""
@@ -710,8 +711,8 @@ fun ATcmdTabContent(
                     onClick = rememberWrappedOnClick {
                         if (atCmdText != "") {
                             onServiceCommand(
-                                BackgroundService.ACTION_SEND_AT,
-                                BackgroundService.EXTRA_AT_CMD,
+                                BackgroundServiceContract.ACTION_SEND_AT,
+                                BackgroundServiceContract.EXTRA_AT_CMD,
                                 atCmdText
                             )
                             //atCmdText = ""
@@ -731,7 +732,7 @@ fun ATcmdTabContent(
                 Button(
                     onClick = rememberWrappedOnClick {
                         onServiceCommand(
-                            BackgroundService.ACTION_READ_ALL_SMS,
+                            BackgroundServiceContract.ACTION_READ_ALL_SMS,
                             "",
                             ""
                         )

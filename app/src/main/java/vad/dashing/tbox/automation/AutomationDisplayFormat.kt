@@ -6,9 +6,6 @@ import vad.dashing.tbox.obd.ElmMetricCatalog
 import vad.dashing.tbox.obd.JetourUdsNameCatalog
 import vad.dashing.tbox.parseAmbientEffectAutomationString
 import vad.dashing.tbox.ruEn
-import vad.dashing.tbox.ui.builtinActionLabel
-import vad.dashing.tbox.ui.systemEventLabel
-
 /**
  * Human-readable labels for automation log / graph — same wording as the editor (RU/EN by flavor).
  * Reuses catalog labels and editor helpers; no raw storage keys for signals or comparators.

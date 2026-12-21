@@ -18,7 +18,7 @@ import vad.dashing.tbox.externalapi.ExternalApiVoiceAliasesRu
 import vad.dashing.tbox.parseAmbientEffectAutomationString
 import vad.dashing.tbox.parseAmbientEffectStartPayload
 import vad.dashing.tbox.ruEn
-import vad.dashing.tbox.ui.builtinActionLabel
+import vad.dashing.tbox.automation.builtinActionLabel
 import vad.dashing.tbox.ui.defaultBuiltinAction
 
 class AutomationAmbientEffectActionsTest {
