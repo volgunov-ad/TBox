@@ -132,9 +132,7 @@ object ScreensaverOverlayController {
                 val view = ComposeView(appContext).apply {
                     // keep composition across ensureOnTop detach/re-add (owned lifecycle)
                     setViewCompositionStrategy(screensaverOverlayCompositionStrategy())
-                    setViewTreeLifecycleOwner(owner)
-                    setViewTreeSavedStateRegistryOwner(owner)
-                    setViewTreeViewModelStoreOwner(owner)
+                    bindScreensaverOverlayTreeOwners(this, owner)
                     try {
                         setContent {
                             TboxAppTheme(theme = 2) {
@@ -151,6 +149,8 @@ object ScreensaverOverlayController {
                     }
                 }
                 val host = ScreensaverOverlayHost(appContext).apply {
+                    // WindowManager root: Compose looks up owners upward from this host.
+                    bindScreensaverOverlayTreeOwners(this, owner)
                     addView(
                         view,
                         FrameLayout.LayoutParams(
@@ -579,6 +579,20 @@ internal fun chooseScreensaverOverlaySizePx(
  */
 internal fun screensaverOverlayCompositionStrategy(): ViewCompositionStrategy =
     ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+
+/**
+ * Compose resolves ViewTreeLifecycleOwner from the window root upward.
+ * The screensaver window root is [ScreensaverOverlayHost], so the same owner
+ * already used on the child ComposeView must also sit on the host.
+ */
+internal fun bindScreensaverOverlayTreeOwners(
+    view: View,
+    owner: MyLifecycleOwner,
+) {
+    view.setViewTreeLifecycleOwner(owner)
+    view.setViewTreeSavedStateRegistryOwner(owner)
+    view.setViewTreeViewModelStoreOwner(owner)
+}
 
 internal enum class ScreensaverOverlayRemoveResult {
     NotAttached,
