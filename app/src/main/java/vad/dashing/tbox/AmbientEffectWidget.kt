@@ -41,6 +41,18 @@ const val AMBIENT_EFFECT_SIZE_MIN = 50
 const val AMBIENT_EFFECT_SIZE_MAX = 150
 const val AMBIENT_EFFECT_SIZE_STEP = 10
 
+/**
+ * Fog soft spots: size % above 100 does not enlarge further (slider still 50…150 for other
+ * effects). Base radius before scale is
+ * [AMBIENT_EFFECT_FOG_RADIUS_BASE_MIN] … base+span; after scale the drawn radius is
+ * hard-capped at [AMBIENT_EFFECT_FOG_RADIUS_MAX] so worst-case overdraw stays light on
+ * A9/A10 HUs.
+ */
+const val AMBIENT_EFFECT_FOG_SIZE_SCALE_MAX = 1.0f
+const val AMBIENT_EFFECT_FOG_RADIUS_BASE_MIN = 90f
+const val AMBIENT_EFFECT_FOG_RADIUS_BASE_SPAN = 90f
+const val AMBIENT_EFFECT_FOG_RADIUS_MAX = 180f
+
 /** Source key used when an automation / External API starts the overlay. */
 const val AMBIENT_EFFECT_AUTOMATION_SOURCE = "automation"
 
@@ -134,6 +146,19 @@ fun ambientEffectSpeedScale(speedPercent: Int): Float =
 fun ambientEffectSizeScale(sizePercent: Int): Float =
     normalizeAmbientEffectSize(sizePercent) / 100f
 
+/** Size scale for fog only — never above [AMBIENT_EFFECT_FOG_SIZE_SCALE_MAX]. */
+fun ambientEffectFogSizeScale(sizePercent: Int): Float =
+    ambientEffectSizeScale(sizePercent).coerceAtMost(AMBIENT_EFFECT_FOG_SIZE_SCALE_MAX)
+
+/**
+ * Final fog circle radius after size % and the hard cap.
+ * [baseRadius] is the unscaled spawn size in the [FOG_RADIUS_BASE_*] range.
+ */
+fun ambientEffectFogParticleRadius(baseRadius: Float, sizePercent: Int): Float {
+    val scaled = baseRadius * ambientEffectFogSizeScale(sizePercent)
+    return scaled.coerceIn(1f, AMBIENT_EFFECT_FOG_RADIUS_MAX)
+}
+
 fun ambientEffectFrameIntervalNs(fps: Int): Long =
     1_000_000_000L / normalizeAmbientEffectFps(fps)
 
@@ -145,7 +170,8 @@ fun ambientEffectBaseParticleCount(kind: AmbientEffectKind): Int = when (kind) {
     AmbientEffectKind.FIREFLIES -> 22
     AmbientEffectKind.BUBBLES -> 26
     AmbientEffectKind.SPARKS -> 36
-    AmbientEffectKind.FOG -> 8
+    // Fewer soft spots than other effects — each fog blob is large and alpha-blended.
+    AmbientEffectKind.FOG -> 6
     AmbientEffectKind.STARS -> 70
     AmbientEffectKind.PETALS -> 28
     AmbientEffectKind.HEARTS -> 16

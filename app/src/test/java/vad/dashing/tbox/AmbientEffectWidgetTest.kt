@@ -183,6 +183,30 @@ class AmbientEffectWidgetTest {
     }
 
     @Test
+    fun fogSizeAndCount_areCappedForHuLoad() {
+        assertEquals(6, ambientEffectBaseParticleCount(AmbientEffectKind.FOG))
+        assertEquals(5, ambientEffectParticleCount(AmbientEffectKind.FOG, AMBIENT_EFFECT_DENSITY_DEFAULT))
+        assertEquals(7, ambientEffectParticleCount(AmbientEffectKind.FOG, AMBIENT_EFFECT_DENSITY_MAX))
+        assertEquals(1.0f, ambientEffectFogSizeScale(100), 0.001f)
+        assertEquals(0.5f, ambientEffectFogSizeScale(50), 0.001f)
+        assertEquals(AMBIENT_EFFECT_FOG_SIZE_SCALE_MAX, ambientEffectFogSizeScale(150), 0.001f)
+        assertTrue(ambientEffectFogSizeScale(150) < ambientEffectSizeScale(150))
+        val minBase = AMBIENT_EFFECT_FOG_RADIUS_BASE_MIN
+        val maxBase = AMBIENT_EFFECT_FOG_RADIUS_BASE_MIN + AMBIENT_EFFECT_FOG_RADIUS_BASE_SPAN
+        assertEquals(minBase, ambientEffectFogParticleRadius(minBase, 100), 0.001f)
+        assertEquals(maxBase, ambientEffectFogParticleRadius(maxBase, 100), 0.001f)
+        assertEquals(minBase * 0.5f, ambientEffectFogParticleRadius(minBase, 50), 0.001f)
+        // Size 150% must not exceed the hard radius cap (was ~210–480 before the fog caps).
+        assertEquals(
+            AMBIENT_EFFECT_FOG_RADIUS_MAX,
+            ambientEffectFogParticleRadius(maxBase, 150),
+            0.001f,
+        )
+        assertTrue(ambientEffectFogParticleRadius(maxBase, 150) <= AMBIENT_EFFECT_FOG_RADIUS_MAX)
+        assertTrue(ambientEffectFogParticleRadius(maxBase, 150) < maxBase * 1.5f)
+    }
+
+    @Test
     fun automationString_roundTripsBehaviorFields() {
         val snap = AmbientEffectDisplaySnapshot(
             effect = AmbientEffectKind.RAIN,
