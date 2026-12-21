@@ -70,6 +70,21 @@ class WidgetConfigCodecScreensaverTest {
     }
 
     @Test
+    fun automationSnapshotMigratesLegacyLongPressDismissToSingle() {
+        val raw = """
+            [{"dataKey":"screensaverWidget","screensaverDismissMode":"long_press","screensaverClockMode":"analog"}]
+        """.trimIndent()
+        val tile = parseWidgetConfigsFromString(raw).single()
+        val snap = resolveScreensaverDisplaySnapshot(
+            dashboardWidgets = listOf(tile),
+            floatingPanels = emptyList(),
+            mainScreenPanels = emptyList(),
+        )
+        assertEquals(ScreensaverClockMode.ANALOG, snap.clockMode)
+        assertEquals(ScreensaverDismissMode.SINGLE, snap.dismissMode)
+    }
+
+    @Test
     fun parseRejectsTraversalImagePathAndClampsScale() {
         val raw = """
             [{"dataKey":"screensaverWidget","screensaverBgImageRelPath":"screensaver_backgrounds/../evil","screensaverClockSizeScale":9.0}]

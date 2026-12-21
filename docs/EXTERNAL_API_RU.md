@@ -341,7 +341,9 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   (класс `confirm`, fullscreen `TYPE_APPLICATION_OVERLAY` с пропуском касаний, без службы доступности;
   start: пустой `stringValue` (дефолт UI) — плитка или дефолты; иначе `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`);
   **22** — builtin `screensaver_show` / `screensaver_hide`
-  (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»);
+  (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»;
+  show берёт жест снятия с плитки: одиночный или двойной тап,
+  сохранённый `long_press` читается как одиночный);
   **21** — ELM327 metric / OBD catalog bump;
   **20** — DCL UI: `dcl_overlay_open`,
   `dcl_left_package` / `dcl_right_package` / `dcl_foreground_package`
