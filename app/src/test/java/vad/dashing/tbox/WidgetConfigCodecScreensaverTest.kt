@@ -24,7 +24,7 @@ class WidgetConfigCodecScreensaverTest {
                     screensaverClockMode = ScreensaverClockMode.ANALOG,
                     screensaverClockColor = 0xFFABCDEF.toInt(),
                     screensaverClockSizeScale = 1.5f,
-                    screensaverDismissMode = ScreensaverDismissMode.LONG_PRESS,
+                    screensaverDismissMode = ScreensaverDismissMode.DOUBLE,
                 ),
             ),
         )
@@ -34,7 +34,7 @@ class WidgetConfigCodecScreensaverTest {
         assertEquals(ScreensaverClockMode.ANALOG, parsed.screensaverClockMode)
         assertEquals(0xFFABCDEF.toInt(), parsed.screensaverClockColor)
         assertEquals(1.5f, parsed.screensaverClockSizeScale, 0.001f)
-        assertEquals(ScreensaverDismissMode.LONG_PRESS, parsed.screensaverDismissMode)
+        assertEquals(ScreensaverDismissMode.DOUBLE, parsed.screensaverDismissMode)
     }
 
     @Test
@@ -55,6 +55,33 @@ class WidgetConfigCodecScreensaverTest {
         assertEquals(SCREENSAVER_CLOCK_COLOR_DEFAULT, parsed.screensaverClockColor)
         assertEquals(SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT, parsed.screensaverClockSizeScale, 0.001f)
         assertEquals(ScreensaverDismissMode.DEFAULT, parsed.screensaverDismissMode)
+    }
+
+    @Test
+    fun parseMigratesLegacyLongPressDismissToSingle() {
+        val raw = """
+            [{"dataKey":"screensaverWidget","screensaverDismissMode":"long_press"}]
+        """.trimIndent()
+        val parsed = parseWidgetConfigsFromString(raw).single()
+        assertEquals(ScreensaverDismissMode.SINGLE, parsed.screensaverDismissMode)
+        val rewritten = serializeWidgetConfigs(listOf(parsed))
+        assertFalse(rewritten.contains("screensaverDismissMode"))
+        assertFalse(rewritten.contains("long_press"))
+    }
+
+    @Test
+    fun automationSnapshotMigratesLegacyLongPressDismissToSingle() {
+        val raw = """
+            [{"dataKey":"screensaverWidget","screensaverDismissMode":"long_press","screensaverClockMode":"analog"}]
+        """.trimIndent()
+        val tile = parseWidgetConfigsFromString(raw).single()
+        val snap = resolveScreensaverDisplaySnapshot(
+            dashboardWidgets = listOf(tile),
+            floatingPanels = emptyList(),
+            mainScreenPanels = emptyList(),
+        )
+        assertEquals(ScreensaverClockMode.ANALOG, snap.clockMode)
+        assertEquals(ScreensaverDismissMode.SINGLE, snap.dismissMode)
     }
 
     @Test

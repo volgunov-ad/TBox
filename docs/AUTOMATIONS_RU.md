@@ -602,7 +602,11 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (ensure службы доступности
   при show; повторный show при уже открытой — no-op; hide снимает overlay через
   `removeViewImmediate` и не считает заставку скрытой, пока окно ещё attached;
-  при сбое UI окно закрывается или перестаёт перехватывать касания);
+  при сбое UI окно закрывается или перестаёт перехватывать касания). Show без
+  параметров берёт фон, часы и жест снятия с первой кастомной плитки заставки
+  (dashboard → floating → main), иначе с первой любой / дефолтов. Жест снятия —
+  одиночный или двойной тап; сохранённый `long_press` читается как одиночный тап.
+  `screensaver_hide` снимает заставку независимо от жеста;
 - **Анимация экрана** (`ambient_effect_start` / `ambient_effect_stop`, класс `confirm`):
   fullscreen overlay `TYPE_APPLICATION_OVERLAY` с `FLAG_NOT_TOUCHABLE` как плитка `ambientEffectWidget` (без службы доступности; нужно «Поверх других окон»).
   В редакторе по умолчанию пустой `stringValue` («Как у плитки», как `screensaver_show`) —
