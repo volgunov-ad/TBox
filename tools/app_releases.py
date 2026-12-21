@@ -123,6 +123,16 @@ APPS: tuple[AppRelease, ...] = (
         "winpatch",
     ),
     AppRelease(
+        "hupatch",
+        "Лаунчер и бар ГУ",
+        "hupatch",
+        "hupatch/build.gradle.kts",
+        "gradle",
+        "hupatch/Changelog.dm",
+        (),
+        "hupatch",
+    ),
+    AppRelease(
         "camview",
         "Тест камер ГУ",
         "camview",
