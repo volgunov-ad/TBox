@@ -669,8 +669,8 @@ internal class FloatingOverlayController(
                 closeOverlay(panelId, immediate = true)
             }
         }
-        // Panels remounted last would cover the screensaver on the same a11y WM (L10).
-        ensureScreensaverAbovePanelsIfNeeded()
+        // Panels remounted last would cover ambient / screensaver on the same a11y WM (L10).
+        ensureOverlaysAbovePanelsIfNeeded()
         TboxRepository.addLog(
             "INFO",
             TAG,
@@ -679,12 +679,19 @@ internal class FloatingOverlayController(
     }
 
     /**
-     * When panels share [WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY] with the
-     * screensaver, any later [WindowManager.addView] puts panels on top — re-assert screensaver.
+     * When panels share a WindowManager layer with ambient / screensaver, any later
+     * [WindowManager.addView] puts panels on top — remount ambient to the panel host when
+     * needed, then re-assert z-order.
      */
-    private fun ensureScreensaverAbovePanelsIfNeeded() {
-        // Animation uses TYPE_APPLICATION_OVERLAY even when panels are on that layer.
+    private fun ensureOverlaysAbovePanelsIfNeeded() {
         if (AmbientEffectOverlayController.isShown.value) {
+            val appWm = runCatching {
+                service.getSystemService(WindowManager::class.java)
+            }.getOrNull()
+            AmbientEffectOverlayController.remountForPanelHost(
+                accessibilityWm = accessibilityWindowManager,
+                applicationWm = appWm,
+            )
             AmbientEffectOverlayController.ensureOnTop()
         }
         if (accessibilityWindowManager == null) return
@@ -1150,7 +1157,7 @@ internal class FloatingOverlayController(
             overlayRetryCounts[config.id] = 0
             TboxRepository.addLog("DEBUG", TAG, "Shown: ${config.id}")
             FloatingOverlayLoadTimings.mark("float_shown_${config.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}")
-            ensureScreensaverAbovePanelsIfNeeded()
+            ensureOverlaysAbovePanelsIfNeeded()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1459,7 +1466,7 @@ internal class FloatingOverlayController(
             }
         }
         // Z-order remount ends with panels last on this WM; keep screensaver above (L10).
-        ensureScreensaverAbovePanelsIfNeeded()
+        ensureOverlaysAbovePanelsIfNeeded()
     }
 
     /**
