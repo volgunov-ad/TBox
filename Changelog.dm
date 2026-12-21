@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.46
+1. Автоматизация «Анимация экрана — включить»: по умолчанию пустой `stringValue` (как у «Заставка — показать») — при запуске берутся настройки первой плитки, а не заводской снег. В редакторе явно: «Как у плитки» или «Задать вручную».
+
 1.2.45
 1. Анимация экрана: при remount / z-order sync плавающих панелей `ensureOnTop` больше не сбрасывает composition (и частицы) — `ComposeView` с `DisposeOnViewTreeLifecycleDestroyed` вместо dispose при detach.
 

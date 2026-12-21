@@ -2,6 +2,7 @@ package vad.dashing.tbox.automation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_DEFAULT
@@ -49,15 +50,36 @@ class AutomationAmbientEffectActionsTest {
     }
 
     @Test
-    fun startAction_persistsBehaviorFields() {
+    fun startAction_defaultsToEmptyTileSettingsLikeScreensaverShow() {
         val created = defaultBuiltinAction(
             AutomationBuiltinActionType.AMBIENT_EFFECT_START,
             apps = emptyList(),
             savedWifiSsid = "",
             peerAutomations = emptyList(),
         )
-        assertEquals(ambientEffectAutomationDefaultsString(), created.stringValue)
-        val parsed = parseAmbientEffectAutomationString(created.stringValue)
+        assertEquals("", created.stringValue)
+        assertNull(parseAmbientEffectAutomationString(created.stringValue))
+        assertEquals(
+            ruEn(
+                "Анимация экрана — включить (как у плитки)",
+                "Screen animation — start (tile settings)",
+            ),
+            AutomationDisplayFormat.actionSummary(created),
+        )
+
+        val screensaverShow = defaultBuiltinAction(
+            AutomationBuiltinActionType.SCREENSAVER_SHOW,
+            apps = emptyList(),
+            savedWifiSsid = "",
+            peerAutomations = emptyList(),
+        )
+        assertEquals("", screensaverShow.stringValue)
+    }
+
+    @Test
+    fun startAction_persistsBehaviorFields() {
+        val factory = ambientEffectAutomationDefaultsString()
+        val parsed = parseAmbientEffectAutomationString(factory)
         assertEquals(AmbientEffectKind.SNOW, parsed?.effect)
         assertEquals(AMBIENT_EFFECT_DENSITY_DEFAULT, parsed?.densityPercent)
         assertEquals(AMBIENT_EFFECT_FPS_DEFAULT, parsed?.fps)
@@ -72,6 +94,18 @@ class AutomationAmbientEffectActionsTest {
         assertEquals(10, snap?.fps)
         assertEquals(70, snap?.speedPercent)
         assertEquals(130, snap?.sizePercent)
+        assertEquals(
+            ruEn(
+                "Анимация экрана — включить (hearts, 60%, 90%, 10 fps, скор. 70%, разм. 130%)",
+                "Screen animation — start (hearts, 60%, 90%, 10 fps, spd 70%, size 130%)",
+            ),
+            AutomationDisplayFormat.actionSummary(
+                AutomationAction.Builtin(
+                    type = AutomationBuiltinActionType.AMBIENT_EFFECT_START,
+                    stringValue = custom,
+                ),
+            ),
+        )
 
         val definition = AutomationDefinition(
             id = "ambient",

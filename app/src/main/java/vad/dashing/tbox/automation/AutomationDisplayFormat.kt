@@ -209,7 +209,9 @@ object AutomationDisplayFormat {
                         add("${snap.fps} fps")
                         add(ruEn("скор. ${snap.speedPercent}%", "spd ${snap.speedPercent}%"))
                         add(ruEn("разм. ${snap.sizePercent}%", "size ${snap.sizePercent}%"))
-                    } else if (action.stringValue.isNotBlank()) {
+                    } else if (action.stringValue.isBlank()) {
+                        add(ruEn("как у плитки", "tile settings"))
+                    } else {
                         add(action.stringValue)
                     }
                 } else {
