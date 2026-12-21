@@ -44,7 +44,7 @@ class GradleJvmArgsTest(unittest.TestCase):
         )
         self.assertEqual(
             command[2],
-            "-Dkotlin.daemon.jvmargs=-Xmx8192m",
+            "-Pkotlin.daemon.jvmargs=-Xmx8192m",
         )
         self.assertEqual(
             command[3:],
