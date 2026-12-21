@@ -54,9 +54,11 @@ object AmbientEffectOverlayController {
     private val snapshotState = MutableStateFlow(ambientEffectDisplaySnapshotDefaults())
     val snapshot: StateFlow<AmbientEffectDisplaySnapshot> = snapshotState.asStateFlow()
 
-    @Volatile
-    var activeSourceKey: String? = null
-        private set
+    private val activeSourceKeyState = MutableStateFlow<String?>(null)
+    val activeSourceKeyFlow: StateFlow<String?> = activeSourceKeyState.asStateFlow()
+
+    val activeSourceKey: String?
+        get() = activeSourceKeyState.value
 
     /**
      * When non-null, ambient was active (or requested) while the screensaver covered the
@@ -199,7 +201,7 @@ object AmbientEffectOverlayController {
                 lifecycleOwner = owner
                 hostedOnAccessibilityOverlay = useA11y
                 snapshotState.value = snapshot
-                activeSourceKey = sourceKey
+                activeSourceKeyState.value = sourceKey
                 screensaverRestore = null
                 shownState.value = true
                 TboxRepository.addLog(
@@ -366,7 +368,7 @@ object AmbientEffectOverlayController {
 
     private fun replaceInternal(snapshot: AmbientEffectDisplaySnapshot, sourceKey: String) {
         snapshotState.value = snapshot
-        activeSourceKey = sourceKey
+        activeSourceKeyState.value = sourceKey
         screensaverRestore = null
         TboxRepository.addLog("INFO", TAG, "replaced ${snapshot.effect.storageKey}")
     }
@@ -394,7 +396,7 @@ object AmbientEffectOverlayController {
         windowManager = null
         lifecycleOwner = null
         hostedOnAccessibilityOverlay = false
-        activeSourceKey = null
+        activeSourceKeyState.value = null
         snapshotState.value = ambientEffectDisplaySnapshotDefaults()
         if (clearScreensaverRestore) {
             screensaverRestore = null

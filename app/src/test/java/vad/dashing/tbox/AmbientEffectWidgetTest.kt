@@ -305,10 +305,91 @@ class AmbientEffectWidgetTest {
     }
 
     @Test
+    fun automationString_presentKeyWithBadValue_rejectsWholeString() {
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=abc;density=80;fps=15"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=abc;fps=15"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=abc"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;speed=abc"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;size=abc"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=85;fps=15"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;speed=65"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;foo=1"))
+        assertEquals(null, parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;kind=rain"))
+        // Trailing empty tokens are ignored; still valid when the rest parses.
+        assertEquals(
+            AmbientEffectKind.SNOW,
+            parseAmbientEffectAutomationString("kind=snow;opacity=0.75;density=80;fps=15;;")?.effect,
+        )
+    }
+
+    @Test
+    fun startPayload_blankUsesTile_invalidFails_validExplicit() {
+        assertEquals(AmbientEffectStartPayload.FromTile, parseAmbientEffectStartPayload(""))
+        assertEquals(AmbientEffectStartPayload.FromTile, parseAmbientEffectStartPayload("   "))
+        assertEquals(
+            AmbientEffectStartPayload.Invalid,
+            parseAmbientEffectStartPayload("kind=snow;opacity=abc;density=80;fps=15"),
+        )
+        assertEquals(
+            AmbientEffectStartPayload.Invalid,
+            parseAmbientEffectStartPayload("kind=snow;opacity=0.75;density=85;fps=15"),
+        )
+        val explicit = parseAmbientEffectStartPayload(
+            "kind=rain;opacity=0.40;density=110;fps=20;speed=70;size=130",
+        )
+        assertTrue(explicit is AmbientEffectStartPayload.Explicit)
+        explicit as AmbientEffectStartPayload.Explicit
+        assertEquals(AmbientEffectKind.RAIN, explicit.snapshot.effect)
+        assertEquals(110, explicit.snapshot.densityPercent)
+    }
+
+    @Test
+    fun startPayload_blankResolve_usesTileSnapshot() {
+        val custom = FloatingDashboardWidgetConfig(
+            dataKey = AMBIENT_EFFECT_WIDGET_DATA_KEY,
+            ambientEffectKind = AmbientEffectKind.FOG,
+            ambientEffectOpacity = 0.5f,
+            ambientEffectDensity = 100,
+            ambientEffectFps = 20,
+            ambientEffectSpeed = 120,
+            ambientEffectSize = 90,
+        )
+        assertEquals(AmbientEffectStartPayload.FromTile, parseAmbientEffectStartPayload(""))
+        val fromTile = resolveAmbientEffectDisplaySnapshot(
+            dashboardWidgets = listOf(custom),
+            floatingPanels = emptyList(),
+            mainScreenPanels = emptyList(),
+        )
+        assertEquals(AmbientEffectKind.FOG, fromTile.effect)
+        assertEquals(0.5f, fromTile.opacity, 0.001f)
+        assertEquals(100, fromTile.densityPercent)
+        assertEquals(20, fromTile.fps)
+        assertEquals(120, fromTile.speedPercent)
+        assertEquals(90, fromTile.sizePercent)
+    }
+
+    @Test
+    fun tileActive_onlyWhenShownForSameSourceKey() {
+        val tileA = ambientEffectTileSourceKey("dash", 1)
+        val tileB = ambientEffectTileSourceKey("dash", 2)
+        assertFalse(ambientEffectTileIsActive(shown = false, activeSourceKey = tileA, tileSourceKey = tileA))
+        assertTrue(ambientEffectTileIsActive(shown = true, activeSourceKey = tileA, tileSourceKey = tileA))
+        assertFalse(ambientEffectTileIsActive(shown = true, activeSourceKey = tileA, tileSourceKey = tileB))
+        assertFalse(
+            ambientEffectTileIsActive(
+                shown = true,
+                activeSourceKey = AMBIENT_EFFECT_AUTOMATION_SOURCE,
+                tileSourceKey = tileA,
+            ),
+        )
+    }
+
+    @Test
     fun onHostDisconnected_clearsShownState() {
         assertFalse(AmbientEffectOverlayController.isShown.value)
         AmbientEffectOverlayController.onHostDisconnected()
         assertFalse(AmbientEffectOverlayController.isShown.value)
+        assertEquals(null, AmbientEffectOverlayController.activeSourceKey)
     }
 
     @Test
