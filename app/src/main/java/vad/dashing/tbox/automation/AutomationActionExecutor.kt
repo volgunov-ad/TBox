@@ -17,6 +17,11 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AdayoStockAppWindow
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.androidNavWidgetDataKey
+import vad.dashing.tbox.AMBIENT_EFFECT_AUTOMATION_SOURCE
+import vad.dashing.tbox.AmbientEffectActions
+import vad.dashing.tbox.AmbientEffectShowResult
+import vad.dashing.tbox.parseAmbientEffectAutomationString
+import vad.dashing.tbox.resolveAmbientEffectDisplaySnapshot
 import vad.dashing.tbox.ScreensaverActions
 import vad.dashing.tbox.ScreensaverShowResult
 import vad.dashing.tbox.resolveScreensaverDisplaySnapshot
@@ -1034,6 +1039,9 @@ class AutomationActionExecutor(
 
         AutomationBuiltinActionType.SCREENSAVER_SHOW -> executeScreensaverShow()
         AutomationBuiltinActionType.SCREENSAVER_HIDE -> executeScreensaverHide()
+
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START -> executeAmbientEffectStart(action)
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP -> executeAmbientEffectStop()
     }
 
     private suspend fun executeAndroidNav(
@@ -1089,6 +1097,47 @@ class AutomationActionExecutor(
     private suspend fun executeScreensaverHide(): AutomationActionResult {
         ScreensaverActions.hideAwait()
         return AutomationActionResult.ok(ruEn("Заставка скрыта", "Screensaver hidden"))
+    }
+
+    private suspend fun executeAmbientEffectStart(
+        action: AutomationAction.Builtin,
+    ): AutomationActionResult {
+        val snapshot = parseAmbientEffectAutomationString(action.stringValue)
+            ?: resolveAmbientEffectDisplaySnapshot(
+                dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
+                floatingPanels = settingsManager.floatingDashboardsFlow.first(),
+                mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
+            )
+        return when (
+            AmbientEffectActions.showAwaitResult(
+                appContext,
+                snapshot,
+                AMBIENT_EFFECT_AUTOMATION_SOURCE,
+            )
+        ) {
+            AmbientEffectShowResult.Shown,
+            AmbientEffectShowResult.Replaced,
+            -> AutomationActionResult.ok(ruEn("Анимация экрана", "Screen animation"))
+            AmbientEffectShowResult.OverlayPermissionMissing ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Анимация недоступна: нужно разрешение «Поверх других окон»",
+                        "Animation unavailable: overlay permission is required",
+                    ),
+                )
+            AmbientEffectShowResult.Failed ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Не удалось показать анимацию",
+                        "Could not show the animation",
+                    ),
+                )
+        }
+    }
+
+    private suspend fun executeAmbientEffectStop(): AutomationActionResult {
+        AmbientEffectActions.hideAwait()
+        return AutomationActionResult.ok(ruEn("Анимация скрыта", "Animation hidden"))
     }
 
     private suspend fun executeDclSetSmartAcc(

@@ -55,6 +55,8 @@ object ExternalApiActionSafetyRules {
         AutomationBuiltinActionType.NAV_BACK,
         AutomationBuiltinActionType.SCREENSAVER_SHOW,
         AutomationBuiltinActionType.SCREENSAVER_HIDE,
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START,
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP,
         -> ExternalApiActionSafety.CONFIRM
 
         else -> ExternalApiActionSafety.SAFE

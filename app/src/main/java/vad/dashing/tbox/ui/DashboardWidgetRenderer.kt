@@ -53,6 +53,7 @@ import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_BACK_WIDGET_DATA_KEY
 import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
+import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
 import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.EMPTY_TILE_WIDGET_DATA_KEY
 import vad.dashing.tbox.EspRelayWidgetMode
@@ -1401,6 +1402,24 @@ fun DashboardWidgetRenderer(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 // Single or double physical-button binding both show the screensaver.
+                onDoubleClick = onClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
+            )
+        }
+
+        AMBIENT_EFFECT_WIDGET_DATA_KEY -> {
+            DashboardAndroidNavWidgetItem(
+                iconRes = R.drawable.ic_widget_ambient_effect,
+                defaultTitleRes = R.string.data_title_ambient_effect_widget,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                // Single or double physical-button binding both toggle the overlay.
                 onDoubleClick = onClick,
                 elevation = elevation,
                 shape = shape,

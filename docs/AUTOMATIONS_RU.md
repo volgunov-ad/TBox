@@ -601,6 +601,13 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
 - **Заставка** (`screensaver_show` / `screensaver_hide`, класс `confirm`): fullscreen
   `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (ensure службы доступности
   при show; повторный show при уже открытой — no-op; hide снимает overlay);
+- **Анимация экрана** (`ambient_effect_start` / `ambient_effect_stop`, класс `confirm`):
+  fullscreen overlay `TYPE_APPLICATION_OVERLAY` с `FLAG_NOT_TOUCHABLE` как плитка `ambientEffectWidget` (без службы доступности; нужно «Поверх других окон»). Start задаёт
+  эффект, прозрачность/opacity, плотность объектов, скорость движения, средний размер
+  частиц и лимит кадров (те же поля, что «Поведение» плитки) в `stringValue` вида
+  `kind=snow;opacity=0.75;density=80;fps=15;speed=100;size=100`;
+  пустой `stringValue` берёт настройки с первой такой плитки или дефолты. Start заменяет
+  уже показанный эффект; stop снимает overlay;
 - HTTP-запрос либо открытие URL;
 - Toast с произвольным текстом;
 - сообщение на экране с текстом и кнопкой «Закрыть» (ждёт закрытия или автозакрытия через N секунд при N>0; на окне показывается обратный отсчёт; нужно разрешение «Поверх других окон» из «Настройки → Разрешения», само по себе не выдаётся);

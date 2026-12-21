@@ -3,6 +3,8 @@ package vad.dashing.tbox.externalapi
 object ExternalApiConstants {
     const val API_VERSION = 1
     /**
+     * 23 — ambient-effect builtins `ambient_effect_start` / `ambient_effect_stop`
+     * (touch-through fullscreen overlay).
      * 22 — screensaver builtins `screensaver_show` / `screensaver_hide` (a11y overlay).
      * 21 — ELM327 metric signal / OBD widget catalog bump.
      * 20 — DCL UI snapshot packages / overlay: `dcl_overlay_open` (on/off),
@@ -26,7 +28,7 @@ object ExternalApiConstants {
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 22
+    const val CATALOG_VERSION = 23
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024
