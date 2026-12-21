@@ -78,10 +78,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/daynight/java")
-        java.srcDir("../shared/mailru/java")
-    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -90,6 +86,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     implementation(project(":adbcore"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -50,10 +50,6 @@ android {
             useLegacyPackaging = true
         }
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/localaccess/java")
-        java.srcDir("../shared/daynight/java")
-    }
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -72,6 +68,7 @@ tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     implementation(project(":rootclient"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
