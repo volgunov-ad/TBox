@@ -27,6 +27,7 @@ class TboxApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContextHolder.init(this)
+        TouchCapturingOverlayFailClosed.install()
         // Before any Preferences DataStore open: undo silent main rollback using a fresher
         // `.bak` (esp. after TBM HU reboot flush). Must stay synchronous and ahead of
         // SettingsManager / appData flows below.

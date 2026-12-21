@@ -211,4 +211,59 @@ class ScreensaverWidgetTest {
         assertFalse(isScreensaverOverlayWindowTitle(null))
         assertFalse(isScreensaverOverlayWindowTitle(""))
     }
+
+    @Test
+    fun failClosed_closesWhenRemoveSucceeds() {
+        var attached = true
+        var untouchableCalls = 0
+        val result = failClosedTouchCapturingWindow(
+            isAttached = { attached },
+            removeImmediate = { attached = false },
+            makeUntouchable = {
+                untouchableCalls += 1
+                true
+            },
+        )
+        assertEquals(TouchCapturingFailClosedResult.Closed, result)
+        assertEquals(0, untouchableCalls)
+        assertFalse(attached)
+    }
+
+    @Test
+    fun failClosed_makesUntouchableWhenRemoveFails() {
+        val result = failClosedTouchCapturingWindow(
+            isAttached = { true },
+            removeImmediate = { throw IllegalStateException("oem remove failed") },
+            makeUntouchable = { true },
+        )
+        assertEquals(TouchCapturingFailClosedResult.MadeUntouchable, result)
+        assertFalse(screensaverHideMayDisposeAndClear(ScreensaverOverlayRemoveResult.StillAttached))
+    }
+
+    @Test
+    fun failClosed_stillBlockingIfUntouchableAlsoFails() {
+        val result = failClosedTouchCapturingWindow(
+            isAttached = { true },
+            removeImmediate = { },
+            makeUntouchable = { false },
+        )
+        assertEquals(TouchCapturingFailClosedResult.StillBlocking, result)
+    }
+
+    @Test
+    fun failClosedFlags_addNotTouchableWithoutDroppingLayoutFlags() {
+        val base = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val closed = touchCapturingOverlayFailClosedFlags(base)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN != 0)
+        assertTrue(closed and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS != 0)
+    }
+
+    @Test
+    fun ambientFlags_remainNotTouchable() {
+        val flags = ambientEffectOverlayWindowFlags()
+        assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+    }
 }

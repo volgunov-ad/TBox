@@ -1,14 +1,18 @@
 package vad.dashing.tbox
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -55,6 +59,10 @@ enum class ScreensaverShowResult {
  * Hide removes the window with [WindowManager.removeViewImmediate] and only then disposes
  * composition. If the view stays attached, the controller keeps [composeView] / [isShown]
  * so a later hide can retry instead of leaving an invisible touchable zombie.
+ *
+ * Compose/UI failure, uncaught exception, or host destroy uses [failClosedFromCrash]:
+ * prefer closing the window; if it stays attached, mark it not touchable and hide the
+ * view so a dead screensaver cannot keep eating taps.
  */
 object ScreensaverOverlayController {
     private const val TAG = "ScreensaverOverlay"
@@ -70,6 +78,8 @@ object ScreensaverOverlayController {
     @Volatile
     private var composeView: ComposeView? = null
     @Volatile
+    private var windowRoot: View? = null
+    @Volatile
     private var windowManager: WindowManager? = null
     @Volatile
     private var lifecycleOwner: MyLifecycleOwner? = null
@@ -81,8 +91,8 @@ object ScreensaverOverlayController {
 
     /** True only while the overlay view is still attached to a WindowManager. */
     private fun isActivelyShown(): Boolean {
-        val view = composeView
-        return shownState.value && view != null && view.isAttachedToWindow
+        val root = windowRoot ?: composeView
+        return shownState.value && root != null && root.isAttachedToWindow
     }
 
     suspend fun show(context: Context, snapshot: ScreensaverDisplaySnapshot): ScreensaverShowResult {
@@ -125,17 +135,31 @@ object ScreensaverOverlayController {
                     setViewTreeLifecycleOwner(owner)
                     setViewTreeSavedStateRegistryOwner(owner)
                     setViewTreeViewModelStoreOwner(owner)
-                    setContent {
-                        TboxAppTheme(theme = 2) {
-                            ScreensaverOverlayUI(
-                                snapshot = snapshot,
-                                bgImageFile = bgImageFile,
-                                onDismiss = { hide() },
-                            )
+                    try {
+                        setContent {
+                            TboxAppTheme(theme = 2) {
+                                ScreensaverOverlayUI(
+                                    snapshot = snapshot,
+                                    bgImageFile = bgImageFile,
+                                    onDismiss = { hide() },
+                                )
+                            }
                         }
+                    } catch (t: Throwable) {
+                        failClosedFromCrash("setContent: ${t.message}")
+                        throw t
                     }
                 }
-                applyImmersiveSticky(view)
+                val host = ScreensaverOverlayHost(appContext).apply {
+                    addView(
+                        view,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
+                applyImmersiveSticky(host)
                 val (widthPx, heightPx) = realDisplaySizePx(a11yWm)
                 val params = WindowManager.LayoutParams(
                     widthPx,
@@ -156,9 +180,10 @@ object ScreensaverOverlayController {
                             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     }
                 }
-                a11yWm.addView(view, params)
-                rememberHostedView(view)
+                a11yWm.addView(host, params)
+                rememberHostedView(host)
                 composeView = view
+                windowRoot = host
                 windowManager = a11yWm
                 lifecycleOwner = owner
                 activeSnapshot = snapshot
@@ -185,7 +210,7 @@ object ScreensaverOverlayController {
      * so this detach/re-add does not dispose the screensaver composition.
      */
     fun ensureOnTop() {
-        val view = composeView ?: return
+        val view = windowRoot ?: composeView ?: return
         val wm = windowManager ?: return
         if (!shownState.value || !view.isAttachedToWindow) return
         val params = view.layoutParams as? WindowManager.LayoutParams ?: return
@@ -224,7 +249,24 @@ object ScreensaverOverlayController {
      * [isShown]=`true` / a stale [composeView] that makes [show] a permanent no-op.
      */
     fun onHostDisconnected() {
-        runOnMain { hideInternal(restoreAmbient = true, hostGone = true) }
+        runOnMain {
+            hideInternal(restoreAmbient = true, hostGone = true)
+            failClosedIfStillAttached("host disconnected")
+        }
+    }
+
+    /**
+     * Crash / UI failure: close the touch-capturing window if possible. If it stays
+     * attached, make it not touchable instead of leaving a dead UI that eats taps.
+     * Does not forget a still-attached window, and does not dispose composition
+     * until the window is detached.
+     */
+    fun failClosedFromCrash(reason: String) {
+        runOnMain {
+            TboxRepository.addLog("ERROR", TAG, "fail-closed: $reason")
+            hideInternal(restoreAmbient = true, hostGone = false)
+            failClosedIfStillAttached(reason)
+        }
     }
 
     suspend fun hideAwait() {
@@ -247,9 +289,10 @@ object ScreensaverOverlayController {
      * @return `true` when no screensaver window remains attached and controller state is cleared.
      */
     private fun hideInternal(restoreAmbient: Boolean, hostGone: Boolean): Boolean {
-        val appContext = composeView?.context?.applicationContext
+        val appContext = (windowRoot ?: composeView)?.context?.applicationContext
         val wasShown = shownState.value
-        val view = composeView
+        val view = windowRoot ?: composeView
+        val compose = composeView
         val wm = windowManager ?: OverlayAccessibilityService.windowManager.value
 
         if (view != null) {
@@ -266,8 +309,9 @@ object ScreensaverOverlayController {
                 TboxRepository.addLog(
                     "WARN",
                     TAG,
-                    "host gone: clearing screensaver while view still reports attached",
+                    "host gone: screensaver window still reports attached",
                 )
+                failClosedIfStillAttached("host gone")
             }
         }
 
@@ -281,11 +325,12 @@ object ScreensaverOverlayController {
             // Owned window is gone, but a leftover still eats taps. Dispose the owned
             // composition if it was removed, keep shown=true so hide can retry leftovers.
             if (view != null && !view.isAttachedToWindow) {
-                runCatching { view.disposeComposition() }
+                runCatching { compose?.disposeComposition() }
                 forgetHostedView(view)
                 lifecycleOwner?.setCurrentState(Lifecycle.State.DESTROYED)
                 lifecycleOwner?.clear()
                 composeView = null
+                windowRoot = null
                 windowManager = null
                 lifecycleOwner = null
                 activeSnapshot = null
@@ -294,12 +339,19 @@ object ScreensaverOverlayController {
         }
 
         if (view != null) {
-            runCatching { view.disposeComposition() }
+            if (view.isAttachedToWindow && hostGone) {
+                failClosedIfStillAttached("host gone before dispose")
+            }
+            if (view.isAttachedToWindow) {
+                return false
+            }
+            runCatching { compose?.disposeComposition() }
             forgetHostedView(view)
         }
         lifecycleOwner?.setCurrentState(Lifecycle.State.DESTROYED)
         lifecycleOwner?.clear()
         composeView = null
+        windowRoot = null
         windowManager = null
         lifecycleOwner = null
         activeSnapshot = null
@@ -313,6 +365,53 @@ object ScreensaverOverlayController {
             }
         }
         return !hasAttachedScreensaverLeftover()
+    }
+
+    private fun failClosedIfStillAttached(reason: String) {
+        val wm = windowManager ?: OverlayAccessibilityService.windowManager.value
+        val view = windowRoot ?: composeView
+        if (view != null && view.isAttachedToWindow) {
+            val result = failClosedTouchCapturingWindow(
+                isAttached = { view.isAttachedToWindow },
+                removeImmediate = {
+                    val targetWm = wm
+                        ?: throw IllegalStateException("screensaver WindowManager is null")
+                    targetWm.removeViewImmediate(view)
+                },
+                makeUntouchable = { applyTouchCapturingFailClosedUntouchable(view, wm) },
+            )
+            TboxRepository.addLog("WARN", TAG, "fail-closed $reason: $result")
+            if (result == TouchCapturingFailClosedResult.Closed) {
+                hideInternal(restoreAmbient = true, hostGone = false)
+            }
+        }
+        pruneHostedViews()
+        hostedViews.mapNotNull { it.get() }.forEach { leftover ->
+            if (leftover !== windowRoot && leftover !== composeView && leftover.isAttachedToWindow) {
+                failClosedTouchCapturingWindow(
+                    isAttached = { leftover.isAttachedToWindow },
+                    removeImmediate = {
+                        val targetWm = wm
+                            ?: throw IllegalStateException("screensaver WindowManager is null")
+                        targetWm.removeViewImmediate(leftover)
+                    },
+                    makeUntouchable = { applyTouchCapturingFailClosedUntouchable(leftover, wm) },
+                )
+            }
+        }
+        collectProcessScreensaverWindows().forEach { leftover ->
+            if (leftover !== windowRoot && leftover !== composeView && leftover.isAttachedToWindow) {
+                failClosedTouchCapturingWindow(
+                    isAttached = { leftover.isAttachedToWindow },
+                    removeImmediate = {
+                        val targetWm = wm
+                            ?: throw IllegalStateException("screensaver WindowManager is null")
+                        targetWm.removeViewImmediate(leftover)
+                    },
+                    makeUntouchable = { applyTouchCapturingFailClosedUntouchable(leftover, wm) },
+                )
+            }
+        }
     }
 
     private fun removeOwnedScreensaverWindow(
@@ -362,6 +461,7 @@ object ScreensaverOverlayController {
         pruneHostedViews()
         hostedViews.mapNotNullTo(candidates) { it.get() }
         collectProcessScreensaverWindows().forEach { candidates.add(it) }
+        windowRoot?.let { candidates.remove(it) }
         composeView?.let { candidates.remove(it) }
         var stillAttached = false
         for (leftover in candidates) {
@@ -374,7 +474,7 @@ object ScreensaverOverlayController {
                 },
             )
             if (screensaverHideMayDisposeAndClear(outcome)) {
-                runCatching { (leftover as? ComposeView)?.disposeComposition() }
+                runCatching { disposeScreensaverComposition(leftover) }
                 forgetHostedView(leftover)
             } else if (leftover.isAttachedToWindow) {
                 stillAttached = true
@@ -385,11 +485,15 @@ object ScreensaverOverlayController {
 
     private fun hasAttachedScreensaverLeftover(): Boolean {
         pruneHostedViews()
-        if (hostedViews.any { it.get()?.isAttachedToWindow == true && it.get() !== composeView }) {
+        if (hostedViews.any { hosted ->
+                val view = hosted.get()
+                view?.isAttachedToWindow == true && view !== windowRoot && view !== composeView
+            }
+        ) {
             return true
         }
         return collectProcessScreensaverWindows().any { window ->
-            window !== composeView && window.isAttachedToWindow
+            window !== windowRoot && window !== composeView && window.isAttachedToWindow
         }
     }
 
@@ -560,4 +664,38 @@ internal fun windowManagerGlobalParamsList(raw: Any?): List<WindowManager.Layout
     is ArrayList<*> -> raw.filterIsInstance<WindowManager.LayoutParams>()
     is Array<*> -> raw.filterIsInstance<WindowManager.LayoutParams>()
     else -> emptyList()
+}
+
+internal fun disposeScreensaverComposition(view: View) {
+    when (view) {
+        is ComposeView -> view.disposeComposition()
+        is ViewGroup -> {
+            for (i in 0 until view.childCount) {
+                disposeScreensaverComposition(view.getChildAt(i))
+            }
+        }
+    }
+}
+
+/**
+ * Window root around the screensaver [ComposeView]. [ComposeView] is final, so
+ * touch/draw fail-closed lives on this host.
+ */
+private class ScreensaverOverlayHost(context: Context) : FrameLayout(context) {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        return try {
+            super.dispatchTouchEvent(ev)
+        } catch (t: Throwable) {
+            ScreensaverOverlayController.failClosedFromCrash("touch: ${t.message}")
+            false
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        try {
+            super.dispatchDraw(canvas)
+        } catch (t: Throwable) {
+            ScreensaverOverlayController.failClosedFromCrash("draw: ${t.message}")
+        }
+    }
 }

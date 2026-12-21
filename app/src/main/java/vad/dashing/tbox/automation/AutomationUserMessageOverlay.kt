@@ -48,6 +48,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.ui.AppAlertDialogButtonLabel
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.ui.theme.TboxAppTheme
+import vad.dashing.tbox.applyTouchCapturingFailClosedUntouchable
+import vad.dashing.tbox.failClosedTouchCapturingWindow
+import vad.dashing.tbox.removeScreensaverOverlayWindowImmediate
+import vad.dashing.tbox.screensaverHideMayDisposeAndClear
 import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxTitle
 
@@ -57,6 +61,13 @@ import vad.dashing.tbox.ui.theme.tboxTitle
  * or the job is cancelled.
  */
 internal object AutomationUserMessageOverlay {
+    @Volatile
+    private var activeView: ComposeView? = null
+    @Volatile
+    private var activeWindowManager: WindowManager? = null
+    @Volatile
+    private var activeOwner: MyLifecycleOwner? = null
+
     suspend fun showToast(context: Context, text: String) {
         withContext(Dispatchers.Main) {
             Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
@@ -118,6 +129,9 @@ internal object AutomationUserMessageOverlay {
                 windowManager = wm
                 composeView = view
                 lifecycleOwner = owner
+                activeView = view
+                activeWindowManager = wm
+                activeOwner = owner
             }
             if (autoCloseMillis > 0L) {
                 withTimeoutOrNull(autoCloseMillis) { dismissed.await() }
@@ -128,17 +142,47 @@ internal object AutomationUserMessageOverlay {
             return true
         } finally {
             withContext(NonCancellable + Dispatchers.Main) {
-                val view = composeView
-                if (view != null) {
-                    runCatching {
-                        if (view.isAttachedToWindow) windowManager?.removeView(view)
-                    }
-                    runCatching { view.disposeComposition() }
-                }
-                lifecycleOwner?.setCurrentState(Lifecycle.State.DESTROYED)
-                lifecycleOwner?.clear()
+                hideActive(failClosedIfStuck = false)
             }
         }
+    }
+
+    fun failClosedFromCrash(reason: String) {
+        hideActive(failClosedIfStuck = true)
+    }
+
+    private fun hideActive(failClosedIfStuck: Boolean) {
+        val view = activeView ?: return
+        val wm = activeWindowManager
+        val outcome = removeScreensaverOverlayWindowImmediate(
+            isAttached = { view.isAttachedToWindow },
+            removeImmediate = {
+                val targetWm = wm ?: throw IllegalStateException("automation overlay WM is null")
+                targetWm.removeViewImmediate(view)
+            },
+        )
+        if (!screensaverHideMayDisposeAndClear(outcome)) {
+            if (failClosedIfStuck) {
+                failClosedTouchCapturingWindow(
+                    isAttached = { view.isAttachedToWindow },
+                    removeImmediate = {
+                        val targetWm = wm
+                            ?: throw IllegalStateException("automation overlay WM is null")
+                        targetWm.removeViewImmediate(view)
+                    },
+                    makeUntouchable = { applyTouchCapturingFailClosedUntouchable(view, wm) },
+                )
+            }
+            if (view.isAttachedToWindow) {
+                return
+            }
+        }
+        runCatching { view.disposeComposition() }
+        activeOwner?.setCurrentState(Lifecycle.State.DESTROYED)
+        activeOwner?.clear()
+        activeView = null
+        activeWindowManager = null
+        activeOwner = null
     }
 }
 

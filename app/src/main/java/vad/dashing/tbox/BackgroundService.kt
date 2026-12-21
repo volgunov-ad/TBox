@@ -8014,6 +8014,7 @@ class BackgroundService : Service() {
 
         ScreensaverOverlayController.onHostDisconnected()
         AmbientEffectOverlayController.onHostDisconnected()
+        TouchCapturingOverlayFailClosed.failClosedRegistered("BackgroundService destroyed")
         if (overlayControllerLazy.isInitialized()) {
             overlayController.onDestroy()
         }
