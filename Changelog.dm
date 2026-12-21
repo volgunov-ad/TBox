@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.54
+1. Заставка: при показе процесс больше не падает с `ViewTreeLifecycleOwner not found`. После обёртки окна корнем стал `ScreensaverOverlayHost`; те же lifecycle / saved-state / ViewModel owner, что уже стояли на `ComposeView`, теперь вешаются и на host до `addView`. Снятие окна и fail-closed без изменений.
+
 1.2.53
 1. Виджет музыки на A9: helper перед настройкой и поиском задаёт FM-конфиг тюнера, как штатный плеер. Без этого на машине поиск обрывался с `onTuneFailed`, частота оставалась 0. Play открывает аудиопатч тюнера: `RadioTuner.setMute` на этой прошивке не реализован.
 
