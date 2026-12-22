@@ -8,7 +8,7 @@ package vad.dashing.tbox
  * named in [lastResult], because a failed probe can persist the other mode
  * before that attempt actually connects.
  */
-internal object CanAutoBindPolicy {
+object CanAutoBindPolicy {
     const val USER_RESULT_PREFIX = "user:"
     const val PINNED_OK_PREFIX = "pinned_ok:"
     const val PINNED_UNAVAILABLE_PREFIX = "pinned_unavailable:"

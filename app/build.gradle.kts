@@ -168,6 +168,7 @@ dependencies {
     compileOnly(files(radioStubsJar.map { it.archiveFile }).builtBy(radioStubsJar))
     implementation(project(":monitor-api"))
     implementation(project(":monitor-shared"))
+    implementation(project(":monitor-can"))
     implementation(project(":adbcore"))
     implementation(project(":rootclient"))
     implementation(libs.androidx.core.ktx)

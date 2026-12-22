@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import vad.dashing.tbox.HeadUnitCanMode
-import vad.dashing.tbox.TripTelemetryRepository
 import vad.dashing.tbox.normalizeAccCruiseTargetKmh
 
 /**
@@ -98,7 +97,7 @@ object CcsRememberedSetpoint {
             }
         }
         scope.launch {
-            TripTelemetryRepository.carSpeed.collectLatest { speed ->
+            CanRuntime.carSpeed.collectLatest { speed ->
                 onSpeedWhileActive(speed)
             }
         }
@@ -142,7 +141,7 @@ object CcsRememberedSetpoint {
 
     /** Capture rounded vehicle speed as remembered setpoint. */
     fun captureFromVehicleSpeed(reason: String): Boolean {
-        val speed = TripTelemetryRepository.carSpeed.value
+        val speed = CanRuntime.carSpeed.value
         val rounded = roundSpeedKmh(speed) ?: return false
         remember(rounded, reason)
         return true
@@ -328,7 +327,7 @@ object CcsRememberedSetpoint {
             return
         }
         when (
-            val decision = decideStalkEnterActive(_kmh.value, TripTelemetryRepository.carSpeed.value)
+            val decision = decideStalkEnterActive(_kmh.value, CanRuntime.carSpeed.value)
         ) {
             StalkEnterActiveDecision.Keep ->
                 debug("stalk_enter_active keep remembered=${_kmh.value}")

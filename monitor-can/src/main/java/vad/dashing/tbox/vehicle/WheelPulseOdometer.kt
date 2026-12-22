@@ -297,7 +297,7 @@ object WheelPulseOdometer {
     @Deprecated("Use flushDrDistanceM", ReplaceWith("flushDrDistanceM()"))
     fun flushDistanceM(): Float = flushDrDistanceM()
 
-    internal fun forwardDelta(prev: Int, next: Int, bits: Int = COUNTER_BITS): Int {
+    fun forwardDelta(prev: Int, next: Int, bits: Int = COUNTER_BITS): Int {
         val mod = 1 shl bits
         val mask = mod - 1
         val p = prev and mask
@@ -308,7 +308,7 @@ object WheelPulseOdometer {
         return d
     }
 
-    internal fun asymmetryRatio(dL: Int, dR: Int): Float {
+    fun asymmetryRatio(dL: Int, dR: Int): Float {
         val mean = (dL + dR) * 0.5f
         if (mean <= 0f) return 0f
         return abs(dL - dR) / mean
@@ -469,12 +469,12 @@ object WheelPulseOdometer {
         calibWindowAsymSamples = 0
     }
 
-    internal fun exportCalibration(): Pair<Float, Float> = synchronized(lock) {
+    fun exportCalibration(): Pair<Float, Float> = synchronized(lock) {
         kMetersPerPulse to calibrationConfidence
     }
 
     /** Test-only: full singleton wipe, including odo anchor. */
-    internal fun resetAllForTest() {
+    fun resetAllForTest() {
         synchronized(lock) {
             lastCounters = null
             kMetersPerPulse = 0f

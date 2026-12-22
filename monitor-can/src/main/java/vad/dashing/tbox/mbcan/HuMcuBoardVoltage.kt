@@ -6,14 +6,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import vad.dashing.tbox.HeadUnitCanMode
-import vad.dashing.tbox.TboxRepository
 
 /**
  * Board voltage from the Android 10 MCU dev-status stream (`functionId` 3, frame `0x8305`).
  * VHAL does not publish this value. Widgets and automations hold a subscription while they
  * read it; the JNI callback is registered only on Android 10.
  */
-internal object HuMcuBoardVoltage {
+object HuMcuBoardVoltage {
     /** `McuCommManager.functionID.PROTOCOL_CMD_DEV_STATUS`. */
     private const val DEV_STATUS: Byte = 3
 
@@ -25,7 +24,7 @@ internal object HuMcuBoardVoltage {
     private val callback = DevStatusMcuCallback { msgbuf, length ->
         BoardVoltageCodec.decode(msgbuf, length)?.let { volts ->
             if (_state.value == null) {
-                TboxRepository.addLog("INFO", "MCU", "Board voltage $volts V")
+                CanRuntime.logSink("INFO", "MCU", "Board voltage $volts V")
             }
             _state.value = volts
         }
@@ -54,7 +53,7 @@ internal object HuMcuBoardVoltage {
         if (!McuCommManager.ensureLibraryLoaded()) {
             if (!failureLogged) {
                 failureLogged = true
-                TboxRepository.addLog("WARN", "MCU", "Board voltage: mcucommproxy_jni not loaded")
+                CanRuntime.logSink("WARN", "MCU", "Board voltage: mcucommproxy_jni not loaded")
             }
             return false
         }
@@ -63,7 +62,7 @@ internal object HuMcuBoardVoltage {
             val accepted = connected && McuCommManager.registMcuCommCallback(callback, DEV_STATUS)
             if (!accepted && !failureLogged) {
                 failureLogged = true
-                TboxRepository.addLog(
+                CanRuntime.logSink(
                     "WARN",
                     "MCU",
                     if (connected) {
@@ -78,7 +77,7 @@ internal object HuMcuBoardVoltage {
         } catch (error: Throwable) {
             if (!failureLogged) {
                 failureLogged = true
-                TboxRepository.addLog(
+                CanRuntime.logSink(
                     "WARN",
                     "MCU",
                     "Board voltage: ${error.message ?: error.javaClass.simpleName}",

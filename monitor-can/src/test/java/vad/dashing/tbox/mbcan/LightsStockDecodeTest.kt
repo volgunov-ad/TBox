@@ -3,7 +3,6 @@ package vad.dashing.tbox.mbcan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import vad.dashing.tbox.HeadlightMode
 
 class LightsStockDecodeTest {
 
@@ -15,16 +14,6 @@ class LightsStockDecodeTest {
         assertEquals(4, MbCanSignalStateEngine.decodeLightControlRaw(4))
         assertNull(MbCanSignalStateEngine.decodeLightControlRaw(0))
         assertNull(MbCanSignalStateEngine.decodeLightControlRaw(5))
-    }
-
-    @Test
-    fun headlightMode_cyclesAutoParkLowOff() {
-        assertEquals(HeadlightMode.Auto, HeadlightMode.nextInCycle(null))
-        assertEquals(HeadlightMode.Park, HeadlightMode.nextInCycle(1))
-        assertEquals(HeadlightMode.Low, HeadlightMode.nextInCycle(2))
-        assertEquals(HeadlightMode.Off, HeadlightMode.nextInCycle(3))
-        assertEquals(HeadlightMode.Auto, HeadlightMode.nextInCycle(4))
-        assertEquals(HeadlightMode.Auto, HeadlightMode.nextInCycle(99))
     }
 
     @Test

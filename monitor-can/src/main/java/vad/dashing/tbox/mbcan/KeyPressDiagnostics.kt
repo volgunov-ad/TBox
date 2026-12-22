@@ -5,9 +5,9 @@ import java.lang.reflect.Array as ReflectArray
 import java.util.Locale
 import kotlin.math.absoluteValue
 
-internal const val KEY_PRESS_DIAGNOSTIC_LOG_LIMIT = 300
+const val KEY_PRESS_DIAGNOSTIC_LOG_LIMIT = 300
 
-internal data class KeyPressDiagnosticLog(
+data class KeyPressDiagnosticLog(
     val lines: List<String> = emptyList(),
 ) {
     fun append(line: String): KeyPressDiagnosticLog {
@@ -19,7 +19,7 @@ internal data class KeyPressDiagnosticLog(
     fun asText(): String = lines.joinToString("\n")
 }
 
-internal object KeyPressDiagnosticFormat {
+object KeyPressDiagnosticFormat {
     /** Verified on Jetour Dashing (A9 mbCAN). Upper-left wheel button confirmed as keyCode 216. */
     fun mbCanKeyName(keyCode: Int): String = when (keyCode) {
         29 -> "WHEEL_LEFT_JOY_UP"
@@ -159,7 +159,7 @@ internal object KeyPressDiagnosticFormat {
     }
 }
 
-internal fun formatDiagnosticClock(timestampMillis: Long): String {
+fun formatDiagnosticClock(timestampMillis: Long): String {
     val totalSeconds = timestampMillis / 1_000L
     val millis = (timestampMillis % 1_000L).absoluteValue
     val seconds = totalSeconds % 60L

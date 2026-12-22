@@ -1,6 +1,5 @@
 package vad.dashing.tbox.mbcan
 
-import vad.dashing.tbox.esp.HuCanMarkLog
 
 /** Bus for raw expert Get/Set (A9 JNI channels / A10 mapped VHAL ids). */
 enum class ExpertRawCanBus {
@@ -66,8 +65,8 @@ object ExpertRawCanCatalog {
         // Direct VHAL rows are a fixed list of inlined const ids (see directVhalParams).
         // OEM extras first so a production id with the same number wins.
         val vehicle = (
-            HuCanMarkLog.uniqueConstNameMap(MbCanOemVehiclePropertyId::class.java) +
-                HuCanMarkLog.uniqueConstNameMap(MbCanKnownVehiclePropertyId::class.java)
+            CanPropertyNames.uniqueConstNameMap(MbCanOemVehiclePropertyId::class.java) +
+                CanPropertyNames.uniqueConstNameMap(MbCanKnownVehiclePropertyId::class.java)
             ).entries
             .map { (id, name) ->
                 ExpertRawCanParam(
@@ -79,8 +78,8 @@ object ExpertRawCanCatalog {
                 )
             }
         val audio = (
-            HuCanMarkLog.uniqueConstNameMap(MbCanOemAudioPropertyId::class.java) +
-                HuCanMarkLog.uniqueConstNameMap(MbCanKnownAudioPropertyId::class.java)
+            CanPropertyNames.uniqueConstNameMap(MbCanOemAudioPropertyId::class.java) +
+                CanPropertyNames.uniqueConstNameMap(MbCanKnownAudioPropertyId::class.java)
             ).entries
             .map { (id, name) ->
                 ExpertRawCanParam(
@@ -373,7 +372,7 @@ object ExpertRawCanCatalog {
             "GET $prop mode=$modeLabel effective=${result.effectivePropertyId} " +
                 "raw=${result.rawValue} → ${if (result.success) "ok" else "fail"} ${result.message}"
         MbCanDiagnostics.log("DEBUG", LOG_TAG, detail)
-        HuCanMarkLog.markUi("expertGet $detail")
+        CanRuntime.marks.markUi("expertGet $detail")
     }
 
     fun logSetAttempt(
@@ -387,7 +386,7 @@ object ExpertRawCanCatalog {
             "SET $prop=$value mode=$modeLabel effective=${result.effectivePropertyId} " +
                 "→ ${if (result.success) "ok" else "fail"} ${result.message}"
         MbCanDiagnostics.log("DEBUG", LOG_TAG, detail)
-        HuCanMarkLog.markUi("expertSet $detail")
+        CanRuntime.marks.markUi("expertSet $detail")
     }
 
     /** INFO so a deliberate snapshot lands in the journal even without CAN diagnostics. */
@@ -408,8 +407,8 @@ object ExpertRawCanCatalog {
 
     private fun propLabel(param: ExpertRawCanParam): String =
         when (param.bus) {
-            ExpertRawCanBus.Vehicle -> HuCanMarkLog.vehicleProp(param.mbCanId)
-            ExpertRawCanBus.Audio -> HuCanMarkLog.audioProp(param.mbCanId)
+            ExpertRawCanBus.Vehicle -> CanRuntime.marks.vehicleProp(param.mbCanId)
+            ExpertRawCanBus.Audio -> CanRuntime.marks.audioProp(param.mbCanId)
             ExpertRawCanBus.VhalDirect -> "${param.name}(${param.mbCanId})"
             ExpertRawCanBus.MbCanObject -> "object:${param.name}(${param.mbCanId})"
         }
