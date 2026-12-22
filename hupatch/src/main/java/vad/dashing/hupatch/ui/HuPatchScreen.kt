@@ -52,6 +52,7 @@ fun HuPatchScreen(
             OutlinedButton(onClick = onRestore, enabled = state.canRestore && !state.busy, modifier = Modifier.fillMaxWidth()) {
                 Text("Вернуть штатные лаунчер и бар")
             }
+            Text(state.restoreHint)
             FlagButton("Обогрев руля", state.wheel, HuPatchCodec.WHEEL_SETTING, state.busy, onFlag)
             FlagButton("Обогрев лобового", state.front, HuPatchCodec.FRONT_SETTING, state.busy, onFlag)
             FlagButton("Обогрев заднего", state.rear, HuPatchCodec.REAR_SETTING, state.busy, onFlag)
