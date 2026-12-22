@@ -2,9 +2,19 @@
 
 ## Cursor Cloud specific instructions
 
-This is an Android application (**TBox Monitor** for Jetour Dashing, v1.1.9). There is no server backend, web frontend, or external database — it is a single-module Gradle project (`:app`) producing an APK. Vehicle data comes from the TBox module (UDP via **tbox-proxy**) and from the head unit CAN stack (**mbCAN** on Android 9 or **VHAL** on Android 10).
+This is an Android application (**TBox Monitor** for Jetour Dashing, v1.1.9). There is no server backend, web frontend, or external database — a multi-module Gradle project; Monitor itself is `:app` (see [Gradle modules of Monitor](#gradle-modules-of-monitor) below). Vehicle data comes from the TBox module (UDP via **tbox-proxy**) and from the head unit CAN stack (**mbCAN** on Android 9 or **VHAL** on Android 10).
 
 > **Naming:** «Android 10» in this project means the Adayo/VHAL HU product line. Stock factory UI may show `Build.VERSION.RELEASE` as 10 while the platform API level remains 28 — see [docs/CAN_BACKENDS_RU.md](docs/CAN_BACKENDS_RU.md).
+
+### Gradle modules of Monitor
+
+| Module | What it holds | Used by |
+|--------|---------------|---------|
+| `:app` | Monitor itself: service, repositories, Compose UI | — |
+| `:monitor-api` | Types without UI that `:app` and shared code both need: `HeadUnitCanMode`, `Wheels`, theme color defaults, font and text size presets, widget keys (`*WidgetKeys.kt`). Sources in `monitor-api/src/main/java` | `:app`, `:monitor-shared` (re-exports it) |
+| `:monitor-shared` | Compiles the whole `shared/` tree except `shared/rootsvc/` once: `shared/src`, `shared/localaccess`, `shared/daynight`, `shared/mailru`. Has no sources of its own | `:app`, `:phone`, `:store`, `:voice`, `:mqtt`, `:camd` |
+
+Sources stay under `shared/…`. A consumer adds `implementation(project(":monitor-shared"))`; do not add `shared/` folders through `java.srcDir`, the same classes would be compiled twice. `:monitor-api` must not depend on `:app`, its `R` or its `BuildConfig` (that is why `RuEn` and `LeftMenuLayout` stay in `:app`). Both libraries use `minSdk` 26 because of `:phone`.
 
 ### Key subsystems
 

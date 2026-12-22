@@ -16,7 +16,7 @@ import org.json.JSONObject
 /**
  * Public Mail.ru Cloud weblink downloads (no account).
  * Shared by `:store` (`StoreCloudFacade`) and `:app` Monitor OTA (`UpdateCloudFacade`)
- * via `shared/mailru` source set (same pattern as `shared/daynight`).
+ * via the `:monitor-shared` module (sources in `shared/mailru`).
  *
  * Listing: `GET /api/v2/folder?weblink=…`
  * Download: `{dispatcher.weblink_get[0].url}/{weblink}{path}` (+ optional `?key=` token).

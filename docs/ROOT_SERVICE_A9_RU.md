@@ -44,7 +44,7 @@ APK: `rootsvc/build/outputs/apk/…/rootsvc-<version>-<debug|release>.apk`. Dex 
 | `Allowlist` | пакеты и возможности (только имя пакета, без подписи) |
 | `WireCodec` | JSON-строки v1 |
 
-Gradle-модули: `implementation(project(":rootclient"))` или `java.srcDir("../shared/rootsvc/java")` как у `shared/localaccess`.
+Gradle-модули: `implementation(project(":rootclient"))` или `java.srcDir("../shared/rootsvc/java")` (эта папка не входит в `:monitor-shared`).
 
 ```java
 RootSvcResult r = RootSvcClient.call("svc.ctl",
