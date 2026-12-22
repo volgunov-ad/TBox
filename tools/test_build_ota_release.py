@@ -19,9 +19,13 @@ class GradleJvmArgsTest(unittest.TestCase):
         self.assertNotIn("-Xmx4096m", ota.DEFAULT_GRADLE_JVM_ARGS)
         self.assertNotIn("-Xmx6144m", ota.DEFAULT_GRADLE_JVM_ARGS)
 
-    def test_kotlin_daemon_heap_matches_ota_gradle_heap(self) -> None:
-        self.assertIn("-Xmx8192m", ota.DEFAULT_KOTLIN_DAEMON_JVM_ARGS)
-        self.assertNotIn("-Xmx4096m", ota.DEFAULT_KOTLIN_DAEMON_JVM_ARGS)
+    def test_kotlin_daemon_heap_matches_gradle_properties(self) -> None:
+        properties = (Path(__file__).resolve().parents[1] / "gradle.properties").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            f"kotlin.daemon.jvmargs={ota.DEFAULT_KOTLIN_DAEMON_JVM_ARGS}", properties
+        )
 
     def test_jvm_args_stay_one_gradle_argument(self) -> None:
         with mock.patch("build_ota_release.subprocess.run") as run, mock.patch(
