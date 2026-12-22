@@ -5,91 +5,35 @@ on:
     branches: [arena/a7b4975a-tbox]
     paths: [.github/workflows/tmp-mem-bench.yml]
 jobs:
-  bench:
+  heap:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: profile-8g,        heap: 8192m, gc: "", profile: "1" }
-          - { name: noopt-8g,          heap: 8192m, gc: "", flags: "-Xno-optimize" }
-          - { name: noopt-7g,          heap: 7168m, gc: "", flags: "-Xno-optimize" }
-          - { name: noopt-6g,          heap: 6144m, gc: "", flags: "-Xno-optimize" }
-          - { name: noincr-7g,         heap: 7168m, gc: "", extra: "-Pkotlin.incremental=false" }
-          - { name: noincr-noopt-6g,   heap: 6144m, gc: "", extra: "-Pkotlin.incremental=false", flags: "-Xno-optimize" }
-          - { name: parallel-7g,       heap: 7168m, gc: "-XX:+UseParallelGC" }
-    name: ${{ matrix.name }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Apply variant
-        run: |
-          if [ -n "${{ matrix.flags }}" ]; then
-            printf '\ntasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach { compilerOptions.freeCompilerArgs.add("%s") }\n' "${{ matrix.flags }}" >> app/build.gradle.kts
-          fi
-      - name: Libraries first (not measured)
+      - name: Libraries first
         run: ./gradlew --no-daemon :monitor-shared:compileReleaseKotlin :adbcore:compileReleaseKotlin
-      - name: Compile app
+      - name: Compile and dump at peak
         run: |
-          (while true; do ps -eo rss,args | awk '/[K]otlinCompileDaemon/{k+=$1} END{print k+0}'; sleep 2; done) > /tmp/rss.txt &
-          SAMPLER=$!
-          if [ -n "${{ matrix.profile }}" ]; then
-            (best=0; while true; do sleep 25; pid=$(pgrep -f '[K]otlinCompileDaemon' | head -1); [ -n "$pid" ] || continue
-              jcmd $pid GC.class_histogram > /tmp/h.txt 2>/dev/null || continue
-              total=$(awk '/^Total/{print $3}' /tmp/h.txt); total=${total:-0}
-              if [ $total -gt $best ]; then best=$total; cp /tmp/h.txt /tmp/best.txt; fi
-              done) &
-            HIST=$!
-          fi
-          start=$(date +%s); status=ok
-          timeout 1500 ./gradlew --info --no-build-cache --no-configuration-cache -Pkotlin.daemon.jvmargs="-Xmx${{ matrix.heap }} ${{ matrix.gc }} -Xlog:gc:file=/tmp/gc.log" ${{ matrix.extra }} :app:compileRuReleaseKotlin > /tmp/build.log 2>&1 || status=FAIL
-          kill $SAMPLER; [ -n "$HIST" ] && kill $HIST
-          secs=$(( $(date +%s) - start ))
-          peak=$(awk '$1>k{k=$1} END{printf "%.2f", k/1048576}' /tmp/rss.txt)
-          heap=$(grep -oE '[0-9]+M->[0-9]+M' /tmp/gc.log 2>/dev/null | awk -F'->' '{a=$2+0; if(a>m)m=a} END{print m+0}')
-          echo "::notice title=RESULT::${{ matrix.name }} $status time=${secs}s kotlinRSS=$peak maxHeapAfterGC=${heap}M"
-          if [ "$status" = FAIL ]; then
-            echo "::warning title=WHY::$( (grep -m2 -E 'OutOfMemory|GC overhead' /tmp/build.log; grep -A3 -m1 'What went wrong' /tmp/build.log) | cut -c1-200 | tr '\n' ' ')"
-          fi
-          if [ -n "${{ matrix.profile }}" ]; then
-            echo "::notice title=HIST::$( (grep '^Total' /tmp/best.txt; sed -n 3,32p /tmp/best.txt | awk '{printf "%.0fMB n=%s %s\n", $3/1048576, $2, $4}') | sed ':a;N;$!ba;s/\n/%0A/g')"
-            python3 - <<'PY'
-          import os,struct,glob
-          def parse(p):
-              d=open(p,'rb').read(); n=struct.unpack_from('>H',d,8)[0]; cp={}; i=1; o=10
-              while i<n:
-                  t=d[o]; o+=1
-                  if t==1: l=struct.unpack_from('>H',d,o)[0]; cp[i]=d[o+2:o+2+l]; o+=2+l
-                  elif t in(3,4,9,10,11,12,17,18): o+=4
-                  elif t in(5,6): o+=8; i+=1
-                  elif t==15: o+=3
-                  else: o+=2
-                  i+=1
-              o+=6; k=struct.unpack_from('>H',d,o)[0]; o+=2+2*k
-              out=[]
-              for section in (0,1):
-                  c=struct.unpack_from('>H',d,o)[0]; o+=2
-                  for _ in range(c):
-                      name=cp[struct.unpack_from('>H',d,o+2)[0]]; ac=struct.unpack_from('>H',d,o+6)[0]; o+=8
-                      for _ in range(ac):
-                          an=cp[struct.unpack_from('>H',d,o)[0]]; l=struct.unpack_from('>I',d,o+2)[0]
-                          if section and an==b'Code':
-                              ml=struct.unpack_from('>H',d,o+8)[0]; cl=struct.unpack_from('>I',d,o+10)[0]
-                              out.append((cl,ml,name.decode()))
-                          o+=6+l
-              return out
-          rows=[]; files=glob.glob('app/build/**/*.class',recursive=True); pkg={}
-          for f in files:
-              if 'kotlin-classes' not in f: continue
-              for cl,ml,m in parse(f):
-                  c=f.split('vad/dashing/')[-1][:-6]
-                  rows.append((cl,ml,c+'.'+m)); 
-          rows.sort(reverse=True)
-          msg='%0A'.join(f'{cl} bytes locals={ml} {m}' for cl,ml,m in rows[:30])
-          tot=sum(r[0] for r in rows)
-          print(f'::notice title=METHODS::methods={len(rows)} total={tot} top30={sum(r[0] for r in rows[:30])}%0A{msg}')
-          PY
-          fi
+          sudo mkdir -p /mnt/dump && sudo chown $USER /mnt/dump; df -h /mnt .
+          ./gradlew --no-build-cache --no-configuration-cache -Pkotlin.daemon.jvmargs="-Xmx8192m -Xlog:gc:file=/tmp/gc.log" :app:compileRuReleaseKotlin > /tmp/build.log 2>&1 &
+          BUILD=$!
+          while kill -0 $BUILD 2>/dev/null; do
+            sleep 5
+            after=$(grep -oE '\->[0-9]+M' /tmp/gc.log 2>/dev/null | tail -1 | tr -dc 0-9)
+            if [ "${after:-0}" -gt 5600 ]; then
+              pid=$(pgrep -f '[K]otlinCompileDaemon' | head -1)
+              jstack $pid > /tmp/stack.txt
+              jmap -dump:live,format=b,file=/mnt/dump/heap.hprof $pid
+              break
+            fi
+          done
+          pkill -f '[K]otlinCompileDaemon'; kill $BUILD; ./gradlew --stop || true
+          ls -l /mnt/dump
+          echo "::notice title=STACK::$(grep -E '^\s+at org\.jetbrains|^\s+at androidx' /tmp/stack.txt | grep -v 'IrElementTransformer\|IrElementVisitor\|\.transform\b\|acceptChildren\|\.accept(' | head -45 | sed 's/^\s*at //; s/(.*//' | sed ':a;N;$!ba;s/\n/%0A/g')"
+      - name: Analyze
+        run: |
+          javac -d /tmp/ref .github/tmp-bench/HeapRef.java
+          java -Xmx8g -cp /tmp/ref HeapRef /mnt/dump/heap.hprof
