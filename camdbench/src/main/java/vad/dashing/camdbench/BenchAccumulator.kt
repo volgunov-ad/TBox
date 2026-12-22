@@ -2,12 +2,13 @@ package vad.dashing.camdbench
 
 /**
  * Turns the sampler's text records (see camdbench_sampler.cpp) into per-process and
- * per-thread CPU usage. Fed line by line, so the service can tail the raw file live and
- * the final report reuses the same state.
+ * per-thread CPU usage and the memory of our processes. Fed line by line, so the service
+ * can tail the raw file live and the final report reuses the same state.
  *
  * Process ticks are cumulative; a process seen in the first sample is its own baseline,
  * one that appears later (or a reused pid whose ticks went down) counts from zero.
  * The sampler prints a process only when its ticks changed, so a missing line means "idle".
+ * Memory is printed for every running process of ours, so there a missing line means "gone".
  */
 class BenchAccumulator {
 
@@ -16,6 +17,18 @@ class BenchAccumulator {
     class Zone(val name: String, val avgC: Double, val maxC: Double)
 
     class Core(val cpu: Int, val avgPct: Double, val maxPct: Double)
+
+    /** GPU busy and clock from kgsl; null when the kernel tells nothing. */
+    class Gpu(
+        val avgPct: Double,
+        val maxPct: Double,
+        /** Null when the kernel does not tell the clock. */
+        val avgMhz: Double?,
+        val minMhz: Double?,
+        val maxMhz: Double?,
+        /** What the driver allows at most; null when not told. */
+        val ceilingMhz: Double?,
+    )
 
     /**
      * Where one of our processes ran: allowed cores (last seen), share of its CPU time per
@@ -28,6 +41,54 @@ class BenchAccumulator {
         val cores: List<Pair<Int, Double>>,
     )
 
+    /** What the memory of a process consists of; the sampler sorts it, see `memory_kind()` there. */
+    enum class MemoryKind(val key: String, val label: String) {
+        JAVA("java", "Java"),
+        NATIVE("native", "native"),
+        GPU("gpu", "графика"),
+        CODE("code", "код"),
+        OTHER("other", "прочее"),
+        SWAP("swap", "подкачка"),
+    }
+
+    /**
+     * Memory of one of our processes, MB. Start and end are null when it was not running then;
+     * the kinds are read only at the start and at the end.
+     */
+    class Memory(
+        val name: String,
+        val avgMb: Double,
+        val maxMb: Double,
+        val startMb: Double?,
+        val endMb: Double?,
+        val startKinds: Map<MemoryKind, Double>,
+        val endKinds: Map<MemoryKind, Double>,
+        /** The kernel gave no PSS, so this is RSS: pages shared with others count in full. */
+        val isRss: Boolean,
+    ) {
+        val growthMb: Double?
+            get() = if (startMb != null && endMb != null) endMb - startMb else null
+    }
+
+    /** Our processes, largest first; [total] sums each reading and leaves out this test app. */
+    class OurMemory(
+        val processes: List<Memory>,
+        val total: Memory,
+        val readings: Int,
+        /** False when the driver does not tell GPU memory and the numbers lack it. */
+        val hasGpu: Boolean,
+    )
+
+    /** `/proc/meminfo` over the run, MB. */
+    class SystemMemory(
+        val totalMb: Double,
+        val availableAvgMb: Double,
+        val availableStartMb: Double,
+        val availableEndMb: Double,
+        val swapTotalMb: Double,
+        val swapMaxMb: Double,
+    )
+
     class Snapshot(
         val samples: Int,
         val durationSec: Double,
@@ -37,20 +98,36 @@ class BenchAccumulator {
         val processes: List<Usage>,
         val threads: List<Usage>,
         val freqMhz: List<Double>,
+        val freqMinMhz: List<Double>,
+        val freqMaxMhz: List<Double>,
         val zones: List<Zone>,
+        val gpu: Gpu?,
         val memAvailableMinMb: Long,
         val ended: Boolean,
         val cpuCores: List<Core> = emptyList(),
         val placements: List<Placement> = emptyList(),
         /** Thread key (`process/thread`) → share of its CPU time per core, largest first. */
         val threadCores: Map<String, List<Pair<Int, Double>>> = emptyMap(),
+        val ourMemory: OurMemory? = null,
+        val systemMemory: SystemMemory? = null,
     ) {
         fun process(name: String): Usage? = processes.firstOrNull { it.name == name }
 
         fun placement(name: String): Placement? = placements.firstOrNull { it.name == name }
     }
 
-    class Live(val elapsedSec: Double, val cpuBusyPct: Double, val camdPct: Double, val grabPct: Double)
+    class Live(
+        val elapsedSec: Double,
+        val cpuBusyPct: Double,
+        val camdPct: Double,
+        val grabPct: Double,
+        val ourMemoryMb: Double,
+    )
+
+    private class ProcessMemory(val name: String, val kb: Long, val swapKb: Long, val isRss: Boolean) {
+        /** Stays empty in the readings between the first and the last one. */
+        var kinds: Map<MemoryKind, Long> = emptyMap()
+    }
 
     private var clkTck = 100L
     private var cores = 1
@@ -97,10 +174,33 @@ class BenchAccumulator {
 
     private val freqSum = HashMap<Int, Long>()
     private val freqCount = HashMap<Int, Int>()
+    private val freqMin = HashMap<Int, Long>()
+    private val freqMax = HashMap<Int, Long>()
+    private var gpuPctSum = 0L
+    private var gpuPctCount = 0
+    private var gpuPctMax = 0
+    private var gpuKhzSum = 0L
+    private var gpuKhzCount = 0
+    private var gpuKhzMin = Long.MAX_VALUE
+    private var gpuKhzMax = 0L
+    private var gpuCeilingKhz: Long? = null
     private val zoneSum = HashMap<Int, Long>()
     private val zoneCount = HashMap<Int, Int>()
     private val zoneMax = HashMap<Int, Long>()
     private var memMinKb = Long.MAX_VALUE
+    private var memTotalKb = 0L
+    private var memFirstKb = 0L
+    private var memLastKb = 0L
+    private var memSumKb = 0L
+    private var memCount = 0
+    private var swapTotalKb = 0L
+    private var swapMaxKb = 0L
+
+    /** One map pid → memory per reading, in the order of time. */
+    private val memoryReadings = ArrayList<LinkedHashMap<Int, ProcessMemory>>()
+    private var memoryReadingOpen = false
+    private var memoryHasGpu = true
+    private var lastOurMemoryKb = 0L
 
     fun feed(line: String) {
         val parts = line.trim().split(' ')
@@ -122,6 +222,26 @@ class BenchAccumulator {
                 val khz = parts.getOrNull(2)?.toLongOrNull() ?: return
                 freqSum[cpu] = (freqSum[cpu] ?: 0L) + khz
                 freqCount[cpu] = (freqCount[cpu] ?: 0) + 1
+                if (khz > 0) {
+                    if (khz < (freqMin[cpu] ?: Long.MAX_VALUE)) freqMin[cpu] = khz
+                    if (khz > (freqMax[cpu] ?: Long.MIN_VALUE)) freqMax[cpu] = khz
+                }
+            }
+            "GX" -> parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 }?.let { gpuCeilingKhz = it }
+            "GB" -> {
+                val pct = parts.getOrNull(1)?.toIntOrNull() ?: return
+                if (pct !in 0..100) return
+                gpuPctSum += pct
+                gpuPctCount += 1
+                if (pct > gpuPctMax) gpuPctMax = pct
+            }
+            "GF" -> {
+                val khz = parts.getOrNull(1)?.toLongOrNull() ?: return
+                if (khz <= 0) return
+                gpuKhzSum += khz
+                gpuKhzCount += 1
+                if (khz < gpuKhzMin) gpuKhzMin = khz
+                if (khz > gpuKhzMax) gpuKhzMax = khz
             }
             "Z" -> {
                 val zone = parts.getOrNull(1)?.toIntOrNull() ?: return
@@ -130,7 +250,13 @@ class BenchAccumulator {
                 zoneCount[zone] = (zoneCount[zone] ?: 0) + 1
                 if (milli > (zoneMax[zone] ?: Long.MIN_VALUE)) zoneMax[zone] = milli
             }
-            "M" -> parts.getOrNull(1)?.toLongOrNull()?.let { if (it < memMinKb) memMinKb = it }
+            "MT" -> {
+                memTotalKb = parts.getOrNull(1)?.toLongOrNull() ?: return
+                swapTotalKb = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+            }
+            "M" -> meminfo(parts)
+            "U" -> memory(parts)
+            "UK" -> memoryKinds(parts)
             "P" -> process(parts)
             "H" -> thread(parts)
             "E" -> {
@@ -142,6 +268,7 @@ class BenchAccumulator {
 
     private fun startSample(uptime: Long) {
         closeInterval()
+        closeMemoryReading()
         if (firstUptime < 0) firstUptime = uptime
         curUptime = uptime
         samples += 1
@@ -182,6 +309,48 @@ class BenchAccumulator {
         val key = threadKeyByTid[tid] ?: return
         threadCoreTicks.getOrPut(key) { HashMap() }.merge(cpu, ticks, Long::plus)
         procCoreTicks.getOrPut(OurApps.ownerOf(key)) { HashMap() }.merge(cpu, ticks, Long::plus)
+    }
+
+    private fun meminfo(parts: List<String>) {
+        val available = parts.getOrNull(1)?.toLongOrNull() ?: return
+        if (memCount == 0) memFirstKb = available
+        memLastKb = available
+        memSumKb += available
+        memCount += 1
+        if (available < memMinKb) memMinKb = available
+        val swap = parts.getOrNull(2)?.toLongOrNull() ?: return
+        if (swap > swapMaxKb) swapMaxKb = swap
+    }
+
+    private fun memory(parts: List<String>) {
+        val pid = parts.getOrNull(1)?.toIntOrNull() ?: return
+        val pss = parts.getOrNull(2)?.toLongOrNull() ?: return
+        val rss = parts.getOrNull(3)?.toLongOrNull() ?: return
+        val swap = parts.getOrNull(4)?.toLongOrNull() ?: return
+        val gpu = parts.getOrNull(5)?.toLongOrNull() ?: return
+        val name = parts.drop(6).joinToString(" ").ifBlank { "pid$pid" }
+        if (gpu < 0) memoryHasGpu = false
+        if (!memoryReadingOpen) {
+            memoryReadings += LinkedHashMap()
+            memoryReadingOpen = true
+        }
+        val kb = (if (pss < 0) rss else pss) + swap + gpu.coerceAtLeast(0)
+        // By pid: the reading after the last sample replaces the one made during that sample.
+        memoryReadings.last()[pid] = ProcessMemory(name, kb, swap, isRss = pss < 0)
+    }
+
+    private fun memoryKinds(parts: List<String>) {
+        val pid = parts.getOrNull(1)?.toIntOrNull() ?: return
+        val process = memoryReadings.lastOrNull()?.get(pid) ?: return
+        val values = parts.drop(2).map { it.toLongOrNull() ?: return }
+        if (values.size < SAMPLER_KINDS.size) return
+        process.kinds = SAMPLER_KINDS.zip(values).toMap() + (MemoryKind.SWAP to process.swapKb)
+    }
+
+    private fun closeMemoryReading() {
+        if (!memoryReadingOpen) return
+        memoryReadingOpen = false
+        lastOurMemoryKb = memoryReadings.last().values.filter { it.name != OurApps.BENCH }.sumOf { it.kb }
     }
 
     private fun process(parts: List<String>) {
@@ -288,11 +457,57 @@ class BenchAccumulator {
         return ticks.map { it.key to it.value / total }.sortedByDescending { it.second }
     }
 
+    private fun ourMemory(): OurMemory? {
+        if (memoryReadings.isEmpty()) return null
+        val names = memoryReadings.flatMap { reading -> reading.values.map { it.name } }.distinct()
+        return OurMemory(
+            processes = names.map { name -> memoryOf(name) { it == name } }.sortedByDescending { it.avgMb },
+            total = memoryOf("") { it != OurApps.BENCH },
+            readings = memoryReadings.size,
+            hasGpu = memoryHasGpu,
+        )
+    }
+
+    /** Several processes are summed within each reading; the average skips readings without them. */
+    private fun memoryOf(name: String, belongs: (String) -> Boolean): Memory {
+        val readings = memoryReadings.map { reading -> reading.values.filter { belongs(it.name) } }
+        val sums = readings.map { processes -> if (processes.isEmpty()) null else mb(processes.sumOf { it.kb }) }
+        val running = sums.filterNotNull()
+        return Memory(
+            name = name,
+            avgMb = if (running.isEmpty()) 0.0 else running.average(),
+            maxMb = running.maxOrNull() ?: 0.0,
+            startMb = sums.first(),
+            endMb = sums.last(),
+            startKinds = kindsOf(readings.first()),
+            endKinds = kindsOf(readings.last()),
+            isRss = readings.any { processes -> processes.any { it.isRss } },
+        )
+    }
+
+    private fun kindsOf(processes: List<ProcessMemory>): Map<MemoryKind, Double> {
+        val known = processes.filter { it.kinds.isNotEmpty() }
+        if (known.isEmpty()) return emptyMap()
+        return MemoryKind.entries.associateWith { kind -> mb(known.sumOf { it.kinds[kind] ?: 0L }) }
+    }
+
+    private fun systemMemory(): SystemMemory? = if (memCount == 0) null else SystemMemory(
+        totalMb = mb(memTotalKb),
+        availableAvgMb = mb(memSumKb) / memCount,
+        availableStartMb = mb(memFirstKb),
+        availableEndMb = mb(memLastKb),
+        swapTotalMb = mb(swapTotalKb),
+        swapMaxMb = mb(swapMaxKb),
+    )
+
+    private fun mb(kb: Long): Double = kb / 1024.0
+
     fun live(): Live = Live(
         elapsedSec = durationSec(),
         cpuBusyPct = lastIntervalBusy,
         camdPct = lastIntervalProc[CAMD_APP] ?: 0.0,
         grabPct = lastIntervalProc[CAMD_GRAB] ?: 0.0,
+        ourMemoryMb = mb(lastOurMemoryKb),
     )
 
     fun snapshot(): Snapshot {
@@ -313,6 +528,16 @@ class BenchAccumulator {
             val count = freqCount[cpu] ?: 0
             if (count == 0) 0.0 else (freqSum[cpu] ?: 0L) / count / 1000.0
         }
+        val freqLo = (0 until cores).map { freqMin[it]?.div(1000.0) ?: 0.0 }
+        val freqHi = (0 until cores).map { freqMax[it]?.div(1000.0) ?: 0.0 }
+        val gpu = if (gpuPctCount == 0) null else Gpu(
+            avgPct = gpuPctSum.toDouble() / gpuPctCount,
+            maxPct = gpuPctMax.toDouble(),
+            avgMhz = if (gpuKhzCount == 0) null else gpuKhzSum.toDouble() / gpuKhzCount / 1000.0,
+            minMhz = if (gpuKhzCount == 0) null else gpuKhzMin / 1000.0,
+            maxMhz = if (gpuKhzCount == 0) null else gpuKhzMax / 1000.0,
+            ceilingMhz = gpuCeilingKhz?.let { it / 1000.0 },
+        )
         val zones = zoneSum.keys.sorted().map { zone ->
             val count = zoneCount[zone] ?: 1
             Zone(
@@ -345,17 +570,26 @@ class BenchAccumulator {
             processes = processes,
             threads = threads,
             freqMhz = freq,
+            freqMinMhz = freqLo,
+            freqMaxMhz = freqHi,
             zones = zones,
+            gpu = gpu,
             memAvailableMinMb = if (memMinKb == Long.MAX_VALUE) 0 else memMinKb / 1024,
             ended = ended,
             cpuCores = cpuCores,
             placements = placements,
             threadCores = threadCoreTicks.mapValues { shares(it.value) },
+            ourMemory = ourMemory(),
+            systemMemory = systemMemory(),
         )
     }
 
     companion object {
         const val CAMD_APP = "vad.dashing.camd"
         const val CAMD_GRAB = "camd_grab"
+
+        /** Order of the values in the sampler's `UK` record. */
+        private val SAMPLER_KINDS =
+            listOf(MemoryKind.JAVA, MemoryKind.NATIVE, MemoryKind.CODE, MemoryKind.GPU, MemoryKind.OTHER)
     }
 }
