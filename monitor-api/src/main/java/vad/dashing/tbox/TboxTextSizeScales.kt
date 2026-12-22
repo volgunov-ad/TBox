@@ -1,5 +1,6 @@
 package vad.dashing.tbox
 
+import androidx.compose.runtime.Immutable
 import kotlin.math.roundToInt
 
 /**
@@ -8,6 +9,7 @@ import kotlin.math.roundToInt
  * Chrome sizes: `baseSp(role) * scale(role)`.
  * Widget tiles: `heightTable(role, height) * scale(widgetRole) * perTileScale`.
  */
+@Immutable
 data class TboxTextSizeScales(
     val caption: Float = 1f,
     val body: Float = 1f,

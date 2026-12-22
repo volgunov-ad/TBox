@@ -47,6 +47,8 @@ Monitor со своей стороны больше не считает пуст
 - `shared/localaccess/java/vad/dashing/tbox/localaccess/LocalAccessContract.kt`
 - `shared/localaccess/java/vad/dashing/tbox/localaccess/LocalAccessClient.kt`
 
+Внутри репозитория TBox эти классы компилирует модуль `:monitor-shared`.
+
    **Критично для HOME:** не держать стабильный `ContentProviderClient` / открытый `Cursor` на
    `vad.dashing.tbox.localaccess`. На API 28 обычный `ContentResolver.call` берёт **stable**
    provider на время вызова: если в этот момент обновляют Monitor, AMS убивает клиента с причиной

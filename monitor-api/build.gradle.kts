@@ -19,3 +19,9 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 }
+
+dependencies {
+    // Only for stability annotations (@Immutable); the module has no composables.
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.runtime)
+}
