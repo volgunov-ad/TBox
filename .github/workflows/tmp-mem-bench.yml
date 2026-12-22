@@ -37,7 +37,7 @@ jobs:
           nproc; free -g
       - name: Libraries first (not measured)
         run: |
-          ./gradlew --no-daemon :monitor-shared:compileReleaseKotlin :adbcore:compileReleaseKotlin :rootclient:compileReleaseKotlin > /tmp/lib.log 2>&1 || {
+          ./gradlew --no-daemon :monitor-shared:compileReleaseKotlin :adbcore:compileReleaseKotlin > /tmp/lib.log 2>&1 || {
             echo "::warning title=LIB::$(grep -A8 -m1 'What went wrong' /tmp/lib.log | cut -c1-200 | tr '\n' ' ')"; exit 1; }
       - name: Compile app
         run: |
