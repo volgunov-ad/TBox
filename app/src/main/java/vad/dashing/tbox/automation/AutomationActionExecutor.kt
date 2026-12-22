@@ -1077,6 +1077,7 @@ class AutomationActionExecutor(
         return when (ScreensaverActions.showAwaitResult(appContext, snapshot)) {
             ScreensaverShowResult.Shown,
             ScreensaverShowResult.AlreadyShown,
+            ScreensaverShowResult.Cancelled,
             -> AutomationActionResult.ok(ruEn("Заставка", "Screensaver"))
             ScreensaverShowResult.AccessibilityUnavailable ->
                 AutomationActionResult.failure(

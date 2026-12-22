@@ -166,7 +166,7 @@ object AmbientEffectOverlayController {
                     isClickable = false
                     isFocusable = false
                     importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    // keep composition across ensureOnTop detach/re-add (owned lifecycle)
+                    // ensureOnTop detaches the window, so the composition must be rebuilt
                     setViewCompositionStrategy(ambientEffectOverlayCompositionStrategy())
                     setViewTreeLifecycleOwner(owner)
                     setViewTreeSavedStateRegistryOwner(owner)
@@ -223,9 +223,9 @@ object AmbientEffectOverlayController {
      * Re-adds the overlay last on its WindowManager so it stays above other windows of the
      * same type (floating panels on application or accessibility overlay).
      *
-     * The [ComposeView] uses [ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed]
-     * so this detach/re-add does not dispose the particle composition (default
-     * [ViewCompositionStrategy.DisposeOnDetachedFromWindow] would respawn effects).
+     * Detaching cancels the window recomposer, so [ambientEffectOverlayCompositionStrategy]
+     * disposes the composition here and the re-add builds a new one. Particles respawn; a
+     * composition kept across the detach would stop animating.
      */
     fun ensureOnTop() {
         val view = composeView ?: return
@@ -386,7 +386,8 @@ object AmbientEffectOverlayController {
         val view = composeView
         if (view != null) {
             runCatching {
-                if (view.isAttachedToWindow) windowManager?.removeView(view)
+                // Before the first frame the view has a parent but is not attached yet.
+                if (view.isAttachedToWindow || view.parent != null) windowManager?.removeView(view)
             }
             runCatching { view.disposeComposition() }
         }
@@ -431,8 +432,8 @@ object AmbientEffectOverlayController {
 }
 
 /**
- * Composition lives until [MyLifecycleOwner] is destroyed in [AmbientEffectOverlayController]
- * hide paths — not when [AmbientEffectOverlayController.ensureOnTop] briefly detaches the view.
+ * The composition is bound to the window recomposer, which dies on detach, so it has to die
+ * with it. [AmbientEffectOverlayController.ensureOnTop] then gets a fresh one on re-attach.
  */
 internal fun ambientEffectOverlayCompositionStrategy(): ViewCompositionStrategy =
-    ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+    ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool

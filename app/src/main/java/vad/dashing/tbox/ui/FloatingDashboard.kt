@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +48,12 @@ import vad.dashing.tbox.CanDataViewModel
 import vad.dashing.tbox.DEFAULT_WIDGET_BACKGROUND_COLOR_DARK_FLOATING
 import vad.dashing.tbox.DEFAULT_WIDGET_BACKGROUND_COLOR_LIGHT_FLOATING
 import vad.dashing.tbox.ExternalWidgetHostManager
+import vad.dashing.tbox.FloatingDashboardConfig
 import vad.dashing.tbox.FloatingPanelCollapseAnimationGate
 import vad.dashing.tbox.FloatingPanelEditModeTracker
 import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.SettingsViewModel
+import vad.dashing.tbox.TboxRepository
 import vad.dashing.tbox.MainActivityIntentHelper
 import vad.dashing.tbox.PANEL_COLLAPSE_ANIMATION_MS
 import vad.dashing.tbox.PanelLiveEditGate
@@ -126,6 +129,19 @@ private fun FloatingDashboardAppLauncherIconCacheDisposeEffect(panelId: String) 
     AppLauncherPickerIconCacheHostEffect(panelId)
 }
 
+/**
+ * Values a floating panel draws its first frame with. The window owns it, so it outlives the
+ * composition, which Android recreates every time the window is re-added (z-order change).
+ *
+ * Without it the first frame uses the ViewModel defaults: an empty 100×100 panel at (50, 50),
+ * and the panel moves its own window there before the stored settings arrive.
+ */
+class FloatingPanelSeed(
+    var config: FloatingDashboardConfig,
+    var collapseStates: Map<String, Boolean>,
+    var allowBeyondScreen: Boolean,
+)
+
 @Composable
 fun FloatingDashboardUI(
     settingsManager: SettingsManager,
@@ -136,7 +152,8 @@ fun FloatingDashboardUI(
     onRebootTbox: () -> Unit,
     onTripFinishAndStart: () -> Unit,
     panelId: String,
-    params: WindowManager.LayoutParams
+    params: WindowManager.LayoutParams,
+    seed: FloatingPanelSeed,
 ) {
     val tboxViewModel: TboxViewModel = viewModel()
     val canViewModel: CanDataViewModel = viewModel()
@@ -149,7 +166,7 @@ fun FloatingDashboardUI(
         settingsManager,
     )
     )
-    val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
+    val currentTheme by TboxRepository.currentTheme.collectAsStateWithLifecycle()
     val appFontFamilyId by settingsViewModel.appFontFamilyId.collectAsStateWithLifecycle()
     val appTextSizeScales by settingsViewModel.appTextSizeScales.collectAsStateWithLifecycle()
     val uiClickSoundsEnabled by settingsViewModel.uiClickSoundsEnabled.collectAsStateWithLifecycle()
@@ -186,7 +203,8 @@ fun FloatingDashboardUI(
                         onUpdateWindowFrame = onUpdateWindowFrame,
                         onRebootTbox = onRebootTbox,
                         onTripFinishAndStart = onTripFinishAndStart,
-                        windowParams = params
+                        windowParams = params,
+                        seed = seed,
                     )
                 }
             }
@@ -206,7 +224,8 @@ fun FloatingDashboard(
     onUpdateWindowFrame: (String, Int, Int, Int, Int) -> Unit,
     onRebootTbox: () -> Unit,
     onTripFinishAndStart: () -> Unit,
-    windowParams: WindowManager.LayoutParams
+    windowParams: WindowManager.LayoutParams,
+    seed: FloatingPanelSeed,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -223,11 +242,13 @@ fun FloatingDashboard(
         factory = FloatingDashboardViewModelFactory(panelId)
     )
     val dashboardState by dashboardViewModel.dashboardManager.dashboardState.collectAsStateWithLifecycle()
-    val panelConfig by settingsViewModel.floatingDashboardConfig(panelId).collectAsStateWithLifecycle()
+    val panelConfig by remember(panelId) { settingsViewModel.floatingDashboardStoredConfig(panelId) }
+        .collectAsStateWithLifecycle(initialValue = seed.config)
     val floatingPanelsLayoutSnapDp by
         settingsViewModel.floatingPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val floatingPanelsAllowBeyondScreen by
-        settingsViewModel.floatingPanelsAllowBeyondScreen.collectAsStateWithLifecycle()
+        remember { settingsViewModel.storedFloatingPanelsAllowBeyondScreen() }
+            .collectAsStateWithLifecycle(initialValue = seed.allowBeyondScreen)
     val floatingPanelsLiveEditEnabled by
         settingsViewModel.floatingPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val layoutSnapDp = normalizePanelLayoutSnapDp(floatingPanelsLayoutSnapDp)
@@ -240,10 +261,17 @@ fun FloatingDashboard(
         collectMediaPlayersFromWidgetConfigs(widgetConfigs)
     }
     val isFloatingDashboardClickAction = panelConfig.clickAction
-    val panelCollapseStates by settingsViewModel.panelCollapseStates.collectAsStateWithLifecycle()
+    val panelCollapseStates by remember { settingsViewModel.storedPanelCollapseStates() }
+        .collectAsStateWithLifecycle(initialValue = seed.collapseStates)
+    SideEffect {
+        seed.config = panelConfig
+        seed.collapseStates = panelCollapseStates
+        seed.allowBeyondScreen = floatingPanelsAllowBeyondScreen
+    }
 
-    val tboxConnected by tboxViewModel.tboxConnected.collectAsStateWithLifecycle()
-    val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
+    // Read the repository flows directly: the ViewModel copies start as «disconnected / light».
+    val tboxConnected by TboxRepository.tboxConnected.collectAsStateWithLifecycle()
+    val currentTheme by TboxRepository.currentTheme.collectAsStateWithLifecycle()
     // Состояния
     var isEditMode by remember { mutableStateOf(false) }
     var isDraggingMode by remember { mutableStateOf(false) }

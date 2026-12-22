@@ -147,9 +147,9 @@ class ScreensaverWidgetTest {
     }
 
     @Test
-    fun compositionStrategy_survivesEnsureOnTopDetach() {
+    fun compositionStrategy_rebuildsAfterEnsureOnTopDetach() {
         assertSame(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+            ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool,
             screensaverOverlayCompositionStrategy(),
         )
     }

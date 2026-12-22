@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import kotlin.coroutines.coroutineContext
@@ -49,12 +51,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vad.dashing.tbox.MainActivityLoadTimings
 import vad.dashing.tbox.SettingsViewModel
+import vad.dashing.tbox.adjacentMainScreenPages
 import vad.dashing.tbox.decodeImageBitmapFromUri
 import vad.dashing.tbox.effectiveWallpaperFileName
 import vad.dashing.tbox.listSortedWallpaperImagesInFolder
 import vad.dashing.tbox.logicalIndexFromMainScreenWallpaperPagerPage
 import vad.dashing.tbox.mainScreenWallpaperPagerPageCount
 import vad.dashing.tbox.mainScreenWallpaperPagerPageForLogicalIndex
+import vad.dashing.tbox.mainScreenWallpaperWindow
 
 internal const val MAIN_SCREEN_WALLPAPER_CROSSFADE_MS = 400
 
@@ -131,6 +135,7 @@ private fun MainScreenWallpaperFolderContent(
     val epoch by settingsViewModel.mainScreenWallpaperEpoch.collectAsStateWithLifecycle()
     val wallpaperCrop by settingsViewModel.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
     val themeActivating by settingsViewModel.themeActivationInProgress.collectAsStateWithLifecycle()
+    val mainScreenPageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
     var displayedFileName by remember(folderUriStr, forLightTheme, epoch, activeThemeUri) {
         mutableStateOf<String?>(null)
     }
@@ -194,7 +199,28 @@ private fun MainScreenWallpaperFolderContent(
                     wallpaperLoading.clear()
                 }
             }
-            LaunchedEffect(targetIdx, sortedNames, uriByFileName, decodeTargetWidthPx, decodeTargetHeightPx, themeActivating) {
+            val adjacentPageNames = adjacentMainScreenPages(currentMainScreenPage, mainScreenPageCount)
+                .mapNotNull { wallpaperSelections.fileNameForCurrentOrAnyPage(it, forLightTheme) }
+                .distinct()
+            val adjacentPageNamesState by rememberUpdatedState(adjacentPageNames)
+            // Full-screen bitmaps are not worth holding while the main screen is hidden.
+            var trimmedInBackground by remember { mutableStateOf(false) }
+            var restoreTick by remember { mutableIntStateOf(0) }
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+                prefetchGeneration += 1
+                val shownName = effectiveNameState
+                wallpaperBitmapCache.keys.toList()
+                    .filter { it != shownName && it != displayedFileName }
+                    .forEach { wallpaperBitmapCache.remove(it) }
+                trimmedInBackground = true
+            }
+            LifecycleEventEffect(Lifecycle.Event.ON_START) {
+                if (trimmedInBackground) {
+                    trimmedInBackground = false
+                    restoreTick += 1
+                }
+            }
+            LaunchedEffect(targetIdx, sortedNames, uriByFileName, decodeTargetWidthPx, decodeTargetHeightPx, themeActivating, adjacentPageNames, restoreTick) {
                 if (themeActivating) return@LaunchedEffect
                 prefetchGeneration += 1
                 val generation = prefetchGeneration
@@ -208,6 +234,7 @@ private fun MainScreenWallpaperFolderContent(
                     bitmapCache = wallpaperBitmapCache,
                     loadingState = wallpaperLoading,
                     swipeDirection = 0,
+                    extraNames = adjacentPageNames,
                     generation = generation,
                     currentGeneration = { prefetchGeneration },
                     prefetchMutex = prefetchMutex,
@@ -355,6 +382,7 @@ private fun MainScreenWallpaperFolderContent(
                                 bitmapCache = wallpaperBitmapCache,
                                 loadingState = wallpaperLoading,
                                 swipeDirection = swipeDirection,
+                                extraNames = adjacentPageNamesState,
                                 generation = generation,
                                 currentGeneration = { prefetchGeneration },
                                 prefetchMutex = prefetchMutex,
@@ -505,6 +533,7 @@ private suspend fun prefetchMainScreenWallpaperWindow(
     bitmapCache: SnapshotStateMap<String, ImageBitmap>,
     loadingState: SnapshotStateMap<String, Boolean>,
     swipeDirection: Int = 0,
+    extraNames: List<String>,
     generation: Int,
     currentGeneration: () -> Int,
     prefetchMutex: Mutex,
@@ -518,12 +547,13 @@ private suspend fun prefetchMainScreenWallpaperWindow(
     val primaryName = sortedNames.getOrNull(logicalIndex)
     var primaryDecodeTimed = false
     prefetchMutex.withLock {
-        val keepNames = logicalWindowNames(logicalIndex, sortedNames)
-        val orderedNames = prioritizedWindowNames(
+        val orderedNames = mainScreenWallpaperWindow(
             logicalIndex = logicalIndex,
             sortedNames = sortedNames,
             swipeDirection = swipeDirection,
+            extraNames = extraNames,
         )
+        val keepNames = orderedNames.toSet()
         for (name in orderedNames) {
             if (generation != currentGeneration()) return@withLock
             if (!coroutineContext.isActive || isThemeActivating()) return@withLock
@@ -567,63 +597,5 @@ private suspend fun prefetchMainScreenWallpaperWindow(
         if (isThemeActivating()) return
         bitmapCache.keys.toList().filter { it !in keepNames }.forEach { bitmapCache.remove(it) }
         loadingState.keys.toList().filter { it !in keepNames }.forEach { loadingState.remove(it) }
-    }
-}
-
-private fun logicalWindowNames(logicalIndex: Int, sortedNames: List<String>): Set<String> {
-    val count = sortedNames.size
-    if (count <= 1) return sortedNames.toSet()
-    if (count == 2) return setOf(sortedNames[0], sortedNames[1])
-    if (count <= 5) return sortedNames.toSet()
-    val current = logicalIndex.mod(count)
-    val prev2 = (current - 2 + count) % count
-    val prev1 = (current - 1 + count) % count
-    val next1 = (current + 1) % count
-    val next2 = (current + 2) % count
-    return setOf(
-        sortedNames[prev2],
-        sortedNames[prev1],
-        sortedNames[current],
-        sortedNames[next1],
-        sortedNames[next2],
-    )
-}
-
-private fun prioritizedWindowNames(
-    logicalIndex: Int,
-    sortedNames: List<String>,
-    swipeDirection: Int,
-): List<String> {
-    val count = sortedNames.size
-    if (count <= 1) return sortedNames
-    if (count == 2) return sortedNames
-    if (count <= 5) return sortedNames
-    val current = logicalIndex.mod(count)
-    val prev1 = (current - 1 + count) % count
-    val prev2 = (current - 2 + count) % count
-    val next1 = (current + 1) % count
-    val next2 = (current + 2) % count
-    return when {
-        swipeDirection > 0 -> listOf(
-            sortedNames[current],
-            sortedNames[next1],
-            sortedNames[next2],
-            sortedNames[prev1],
-            sortedNames[prev2],
-        )
-        swipeDirection < 0 -> listOf(
-            sortedNames[current],
-            sortedNames[prev1],
-            sortedNames[prev2],
-            sortedNames[next1],
-            sortedNames[next2],
-        )
-        else -> listOf(
-            sortedNames[current],
-            sortedNames[prev1],
-            sortedNames[next1],
-            sortedNames[prev2],
-            sortedNames[next2],
-        )
     }
 }

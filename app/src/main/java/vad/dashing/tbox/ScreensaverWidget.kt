@@ -138,6 +138,7 @@ object ScreensaverActions {
         when (showAwaitResult(context, snapshot)) {
             ScreensaverShowResult.Shown,
             ScreensaverShowResult.AlreadyShown,
+            ScreensaverShowResult.Cancelled,
             -> true
             ScreensaverShowResult.AccessibilityUnavailable,
             ScreensaverShowResult.Failed,
@@ -153,6 +154,7 @@ object ScreensaverActions {
         when (result) {
             ScreensaverShowResult.Shown,
             ScreensaverShowResult.AlreadyShown,
+            ScreensaverShowResult.Cancelled,
             -> Unit
             ScreensaverShowResult.AccessibilityUnavailable -> {
                 toast(appContext, R.string.screensaver_a11y_unavailable)
