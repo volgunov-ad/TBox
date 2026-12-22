@@ -1,0 +1,54 @@
+# TEMPORARY: measures Kotlin compile memory. Delete after the measurements.
+name: tmp memory bench
+on:
+  push:
+    branches: [arena/a7b4975a-tbox]
+    paths: [.github/workflows/tmp-mem-bench.yml]
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: g1-8g,          heap: 8192m, gc: "" }
+          - { name: g1-7g,          heap: 7168m, gc: "" }
+          - { name: g1-6g,          heap: 6144m, gc: "" }
+          - { name: parallel-8g,    heap: 8192m, gc: "-XX:+UseParallelGC" }
+          - { name: parallel-6g,    heap: 6144m, gc: "-XX:+UseParallelGC" }
+          - { name: parallel-5g,    heap: 5120m, gc: "-XX:+UseParallelGC" }
+          - { name: nosrcinfo-6g,   heap: 6144m, gc: "", edit: nosrcinfo }
+          - { name: noincr-6g,      heap: 6144m, gc: "", extra: "-Pkotlin.incremental=false" }
+          - { name: inprocess-8g,   heap: 8192m, gc: "", extra: "-Pkotlin.compiler.execution.strategy=in-process" }
+          - { name: kotlin22-6g,    heap: 6144m, gc: "", edit: kotlin22 }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply variant
+        run: |
+          case "${{ matrix.edit }}" in
+            nosrcinfo) printf '\ncomposeCompiler { includeSourceInformation.set(false) }\n' >> app/build.gradle.kts ;;
+            kotlin22) sed -i 's/^kotlin = .*/kotlin = "2.2.21"/' gradle/libs.versions.toml ;;
+          esac
+          nproc; free -g
+      - name: Libraries first (not measured)
+        run: ./gradlew --no-daemon :monitor-shared:compileReleaseKotlin :adbcore:compileReleaseKotlin :rootclient:compileReleaseKotlin
+      - name: Compile app
+        run: |
+          (while true; do ps -eo rss,args | awk '/[K]otlinCompileDaemon/{k+=$1} /[G]radleDaemon|[G]radleWrapperMain/{g+=$1} END{print k+0, g+0}'; sleep 2; done) > /tmp/rss.txt &
+          SAMPLER=$!
+          ARGS="-Xmx${{ matrix.heap }} ${{ matrix.gc }} -Xlog:gc:file=/tmp/gc.log"
+          GRADLE_JVM="-Xmx6144m -Dfile.encoding=UTF-8"
+          if [ "${{ matrix.name }}" = "inprocess-8g" ]; then GRADLE_JVM="-Xmx8192m -Dfile.encoding=UTF-8 -Xlog:gc:file=/tmp/gc.log"; fi
+          start=$(date +%s); status=ok
+          ./gradlew --no-build-cache --no-configuration-cache -Dorg.gradle.jvmargs="$GRADLE_JVM" -Pkotlin.daemon.jvmargs="$ARGS" ${{ matrix.extra }} :app:compileRuReleaseKotlin > /tmp/build.log 2>&1 || status=FAIL
+          kill $SAMPLER
+          secs=$(( $(date +%s) - start ))
+          peak=$(awk '{if($1>k)k=$1; if($2>g)g=$2; if($1+$2>t)t=$1+$2} END{printf "kotlinRSS=%.2f gradleRSS=%.2f totalRSS=%.2f", k/1048576, g/1048576, t/1048576}' /tmp/rss.txt)
+          heap=$(grep -oE '[0-9]+M->[0-9]+M' /tmp/gc.log 2>/dev/null | awk -F'->' '{a=$2+0; if(a>m)m=a} END{print m+0}')
+          echo "RESULT ${{ matrix.name }} $status time=${secs}s $peak maxHeapAfterGC=${heap}M fallback=$(grep -c 'Using fallback strategy\|fallback strategy' /tmp/build.log)"
+          grep -m5 -E "OutOfMemory|GC overhead|^e:|FAILURE|What went wrong" -A2 /tmp/build.log || true
