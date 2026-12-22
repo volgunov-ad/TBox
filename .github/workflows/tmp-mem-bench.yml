@@ -36,7 +36,9 @@ jobs:
           esac
           nproc; free -g
       - name: Libraries first (not measured)
-        run: ./gradlew --no-daemon :monitor-shared:compileReleaseKotlin :adbcore:compileReleaseKotlin :rootclient:compileReleaseKotlin
+        run: |
+          ./gradlew --no-daemon :monitor-shared:compileReleaseKotlin :adbcore:compileReleaseKotlin :rootclient:compileReleaseKotlin > /tmp/lib.log 2>&1 || {
+            echo "::warning title=LIB::$(grep -A8 -m1 'What went wrong' /tmp/lib.log | cut -c1-200 | tr '\n' ' ')"; exit 1; }
       - name: Compile app
         run: |
           (while true; do ps -eo rss,args | awk '/[K]otlinCompileDaemon/{k+=$1} /[G]radleDaemon|[G]radleWrapperMain/{g+=$1} END{print k+0, g+0}'; sleep 2; done) > /tmp/rss.txt &
@@ -50,5 +52,8 @@ jobs:
           secs=$(( $(date +%s) - start ))
           peak=$(awk '{if($1>k)k=$1; if($2>g)g=$2; if($1+$2>t)t=$1+$2} END{printf "kotlinRSS=%.2f gradleRSS=%.2f totalRSS=%.2f", k/1048576, g/1048576, t/1048576}' /tmp/rss.txt)
           heap=$(grep -oE '[0-9]+M->[0-9]+M' /tmp/gc.log 2>/dev/null | awk -F'->' '{a=$2+0; if(a>m)m=a} END{print m+0}')
-          echo "RESULT ${{ matrix.name }} $status time=${secs}s $peak maxHeapAfterGC=${heap}M fallback=$(grep -c 'Using fallback strategy\|fallback strategy' /tmp/build.log)"
-          grep -m5 -E "OutOfMemory|GC overhead|^e:|FAILURE|What went wrong" -A2 /tmp/build.log || true
+          echo "::notice title=RESULT::${{ matrix.name }} $status time=${secs}s $peak maxHeapAfterGC=${heap}M fallback=$(grep -c 'Using fallback strategy\|fallback strategy' /tmp/build.log)"
+          if [ "$status" = FAIL ]; then
+            why=$( (grep -m3 -E "OutOfMemory|GC overhead|^e:" /tmp/build.log; grep -A4 -m1 "What went wrong" /tmp/build.log) | cut -c1-200 | tr '\n' ' ')
+            echo "::warning title=WHY::${why}"
+          fi
