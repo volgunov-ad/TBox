@@ -79,15 +79,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
-        run: |
-          set +e
-          ./gradlew --no-daemon --stacktrace :app:testRuDebugUnitTest > /tmp/gradle.log 2>&1
-          rc=$?
-          cat /tmp/gradle.log
-          if [ $rc -ne 0 ]; then
-            grep -E "^e: |FAILED|Test.*Exception|AssertionError|What went wrong" -A2 /tmp/gradle.log | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' | sed 's/^/::error::/'
-          fi
-          exit $rc
+        run: ./gradlew --no-daemon --stacktrace :app:testRuDebugUnitTest
 
   assemble:
     name: Assemble APK
