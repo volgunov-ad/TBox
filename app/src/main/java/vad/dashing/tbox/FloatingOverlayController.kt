@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.automation.AutomationSystemEvent
 import vad.dashing.tbox.automation.AutomationSystemEventBus
 import vad.dashing.tbox.ui.FloatingDashboardUI
+import vad.dashing.tbox.ui.FloatingPanelSeed
 import vad.dashing.tbox.ui.MainScreenWindowOverlayUI
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.freeform.FreeformCompanionSession
@@ -681,7 +682,9 @@ internal class FloatingOverlayController(
     /**
      * When panels share a WindowManager layer with ambient / screensaver, any later
      * [WindowManager.addView] puts panels on top — remount ambient to the panel host when
-     * needed, then re-assert z-order.
+     * needed, then re-assert z-order. [AmbientEffectOverlayController.remountForPanelHost]
+     * already leaves ambient on top, so no separate ensureOnTop follows it: that would
+     * recreate the fullscreen surface a second time.
      */
     private fun ensureOverlaysAbovePanelsIfNeeded() {
         if (AmbientEffectOverlayController.isShown.value) {
@@ -692,7 +695,6 @@ internal class FloatingOverlayController(
                 accessibilityWm = accessibilityWindowManager,
                 applicationWm = appWm,
             )
-            AmbientEffectOverlayController.ensureOnTop()
         }
         if (accessibilityWindowManager == null) return
         if (!ScreensaverOverlayController.isShown.value) return
@@ -1075,6 +1077,11 @@ internal class FloatingOverlayController(
             y = bounds.y
         }
 
+        val seed = FloatingPanelSeed(
+            config = config,
+            collapseStates = collapseStatesForSeed(config),
+            allowBeyondScreen = allowBeyondScreen,
+        )
         val newComposeView = ComposeView(service)
 
         try {
@@ -1099,7 +1106,8 @@ internal class FloatingOverlayController(
                         onRebootTbox = onRebootTbox,
                         onTripFinishAndStart = onTripFinishAndStart,
                         panelId = config.id,
-                        params = layoutParams
+                        params = layoutParams,
+                        seed = seed,
                     )
                 }
             }
@@ -1349,6 +1357,19 @@ internal class FloatingOverlayController(
         }
     }
 
+    /** Only collapsible panels need the stored state before their first frame. */
+    private suspend fun collapseStatesForSeed(config: FloatingDashboardConfig): Map<String, Boolean> {
+        if (config.collapseEdgeOrNone() == PanelCollapseEdge.NONE) return emptyMap()
+        return try {
+            settingsManager.panelCollapseStatesFlow.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "panelCollapseStatesFlow failed for ${config.id}", e)
+            emptyMap()
+        }
+    }
+
     private suspend fun effectiveOverlayBounds(config: FloatingDashboardConfig): PanelPxBounds {
         val origin = clampFloatingPanelOrigin(
             x = config.startX,
@@ -1421,7 +1442,9 @@ internal class FloatingOverlayController(
 
     /**
      * Aligns WindowManager z-order with [mountedInConfigOrder] (bottom → top), but only inside
-     * geometrically overlapping clusters. Non-overlapping panels are left alone (no flicker).
+     * geometrically overlapping clusters. Non-overlapping panels are left alone (no flicker),
+     * and inside a cluster only the panels that are actually covered in the wrong order are
+     * re-added: each re-add rebuilds the whole panel.
      * Callers must pass only ids that currently have an overlay view.
      */
     private fun reorderVisibleOverlays(mountedInConfigOrder: List<String>) {
@@ -1448,25 +1471,29 @@ internal class FloatingOverlayController(
         )
         if (components.isEmpty()) return
 
-        for (desiredOrder in components) {
-            val desiredSet = desiredOrder.toHashSet()
-            val currentInComponent = overlayViews.keys.filter { it in desiredSet }
-            if (!FloatingOverlayZOrder.componentNeedsRemount(desiredOrder, currentInComponent)) {
-                continue
-            }
-            desiredOrder.forEach { panelId ->
-                val view = overlayViews[panelId] ?: return@forEach
-                val params = overlayParams[panelId] ?: return@forEach
-                try {
-                    wm.removeView(view)
-                    wm.addView(view, params)
-                } catch (_: Exception) {
-                    // Best-effort z-order update; normal sync/ensure loop will recover if needed.
-                }
+        val remounted = FloatingOverlayZOrder.remountOutOfOrder(
+            components = components,
+            mounted = overlayViews,
+            overlaps = { a, b ->
+                val first = boundsById[a]
+                val second = boundsById[b]
+                first != null && second != null &&
+                    FloatingOverlayZOrder.rectsIntersect(first, second)
+            },
+        ) { panelId, view ->
+            val params = overlayParams[panelId] ?: return@remountOutOfOrder false
+            try {
+                wm.removeView(view)
+                wm.addView(view, params)
+                true
+            } catch (_: Exception) {
+                // Best-effort z-order update; normal sync/ensure loop will recover if needed.
+                false
             }
         }
         // Z-order remount ends with panels last on this WM; keep screensaver above (L10).
-        ensureOverlaysAbovePanelsIfNeeded()
+        // Nothing moved means the fullscreen overlays are still on top — leave them alone.
+        if (remounted) ensureOverlaysAbovePanelsIfNeeded()
     }
 
     /**

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -25,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.io.File
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.cos
@@ -34,22 +34,18 @@ import kotlin.math.sin
 import vad.dashing.tbox.ScreensaverClockMode
 import vad.dashing.tbox.ScreensaverDismissMode
 import vad.dashing.tbox.ScreensaverDisplaySnapshot
-import vad.dashing.tbox.decodeFileToOwnedImageBitmap
 import vad.dashing.tbox.normalizeScreensaverClockSizeScale
 
 @Composable
 fun ScreensaverOverlayUI(
     snapshot: ScreensaverDisplaySnapshot,
-    bgImageFile: File?,
+    bgBitmap: ImageBitmap?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bgColor = Color(snapshot.bgColor)
     val clockColor = Color(snapshot.clockColor)
     val clockScale = normalizeScreensaverClockSizeScale(snapshot.clockSizeScale)
-    val bgBitmap = remember(bgImageFile?.absolutePath, bgImageFile?.length()) {
-        resolveScreensaverBgBitmap(bgImageFile)
-    }
     var tickMinute by remember { mutableLongStateOf(System.currentTimeMillis() / 60_000L) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -169,11 +165,4 @@ private fun AnalogClockFace(
         )
         drawCircle(color = color, radius = stroke * 1.2f, center = center)
     }
-}
-
-private fun resolveScreensaverBgBitmap(
-    file: File?,
-): androidx.compose.ui.graphics.ImageBitmap? {
-    if (file == null) return null
-    return decodeFileToOwnedImageBitmap(file)
 }

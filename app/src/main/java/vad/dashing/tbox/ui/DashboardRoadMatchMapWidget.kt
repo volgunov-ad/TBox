@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import vad.dashing.tbox.BuildConfig
 import vad.dashing.tbox.R
@@ -63,6 +65,7 @@ import vad.dashing.tbox.location.roadmatch.OverlayPoseMarker
 import vad.dashing.tbox.location.roadmatch.RoadGraphStore
 import vad.dashing.tbox.location.roadmatch.RoadMatchCanvasProjection
 import vad.dashing.tbox.location.roadmatch.RoadMatchCanvasViewport
+import vad.dashing.tbox.location.roadmatch.RoadMatchFollowCamera
 import vad.dashing.tbox.location.roadmatch.RoadMatchLeashMath
 import vad.dashing.tbox.location.roadmatch.RoadMatchManualSeed
 import vad.dashing.tbox.location.roadmatch.RoadMatchManualSeedRepository
@@ -83,6 +86,9 @@ import kotlin.math.sin
 private const val HEADING_LINE_LENGTH_RADII = 3.6f
 private const val HEADING_LINE_STROKE_RADII = 0.95f
 private const val PASTE_COORDS_ERROR_MS = 2_000L
+/** Pause between camera steps; with the frame wait this gives about 20 steps per second. */
+private const val FOLLOW_FRAME_DELAY_MS = 40L
+private const val FOLLOW_MAX_STEP_SEC = 0.1
 /** Default heading-up triangle; UNIT size is used only when larger. */
 internal const val HEADING_UP_LATCH_BASE_ICON_DP = 18f
 internal const val HEADING_UP_LATCH_HIT_TO_ICON = 28f / 18f
@@ -155,7 +161,6 @@ fun DashboardRoadMatchMapWidgetItem(
     var displayedAheadFrac by remember { mutableFloatStateOf(0f) }
     var displayedLat by remember { mutableDoubleStateOf(Double.NaN) }
     var displayedLon by remember { mutableDoubleStateOf(Double.NaN) }
-    var followCameraReady by remember { mutableStateOf(false) }
     var setRotationDeg by remember { mutableFloatStateOf(0f) }
 
     val canOfferSet = enableInnerInteractions && !isEditMode && live.shadow.visible
@@ -227,80 +232,47 @@ fun DashboardRoadMatchMapWidgetItem(
     val shadowVisibleLatest by rememberUpdatedState(displayState.shadow.visible)
     LaunchedEffect(setMode) {
         if (setMode) {
-            followCameraReady = false
             return@LaunchedEffect
         }
+        fun followTarget(): RoadMatchFollowCamera? = if (!shadowVisibleLatest) {
+            null
+        } else {
+            RoadMatchFollowCamera(
+                halfHeightM = targetHalfLatest,
+                headingDeg = targetHeadingLatest,
+                aheadFraction = targetAheadLatest,
+                lat = targetLatLatest,
+                lon = targetLonLatest,
+            )
+        }
+        var camera: RoadMatchFollowCamera? = null
         var lastNs = 0L
         while (isActive) {
-            withFrameNanos { now ->
+            val target = followTarget()
+            if (target == null) camera = null
+            if (target == null || camera == target) {
+                // Nothing left to move: no frame requests until the target changes.
+                snapshotFlow { followTarget() }.first { it != target }
+                lastNs = 0L
+                continue
+            }
+            val current = camera
+            if (current != null) delay(FOLLOW_FRAME_DELAY_MS)
+            val next = withFrameNanos { now ->
                 val dt = if (lastNs == 0L) {
-                    0.0
+                    FOLLOW_FRAME_DELAY_MS / 1_000.0
                 } else {
-                    ((now - lastNs).toDouble() / 1_000_000_000.0).coerceIn(0.0, 0.05)
+                    ((now - lastNs).toDouble() / 1_000_000_000.0).coerceIn(0.0, FOLLOW_MAX_STEP_SEC)
                 }
                 lastNs = now
-                if (!shadowVisibleLatest) {
-                    followCameraReady = false
-                    return@withFrameNanos
-                }
-                val targetHalf = targetHalfLatest
-                val targetHeading = targetHeadingLatest
-                val targetAhead = targetAheadLatest
-                val targetLat = targetLatLatest
-                val targetLon = targetLonLatest
-                if (!followCameraReady) {
-                    displayedHalfHeight = targetHalf
-                    displayedHeading = targetHeading
-                    displayedAheadFrac = targetAhead
-                    displayedLat = targetLat
-                    displayedLon = targetLon
-                    followCameraReady = true
-                    return@withFrameNanos
-                }
-                val zoomT = RoadMatchCanvasProjection.followBlendT(
-                    dt,
-                    RoadMatchCanvasProjection.FOLLOW_ZOOM_TAU_SEC,
-                )
-                val headT = RoadMatchCanvasProjection.followBlendT(
-                    dt,
-                    RoadMatchCanvasProjection.FOLLOW_HEADING_TAU_SEC,
-                )
-                val posT = RoadMatchCanvasProjection.followBlendT(
-                    dt,
-                    RoadMatchCanvasProjection.FOLLOW_POS_TAU_SEC,
-                )
-                displayedHalfHeight = RoadMatchCanvasProjection.lerpSpan(
-                    displayedHalfHeight,
-                    targetHalf,
-                    zoomT.toDouble(),
-                )
-                displayedHeading = RoadMatchCanvasProjection.lerpHeadingDeg(
-                    displayedHeading,
-                    targetHeading,
-                    headT,
-                )
-                displayedAheadFrac += (targetAhead - displayedAheadFrac) * headT
-                val jumpM = RoadMatchCanvasProjection.approxDistanceM(
-                    displayedLat,
-                    displayedLon,
-                    targetLat,
-                    targetLon,
-                )
-                if (jumpM >= RoadMatchCanvasProjection.FOLLOW_POS_SNAP_M) {
-                    displayedLat = targetLat
-                    displayedLon = targetLon
-                } else {
-                    val blended = RoadMatchCanvasProjection.lerpLatLon(
-                        displayedLat,
-                        displayedLon,
-                        targetLat,
-                        targetLon,
-                        posT.toDouble(),
-                    )
-                    displayedLat = blended.lat
-                    displayedLon = blended.lon
-                }
+                current?.stepTowards(target, dt) ?: target
             }
+            camera = next
+            displayedHalfHeight = next.halfHeightM
+            displayedHeading = next.headingDeg
+            displayedAheadFrac = next.aheadFraction
+            displayedLat = next.lat
+            displayedLon = next.lon
         }
     }
     val viewport = if (setMode) {

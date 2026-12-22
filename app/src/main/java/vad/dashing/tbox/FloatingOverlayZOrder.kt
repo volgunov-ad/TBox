@@ -64,14 +64,35 @@ internal object FloatingOverlayZOrder {
     }
 
     /**
-     * Within [desiredOrder] (config order for one overlapping component), whether
-     * [currentMountedOrder] (subset of WM keys in that component) already matches.
+     * Re-adds the fewest windows that puts every overlapping pair in config order.
+     *
+     * [mounted] iterates bottom → top. A panel is re-added only when a panel that belongs below
+     * it and [overlaps] it is currently above it, or has just been re-added. A successful
+     * [remount] puts the window on top, so its key moves to the end.
+     *
+     * @return true if at least one window was remounted.
      */
-    fun componentNeedsRemount(
-        desiredOrder: List<String>,
-        currentMountedOrder: List<String>,
+    fun <V> remountOutOfOrder(
+        components: List<List<String>>,
+        mounted: LinkedHashMap<String, V>,
+        overlaps: (String, String) -> Boolean,
+        remount: (id: String, view: V) -> Boolean,
     ): Boolean {
-        if (desiredOrder.size <= 1) return false
-        return currentMountedOrder != desiredOrder
+        val raised = mutableSetOf<String>()
+        for (desiredOrder in components) {
+            desiredOrder.forEachIndexed { index, id ->
+                val view = mounted[id] ?: return@forEachIndexed
+                val order = mounted.keys.toList()
+                val position = order.indexOf(id)
+                val covered = desiredOrder.subList(0, index).any { lower ->
+                    overlaps(lower, id) && (lower in raised || order.indexOf(lower) > position)
+                }
+                if (!covered || !remount(id, view)) return@forEachIndexed
+                mounted.remove(id)
+                mounted[id] = view
+                raised.add(id)
+            }
+        }
+        return raised.isNotEmpty()
     }
 }

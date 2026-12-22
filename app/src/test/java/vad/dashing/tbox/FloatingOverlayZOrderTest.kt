@@ -55,14 +55,65 @@ class FloatingOverlayZOrderTest {
         assertEquals(listOf("c", "a", "b"), components.single())
     }
 
+    private fun remountCalls(
+        desired: List<String>,
+        mounted: LinkedHashMap<String, Int>,
+        overlaps: (String, String) -> Boolean = { _, _ -> true },
+    ): List<String> {
+        val calls = mutableListOf<String>()
+        FloatingOverlayZOrder.remountOutOfOrder(listOf(desired), mounted, overlaps) { id, _ ->
+            calls.add(id)
+        }
+        return calls
+    }
+
+    private fun mountedInOrder(vararg ids: String): LinkedHashMap<String, Int> =
+        linkedMapOf<String, Int>().apply { ids.forEach { put(it, 0) } }
+
     @Test
-    fun componentNeedsRemount_whenOrderDiffers() {
+    fun remountOutOfOrder_panelRestoredAtBottomRaisesOnlyPanelsAboveIt() {
+        val mounted = mountedInOrder("b", "c", "a")
+
+        assertEquals(listOf("b", "c"), remountCalls(listOf("a", "b", "c"), mounted))
+        assertEquals(listOf("a", "b", "c"), mounted.keys.toList())
+    }
+
+    @Test
+    fun remountOutOfOrder_panelRestoredInMiddleKeepsPanelsBelowIt() {
+        val mounted = mountedInOrder("a", "c", "b")
+
+        assertEquals(listOf("c"), remountCalls(listOf("a", "b", "c"), mounted))
+    }
+
+    @Test
+    fun remountOutOfOrder_correctOrderIsNoOpOnEveryPass() {
+        val mounted = mountedInOrder("b", "a")
+        remountCalls(listOf("a", "b"), mounted)
+
+        assertTrue(remountCalls(listOf("a", "b"), mounted).isEmpty())
+        assertTrue(remountCalls(listOf("a", "b"), mounted).isEmpty())
+    }
+
+    @Test
+    fun remountOutOfOrder_ignoresPanelsThatDoNotOverlap() {
+        // a–b–c is a chain: a and c share the component but never cover each other.
+        val chain: (String, String) -> Boolean = { x, y -> setOf(x, y) != setOf("a", "c") }
+        val mounted = mountedInOrder("c", "a", "b")
+
+        assertEquals(listOf("c"), remountCalls(listOf("a", "b", "c"), mounted, chain))
+    }
+
+    @Test
+    fun remountOutOfOrder_failedRemountKeepsRecordedOrder() {
+        val mounted = mountedInOrder("b", "a")
+
         assertFalse(
-            FloatingOverlayZOrder.componentNeedsRemount(listOf("a", "b"), listOf("a", "b")),
+            FloatingOverlayZOrder.remountOutOfOrder(
+                listOf(listOf("a", "b")),
+                mounted,
+                { _, _ -> true },
+            ) { _, _ -> false },
         )
-        assertTrue(
-            FloatingOverlayZOrder.componentNeedsRemount(listOf("a", "b"), listOf("b", "a")),
-        )
-        assertFalse(FloatingOverlayZOrder.componentNeedsRemount(listOf("a"), listOf("a")))
+        assertEquals(listOf("b", "a"), mounted.keys.toList())
     }
 }

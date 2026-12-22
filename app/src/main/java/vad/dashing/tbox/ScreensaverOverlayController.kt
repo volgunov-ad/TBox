@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 import java.lang.ref.WeakReference
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.ui.ScreensaverOverlayUI
@@ -38,6 +38,8 @@ import vad.dashing.tbox.ui.theme.TboxAppTheme
 enum class ScreensaverShowResult {
     Shown,
     AlreadyShown,
+    /** A hide arrived before the window was added. */
+    Cancelled,
     AccessibilityUnavailable,
     Failed,
 }
@@ -72,6 +74,8 @@ object ScreensaverOverlayController {
 
     private val restoreScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val showGate = ScreensaverShowGate()
+
     private val shownState = MutableStateFlow(false)
     val isShown: StateFlow<Boolean> = shownState.asStateFlow()
 
@@ -92,17 +96,43 @@ object ScreensaverOverlayController {
     /** True only while the overlay view is still attached to a WindowManager. */
     private fun isActivelyShown(): Boolean {
         val root = windowRoot ?: composeView
-        return shownState.value && root != null && root.isAttachedToWindow
+        return shownState.value && root != null && root.isInWindowManager()
     }
+
+    /**
+     * `addView` sets the parent at once, but attaches only on the next frame. A window in that
+     * gap still has to be removed, so it must not count as gone.
+     */
+    private fun View.isInWindowManager(): Boolean = isAttachedToWindow || parent != null
 
     suspend fun show(context: Context, snapshot: ScreensaverDisplaySnapshot): ScreensaverShowResult {
         if (isActivelyShown()) {
             return ScreensaverShowResult.AlreadyShown
         }
         val appContext = context.applicationContext
+        return showGate.show(ScreensaverShowResult.Cancelled) { isCancelled ->
+            showWindow(appContext, snapshot, isCancelled)
+        }
+    }
+
+    private suspend fun showWindow(
+        appContext: Context,
+        snapshot: ScreensaverDisplaySnapshot,
+        isCancelled: () -> Boolean,
+    ): ScreensaverShowResult {
+        if (isActivelyShown()) {
+            return ScreensaverShowResult.AlreadyShown
+        }
         val a11yWm = ensureAccessibilityWindowManager(appContext)
             ?: return ScreensaverShowResult.AccessibilityUnavailable
+        val bgBitmap = withContext(Dispatchers.IO) {
+            loadBgBitmap(appContext, snapshot.bgImageRelPath)
+        }
         return withContext(Dispatchers.Main.immediate) {
+            // Last suspension is behind: a hide cannot slip in before addView.
+            if (isCancelled()) {
+                return@withContext ScreensaverShowResult.Cancelled
+            }
             if (isActivelyShown()) {
                 return@withContext ScreensaverShowResult.AlreadyShown
             }
@@ -121,16 +151,13 @@ object ScreensaverOverlayController {
                 return@withContext ScreensaverShowResult.Failed
             }
             try {
-                val bgImageFile = withContext(Dispatchers.IO) {
-                    resolveBgImageFile(appContext, snapshot.bgImageRelPath)
-                }
                 val owner = MyLifecycleOwner().also {
                     it.setCurrentState(Lifecycle.State.CREATED)
                     it.setCurrentState(Lifecycle.State.STARTED)
                     it.setCurrentState(Lifecycle.State.RESUMED)
                 }
                 val view = ComposeView(appContext).apply {
-                    // keep composition across ensureOnTop detach/re-add (owned lifecycle)
+                    // ensureOnTop detaches the window, so the composition must be rebuilt
                     setViewCompositionStrategy(screensaverOverlayCompositionStrategy())
                     bindScreensaverOverlayTreeOwners(this, owner)
                     try {
@@ -138,7 +165,7 @@ object ScreensaverOverlayController {
                             TboxAppTheme(theme = 2) {
                                 ScreensaverOverlayUI(
                                     snapshot = snapshot,
-                                    bgImageFile = bgImageFile,
+                                    bgBitmap = bgBitmap,
                                     onDismiss = { hide() },
                                 )
                             }
@@ -206,8 +233,9 @@ object ScreensaverOverlayController {
      * No-op when not shown or not attached. Call from the main thread after panel
      * [WindowManager.addView] / remount / z-order sync.
      *
-     * The [ComposeView] uses [ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed]
-     * so this detach/re-add does not dispose the screensaver composition.
+     * Detaching cancels the window recomposer, so [screensaverOverlayCompositionStrategy]
+     * disposes the composition here and the re-add builds a new one. A composition kept across
+     * the detach would neither redraw the clock nor react to the dismiss tap.
      */
     fun ensureOnTop() {
         val view = windowRoot ?: composeView ?: return
@@ -239,6 +267,7 @@ object ScreensaverOverlayController {
     }
 
     fun hide() {
+        showGate.cancelPending()
         // Fire-and-forget from Compose / UI / a11y detach; always hop to main.
         runOnMain { hideInternal(restoreAmbient = true, hostGone = false) }
     }
@@ -249,6 +278,7 @@ object ScreensaverOverlayController {
      * [isShown]=`true` / a stale [composeView] that makes [show] a permanent no-op.
      */
     fun onHostDisconnected() {
+        showGate.cancelPending()
         runOnMain {
             hideInternal(restoreAmbient = true, hostGone = true)
             failClosedIfStillAttached("host disconnected")
@@ -262,6 +292,7 @@ object ScreensaverOverlayController {
      * until the window is detached.
      */
     fun failClosedFromCrash(reason: String) {
+        showGate.cancelPending()
         runOnMain {
             TboxRepository.addLog("ERROR", TAG, "fail-closed: $reason")
             hideInternal(restoreAmbient = true, hostGone = false)
@@ -270,6 +301,7 @@ object ScreensaverOverlayController {
     }
 
     suspend fun hideAwait() {
+        showGate.cancelPending()
         withContext(Dispatchers.Main.immediate) {
             hideInternal(restoreAmbient = true, hostGone = false)
         }
@@ -419,7 +451,7 @@ object ScreensaverOverlayController {
         wm: WindowManager?,
     ): ScreensaverOverlayRemoveResult {
         return removeScreensaverOverlayWindowImmediate(
-            isAttached = { view.isAttachedToWindow },
+            isAttached = { view.isInWindowManager() },
             removeImmediate = {
                 val targetWm = wm ?: windowManager
                     ?: OverlayAccessibilityService.windowManager.value
@@ -552,10 +584,16 @@ object ScreensaverOverlayController {
         }
     }
 
-    private suspend fun resolveBgImageFile(appContext: Context, relPath: String?): File? {
+    /** Decoded once per show, off the main thread; a missing image leaves the background color. */
+    private suspend fun loadBgBitmap(appContext: Context, relPath: String?): ImageBitmap? {
         if (relPath.isNullOrBlank()) return null
-        val lookup = SettingsManager(appContext).launcherAppIconLookup()
-        return ScreensaverBackgroundImageStorage.resolveFile(appContext.filesDir, relPath, lookup)
+        return runCatching {
+            val lookup = SettingsManager(appContext).launcherAppIconLookup()
+            ScreensaverBackgroundImageStorage.resolveFile(appContext.filesDir, relPath, lookup)
+                ?.let { decodeFileToOwnedImageBitmap(it) }
+        }.onFailure {
+            TboxRepository.addLog("WARN", TAG, "background image failed: ${it.message}")
+        }.getOrNull()
     }
 }
 
@@ -574,11 +612,11 @@ internal fun chooseScreensaverOverlaySizePx(
 }
 
 /**
- * Composition lives until [MyLifecycleOwner] is destroyed on hide — not when
- * [ScreensaverOverlayController.ensureOnTop] briefly detaches the view.
+ * The composition is bound to the window recomposer, which dies on detach, so it has to die
+ * with it. [ScreensaverOverlayController.ensureOnTop] then gets a fresh one on re-attach.
  */
 internal fun screensaverOverlayCompositionStrategy(): ViewCompositionStrategy =
-    ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+    ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool
 
 /**
  * Compose resolves ViewTreeLifecycleOwner from the window root upward.

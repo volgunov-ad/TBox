@@ -401,10 +401,10 @@ class AmbientEffectWidgetTest {
     }
 
     @Test
-    fun compositionStrategy_survivesEnsureOnTopDetach() {
-        // ensureOnTop removeViewImmediate+addView must not DisposeOnDetachedFromWindow.
+    fun compositionStrategy_rebuildsAfterEnsureOnTopDetach() {
+        // ensureOnTop removeViewImmediate+addView kills the window recomposer.
         assertSame(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+            ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool,
             ambientEffectOverlayCompositionStrategy(),
         )
     }

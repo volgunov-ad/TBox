@@ -4,12 +4,14 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
@@ -1766,6 +1768,19 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
                 )
         }
     }
+
+    /**
+     * Stored config only: emits nothing until the panel has been read from settings, unlike
+     * [floatingDashboardConfig], which starts with a default placeholder.
+     */
+    fun floatingDashboardStoredConfig(panelId: String): Flow<FloatingDashboardConfig> =
+        floatingDashboards.mapNotNull { configs -> configs.firstOrNull { it.id == panelId } }
+
+    fun storedPanelCollapseStates(): Flow<Map<String, Boolean>> =
+        settingsManager.panelCollapseStatesFlow
+
+    fun storedFloatingPanelsAllowBeyondScreen(): Flow<Boolean> =
+        settingsManager.floatingPanelsAllowBeyondScreenFlow
 
     fun mainScreenPanelConfig(panelId: String): StateFlow<MainScreenPanelConfig> {
         val resolvedId = panelId.ifBlank { DEFAULT_MAIN_SCREEN_PANEL_ID }

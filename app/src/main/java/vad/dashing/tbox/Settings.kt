@@ -1448,17 +1448,16 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
 
     // Flow для конфигурации виджетов
     val dashboardWidgetsFlow: Flow<List<FloatingDashboardWidgetConfig>> = context.settingsDataStore.data
-        .map { preferences ->
-            parseWidgetConfigsFromString(preferences[DASHBOARD_WIDGETS_KEY] ?: "")
-        }
-        .distinctUntilChanged()
+        .parsedOnChange(
+            raw = { preferences -> preferences[DASHBOARD_WIDGETS_KEY] ?: "" },
+            parse = { rawJson -> parseWidgetConfigsFromString(rawJson) },
+        )
 
     val floatingDashboardsFlow: Flow<List<FloatingDashboardConfig>> = context.settingsDataStore.data
-        .map { preferences ->
-            val rawJson = preferences[getStringKey(FLOATING_DASHBOARDS_LIST_KEY)] ?: ""
-            parseFloatingDashboardsJson(rawJson)
-        }
-        .distinctUntilChanged()
+        .parsedOnChange(
+            raw = { preferences -> preferences[getStringKey(FLOATING_DASHBOARDS_LIST_KEY)] ?: "" },
+            parse = { rawJson -> parseFloatingDashboardsJson(rawJson) },
+        )
 
     val usageStatsHideFloatingWatchPackagesFlow: Flow<Set<String>> = context.settingsDataStore.data
         .map { preferences ->
@@ -1501,12 +1500,15 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
         .distinctUntilChanged()
 
     val mainScreenDashboardsFlow: Flow<List<MainScreenPanelConfig>> = context.settingsDataStore.data
-        .map { preferences ->
-            val rawJson = preferences[getStringKey(MAIN_SCREEN_DASHBOARDS_LIST_KEY)] ?: ""
-            val pageCount = preferences[MAIN_SCREEN_PAGE_COUNT_KEY] ?: DEFAULT_MAIN_SCREEN_PAGE_COUNT
-            parseMainScreenDashboardsJson(rawJson, pageCount)
-        }
-        .distinctUntilChanged()
+        .parsedOnChange(
+            raw = { preferences ->
+                val rawJson = preferences[getStringKey(MAIN_SCREEN_DASHBOARDS_LIST_KEY)] ?: ""
+                val pageCount =
+                    preferences[MAIN_SCREEN_PAGE_COUNT_KEY] ?: DEFAULT_MAIN_SCREEN_PAGE_COUNT
+                rawJson to pageCount
+            },
+            parse = { (rawJson, pageCount) -> parseMainScreenDashboardsJson(rawJson, pageCount) },
+        )
 
     /** JSON for [vad.dashing.tbox.trip.ActiveTripCustomWidgetLayout]; empty string means defaults. */
     val activeTripCustomWidgetLayoutJsonFlow: Flow<String> = context.settingsDataStore.data
