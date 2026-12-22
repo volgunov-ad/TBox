@@ -89,49 +89,70 @@ public class HeapRef {
     }
 
     public static void main(String[] args) throws IOException {
-        Set<Long> set = new HashSet<>();
-        Map<String, Integer> lengths = new HashMap<>();
-        Set<Long> elems = new HashSet<>();
+        Map<Long, long[]> samples = new LinkedHashMap<>();
         walk(args[0], new Visitor() {
             public void instance(long id, long c, byte[] d) { }
             public void statics(long c, String n, long x) { }
             public void array(long id, long c, int n, long[] e) {
-                if (!"[Ljava/lang/Object;".equals(cls(c)) || Math.floorMod(Long.hashCode(id * 0x9E3779B97F4A7C15L), 2000) != 0) return;
-                set.add(id);
-                int nonNull = 0;
-                for (long x : e) if (x != 0) { nonNull++; if (elems.size() < 100000) elems.add(x); }
-                lengths.merge("len=" + n + " used=" + nonNull, 1, Integer::sum);
+                if (n == 32 && "[Ljava/lang/Object;".equals(cls(c))
+                        && Math.floorMod(Long.hashCode(id * 0x9E3779B97F4A7C15L), 4000) == 0 && samples.size() < 20000) samples.put(id, e);
             }
         });
-        top("sampled " + set.size() + " Object[] (1/2000), shapes", lengths);
-        Set<Long> current = set;
-        for (int level = 1; level <= 8; level++) {
-            Set<Long> targets = current, next = new HashSet<>(), seen = new HashSet<>(set);
-            Map<String, Integer> labels = new HashMap<>(), elemClasses = new HashMap<>();
-            boolean first = level == 1;
-            walk(args[0], new Visitor() {
-                void hit(long ref, String label) { labels.merge(label, 1, Integer::sum); if (next.size() < 60000) next.add(ref); }
-                public void statics(long c, String n, long x) { if (targets.contains(x)) labels.merge("static " + cls(c) + "." + n, 1, Integer::sum); }
-                public void array(long id, long c, int n, long[] e) {
-                    if (first && elems.contains(id)) elemClasses.merge(cls(c), 1, Integer::sum);
-                    for (int i = 0; i < n; i++) if (targets.contains(e[i])) hit(id, cls(c) + " element");
-                }
-                public void instance(long id, long c, byte[] d) {
-                    if (first && elems.contains(id)) elemClasses.merge(cls(c), 1, Integer::sum);
-                    java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(d);
-                    for (long k = c; k != 0; k = supers.containsKey(k) ? supers.get(k)[0] : 0) {
-                        for (Object[] f : fields.getOrDefault(k, List.of())) {
-                            int ty = (Integer) f[1];
-                            if (ty == 2) { if (targets.contains(b.getLong())) hit(id, cls(c) + "." + f[0]); }
-                            else b.position(b.position() + size(ty));
-                        }
+        Map<Long, String> kind = new HashMap<>();
+        for (long[] e : samples.values()) for (long x : e) kind.put(x, "null");
+        Map<Long, long[]> children = new HashMap<>();
+        Map<String, Integer> referrers = new HashMap<>();
+        walk(args[0], new Visitor() {
+            public void instance(long id, long c, byte[] d) {
+                if (kind.containsKey(id)) kind.put(id, cls(c));
+                java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(d);
+                for (long k = c; k != 0; k = supers.containsKey(k) ? supers.get(k)[0] : 0) {
+                    for (Object[] f : fields.getOrDefault(k, List.of())) {
+                        int ty = (Integer) f[1];
+                        if (ty == 2) { if (samples.containsKey(b.getLong())) referrers.merge(cls(c) + "." + f[0], 1, Integer::sum); }
+                        else b.position(b.position() + size(ty));
                     }
                 }
-            });
-            if (first) top("element classes", elemClasses);
-            top("referrers level " + level, labels);
-            current = next;
-            if (next.isEmpty()) break;
+            }
+            public void array(long id, long c, int n, long[] e) {
+                if (kind.containsKey(id)) { kind.put(id, cls(c) + " len=" + n); if (n == 32) children.put(id, e); }
+                for (int i = 0; i < n; i++) if (samples.containsKey(e[i])) referrers.merge(cls(c) + " len=" + n + " slot=" + i, 1, Integer::sum);
+            }
+            public void statics(long c, String n, long x) { if (samples.containsKey(x)) referrers.merge("static " + cls(c) + "." + n, 1, Integer::sum); }
+        });
+        for (long c : classNames.keySet()) if (kind.containsKey(c)) kind.put(c, "Class " + cls(c));
+        kind.put(0L, "null");
+        Map<String, Integer> shapes = new HashMap<>(), weight = new HashMap<>();
+        for (long[] e : samples.values()) {
+            StringBuilder sig = new StringBuilder();
+            String prev = null; int run = 0;
+            for (int i = 0; i <= 32; i++) {
+                String k = i < 32 ? kind.getOrDefault(e[i], "?") : null;
+                if (k != null) weight.merge(k, 1, Integer::sum);
+                if (Objects.equals(k, prev)) { run++; continue; }
+                if (prev != null) sig.append(run).append('x').append(prev.substring(prev.lastIndexOf('/') + 1)).append(", ");
+                prev = k; run = 1;
+            }
+            shapes.merge(sig.toString(), 1, Integer::sum);
+        }
+        top("samples=" + samples.size() + " element kinds by weight", weight);
+        top("slot shapes", shapes);
+        top("referrers", referrers);
+        int shown = 0;
+        for (long[] first : samples.values()) {
+            StringBuilder sb = new StringBuilder("chain");
+            long[] a = first;
+            for (int depth = 0; depth < 6 && a != null; depth++) {
+                Set<Long> distinct = new HashSet<>();
+                for (long x : a) distinct.add(x);
+                sb.append("%0Adepth ").append(depth).append(" distinct=").append(distinct.size()).append(" [0]=").append(kind.getOrDefault(a[0], "?"))
+                    .append(" [1]=").append(kind.getOrDefault(a[1], "?")).append(" [31]=").append(kind.getOrDefault(a[31], "?"));
+                long[] next = null;
+                for (long x : a) if (children.containsKey(x)) { next = children.get(x); break; }
+                a = next;
+            }
+            System.out.println("::notice title=CHAIN::" + sb);
+            if (++shown == 5) break;
         }
     }
 }

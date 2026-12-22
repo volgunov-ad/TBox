@@ -3,7 +3,7 @@ name: tmp memory bench
 on:
   push:
     branches: [arena/a7b4975a-tbox]
-    paths: [.github/workflows/tmp-mem-bench.yml]
+    paths: [.github/workflows/tmp-mem-bench.yml, .github/tmp-bench/**]
 jobs:
   heap:
     runs-on: ubuntu-latest
@@ -32,7 +32,6 @@ jobs:
           done
           pkill -f '[K]otlinCompileDaemon'; kill $BUILD; ./gradlew --stop || true
           ls -l /mnt/dump
-          echo "::notice title=STACK::$(grep -E '^\s+at org\.jetbrains|^\s+at androidx' /tmp/stack.txt | grep -v 'IrElementTransformer\|IrElementVisitor\|\.transform\b\|acceptChildren\|\.accept(' | head -45 | sed 's/^\s*at //; s/(.*//' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - name: Analyze
         run: |
           javac -d /tmp/ref .github/tmp-bench/HeapRef.java
