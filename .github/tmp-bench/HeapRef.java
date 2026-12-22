@@ -9,6 +9,7 @@ public class HeapRef {
     static final Map<Long, List<Object[]>> fields = new HashMap<>(); // name, type
     static DataInputStream in;
     static long pos;
+    static Set<Long> prims = new HashSet<>();
     static long id() throws IOException { pos += 8; return in.readLong(); }
     static int u4() throws IOException { pos += 4; return in.readInt(); }
     static int u2() throws IOException { pos += 2; return in.readUnsignedShort(); }
@@ -76,7 +77,11 @@ public class HeapRef {
                 for (int i = 0; i < n; i++) e[i] = id();
                 v.array(o, c, n, e);
             }
-            case 0x23 -> { id(); u4(); int n = u4(); int ty = u1(); skip((long) n * size(ty)); }
+            case 0x23 -> {
+                long o = id(); u4(); int n = u4(); int ty = u1();
+                if (ty == 8 && prims.contains(o)) { byte[] d = new byte[n]; in.readFully(d); pos += n; bytes.put(o, d); }
+                else skip((long) n * size(ty));
+            }
             default -> throw new IOException("tag " + t);
         }
     }
@@ -88,71 +93,104 @@ public class HeapRef {
         System.out.println("::notice title=REF::" + sb);
     }
 
+    static final Map<Long, String> objClass = new HashMap<>();
+    static final Map<Long, LinkedHashMap<String, Object>> objFields = new HashMap<>();
+    static final Map<Long, byte[]> bytes = new HashMap<>();
+
+    static String render(Object v, int depth) {
+        if (!(v instanceof Ref r)) return String.valueOf(v);
+        if (r.id == 0) return "null";
+        String c = objClass.get(r.id);
+        if (c == null) return "…";
+        LinkedHashMap<String, Object> f = objFields.get(r.id);
+        String shortName = c.substring(c.lastIndexOf('/') + 1);
+        if (c.equals("java/lang/String")) {
+            Object a = f.get("value");
+            byte[] b = a instanceof Ref x ? bytes.get(x.id) : null;
+            return b == null ? "\"?\"" : "\"" + new String(b) + "\"";
+        }
+        if (shortName.equals("Name")) return render(f.values().iterator().next(), depth);
+        if (depth <= 0) return shortName;
+        StringBuilder sb = new StringBuilder(shortName).append('{');
+        for (var e : f.entrySet()) {
+            String k = e.getKey();
+            if (k.matches("condition|effect|variable|operation|type|identifier|symbol|fir|name|source|startOffset|endOffset|callableName|callableId|dispatchReceiver|originalType|lookupTag|classId|shortClassName|relativeClassName|shortName|asString|fqName"))
+                sb.append(k).append('=').append(render(e.getValue(), depth - 1)).append(' ');
+        }
+        return sb.append('}').toString();
+    }
+
+    record Ref(long id) { }
+
     public static void main(String[] args) throws IOException {
         Map<Long, long[]> samples = new LinkedHashMap<>();
+        Map<Integer, Integer> sizes = new TreeMap<>(Collections.reverseOrder());
         walk(args[0], new Visitor() {
-            public void instance(long id, long c, byte[] d) { }
+            public void instance(long id, long c, byte[] d) {
+                if (cls(c).endsWith("/PersistentVector")) {
+                    java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(d);
+                    for (long k = c; k != 0; k = supers.containsKey(k) ? supers.get(k)[0] : 0)
+                        for (Object[] f : fields.getOrDefault(k, List.of())) {
+                            int ty = (Integer) f[1];
+                            if (f[0].equals("size")) { int n = b.getInt(); sizes.merge(Integer.highestOneBit(Math.max(n, 1)), 1, Integer::sum); }
+                            else b.position(b.position() + size(ty));
+                        }
+                }
+            }
             public void statics(long c, String n, long x) { }
             public void array(long id, long c, int n, long[] e) {
                 if (n == 32 && "[Ljava/lang/Object;".equals(cls(c))
                         && Math.floorMod(Long.hashCode(id * 0x9E3779B97F4A7C15L), 4000) == 0 && samples.size() < 20000) samples.put(id, e);
             }
         });
-        Map<Long, String> kind = new HashMap<>();
-        for (long[] e : samples.values()) for (long x : e) kind.put(x, "null");
-        Map<Long, long[]> children = new HashMap<>();
-        Map<String, Integer> referrers = new HashMap<>();
-        walk(args[0], new Visitor() {
-            public void instance(long id, long c, byte[] d) {
-                if (kind.containsKey(id)) kind.put(id, cls(c));
-                java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(d);
-                for (long k = c; k != 0; k = supers.containsKey(k) ? supers.get(k)[0] : 0) {
-                    for (Object[] f : fields.getOrDefault(k, List.of())) {
-                        int ty = (Integer) f[1];
-                        if (ty == 2) { if (samples.containsKey(b.getLong())) referrers.merge(cls(c) + "." + f[0], 1, Integer::sum); }
-                        else b.position(b.position() + size(ty));
-                    }
+        Map<String, Integer> sizeText = new LinkedHashMap<>();
+        for (var e : sizes.entrySet()) sizeText.put("size>=" + e.getKey(), e.getValue());
+        StringBuilder sz = new StringBuilder("PersistentVector sizes:");
+        sizeText.forEach((k, v) -> sz.append("%0A").append(k).append(": ").append(v));
+        System.out.println("::notice title=SIZES::" + sz);
+
+        Map<Long, Integer> weight = new HashMap<>();
+        for (long[] e : samples.values()) for (long x : e) weight.merge(x, 1, Integer::sum);
+        List<Long> heavy = weight.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(40).map(Map.Entry::getKey).toList();
+        Set<Long> want = new HashSet<>(heavy);
+        for (int level = 0; level < 10 && !want.isEmpty(); level++) {
+            Set<Long> targets = want, next = new HashSet<>();
+            walk(args[0], new Visitor() {
+                public void statics(long c, String n, long x) { }
+                public void array(long id, long c, int n, long[] e) { }
+                public void instance(long id, long c, byte[] d) {
+                    if (!targets.contains(id)) return;
+                    objClass.put(id, cls(c));
+                    LinkedHashMap<String, Object> m = new LinkedHashMap<>();
+                    java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(d);
+                    for (long k = c; k != 0; k = supers.containsKey(k) ? supers.get(k)[0] : 0)
+                        for (Object[] f : fields.getOrDefault(k, List.of())) {
+                            int ty = (Integer) f[1];
+                            String name = (String) f[0];
+                            if (ty == 2) { long r = b.getLong(); m.put(name, new Ref(r)); if (r != 0 && !objClass.containsKey(r)) next.add(r); }
+                            else if (ty == 10) m.put(name, b.getInt());
+                            else b.position(b.position() + size(ty));
+                        }
+                    objFields.put(id, m);
                 }
-            }
-            public void array(long id, long c, int n, long[] e) {
-                if (kind.containsKey(id)) { kind.put(id, cls(c) + " len=" + n); if (n == 32) children.put(id, e); }
-                for (int i = 0; i < n; i++) if (samples.containsKey(e[i])) referrers.merge(cls(c) + " len=" + n + " slot=" + i, 1, Integer::sum);
-            }
-            public void statics(long c, String n, long x) { if (samples.containsKey(x)) referrers.merge("static " + cls(c) + "." + n, 1, Integer::sum); }
-        });
-        for (long c : classNames.keySet()) if (kind.containsKey(c)) kind.put(c, "Class " + cls(c));
-        kind.put(0L, "null");
-        Map<String, Integer> shapes = new HashMap<>(), weight = new HashMap<>();
-        for (long[] e : samples.values()) {
-            StringBuilder sig = new StringBuilder();
-            String prev = null; int run = 0;
-            for (int i = 0; i <= 32; i++) {
-                String k = i < 32 ? kind.getOrDefault(e[i], "?") : null;
-                if (k != null) weight.merge(k, 1, Integer::sum);
-                if (Objects.equals(k, prev)) { run++; continue; }
-                if (prev != null) sig.append(run).append('x').append(prev.substring(prev.lastIndexOf('/') + 1)).append(", ");
-                prev = k; run = 1;
-            }
-            shapes.merge(sig.toString(), 1, Integer::sum);
+            });
+            prims = targets;
+            want = next.size() > 200000 ? Set.of() : next;
         }
-        top("samples=" + samples.size() + " element kinds by weight", weight);
-        top("slot shapes", shapes);
-        top("referrers", referrers);
-        int shown = 0;
-        for (long[] first : samples.values()) {
-            StringBuilder sb = new StringBuilder("chain");
-            long[] a = first;
-            for (int depth = 0; depth < 6 && a != null; depth++) {
-                Set<Long> distinct = new HashSet<>();
-                for (long x : a) distinct.add(x);
-                sb.append("%0Adepth ").append(depth).append(" distinct=").append(distinct.size()).append(" [0]=").append(kind.getOrDefault(a[0], "?"))
-                    .append(" [1]=").append(kind.getOrDefault(a[1], "?")).append(" [31]=").append(kind.getOrDefault(a[31], "?"));
-                long[] next = null;
-                for (long x : a) if (children.containsKey(x)) { next = children.get(x); break; }
-                a = next;
-            }
-            System.out.println("::notice title=CHAIN::" + sb);
-            if (++shown == 5) break;
+        Set<Long> arrays = new HashSet<>();
+        for (var m : objFields.values()) if (m.get("value") instanceof Ref r) arrays.add(r.id);
+        prims = arrays;
+        walk(args[0], new Visitor() {
+            public void statics(long c, String n, long x) { }
+            public void array(long id, long c, int n, long[] e) { }
+            public void instance(long id, long c, byte[] d) { }
+        });
+        System.out.println("::notice title=DISTINCT::distinct elements in samples=" + weight.size());
+        StringBuilder out = new StringBuilder();
+        int i = 0, chunk = 0;
+        for (long x : heavy) {
+            out.append(weight.get(x)).append("x ").append(render(new Ref(x), 8)).append("%0A");
+            if (++i % 4 == 0) { System.out.println("::notice title=IMPL" + (chunk++) + "::" + out); out.setLength(0); if (chunk == 6) break; }
         }
     }
 }
