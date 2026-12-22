@@ -565,9 +565,12 @@ fun MainDashboardTab(
                                             widgetBackgroundColor
                                         },
                                         onClick = {
+                                            // Non-null on purpose: a long `cfg?.dataKey == …` chain over a nullable makes
+                                            // Kotlin 2.0 data flow analysis double its state per branch (gigabytes of heap).
                                             val cfg = widgetConfigs.getOrNull(index)
+                                                ?: FloatingDashboardWidgetConfig(dataKey = "")
                                             if (
-                                                cfg?.dataKey == APP_LAUNCHER_WIDGET_DATA_KEY &&
+                                                cfg.dataKey == APP_LAUNCHER_WIDGET_DATA_KEY &&
                                                 cfg.launcherAppPackage.isNotBlank()
                                             ) {
                                                 launchAppFromWidget(
@@ -575,16 +578,16 @@ fun MainDashboardTab(
                                                     cfg,
                                                     settingsViewModel,
                                                 )
-                                            } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
+                                            } else if (cfg.dataKey == APP_LIST_WIDGET_DATA_KEY) {
                                                 openAppListDialog(context)
-                                            } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
+                                            } else if (isAndroidNavWidgetDataKey(cfg.dataKey)) {
                                                 AndroidNavActions.perform(context, cfg.dataKey)
-                                            } else if (cfg?.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                                            } else if (cfg.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
                                                 ScreensaverActions.show(
                                                     context,
                                                     screensaverDisplaySnapshotOf(cfg),
                                                 )
-                                            } else if (cfg?.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                                            } else if (cfg.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
                                                 AmbientEffectActions.toggle(
                                                     context,
                                                     ambientEffectDisplaySnapshotOf(cfg),
@@ -593,7 +596,7 @@ fun MainDashboardTab(
                                                         index,
                                                     ),
                                                 )
-                                            } else if (cfg?.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
+                                            } else if (cfg.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
                                                 val selectedMode = resolveDriveModeWidgetOption(
                                                     cfg.selectedDriveMode
                                                 )
@@ -602,7 +605,7 @@ fun MainDashboardTab(
                                                     propertyId = selectedMode.propertyId,
                                                     value = selectedMode.propertyValue
                                                 )
-                                            } else if (cfg?.dataKey == DRIVE_MODE_CYCLE_WIDGET_DATA_KEY) {
+                                            } else if (cfg.dataKey == DRIVE_MODE_CYCLE_WIDGET_DATA_KEY) {
                                                 val currentRaw = resolveDriveModeCycleCurrentRaw(
                                                     UniversalCanRepository.carSettingsDriveMode.value,
                                                     UniversalCanRepository.carSettingsDriveMode6dctWet.value,
@@ -617,7 +620,7 @@ fun MainDashboardTab(
                                                     propertyId = nextMode.propertyId,
                                                     value = nextMode.propertyValue
                                                 )
-                                            } else if (cfg?.dataKey == HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY) {
+                                            } else if (cfg.dataKey == HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY) {
                                                 val next = HeadlightMode.nextInCycle(
                                                     UniversalCanRepository.headlightModeRaw.value
                                                 )
@@ -626,7 +629,7 @@ fun MainDashboardTab(
                                                     propertyId = MbCanKnownVehiclePropertyId.LIGHTCONTROL,
                                                     value = next.rawValue,
                                                 )
-                                            } else if (cfg?.dataKey == "hvacAcCleanWhenLockedWidget") {
+                                            } else if (cfg.dataKey == "hvacAcCleanWhenLockedWidget") {
                                                 sendToggleHvacAcCleanWhenLocked(context)
                                             }
                                         },

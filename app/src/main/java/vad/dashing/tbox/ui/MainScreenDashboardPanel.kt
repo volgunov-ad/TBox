@@ -40,6 +40,7 @@ import vad.dashing.tbox.DEFAULT_WIDGET_BACKGROUND_COLOR_LIGHT_FLOATING
 import vad.dashing.tbox.FLOATING_DASHBOARD_DEFAULT_WIDGET_ELEVATION
 import vad.dashing.tbox.ExternalWidgetHostManager
 import vad.dashing.tbox.FloatingDashboardViewModel
+import vad.dashing.tbox.FloatingDashboardWidgetConfig
 import vad.dashing.tbox.normalizePanelShape
 import vad.dashing.tbox.resolvePanelBackgroundColor
 import vad.dashing.tbox.resolvePanelBackgroundImageRelPath
@@ -592,65 +593,68 @@ fun MainScreenDashboardPanel(
             widgetCardElevation = FLOATING_DASHBOARD_DEFAULT_WIDGET_ELEVATION.dp,
             buttonBindingsActive = !effectiveCollapsed && !isEditMode,
             onWidgetClick = { index ->
+                // Non-null on purpose: a long `cfg?.dataKey == …` chain over a nullable makes
+                // Kotlin 2.0 data flow analysis double its state per branch (gigabytes of heap).
                 val cfg = widgetConfigs.getOrNull(index)
+                    ?: FloatingDashboardWidgetConfig(dataKey = "")
                 if (isEditMode && mainScreenPanelsLiveEditEnabledLatest && !isDraggingMode && !isResizingMode) {
                     if (windowMode) {
                         WindowModeUiGuard.toastEditingBlocked(context)
                     } else {
                         showDialogForIndex = index
                     }
-                } else if (cfg?.dataKey == "steeringWheelHeatWidget") {
+                } else if (cfg.dataKey == "steeringWheelHeatWidget") {
                     sendToggleSteeringWheelHeat(context)
-                } else if (cfg?.dataKey == MIRROR_ADJUST_MODE_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == MIRROR_ADJUST_MODE_WIDGET_DATA_KEY) {
                     sendToggleMirrorAdjustMode(context)
-                } else if (cfg?.dataKey == WIPER_MAINTENANCE_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == WIPER_MAINTENANCE_WIDGET_DATA_KEY) {
                     sendToggleWiperMaintenance(context)
-                } else if (cfg?.dataKey == PARKING_RADAR_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == PARKING_RADAR_WIDGET_DATA_KEY) {
                     sendToggleParkingRadar(context)
-                } else if (cfg?.dataKey == REAR_FOG_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == REAR_FOG_WIDGET_DATA_KEY) {
                     sendToggleRearFog(context)
-                } else if (cfg?.dataKey == AVH_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == AVH_WIDGET_DATA_KEY) {
                     sendToggleAvh(context)
-                } else if (cfg?.dataKey == HDC_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == HDC_WIDGET_DATA_KEY) {
                     sendToggleHdc(context)
-                } else if (cfg?.dataKey == ESP_OFF_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == ESP_OFF_WIDGET_DATA_KEY) {
                     sendToggleEspOff(context)
-                } else if (cfg?.dataKey == LDW_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == LDW_WIDGET_DATA_KEY) {
                     sendToggleLaneMode(context, MbCanKnownVehiclePropertyId.LAS_MODE_LDW)
-                } else if (cfg?.dataKey == LKA_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == LKA_WIDGET_DATA_KEY) {
                     sendToggleLaneMode(context, MbCanKnownVehiclePropertyId.LAS_MODE_LKA)
-                } else if (cfg?.dataKey == TJA_ICA_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == TJA_ICA_WIDGET_DATA_KEY) {
                     sendToggleTjaIca(context)
-                } else if (cfg?.dataKey == HMA_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == HMA_WIDGET_DATA_KEY) {
                     sendToggleHma(context)
-                } else if (cfg?.dataKey == HIGH_BEAM_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == HIGH_BEAM_WIDGET_DATA_KEY) {
                     sendToggleHma(context)
-                } else if (cfg?.dataKey == HVAC_AC_MAX_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == HVAC_AC_MAX_WIDGET_DATA_KEY) {
                     sendToggleHvacAcMax(context)
-                } else if (cfg?.dataKey == "frontWindscreenHeatWidget") {
+                } else if (cfg.dataKey == "frontWindscreenHeatWidget") {
                     sendToggleFrontWindscreenHeat(context)
-                } else if (cfg?.dataKey == "rearWindowMirrorsDefrostWidget") {
+                } else if (cfg.dataKey == "rearWindowMirrorsDefrostWidget") {
                     sendToggleRearWindowMirrorsDefrost(context)
-                } else if (cfg?.dataKey == "hvacAirRecirculationWidget") {
+                } else if (cfg.dataKey == "hvacAirRecirculationWidget") {
                     sendToggleHvacAirRecirculation(context)
-                } else if (cfg?.dataKey == "hvacAcWidget") {
+                } else if (cfg.dataKey == "hvacAcWidget") {
                     sendToggleHvacAc(context)
-                } else if (cfg?.dataKey == "hvacAcCleanWhenLockedWidget") {
+                } else if (cfg.dataKey == "hvacAcCleanWhenLockedWidget") {
                     sendToggleHvacAcCleanWhenLocked(context)
-                } else if (cfg?.dataKey == "hvacAutoWidget") {
+                } else if (cfg.dataKey == "hvacAutoWidget") {
                     sendToggleHvacAuto(context)
-                } else if (cfg?.dataKey == "hvacDefrosterFrontWidget") {
+                } else if (cfg.dataKey == "hvacDefrosterFrontWidget") {
                     sendToggleHvacDefrosterFront(context)
-                } else if (cfg?.dataKey == HVAC_SYNC_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == HVAC_SYNC_WIDGET_DATA_KEY) {
                     sendToggleHvacSync(context)
-                } else if (cfg?.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
                     val selectedMode = resolveDriveModeWidgetOption(cfg.selectedDriveMode)
                     sendSetMbCanProperty(
                         context = context,
                         propertyId = selectedMode.propertyId,
                         value = selectedMode.propertyValue
                     )
-                } else if (cfg?.dataKey == DRIVE_MODE_CYCLE_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == DRIVE_MODE_CYCLE_WIDGET_DATA_KEY) {
                     val currentRaw = resolveDriveModeCycleCurrentRaw(
                         UniversalCanRepository.carSettingsDriveMode.value,
                         UniversalCanRepository.carSettingsDriveMode6dctWet.value,
@@ -665,7 +669,7 @@ fun MainScreenDashboardPanel(
                         propertyId = nextMode.propertyId,
                         value = nextMode.propertyValue
                     )
-                } else if (cfg?.dataKey == HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY) {
                     val next = HeadlightMode.nextInCycle(UniversalCanRepository.headlightModeRaw.value)
                     sendSetMbCanProperty(
                         context = context,
@@ -673,17 +677,17 @@ fun MainScreenDashboardPanel(
                         value = next.rawValue,
                     )
                 } else if (
-                    cfg?.dataKey == APP_LAUNCHER_WIDGET_DATA_KEY &&
+                    cfg.dataKey == APP_LAUNCHER_WIDGET_DATA_KEY &&
                     cfg.launcherAppPackage.isNotBlank()
                 ) {
                     launchAppFromWidget(context, cfg, settingsViewModel)
-                } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == APP_LIST_WIDGET_DATA_KEY) {
                     openAppListDialog(context)
-                } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
+                } else if (isAndroidNavWidgetDataKey(cfg.dataKey)) {
                     AndroidNavActions.perform(context, cfg.dataKey)
-                } else if (cfg?.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
                     ScreensaverActions.show(context, screensaverDisplaySnapshotOf(cfg))
-                } else if (cfg?.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                } else if (cfg.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
                     AmbientEffectActions.toggle(
                         context,
                         ambientEffectDisplaySnapshotOf(cfg),
