@@ -159,6 +159,7 @@ class PhoneSessionPolicyTest {
         val uiClearedSnapAt = 0L
         val now = linkedAt + PhoneBleLinkPolicy.NO_SNAP_REOPEN_MS + 1_000L
         assertTrue(
+            "a zeroed UI clock alone would falsely reopen Connect",
             PhoneBleLinkPolicy.shouldReopenConnectPage(
                 linkUp = true,
                 lastSnapAtMs = uiClearedSnapAt,
@@ -166,9 +167,9 @@ class PhoneSessionPolicyTest {
                 nowMs = now,
                 alreadyReopened = false,
             ),
-            "a zeroed UI clock alone would falsely reopen Connect",
         )
         assertFalse(
+            "per-link snap after linkedAt must keep the current page",
             PhoneBleLinkPolicy.shouldReopenConnectPage(
                 linkUp = true,
                 lastSnapAtMs = linkSnapAt,
@@ -176,7 +177,6 @@ class PhoneSessionPolicyTest {
                 nowMs = now,
                 alreadyReopened = false,
             ),
-            "per-link snap after linkedAt must keep the current page",
         )
     }
 
