@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.HeadUnitCanMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import androidx.compose.ui.geometry.Offset
@@ -161,10 +162,11 @@ class DashboardMusicWidgetGestureLogicTest {
     }
 
     @Test
-    fun resolvePlayerLaunchPackage_radioHasNoLaunchableApp() {
-        val result = resolvePlayerLaunchPackage("vad.dashing.tbox.radio")
+    fun resolvePlayerLaunchPackage_radioOpensStockAppOnA9Only() {
+        val radio = "vad.dashing.tbox.radio"
 
-        assertEquals("", result)
+        assertEquals("com.wt.multimedia.local", resolvePlayerLaunchPackage(radio))
+        assertEquals("", resolvePlayerLaunchPackage(radio, HeadUnitCanMode.Android10Vhal))
     }
 
     @Test

@@ -2,7 +2,7 @@
 
 Исследование штатного радио (FM/AM/DAB) на обеих прошивках Jetour Dashing — цель: добавить управление радио в виджет музыки TBox Monitor (как ранее Bluetooth).
 
-Статус: **A10 — binder `IAdayoDAB`. A9 — Broadcast Radio HAL через привилегированный helper.** Штатный плеер `com.wt.multimedia.local` на машине сам вызывает `RadioManager`/`RadioTuner` (`Tuning to ProgramSelector… 100000`). `com.tinnove.radioservice` на той же машине падает при старте (`WtAudio` / incorrect binder interface) и после двух падений уходит в 30-минутный backoff. TBox не может открыть HAL напрямую: `ACCESS_BROADCAST_RADIO` = `signature|privileged`. Helper `A9RadioHalMain` стартует от root (rootsvc) или shell (ADB) и слушает `127.0.0.1:8771`. mbCAN 154–161 и `canRadioSet` остаются заводским/MCU TX-контуром. Стенд A9 (`192.168.1.128`) — урезанная ГУ с mock HAL; car-проверка — только на машине.
+Статус: **A10 — binder `IAdayoDAB`. A9 — mbCAN: аудиоисточник + `canRadioSet`** (§3). Прежний helper Broadcast Radio (`A9RadioHalMain`, порт 8771) не работал на машине и удалён.
 
 Связанные доки: [STOCK_APPS_ANDROID9_MBCAN_RU.md](STOCK_APPS_ANDROID9_MBCAN_RU.md), [STOCK_APPS_ANDROID10_VHAL_RU.md](STOCK_APPS_ANDROID10_VHAL_RU.md), [MBCAN_VHAL_PARAMETERS_RU.md](MBCAN_VHAL_PARAMETERS_RU.md), [MBCAN_JNI_THREADING_RU.md](MBCAN_JNI_THREADING_RU.md).
 
@@ -10,11 +10,11 @@
 
 | | A10 (VHAL, Adayo) | A9 (Mengbo/TINNOVE) |
 |---|---|---|
-| Основной API | Binder `IAdayoDAB` (`com.adayo.service.AdayoDABService`) | helper `A9RadioHalMain`: `RadioManager.openTuner`, `tune` / `scan` / `setMute` |
-| Fallback | Broadcast `action.adayo.app.media.control` (только prev/next, только когда радио — активный источник) | localhost ADB `app_process`, если rootsvc нет |
-| Состояние (частота и т.п.) | `getCurFreq()` / `getBand()` / `getPSName()` / `isPlaying()` | `ProgramInfo` channel (кГц), band, `getMute()`, RDS PS |
+| Основной API | Binder `IAdayoDAB` (`com.adayo.service.AdayoDABService`) | mbCAN: `canSetAudioParam(SOURCE)`, `canRadioSet` |
+| Fallback | Broadcast `action.adayo.app.media.control` (только prev/next, только когда радио — активный источник) | нет |
+| Состояние (частота и т.п.) | `getCurFreq()` / `getBand()` / `getPSName()` / `isPlaying()` | только активен ли источник RADIO; частота не читается |
 | MediaSession | нет (grep по MediaService — 0) | нет |
-| Декларации API в исходниках | `D:\Dashing\Android10-VHAL\MediaService\sources\com\adayo\project\aidl\IAdayoDAB.java` | `app/src/main/java/vad/dashing/tbox/radio/A9RadioHalMain.java`; `android.hardware.radio` в публичном SDK нет, компиляция через `app/radio-stubs/` |
+| Декларации API в исходниках | `D:\Dashing\Android10-VHAL\MediaService\sources\com\adayo\project\aidl\IAdayoDAB.java` | `radio/A9MbCanRadio.kt`, `com/mengbo/mbCan/defines/` |
 
 Виджет музыки TBox (`MediaControlService.kt`, `MediaSessionManager` + `OnActiveSessionsChangedListener`) радио **не видит** — нужен отдельный `RadioController` рядом с MediaSession-путём.
 
@@ -42,7 +42,7 @@
 
 ---
 
-## 2. A9 mbCAN-контур (виджет его не использует)
+## 2. A9 mbCAN-контур (справочно)
 
 Штатный плеер и виджет музыки крутят тюнер через Broadcast Radio (§3). Свойства 154–161 и `canRadioSet` — отдельный заводской TX в MCU. `MbCanEngineFacade.canRadioSet` / `readRadioFrequencySnapshot` в коде есть, `RadioPlayer` их не вызывает.
 
@@ -108,34 +108,21 @@ A9 mbCAN JNI **не потокобезопасен**: `canRadioSet`, `getMbCanDa
 4. Метаданные: частота + PS/RT через колбэк mode=1002 или poll `getCurFreq()`/`getPSName()`/`getRTInfo()`.
 5. Fallback: broadcast `action.adayo.app.media.control` (только prev/next и только когда радио — активный источник).
 
-### A9 — helper Broadcast Radio
+### A9 — mbCAN
 
-Журнал машины 20.12.2026 (`tbox_logcat_20261220_190427.txt`): штатный `RadioDetailsActivity` шлёт `BroadcastRadioService.Tuner` `ProgramSelector` `100000` / `101900` / `102400` (кГц). `WTRadioService` падает в `WTCarAudioServiceProxy` → `IAudio.getWtAudioService` (`incorrect interface`); после двух падений ActivityManager ставит рестарт на 1 800 000 мс. Виджет 1.2.43 биндил этот сервис и поэтому молчал.
+Механизм взят из рабочей реализации стороннего лаунчера ([gist](https://gist.github.com/stariu85/6fb18d175ee45e302bb5e98568946fa5)). Код — `radio/A9MbCanRadio.kt`; все вызовы идут через `MbCanRepository` на потоке `mbcan-state-apply`.
 
-`ACCESS_BROADCAST_RADIO` — `signature|privileged`. `service call broadcastradio 1` от uid TBox возвращает отказ, от uid shell (2000) — список модулей. Helper поэтому не живёт в процессе Monitor.
-
-Старт (`A9RadioHalClient`):
-
-1. Уже слушает `127.0.0.1:8771` — переиспользовать. Порт рядом с External API `8765`, MQTT `8766`, camd `8770`.
-2. Иначе rootsvc `helper.ensure`: `name=a9radio`, `kind=dex`, `path` = `base.apk` Monitor, `mainClass=vad.dashing.tbox.radio.A9RadioHalMain`. Служба копирует APK в `/data/local/vad-rootsvc/helpers/` и запускает `app_process` от root.
-3. Иначе localhost ADB, как SoftAP: `CLASSPATH=<base.apk> app_process /system/bin vad.dashing.tbox.radio.A9RadioHalMain`, лог `/data/local/tmp/a9radio.log`.
-
-`RadioManager` создаётся на главном looper helper (иначе `Can't create handler inside thread`). `openTuner(..., withAudio=true)`, затем `setConfiguration` FM как у штатного плеера (`87500…108000`, шаг 50). Без конфига журнал машины 21.12.2026 (`tbox_logcat_20261221_124630.txt`): HAL находит `94900` / `106100`, framework пишет `onTuneFailed status=6`, `RadioTuner.channel=0`, `Didn't get program info yet`. `RadioTuner.setMute` там же: `Mute via RadioService is not implemented`. Play helper запрашивает audio focus и `CarAudioManager.createAudioPatch("", 1, 1)`. Команды — одна строка, ответ одна строка:
-
-| Команда | Действие |
+| Действие | Вызов |
 |---|---|
-| `PING` | `OK pong=1` |
-| `SNAPSHOT` | `OK available=1 band=0\|1 freq=<кГц> muted=0\|1 name=<PS или ->` |
-| `MUTE 0\|1` | audio focus + `createAudioPatch` / `releaseAudioPatch` |
-| `SEEK 0\|1` | `setConfiguration`, затем `scan(DOWN\|UP)`, ждать канал |
-| `BAND 0\|1` | `setConfiguration`, затем `tune` на 531 или 87500 кГц |
-| `CLOSE` | закрыть тюнер |
+| Включить | `canSetAudioParam(SOURCE=1, RADIO=2)` (до 5 попыток через 1 с) |
+| Выключить | `canSetAudioParam(SOURCE=1, MEDIA=1)` |
+| Следующая / предыдущая станция | `canRadioSet(SEEK_UP=2 / SEEK_DOWN=3, 1)` |
+| Состояние | `canGetAudioParam(SOURCE)` и push `eMBCAN_CFG_AUDIO` (`MbCanSignal.AudioSource`) |
+| Открыть штатное приложение | `com.wt.multimedia.local` |
 
-`band` **0** AM / **1** FM. Имя станции — RDS PS, пробелы в протоколе заменены на `_`.
+Если другой плеер (кроме `com.wt.multimedia.local` / `com.wt.autopai.radio`) перешёл в playing и источник — RADIO, источник переключается на MEDIA. Делается это только когда радио выбрано в виджете или включено из Monitor, и нужен доступ к уведомлениям (MediaSession).
 
-Классы `android.hardware.radio.*` в публичный SDK не входят. Компиляция — `app/radio-stubs/` (`compileOnly`, в APK не попадают). R8: `-keep` `A9RadioHalMain.main` в `app/proguard-rules.pro`.
-
-Стенд `192.168.1.128` 21.12.2026: helper от shell, `BAND 1` → `OK … freq=87500`. HAL там mock (`Google Digital radio mock`), антенны нет. На машине звук и поиск ещё не проверены.
+Диапазон и частота не показываются: рабочий механизм их не читает.
 
 ---
 
@@ -158,5 +145,5 @@ A9 mbCAN JNI **не потокобезопасен**: `canRadioSet`, `getMbCanDa
 
 Стенд A9 без радиомодуля для этой проверки не подходит.
 
-1. A9 на машине (не на стенде): helper открывает настоящий тюнер, частота FM в кГц совпадает со штатным `RadioDetailsActivity`, play/pause слышно, seek находит станцию, смена FM/AM. На стенде 21.12.2026 проверен только mock: `BAND 1` → `87500`.
+1. A9 на машине с этой сборкой: play/pause слышно, seek находит станцию, состояние плитки следует за штатным переключением источника, старт другого плеера выключает радио.
 2. A10: `play()` не ставит паузу уже играющему радио; FM `9915` показывается как `99.15`. На A10 это уже выглядело нормально по словам с машины, отдельного журнала в этой правке нет.

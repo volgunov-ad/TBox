@@ -102,6 +102,8 @@ enum class MbCanSignal(val subscribeDataTypes: Set<String>) {
     AudioEqTreble(setOf("eMBCAN_CFG_AUDIO")),
     AudioBalance(setOf("eMBCAN_CFG_AUDIO")),
     AudioFader(setOf("eMBCAN_CFG_AUDIO")),
+    /** Active head-unit audio source; the stock radio plays while it is RADIO. */
+    AudioSource(setOf("eMBCAN_CFG_AUDIO")),
     EngineRpm(setOf("eMBCAN_VEHICLE_ENGINE")),
     EngineTemperature(setOf("eMBCAN_VEHICLE_ENGINE")),
     CarSpeed(setOf("eMBCAN_VEHICLE_SPEED")),
@@ -697,6 +699,10 @@ object MbCanRepository {
     val audioRadarAlarmVolume: StateFlow<Int?> = _audioRadarAlarmVolume.asStateFlow()
     private val _audioVolumeState = MutableStateFlow<Int?>(null)
     val audioVolumeState: StateFlow<Int?> = _audioVolumeState.asStateFlow()
+
+    private val _audioSourceState = MutableStateFlow<Int?>(null)
+    /** Raw [com.mengbo.mbCan.defines.MBAudioSource] value. */
+    val audioSourceState: StateFlow<Int?> = _audioSourceState.asStateFlow()
     private val _audioEqMode = MutableStateFlow<Int?>(null)
     val audioEqMode: StateFlow<Int?> = _audioEqMode.asStateFlow()
     private val _audioEqBass = MutableStateFlow<Int?>(null)
@@ -1620,6 +1626,7 @@ object MbCanRepository {
      */
     fun scheduleAudioCfgPush(_modular: Int, item: Int, value: Int) {
         when (item) {
+            MbCanKnownAudioPropertyId.SOURCE,
             MbCanKnownAudioPropertyId.VOLUME,
             MbCanKnownAudioPropertyId.VOLUME_SPEED,
             MbCanKnownAudioPropertyId.VOLUME_KEY,
@@ -1997,6 +2004,7 @@ object MbCanRepository {
                 )
                 runCatching {
                     when (item) {
+                        MbCanKnownAudioPropertyId.SOURCE -> HoldLastKnown.set(_audioSourceState, raw)
                         MbCanKnownAudioPropertyId.VOLUME -> applyAudioVolumeRaw(raw)
                         MbCanKnownAudioPropertyId.VOLUME_SPEED -> {
                             HoldLastKnown.set(
@@ -2839,6 +2847,7 @@ object MbCanRepository {
             MbCanSignal.AudioEqTreble,
             MbCanSignal.AudioBalance,
             MbCanSignal.AudioFader -> refreshAudioEqAndBalance()
+            MbCanSignal.AudioSource -> readAudioSource()
             MbCanSignal.FrontLeftSeatMode -> refreshSeatSlot(MbCanSeatSlot.FrontLeft)
             MbCanSignal.FrontRightSeatMode -> refreshSeatSlot(MbCanSeatSlot.FrontRight)
             MbCanSignal.RearLeftSeatMode -> refreshSeatSlot(MbCanSeatSlot.RearLeft)
@@ -4420,6 +4429,32 @@ object MbCanRepository {
             MbCanJobManager.requestBurst(MbCanSignal.AudioVolume)
         }
         MbCanCommandResult(setResult >= 0, "Set result: $setResult")
+    }
+
+    /** Live `canGetAudioParam(SOURCE)`; returns the last known value when the read fails. */
+    suspend fun readAudioSource(): Int? = withContext(stateApplyDispatcher) {
+        ensureMbCanReadyIfNeeded()
+        if (availability.value is MbCanAvailability.Available) {
+            HoldLastKnown.set(
+                _audioSourceState,
+                MbCanEngineFacade.canGetAudioParam(MbCanKnownAudioPropertyId.SOURCE),
+            )
+        }
+        _audioSourceState.value
+    }
+
+    suspend fun setAudioSource(source: Int): MbCanCommandResult = withContext(stateApplyDispatcher) {
+        ensureMbCanReadyIfNeeded()
+        if (availability.value !is MbCanAvailability.Available) {
+            return@withContext MbCanCommandResult(false, "mbCAN unavailable")
+        }
+        val result = MbCanEngineFacade.canSetAudioParam(MbCanKnownAudioPropertyId.SOURCE, source)
+            ?: return@withContext MbCanCommandResult(false, "Set audio source failed")
+        if (result >= 0) {
+            _audioSourceState.value = source
+            MbCanJobManager.requestBurst(MbCanSignal.AudioSource)
+        }
+        MbCanCommandResult(result >= 0, "Set result: $result")
     }
 
     /** Frequency/band/level snapshot for the music-widget radio player (poll on demand). */

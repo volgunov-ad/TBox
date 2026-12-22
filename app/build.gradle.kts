@@ -37,8 +37,8 @@ android {
         applicationId = "vad.dashing.tbox"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10093
-        versionName = "1.2.57"
+        versionCode = 10094
+        versionName = "1.2.58"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
@@ -139,33 +139,8 @@ android {
 }
 
 
-// android.hardware.radio is a SystemApi and is absent from the public SDK.
-// Compile the A9 radio helper against stubs; the HU framework supplies the real classes.
-val radioStubSdkDir = localProperties.getProperty("sdk.dir")
-    ?: System.getenv("ANDROID_HOME")
-    ?: System.getenv("ANDROID_SDK_ROOT")
-    ?: ""
-val radioStubAndroidJar = listOf("android-36", "android-35", "android-34", "android-28")
-    .map { file("$radioStubSdkDir/platforms/$it/android.jar") }
-    .firstOrNull { it.isFile }
-    ?: file("$radioStubSdkDir/platforms/android-36/android.jar")
-val compileRadioStubs = tasks.register<JavaCompile>("compileRadioStubs") {
-    source = fileTree("radio-stubs")
-    classpath = files(radioStubAndroidJar)
-    destinationDirectory.set(layout.buildDirectory.dir("radio-stubs/classes"))
-    sourceCompatibility = "17"
-    targetCompatibility = "17"
-}
-val radioStubsJar = tasks.register<Jar>("radioStubsJar") {
-    dependsOn(compileRadioStubs)
-    from(compileRadioStubs.map { it.destinationDirectory })
-    archiveFileName.set("radio-stubs.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("radio-stubs"))
-}
-
 dependencies {
 
-    compileOnly(files(radioStubsJar.map { it.archiveFile }).builtBy(radioStubsJar))
     implementation(project(":monitor-api"))
     implementation(project(":monitor-shared"))
     implementation(project(":adbcore"))
