@@ -1,9 +1,9 @@
 package vad.dashing.tbox.radio
 
 import com.mengbo.mbCan.defines.MBAudioSource
+import com.mengbo.mbCan.defines.MBRadioCmdType
 import kotlinx.coroutines.delay
 import vad.dashing.tbox.TboxRepository
-import vad.dashing.tbox.mbcan.MbCanKnownRadioCmdType
 import vad.dashing.tbox.mbcan.MbCanRepository
 import java.util.concurrent.atomic.AtomicLong
 
@@ -35,8 +35,11 @@ internal object A9MbCanRadio {
 
     fun isRadioSource(source: Int?): Boolean = source == MBAudioSource.eAUDIO_SOURCE_RADIO.value
 
-    fun seekCommand(next: Boolean): Int =
-        if (next) MbCanKnownRadioCmdType.SEEK_UP else MbCanKnownRadioCmdType.SEEK_DOWN
+    fun seekCommand(next: Boolean): Int = if (next) {
+        MBRadioCmdType.eMBRADIO_CMDTYPE_SEEK_UP
+    } else {
+        MBRadioCmdType.eMBRADIO_CMDTYPE_SEEK_DOWN
+    }.value
 
     suspend fun play() {
         startedHere = true
