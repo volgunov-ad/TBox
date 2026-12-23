@@ -4,7 +4,6 @@ import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import vad.dashing.tbox.TboxRepository
 
 /**
  * Session-only CAN diagnostics switch (mbCAN + VHAL).
@@ -36,7 +35,7 @@ object MbCanDiagnostics {
 
     fun log(level: String, tag: String, message: String) {
         if (!shouldEmit(level)) return
-        TboxRepository.addLog(level, tag, message)
+        CanRuntime.logSink(level, tag, message)
     }
 
     /** Visible for unit tests: DEBUG only when diagnostics enabled; other levels always. */

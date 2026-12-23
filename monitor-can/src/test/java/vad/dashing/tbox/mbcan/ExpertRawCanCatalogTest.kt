@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import vad.dashing.tbox.esp.HuCanMarkLog
 
 class ExpertRawCanCatalogTest {
 
@@ -193,7 +192,6 @@ class ExpertRawCanCatalogTest {
         }
         assertTrue(vehicle.any { it.name == "MIRROR_REVERSE_TURN" && it.mbCanId == 5 })
         assertTrue(vehicle.any { it.name == "KEYMODE" && it.mbCanId == 12 })
-        assertEquals("KEYMODE(12)", HuCanMarkLog.vehicleProp(12))
     }
 
     @Test

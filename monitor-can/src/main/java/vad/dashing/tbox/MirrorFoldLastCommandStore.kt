@@ -23,7 +23,7 @@ object MirrorFoldLastCommandStore {
         MirrorFoldToggleLogic.nextSingleTapValue(readLastValue())
 
     /** Test helper: restore default (unfolded) session state. */
-    internal fun resetForTests() {
+    fun resetForTests() {
         lastValue = DEFAULT_LAST_VALUE
     }
 }

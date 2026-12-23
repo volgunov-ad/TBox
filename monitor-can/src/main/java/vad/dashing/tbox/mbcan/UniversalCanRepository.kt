@@ -1,7 +1,6 @@
 package vad.dashing.tbox.mbcan
 
 import java.util.concurrent.ConcurrentHashMap
-import vad.dashing.tbox.automation.AutomationSignalCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,7 +23,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vad.dashing.tbox.CanAutoBindPolicy
 import vad.dashing.tbox.HeadUnitCanMode
-import vad.dashing.tbox.esp.HuCanMarkLog
 
 /**
  * One entry point for car-control/CAN behavior across HU platforms.
@@ -1279,7 +1277,7 @@ object UniversalCanRepository {
         } else {
             Android10VhalRepository.execute(command)
         }
-        HuCanMarkLog.markUiCommand(command, result)
+        CanRuntime.marks.markUiCommand(command, result)
         return result
     }
 
@@ -1323,7 +1321,7 @@ object UniversalCanRepository {
         } else {
             Android10VhalRepository.setAudioVolume(value)
         }
-        HuCanMarkLog.markUiAudioVolume(value, result)
+        CanRuntime.marks.markUiAudioVolume(value, result)
         return result
     }
 
@@ -1739,7 +1737,7 @@ object UniversalCanRepository {
     private suspend fun setModeLocked(mode: HeadUnitCanMode, rebindIfBound: Boolean) {
         if (_mode.value == mode) return
         _mode.value = mode
-        AutomationSignalCatalog.setHeadUnitMode(mode)
+        CanRuntime.onHeadUnitMode(mode)
         if (!rebindIfBound) return
         val scopeToRebind = boundScope ?: return
         when (mode) {

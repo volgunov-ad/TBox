@@ -3,8 +3,6 @@ package vad.dashing.tbox
 import vad.dashing.tbox.automation.AutomationSignalId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 
-const val SLA_SPEED_LIMIT_WIDGET_DATA_KEY = "slaSpeedLimitWidget"
-const val SPEED_LIMITER_WIDGET_DATA_KEY = "speedLimiterWidget"
 /** OSM current/next speed-limit tile from road-match lookahead. */
 const val OSM_SPEED_LIMIT_WIDGET_DATA_KEY = "osmSpeedLimitWidget"
 

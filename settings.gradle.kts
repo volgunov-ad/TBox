@@ -24,6 +24,7 @@ rootProject.name = "TBox"
 include(":app")
 include(":monitor-api")
 include(":monitor-shared")
+include(":monitor-can")
 include(":voice")
 include(":phone")
 include(":mqtt")

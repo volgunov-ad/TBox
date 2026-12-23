@@ -30,5 +30,3 @@ enum class HeadlightMode(val rawValue: Int, val widgetLabel: String) {
     }
 }
 
-const val HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY = "headlightModeCycleWidget"
-const val REAR_FOG_WIDGET_DATA_KEY = "rearFogWidget"

@@ -1,5 +1,6 @@
 package vad.dashing.tbox.esp
 
+import vad.dashing.tbox.mbcan.CanPropertyNames
 import vad.dashing.tbox.mbcan.FirmwareVehicleJsonMapper
 import vad.dashing.tbox.mbcan.MbCanCommand
 import vad.dashing.tbox.mbcan.MbCanCommandResult
@@ -7,7 +8,6 @@ import vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 import vad.dashing.tbox.mbcan.MbCanOemAudioPropertyId
 import vad.dashing.tbox.mbcan.MbCanOemVehiclePropertyId
-import java.lang.reflect.Modifier
 
 /**
  * Optional markers in the companion protocol log for HU mbCAN/VHAL UI writes and
@@ -95,39 +95,6 @@ object HuCanMarkLog {
      * [vad.dashing.tbox.mbcan.MbCanKnownAudioPropertyId].
      * `const val` is not used: R8 inlines those and drops the fields even with `-keep`.
      */
-    internal fun uniqueConstNameMap(clazz: Class<*>): Map<Int, String> {
-        val first = LinkedHashMap<Int, String>()
-        val conflicts = HashSet<Int>()
-        for (field in clazz.declaredFields) {
-            if (!Modifier.isStatic(field.modifiers)) continue
-            if (field.type != Int::class.javaPrimitiveType) continue
-            val name = field.name
-            // Kotlin stability marker (`$stable`) is a static int, not a property id.
-            if (name.startsWith("$")) continue
-            if (isValueAliasConstName(name)) continue
-            field.isAccessible = true
-            val id = field.getInt(null)
-            if (id in conflicts) continue
-            val prev = first.putIfAbsent(id, name)
-            if (prev != null && prev != name) {
-                first.remove(id)
-                conflicts.add(id)
-            }
-        }
-        return first
-    }
-
-    private fun isValueAliasConstName(name: String): Boolean {
-        // Value enums / write payloads — not property ids (e.g. LIGHTCONTROL_OFF, LAS_MODE_LDW).
-        // LAS_MODE_SELECTION is a property id; only the 1/2/3 payloads are aliases.
-        if (name.endsWith("_VALUE") || name.contains("_VALUE_")) return true
-        if (name.startsWith("LIGHTCONTROL_")) return true
-        if (name.startsWith("LAS_MODE_") && name != "LAS_MODE_SELECTION") return true
-        if (name.startsWith("HVAC_CUSTOM_")) return true
-        if (name.startsWith("HVAC_AIR_RECIRCULATION_VALUE")) return true
-        if (name.startsWith("HVAC_FAN_DIRECTION_")) return true
-        if (name.startsWith("WINDOW_A10_")) return true
-        if (name == "SUNROOF_TILT") return true
-        return false
-    }
+    fun uniqueConstNameMap(clazz: Class<*>): Map<Int, String> =
+        CanPropertyNames.uniqueConstNameMap(clazz)
 }
