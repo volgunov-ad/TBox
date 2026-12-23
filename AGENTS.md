@@ -13,8 +13,9 @@ This is an Android application (**TBox Monitor** for Jetour Dashing, v1.1.9). Th
 | `:app` | Monitor itself: service, repositories, Compose UI | — |
 | `:monitor-api` | Types without UI that `:app` and shared code both need: `HeadUnitCanMode`, `Wheels`, theme color defaults, font and text size presets, widget keys (`*WidgetKeys.kt`). Sources in `monitor-api/src/main/java` | `:app`, `:monitor-shared` (re-exports it) |
 | `:monitor-shared` | Compiles the whole `shared/` tree except `shared/rootsvc/` once: `shared/src`, `shared/localaccess`, `shared/daynight`, `shared/mailru`. Has no sources of its own | `:app`, `:phone`, `:store`, `:voice`, `:mqtt`, `:camd` |
+| `:monitor-can` | Vehicle CAN layer extracted from `:app`: mbCAN, VHAL, vendor JNI stubs, wheel-pulse odometer, CAN automation. No UI; app-owned logging, telemetry, hard keys and marks enter through `CanRuntime` sinks installed in `TboxApplication.onCreate`. Sources in `monitor-can/src/main/java` | `:app` |
 
-Sources stay under `shared/…`. A consumer adds `implementation(project(":monitor-shared"))`; do not add `shared/` folders through `java.srcDir`, the same classes would be compiled twice. `:monitor-api` must not depend on `:app`, its `R` or its `BuildConfig` (that is why `RuEn` and `LeftMenuLayout` stay in `:app`). Both libraries use `minSdk` 26 because of `:phone`.
+Sources stay under `shared/…`. A consumer adds `implementation(project(":monitor-shared"))`; do not add `shared/` folders through `java.srcDir`, the same classes would be compiled twice. `:monitor-api` must not depend on `:app`, its `R` or its `BuildConfig` (that is why `RuEn` and `LeftMenuLayout` stay in `:app`). Both libraries use `minSdk` 26 because of `:phone`. `:monitor-can` must not depend on `:app` either — app-owned behaviour reaches it only through `CanRuntime`; it uses `minSdk` 28.
 
 ### Key subsystems
 
