@@ -34,7 +34,7 @@ Changelog для version.json берётся из Changelog.dm (секция т�
 
 Gradle запускается с повышенным heap для обоих демонов:
   -Dorg.gradle.jvmargs="-Xmx8192m -Dfile.encoding=UTF-8"
-  -Pkotlin.daemon.jvmargs="-Xmx8192m"
+  -Pkotlin.daemon.jvmargs="-Xmx4096m"
 (переопределяет gradle.properties: R8/lintVital живут в демоне Gradle и
 падают с Java heap space на меньшем heap; Kotlin compile отдельно OOM'ится
 в kotlin daemon — оба аргумента нужны. Kotlin heap задаётся Gradle-свойством
@@ -78,7 +78,7 @@ DEFAULT_STORE_OUTPUT_BASE = Path(r"C:\Users\volgu\YandexDisk\AppStore")
 # Back-compat alias for --output-base (AppStore).
 DEFAULT_OUTPUT_BASE = DEFAULT_STORE_OUTPUT_BASE
 DEFAULT_GRADLE_JVM_ARGS = "-Xmx8192m -Dfile.encoding=UTF-8"
-DEFAULT_KOTLIN_DAEMON_JVM_ARGS = "-Xmx8192m"
+DEFAULT_KOTLIN_DAEMON_JVM_ARGS = "-Xmx4096m"
 GRADLE_FILE = Path("app/build.gradle.kts")
 DEFAULT_MAPPING_DIR = Path("release-mapping")
 CHANGELOG_FILE = Path("Changelog.dm")
