@@ -1,3 +1,5 @@
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.services.BuildService
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -217,6 +219,20 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+// One :app Kotlin compile needs about 3 GiB of the shared Kotlin daemon. Two variants in one
+// invocation (ru + en release for OTA, debug + release) would run side by side and exceed the
+// heap from gradle.properties, so they take turns.
+abstract class AppKotlinCompileSlot : BuildService<BuildServiceParameters.None>
+
+val appKotlinCompileSlot = gradle.sharedServices.registerIfAbsent(
+    "appKotlinCompileSlot",
+    AppKotlinCompileSlot::class,
+) { maxParallelUsages.set(1) }
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    usesService(appKotlinCompileSlot)
 }
 
 // AGP 8.11 runs R8 and lintVital inside the Gradle daemon. Release builds of both

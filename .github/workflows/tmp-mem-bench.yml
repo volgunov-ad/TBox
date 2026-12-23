@@ -15,7 +15,7 @@ jobs:
           - { name: ota-4g,        heap: 4096m, tasks: "assembleRuRelease assembleEnRelease" }
           - { name: kt2-release-4g, heap: 4096m, tasks: ":app:compileRuReleaseKotlin :app:compileEnReleaseKotlin" }
           - { name: kt2-mixed-4g,  heap: 4096m, tasks: ":app:compileRuDebugUnitTestKotlin :app:compileRuReleaseKotlin" }
-          - { name: kt2-release-5g, heap: 5120m, tasks: ":app:compileRuReleaseKotlin :app:compileEnReleaseKotlin" }
+          - { name: tests-and-release-4g, heap: 4096m, tasks: "testRuDebugUnitTest assembleRuRelease" }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
