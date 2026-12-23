@@ -614,6 +614,8 @@
     <string name="widget_music_album_art">Track artwork</string>
     <string name="widget_music_no_artist">Artist is unknown</string>
     <string name="widget_music_no_track">Track is unknown</string>
+    <string name="widget_music_radio_on">On air</string>
+    <string name="widget_music_radio_off">Off</string>
     <string name="widget_music_player_none">Player not found</string>
     <string name="widget_music_player_with_state_off">%1$s (off)</string>
     <string name="widget_music_player_icon">Player type</string>

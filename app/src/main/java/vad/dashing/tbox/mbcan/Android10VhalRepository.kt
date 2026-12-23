@@ -1876,7 +1876,8 @@ object Android10VhalRepository {
             MbCanSignal.AudioEqMiddle,
             MbCanSignal.AudioEqTreble,
             MbCanSignal.AudioBalance,
-            MbCanSignal.AudioFader -> emptySet()
+            MbCanSignal.AudioFader,
+            MbCanSignal.AudioSource -> emptySet()
             MbCanSignal.CarSettingsVehicleParams -> setOf(
                 resolved(MbCanKnownVehiclePropertyId.VEHICLE_PROPERTY_EPS_MODE),
                 resolved(MbCanKnownVehiclePropertyId.VEHICLE_DRIVEMODE),
@@ -3077,7 +3078,8 @@ object Android10VhalRepository {
                 MbCanSignal.AudioEqMiddle,
                 MbCanSignal.AudioEqTreble,
                 MbCanSignal.AudioBalance,
-                MbCanSignal.AudioFader -> Unit
+                MbCanSignal.AudioFader,
+                MbCanSignal.AudioSource -> Unit
                 MbCanSignal.EngineRpm -> _engineRpmState.value = null
                 MbCanSignal.EngineTemperature -> _engineTemperatureState.value = null
                 MbCanSignal.CarSpeed -> _carSpeedState.value = null
@@ -3228,7 +3230,8 @@ object Android10VhalRepository {
                 MbCanSignal.AudioEqMiddle,
                 MbCanSignal.AudioEqTreble,
                 MbCanSignal.AudioBalance,
-                MbCanSignal.AudioFader -> Unit
+                MbCanSignal.AudioFader,
+                MbCanSignal.AudioSource -> Unit
                 MbCanSignal.EngineRpm -> _engineRpmState.value = null
                 MbCanSignal.EngineTemperature -> _engineTemperatureState.value = null
                 MbCanSignal.CarSpeed -> _carSpeedState.value = null
@@ -3314,7 +3317,8 @@ object Android10VhalRepository {
             MbCanSignal.AudioEqMiddle,
             MbCanSignal.AudioEqTreble,
             MbCanSignal.AudioBalance,
-            MbCanSignal.AudioFader -> Unit
+            MbCanSignal.AudioFader,
+            MbCanSignal.AudioSource -> Unit
             MbCanSignal.AutoLock, MbCanSignal.AutoUnlock, MbCanSignal.FollowMeHome,
             MbCanSignal.DriverUnlockMode, MbCanSignal.RemoteLockFeedback, MbCanSignal.WiperSensitivity,
             MbCanSignal.RearWiper, MbCanSignal.MirrorAutoFold, MbCanSignal.LowBeamHeight, MbCanSignal.TurnFlashCount -> refreshCertifiedCarSettings(signal)
