@@ -68,6 +68,7 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
                     cpuBusyPct = live.cpuBusyPct,
                     camdPct = live.camdPct,
                     grabPct = live.grabPct,
+                    ourMemoryMb = live.ourMemoryMb,
                 )
             }
             if (elapsed >= plannedSec || BenchState.stopRequested) break
@@ -117,6 +118,7 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         val camd = snapshot.process(BenchAccumulator.CAMD_APP)?.avgPct ?: 0.0
         val grab = snapshot.process(BenchAccumulator.CAMD_GRAB)?.avgPct ?: 0.0
         val ours = snapshot.processes.filter { OurApps.isOurs(it.name) }.sumOf { it.avgPct }
+        val memory = snapshot.ourMemory?.let { ", ${BenchReport.fmt(it.total.avgMb, 0)} МБ" } ?: ""
         val warn = BenchReport.warnings(run, snapshot)
         BenchState.update {
             it.copy(
@@ -124,7 +126,7 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
                 message = if (warn.isEmpty()) "Готово" else "Готово, но: " + warn.joinToString("; "),
                 resultFolder = out.absolutePath,
                 resultHeadline = "Процессор ${BenchReport.fmt(snapshot.cpuBusyPct)} % всех ядер · " +
-                    "наши и DCL ${BenchReport.fmt(ours)} % ядра · " +
+                    "наши и DCL ${BenchReport.fmt(ours)} % ядра$memory · " +
                     (if (BenchReport.camdInvolved(run, snapshot)) "camd ${BenchReport.fmt(camd + grab)} % ядра · " else "") +
                     "${BenchReport.fmt(snapshot.durationSec, 0)} с",
             )

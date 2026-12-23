@@ -1,4 +1,4 @@
-// Root CPU sampler for the camd A/B benchmark. Started by mb_daemon through run.sh.
+// Root CPU and memory sampler for the camd A/B benchmark. Started by mb_daemon through run.sh.
 //
 // Usage: camdbench_sampler <raw> <ctl> <nonce> <max_sec> <interval_ms>
 //
@@ -6,21 +6,34 @@
 //   K <clk_tck>                  header
 //   N <cpus>                     header
 //   ZT <zone> <type>             header, thermal zone names
+//   MT <kb> <swap_kb>            header, MemTotal and SwapTotal
+//   GX <khz>                     header, GPU clock ceiling
 //   T <uptime_ms> <wall_ms>      sample start
 //   C <total_ticks> <idle_ticks> aggregate /proc/stat (idle includes iowait)
 //   CC <cpu> <total> <idle>      the same for one core
 //   F <cpu> <khz>                scaling_cur_freq
 //   Z <zone> <millideg>          thermal zone temperature
-//   M <kb>                       MemAvailable
+//   M <kb> <swap_kb>             MemAvailable, swap in use
 //   P <pid> <ticks> <name>       process utime+stime, only when changed
-//   H <pid> <tid> <ticks> <name> thread of our apps (vad.dashing.*, DCL ras.dashing.*,
-//                                camd_grab, dclwm), only when changed
+//   H <pid> <tid> <ticks> <name> thread of our apps (vad.dashing.* and their root helpers,
+//                                DCL ras.dashing.*, camd_grab, dclwm), only when changed
 //   A <pid> <cpus> <cpuset>      allowed cores and cpuset of our process, when changed
 //   Q <tid> <cpu> <ticks>        ticks of our thread on that core since the last sample
+//   U <pid> <pss> <rss> <swap> <gpu> <name>
+//                                memory of our process in kB: before the first sample, about
+//                                every 10 s and after the last sample. gpu is what the page
+//                                tables do not show; pss or gpu is -1 when the kernel does
+//                                not tell
+//   UK <pid> <java> <native> <code> <gpu> <other>
+//                                what pss + gpu of that U consists of, first and last U only
+//   GB <pct>                     GPU busy percent of the driver's last accounting window,
+//                                every sample, when the kernel tells it
+//   GF <khz>                     GPU clock, every sample, when the kernel tells it
 //   E                            end of run
 // Stops when <ctl> no longer reads "run <nonce>" or after <max_sec>.
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
@@ -39,6 +52,12 @@
 // Between full samples the threads that ran in the last interval are re-read this often,
 // so their CPU time is put on the core they actually ran on.
 #define CORE_POLL_MS 200
+// Memory of our processes is read less often than CPU: the kernel walks their page tables for
+// it. If that is slow, the readings get rarer, so they never take over 1/100 of the time.
+#define MEMORY_INTERVAL_MS 10000
+#define MEMORY_COST_SHARE 100
+#define KGSL_DEV "/sys/class/kgsl/kgsl"
+#define KGSL_PROC "/sys/class/kgsl/kgsl/proc"
 
 struct History {
     long long ticks[MAX_ID];
@@ -126,6 +145,16 @@ static int parse_stat(const char* path, char* comm, int comm_size, long long* ti
     return 1;
 }
 
+// Main class of "app_process [-vm options] <dir> [--options] <class> [arguments]". Only that
+// place counts: am and pm are app_process too and get our package names as arguments.
+static const char* main_class(const char* cmd, int n) {
+    int plain = 0;
+    for (int i = (int)strlen(cmd) + 1; i < n; i += (int)strlen(cmd + i) + 1) {
+        if (cmd[i] != '-' && ++plain == 2) return cmd + i;
+    }
+    return "";
+}
+
 static const char* process_name(int pid, const char* comm, long long start) {
     if (pid < MAX_ID && proc_names[pid] && proc_name_start[pid] == start) return proc_names[pid];
     char path[64];
@@ -137,19 +166,19 @@ static const char* process_name(int pid, const char* comm, long long start) {
         const char* base = strrchr(cmd, '/');
         name = base ? base + 1 : cmd;
     }
-    // The DCL window helper is a bare app_process; only its class name tells it apart.
+    // Our root helpers are bare app_process; only the class name tells them apart. The DCL
+    // window helper goes by the short name of its socket.
     if (strncmp(name, "app_process", 11) == 0) {
-        for (int i = (int)strlen(cmd) + 1; i < n; i += (int)strlen(cmd + i) + 1) {
-            if (strncmp(cmd + i, "vad.dashing.dclwm", 17) == 0) {
-                name = "dclwm";
-                break;
-            }
-        }
+        const char* helper = main_class(cmd, n);
+        if (strncmp(helper, "vad.dashing.dclwm", 17) == 0) name = "dclwm";
+        else if (strncmp(helper, "vad.dashing.", 12) == 0) name = helper;
     }
+    // An app just forked from zygote gets its own name a moment later, so look again next time.
+    int temporary = name[0] == '<' || strncmp(name, "zygote", 6) == 0;
     char clean[NAME_LEN];
     snprintf(clean, sizeof(clean), "%.*s", NAME_LEN - 1, name[0] ? name : comm);
     sanitize(clean);
-    if (pid >= MAX_ID) {
+    if (pid >= MAX_ID || temporary) {
         static char scratch[NAME_LEN];
         snprintf(scratch, sizeof(scratch), "%s", clean);
         return scratch;
@@ -384,11 +413,198 @@ static void sample_zones(FILE* out) {
     }
 }
 
-static void sample_mem(FILE* out) {
+// Value of a "Key:   123 kB" line of /proc/meminfo or /proc/<pid>/status.
+static long long kb_of(const char* text, const char* key) {
+    const char* line = strstr(text, key);
+    return line ? atoll(line + strlen(key)) : 0;
+}
+
+static void header_meminfo(FILE* out) {
     char buf[2048];
     if (read_small("/proc/meminfo", buf, sizeof(buf)) <= 0) return;
-    char* line = strstr(buf, "MemAvailable:");
-    if (line) fprintf(out, "M %lld\n", atoll(line + 13));
+    fprintf(out, "MT %lld %lld\n", kb_of(buf, "MemTotal:"), kb_of(buf, "SwapTotal:"));
+}
+
+// kgsl device counters: how busy the GPU was in the window the driver last accounted and
+// its clock. Older kernels have gpubusy and gpuclk, newer ones gpu_busy_percentage and
+// clock_mhz; nothing is written when the kernel tells neither.
+static void sample_gpu(FILE* out) {
+    char buf[128];
+    if (read_small(KGSL_DEV "/gpu_busy_percentage", buf, sizeof(buf)) > 0) {
+        int pct = atoi(buf);
+        if (pct >= 0 && pct <= 100) fprintf(out, "GB %d\n", pct);
+    } else if (read_small(KGSL_DEV "/gpubusy", buf, sizeof(buf)) > 0) {
+        long long busy = 0, total = 0;
+        if (sscanf(buf, "%lld %lld", &busy, &total) == 2) {
+            long long pct = total > 0 ? busy * 100 / total : 0;
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            fprintf(out, "GB %lld\n", pct);
+        }
+    }
+    long long khz = -1;
+    if (read_small(KGSL_DEV "/clock_mhz", buf, sizeof(buf)) > 0) {
+        long long mhz = atoll(buf);
+        if (mhz > 0) khz = mhz * 1000;
+    } else if (read_small(KGSL_DEV "/gpuclk", buf, sizeof(buf)) > 0) {
+        long long hz = atoll(buf);
+        if (hz > 0) khz = hz / 1000;
+    }
+    if (khz > 0) fprintf(out, "GF %lld\n", khz);
+}
+
+static void header_gpu(FILE* out) {
+    char buf[128];
+    long long khz = -1;
+    if (read_small(KGSL_DEV "/max_clock_mhz", buf, sizeof(buf)) > 0) {
+        long long mhz = atoll(buf);
+        if (mhz > 0) khz = mhz * 1000;
+    } else if (read_small(KGSL_DEV "/max_gpuclk", buf, sizeof(buf)) > 0) {
+        long long hz = atoll(buf);
+        if (hz > 0) khz = hz / 1000;
+    }
+    if (khz > 0) fprintf(out, "GX %lld\n", khz);
+}
+
+static void sample_meminfo(FILE* out) {
+    char buf[2048];
+    if (read_small("/proc/meminfo", buf, sizeof(buf)) <= 0) return;
+    if (!strstr(buf, "MemAvailable:")) return;
+    long long swap = kb_of(buf, "SwapTotal:") - kb_of(buf, "SwapFree:");
+    fprintf(out, "M %lld %lld\n", kb_of(buf, "MemAvailable:"), swap);
+}
+
+enum MemoryKind { KIND_JAVA, KIND_NATIVE, KIND_CODE, KIND_GPU, KIND_OTHER, KINDS };
+
+// All in kB; pss is -1 when the kernel does not tell it, then rss stands for it.
+struct Memory {
+    long long pss;
+    long long rss;
+    long long swap;
+    long long kinds[KINDS];
+};
+
+static int ends_with(const char* s, const char* end) {
+    size_t length = strlen(s);
+    size_t tail = strlen(end);
+    return length >= tail && strcmp(s + length - tail, end) == 0;
+}
+
+// Name of a mapping from its smaps header "start-end perms offset dev inode   name".
+static const char* mapping_name(char* line) {
+    trim(line);
+    char* name = line;
+    for (int field = 0; field < 5; field++) {
+        name += strcspn(name, " ");
+        name += strspn(name, " ");
+    }
+    if (ends_with(name, " (deleted)")) name[strlen(name) - 10] = 0;
+    return name;
+}
+
+// Same names and order as in dumpsys meminfo (android_os_Debug.cpp), but everything that ART
+// keeps for itself counts as Java, not only the heap.
+static MemoryKind memory_kind(const char* name) {
+    static const char* const code[] = {".so", ".jar", ".apk", ".ttf", ".odex", ".vdex", ".oat"};
+    if (strcmp(name, "[heap]") == 0 || strncmp(name, "[anon:libc_malloc]", 18) == 0) return KIND_NATIVE;
+    for (unsigned i = 0; i < sizeof(code) / sizeof(code[0]); i++) {
+        if (ends_with(name, code[i])) return KIND_CODE;
+    }
+    if (strstr(name, ".dex")) return KIND_CODE;
+    if (ends_with(name, ".art")) return KIND_JAVA;
+    if (strncmp(name, "/dev/ashmem/dalvik-", 19) == 0 || strncmp(name, "[anon:dalvik-", 13) == 0) return KIND_JAVA;
+    if (strncmp(name, "/dev/kgsl-3d0", 13) == 0) return KIND_GPU;
+    return KIND_OTHER;
+}
+
+// Sums smaps, or smaps_rollup where the kernel already did that; both have the same fields.
+// Returns 0 for a process without memory (gone, zombie).
+static int read_process_memory(int pid, const char* file_name, Memory* memory) {
+    static char io[16384];
+    memset(memory, 0, sizeof(*memory));
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/%s", pid, file_name);
+    FILE* file = fopen(path, "re");
+    if (!file) {
+        if (errno != EACCES && errno != EPERM) return 0;
+        // Not allowed to look at the pages, then the sizes open to everyone are left.
+        char status[4096];
+        snprintf(path, sizeof(path), "/proc/%d/status", pid);
+        if (read_small(path, status, sizeof(status)) <= 0) return 0;
+        memory->pss = -1;
+        memory->rss = kb_of(status, "VmRSS:");
+        memory->swap = kb_of(status, "VmSwap:");
+        return memory->rss > 0;
+    }
+    setvbuf(file, io, _IOFBF, sizeof(io));
+    MemoryKind kind = KIND_OTHER;
+    int found = 0;
+    char line[1024];
+    while (fgets(line, sizeof(line), file)) {
+        if (line[0] < 'A' || line[0] > 'Z') {
+            kind = memory_kind(mapping_name(line));
+        } else if (strncmp(line, "Pss:", 4) == 0) {
+            long long kb = atoll(line + 4);
+            memory->pss += kb;
+            memory->kinds[kind] += kb;
+            found = 1;
+        } else if (strncmp(line, "Rss:", 4) == 0) {
+            memory->rss += atoll(line + 4);
+        } else if (strncmp(line, "SwapPss:", 8) == 0) {
+            memory->swap += atoll(line + 8);
+        }
+    }
+    fclose(file);
+    return found;
+}
+
+// GPU buffers of a process that are not in its page tables, kB. The same two numbers make
+// "GL mtrack" and "EGL mtrack" of dumpsys meminfo. -1 when the driver does not tell.
+static long long read_process_gpu(int pid) {
+    static const char* const files[] = {"gpumem_unmapped", "imported_mem"};
+    char path[96];
+    char value[32];
+    long long bytes = 0;
+    int known = 0;
+    for (unsigned i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        snprintf(path, sizeof(path), KGSL_PROC "/%d/%s", pid, files[i]);
+        if (read_small(path, value, sizeof(value)) <= 0) continue;
+        bytes += atoll(value);
+        known = 1;
+    }
+    if (known) return bytes / 1024;
+    // The driver lists only processes that use the GPU.
+    snprintf(path, sizeof(path), KGSL_PROC "/%d", pid);
+    return access(KGSL_PROC, F_OK) == 0 && access(path, F_OK) != 0 ? 0 : -1;
+}
+
+static void sample_our_memory(FILE* out, int with_kinds) {
+    const char* totals = access("/proc/self/smaps_rollup", F_OK) == 0 ? "smaps_rollup" : "smaps";
+    DIR* dir = opendir("/proc");
+    if (!dir) return;
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        int pid = atoi(entry->d_name);
+        if (pid <= 0) continue;
+        char path[64];
+        char comm[NAME_LEN];
+        long long ticks = 0, start = 0;
+        snprintf(path, sizeof(path), "/proc/%d/stat", pid);
+        if (!parse_stat(path, comm, sizeof(comm), &ticks, &start)) continue;
+        const char* name = process_name(pid, comm, start);
+        Memory memory;
+        if (!watched(name) || !read_process_memory(pid, totals, &memory)) continue;
+        long long gpu = read_process_gpu(pid);
+        fprintf(out, "U %d %lld %lld %lld %lld %s\n", pid, memory.pss, memory.rss, memory.swap, gpu, name);
+        Memory maps;
+        if (!with_kinds || memory.pss < 0 || !read_process_memory(pid, "smaps", &maps) || maps.pss < 0) continue;
+        // smaps rounds every mapping down, so the kinds are completed to the exact total.
+        long long* kinds = maps.kinds;
+        long long other = memory.pss - kinds[KIND_JAVA] - kinds[KIND_NATIVE] - kinds[KIND_CODE] - kinds[KIND_GPU];
+        fprintf(out, "UK %d %lld %lld %lld %lld %lld\n", pid, kinds[KIND_JAVA], kinds[KIND_NATIVE], kinds[KIND_CODE],
+                kinds[KIND_GPU] + (gpu > 0 ? gpu : 0), other > 0 ? other : 0);
+    }
+    closedir(dir);
 }
 
 static int keep_running(const char* ctl, const char* expected) {
@@ -426,9 +642,14 @@ int main(int argc, char** argv) {
     fprintf(out, "K %ld\n", sysconf(_SC_CLK_TCK));
     fprintf(out, "N %d\n", cpus);
     header_zones(out);
+    header_meminfo(out);
+    header_gpu(out);
+    // The kinds take a longer read, so they stay outside the measured time.
+    sample_our_memory(out, 1);
     fflush(out);
 
     long long started = now_ms(CLOCK_MONOTONIC);
+    long long next_memory = started + MEMORY_INTERVAL_MS;
     int first = 1;
     while (1) {
         long long tick_start = now_ms(CLOCK_MONOTONIC);
@@ -436,12 +657,19 @@ int main(int argc, char** argv) {
         sample_cpu(out);
         sample_freq(out, cpus);
         sample_zones(out);
-        sample_mem(out);
+        sample_meminfo(out);
+        sample_gpu(out);
         next_active_count = 0;
         sample_processes(out, first);
         flush_core_ticks(out);
         memcpy(active, next_active, sizeof(Active) * (size_t)next_active_count);
         active_count = next_active_count;
+        if (tick_start >= next_memory) {
+            long long memory_start = now_ms(CLOCK_MONOTONIC);
+            sample_our_memory(out, 0);
+            long long pause = (now_ms(CLOCK_MONOTONIC) - memory_start) * MEMORY_COST_SHARE;
+            next_memory = tick_start + (pause > MEMORY_INTERVAL_MS ? pause : MEMORY_INTERVAL_MS);
+        }
         fflush(out);
         first = 0;
         if (!keep_running(ctl, expected)) break;
@@ -453,6 +681,7 @@ int main(int argc, char** argv) {
             if (now_ms(CLOCK_MONOTONIC) - tick_start < interval_ms) poll_active_threads();
         }
     }
+    sample_our_memory(out, 1);
     fprintf(out, "E\n");
     fclose(out);
     return 0;

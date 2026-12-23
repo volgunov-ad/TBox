@@ -15,6 +15,7 @@ data class BenchUi(
     val cpuBusyPct: Double = 0.0,
     val camdPct: Double = 0.0,
     val grabPct: Double = 0.0,
+    val ourMemoryMb: Double = 0.0,
     val resultFolder: String? = null,
     val resultHeadline: String = "",
 ) {

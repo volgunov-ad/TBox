@@ -7,6 +7,7 @@ object BenchCompare {
 
     private const val THREADS_PER_APP = 12
     private const val MIN_SHOWN_PCT = 0.05
+    private const val MIN_SHOWN_MB = 1.0
 
     class Summary(
         val info: Map<String, String>,
@@ -19,6 +20,10 @@ object BenchCompare {
         val cores: Map<String, Double> = emptyMap(),
         /** `<process>@cpuN` → percent of the process CPU time on that core. */
         val placement: Map<String, Double> = emptyMap(),
+        /** Process → average memory, MB. */
+        val memory: Map<String, Double> = emptyMap(),
+        /** `<process>/<kind>` → MB at the end of the run. */
+        val memoryKinds: Map<String, Double> = emptyMap(),
     )
 
     fun parse(text: String): Summary {
@@ -31,6 +36,8 @@ object BenchCompare {
         val threads = LinkedHashMap<String, Double>()
         val cores = LinkedHashMap<String, Double>()
         val placement = LinkedHashMap<String, Double>()
+        val memory = LinkedHashMap<String, Double>()
+        val memoryKinds = LinkedHashMap<String, Double>()
         text.lineSequence().forEach { line ->
             val cells = line.split('\t')
             if (cells.size < 3) return@forEach
@@ -46,9 +53,11 @@ object BenchCompare {
                 "thread" -> value.toDoubleOrNull()?.let { threads[key] = it }
                 "core" -> value.toDoubleOrNull()?.let { cores[key] = it }
                 "placement" -> value.toDoubleOrNull()?.let { placement[key] = it }
+                "mem" -> value.toDoubleOrNull()?.let { memory[key] = it }
+                "memkind" -> value.toDoubleOrNull()?.let { memoryKinds[key] = it }
             }
         }
-        return Summary(info, warnings, metrics, fps, copy, proc, threads, cores, placement)
+        return Summary(info, warnings, metrics, fps, copy, proc, threads, cores, placement, memory, memoryKinds)
     }
 
     private val metricLabels = listOf(
@@ -58,6 +67,14 @@ object BenchCompare {
         "camd_grab_pct" to "camd_grab, % ядра",
         "camd_total_pct" to "camd всего, % ядра",
         "cpu_busy_max_pct" to "Пик за выборку, % всех ядер",
+        "gpu_busy_avg_pct" to "GPU занят в среднем, %",
+        "gpu_busy_max_pct" to "GPU занят, пик за выборку, %",
+        "gpu_freq_avg_mhz" to "Частота GPU средняя, МГц",
+        "gpu_freq_max_mhz" to "Частота GPU максимальная, МГц",
+        "gpu_freq_ceiling_mhz" to "Потолок частоты GPU, МГц",
+        "our_mem_avg_mb" to "Память наших и DCL в среднем, МБ",
+        "our_mem_growth_mb" to "Рост памяти наших и DCL за замер, МБ",
+        "mem_available_avg_mb" to "MemAvailable в среднем, МБ",
         "mem_available_min_mb" to "Минимум MemAvailable, МБ",
         "duration_s" to "Длительность, с",
     )
@@ -96,6 +113,21 @@ object BenchCompare {
         appendLine()
         header("Наши приложения и DCL, % ядра")
         ours.forEach { row(it, a.proc[it], b.proc[it]) }
+
+        val withMemory = rankedKeys(a.memory, b.memory, Int.MAX_VALUE)
+        if (withMemory.isNotEmpty()) {
+            appendLine()
+            header("Память наших приложений и DCL в среднем, МБ")
+            withMemory.forEach { row(it, a.memory[it], b.memory[it]) }
+        }
+        withMemory.forEach { owner ->
+            val kinds = BenchAccumulator.MemoryKind.entries.map { it to "$owner/${it.key}" }
+                .filter { (_, key) -> maxOf(a.memoryKinds[key] ?: 0.0, b.memoryKinds[key] ?: 0.0) >= MIN_SHOWN_MB }
+            if (kinds.isEmpty()) return@forEach
+            appendLine()
+            header("${OurApps.label(owner)}: память в конце, МБ")
+            kinds.forEach { (kind, key) -> row(kind.label, a.memoryKinds[key], b.memoryKinds[key]) }
+        }
 
         ours.forEach { owner ->
             val threadsA = a.threads.filterKeys { OurApps.ownerOf(it) == owner }

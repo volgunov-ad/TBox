@@ -1,9 +1,10 @@
 package vad.dashing.camdbench
 
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Everything one run knows besides the CPU samples. */
+/** Everything one run knows besides the CPU and memory samples. */
 class BenchRun(
     val startedAt: String,
     val camdVersion: String,
@@ -28,6 +29,10 @@ object BenchReport {
     private const val TOP_THREADS_PER_APP = 15
     private const val MIN_SHOWN_PCT = 0.05
     private const val TOP_ZONES = 6
+    private const val MIN_SHOWN_MB = 0.05
+    private const val MIN_CHANGE_MB = 1.0
+    /** Above this average busy with the clock at the ceiling the report names the GPU a suspect. */
+    private const val GPU_BUSY_NARROW_PCT = 70.0
 
     private val focus = listOf(BenchAccumulator.CAMD_APP, BenchAccumulator.CAMD_GRAB)
 
@@ -60,6 +65,9 @@ object BenchReport {
         if (!snapshot.ended) {
             result += "сэмплер не дописал конец файла — замер мог оборваться"
         }
+        if (snapshot.ourMemory?.total?.isRss == true) {
+            result += "ядро отдало PSS не для всех наших процессов — для остальных показан RSS: общие страницы посчитаны в каждом, сумма памяти завышена"
+        }
         return result + run.notes
     }
 
@@ -87,8 +95,32 @@ object BenchReport {
         appendLine("== Ядра процессора ==")
         if (s.cpuCores.isEmpty()) appendLine("нет данных (замер версией до 1.2.0)")
         s.cpuCores.forEach {
-            val mhz = s.freqMhz.getOrNull(it.cpu)?.let { f -> ", ${fmt(f, 0)} МГц" } ?: ""
+            val mhz = s.freqMhz.getOrNull(it.cpu)?.takeIf { f -> f > 0 }?.let { f ->
+                val lo = s.freqMinMhz.getOrNull(it.cpu)
+                val hi = s.freqMaxMhz.getOrNull(it.cpu)
+                val range = if (lo != null && hi != null && lo > 0 && hi > lo) " (${fmt(lo, 0)}–${fmt(hi, 0)})" else ""
+                ", ${fmt(f, 0)} МГц$range"
+            } ?: ""
             appendLine("cpu${it.cpu}: занято сред. ${fmt(it.avgPct)} %, пик ${fmt(it.maxPct)} %$mhz")
+        }
+
+        s.gpu?.let { gpu ->
+            appendLine()
+            appendLine("== Графический процессор ==")
+            appendLine("Занято в среднем: ${fmt(gpu.avgPct)} %, пик за выборку ${fmt(gpu.maxPct)} %")
+            gpu.avgMhz?.let { avg ->
+                val range = if (gpu.minMhz != null && gpu.maxMhz != null && gpu.maxMhz > gpu.minMhz) {
+                    " (${fmt(gpu.minMhz, 0)}–${fmt(gpu.maxMhz, 0)})"
+                } else {
+                    ""
+                }
+                val ceiling = gpu.ceilingMhz?.let { ", потолок ${fmt(it, 0)} МГц" } ?: ""
+                appendLine("Частота: средняя ${fmt(avg, 0)} МГц$range$ceiling")
+            }
+            val atCeiling = gpu.ceilingMhz != null && gpu.maxMhz != null && gpu.maxMhz * 100.0 >= gpu.ceilingMhz * 99.0
+            if (gpu.avgPct >= GPU_BUSY_NARROW_PCT && atCeiling) {
+                appendLine("Высокая загрузка и частота у потолка — похоже, GPU упирается в свой предел")
+            }
         }
 
         val ours = s.processes.filter { OurApps.isOurs(it.name) }
@@ -99,6 +131,11 @@ object BenchReport {
             appendLine(String.format(Locale.US, "%8.1f %8.1f  %s", it.avgPct, it.maxPct, OurApps.label(it.name)))
         }
         appendLine(String.format(Locale.US, "%8.1f %8s  %s", ours.sumOf { it.avgPct }, "", "всего"))
+
+        appendLine()
+        systemMemory(s)
+        appendLine()
+        ourMemory(s.ourMemory)
 
         appendLine()
         appendLine("== Где работают наши процессы и DCL ==")
@@ -188,8 +225,62 @@ object BenchReport {
         s.zones.sortedByDescending { it.maxC }.take(TOP_ZONES).forEach {
             appendLine("${it.name}: сред. ${fmt(it.avgC)} °C, макс ${fmt(it.maxC)} °C")
         }
+    }
+
+    private fun StringBuilder.systemMemory(s: BenchAccumulator.Snapshot) {
+        appendLine("== Память ГУ целиком ==")
+        val memory = s.systemMemory
+        if (memory == null) {
+            appendLine("нет данных")
+            return
+        }
+        appendLine("Всего ${fmt(memory.totalMb, 0)} МБ, доступно (MemAvailable) в среднем ${fmt(memory.availableAvgMb, 0)} МБ, минимум ${s.memAvailableMinMb} МБ")
+        appendLine("Доступно в начале ${fmt(memory.availableStartMb, 0)} МБ, в конце ${fmt(memory.availableEndMb, 0)} МБ (${signed(memory.availableEndMb - memory.availableStartMb, 0)} МБ)")
+        appendLine(
+            if (memory.swapTotalMb > 0) "Подкачка: занято до ${fmt(memory.swapMaxMb, 0)} из ${fmt(memory.swapTotalMb, 0)} МБ"
+            else "Подкачки нет",
+        )
+    }
+
+    private fun StringBuilder.ourMemory(memory: BenchAccumulator.OurMemory?) {
+        appendLine("== Память наших приложений и DCL, МБ ==")
+        if (memory == null) {
+            appendLine("нет данных")
+            return
+        }
+        appendLine(String.format(Locale.US, "%8s %8s %8s %8s %8s  %s", "сред.", "пик", "начало", "конец", "рост", "процесс"))
+        memory.processes.forEach { memoryRow(it, OurApps.label(it.name) + if (it.isRss) " — RSS" else "") }
+        val hasBench = memory.processes.any { it.name == OurApps.BENCH }
+        memoryRow(memory.total, if (hasBench) "всего без этого теста" else "всего")
+        appendLine("(PSS, подкачка и графика, как TOTAL в dumpsys meminfo; чтений за замер ${memory.readings})")
+        if (!memory.hasGpu) appendLine("(графика вне PSS не учтена: драйвер GPU её не отдаёт)")
+
         appendLine()
-        appendLine("Минимум MemAvailable: ${s.memAvailableMinMb} МБ")
+        appendLine("== Из чего состоит память в конце замера, МБ ==")
+        val known = memory.processes.filter { it.endKinds.isNotEmpty() }
+        if (known.isEmpty()) {
+            appendLine("нет данных")
+            return
+        }
+        known.forEach { process ->
+            val kinds = process.endKinds.filterValues { it >= MIN_SHOWN_MB }.map { (kind, mb) ->
+                val change = process.startKinds[kind]?.let { mb - it }?.takeIf { abs(it) >= MIN_CHANGE_MB }
+                "${kind.label} ${fmt(mb)}" + (change?.let { " (${signed(it)})" } ?: "")
+            }
+            appendLine("${OurApps.label(process.name)}: ${kinds.joinToString(", ")}")
+        }
+        appendLine("(в скобках — изменение с начала замера, если оно от 1 МБ)")
+    }
+
+    private fun StringBuilder.memoryRow(memory: BenchAccumulator.Memory, label: String) {
+        appendLine(
+            String.format(
+                Locale.US, "%8s %8s %8s %8s %8s  %s",
+                fmt(memory.avgMb), fmt(memory.maxMb), memory.startMb?.let { fmt(it) } ?: "—", memory.endMb?.let { fmt(it) } ?: "—",
+                // Rounded first: a stable process must not show a minus zero.
+                memory.growthMb?.let { signed(Math.round(it * 10.0) / 10.0) } ?: "—", label,
+            ),
+        )
     }
 
     /** One record per line, tab-separated: `<kind>\t<key>\t<values…>`. */
@@ -207,12 +298,37 @@ object BenchReport {
         row("metric", "cpu_busy_pct", fmt(s.cpuBusyPct, 2))
         row("metric", "cpu_busy_max_pct", fmt(s.cpuBusyMaxPct, 2))
         row("metric", "cpu_cores_used", fmt(s.cpuBusyPct * s.cores / 100, 3))
+        s.gpu?.let { gpu ->
+            row("metric", "gpu_busy_avg_pct", fmt(gpu.avgPct))
+            row("metric", "gpu_busy_max_pct", fmt(gpu.maxPct))
+            gpu.avgMhz?.let { row("metric", "gpu_freq_avg_mhz", fmt(it)) }
+            gpu.minMhz?.let { row("metric", "gpu_freq_min_mhz", fmt(it)) }
+            gpu.maxMhz?.let { row("metric", "gpu_freq_max_mhz", fmt(it)) }
+            gpu.ceilingMhz?.let { row("metric", "gpu_freq_ceiling_mhz", fmt(it)) }
+        }
         val camd = s.process(BenchAccumulator.CAMD_APP)?.avgPct ?: 0.0
         val grab = s.process(BenchAccumulator.CAMD_GRAB)?.avgPct ?: 0.0
         row("metric", "camd_app_pct", fmt(camd, 2))
         row("metric", "camd_grab_pct", fmt(grab, 2))
         row("metric", "camd_total_pct", fmt(camd + grab, 2))
         row("metric", "mem_available_min_mb", s.memAvailableMinMb)
+        s.systemMemory?.let {
+            row("metric", "mem_total_mb", fmt(it.totalMb, 0))
+            row("metric", "mem_available_avg_mb", fmt(it.availableAvgMb))
+            row("metric", "swap_max_mb", fmt(it.swapMaxMb))
+        }
+        s.ourMemory?.let { memory ->
+            row("metric", "our_mem_avg_mb", fmt(memory.total.avgMb))
+            row("metric", "our_mem_max_mb", fmt(memory.total.maxMb))
+            memory.total.growthMb?.let { row("metric", "our_mem_growth_mb", fmt(Math.round(it * 10.0) / 10.0)) }
+            memory.processes.forEach { process ->
+                row(
+                    "mem", process.name, fmt(process.avgMb), fmt(process.maxMb),
+                    process.startMb?.let { fmt(it) } ?: "", process.endMb?.let { fmt(it) } ?: "",
+                )
+                process.endKinds.forEach { (kind, mb) -> row("memkind", "${process.name}/${kind.key}", fmt(mb)) }
+            }
+        }
         s.cpuCores.forEach { row("core", "cpu${it.cpu}", fmt(it.avgPct, 2), fmt(it.maxPct, 2)) }
         s.placements.filter { OurApps.isOurs(it.name) }.forEach { placement ->
             placement.cores.forEach { (cpu, share) -> row("placement", "${placement.name}@cpu$cpu", fmt(share * 100, 2)) }
@@ -246,4 +362,6 @@ object BenchReport {
         }
 
     fun fmt(value: Double, digits: Int = 1): String = String.format(Locale.US, "%.${digits}f", value)
+
+    private fun signed(value: Double, digits: Int = 1): String = String.format(Locale.US, "%+.${digits}f", value)
 }
