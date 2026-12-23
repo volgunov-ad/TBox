@@ -17,6 +17,14 @@ import vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting
 import vad.dashing.tbox.dexopt.AppDexoptCompiler
 import vad.dashing.tbox.huaudio.HuUsbAudioPolicyClient
 import vad.dashing.tbox.hufirewall.HuAppNetworkClient
+import vad.dashing.tbox.automation.AutomationHardKeyForwarder
+import vad.dashing.tbox.automation.AutomationSignalCatalog
+import vad.dashing.tbox.esp.HuCanMarkLog
+import vad.dashing.tbox.mbcan.CanMarkSink
+import vad.dashing.tbox.mbcan.CanPropertyNames
+import vad.dashing.tbox.mbcan.CanRuntime
+import vad.dashing.tbox.mbcan.MbCanCommand
+import vad.dashing.tbox.mbcan.MbCanCommandResult
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.ui.AppIconCache
 import vad.dashing.tbox.ui.LaunchableAppsCatalog
@@ -27,6 +35,26 @@ class TboxApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContextHolder.init(this)
+        CanRuntime.logSink = { level, tag, message -> TboxRepository.addLog(level, tag, message) }
+        CanRuntime.carSpeed = TripTelemetryRepository.carSpeed
+        CanRuntime.appContext = { AppContextHolder.appContextOrNull }
+        CanRuntime.onHeadUnitMode = { mode -> AutomationSignalCatalog.setHeadUnitMode(mode) }
+        val hardKeyForwarder = AutomationHardKeyForwarder()
+        CanRuntime.onHardKey = { keyCode, keyStatus -> hardKeyForwarder.onHardKey(keyCode, keyStatus) }
+        CanRuntime.marks = object : CanMarkSink {
+            override fun markUi(detail: String) = HuCanMarkLog.markUi(detail)
+            override fun markPush(detail: String) = HuCanMarkLog.markPush(detail)
+            override fun markUiCommand(command: MbCanCommand, result: MbCanCommandResult) =
+                HuCanMarkLog.markUiCommand(command, result)
+            override fun markUiAudioVolume(value: Int, result: MbCanCommandResult) =
+                HuCanMarkLog.markUiAudioVolume(value, result)
+            override fun vehicleProp(propertyId: Int): String = HuCanMarkLog.vehicleProp(propertyId)
+            override fun audioProp(propertyId: Int): String = HuCanMarkLog.audioProp(propertyId)
+            override fun shouldMarkVhalPush(propertyId: Int): Boolean =
+                HuCanMarkLog.shouldMarkVhalPush(propertyId)
+            override fun uniqueConstNameMap(clazz: Class<*>): Map<Int, String> =
+                CanPropertyNames.uniqueConstNameMap(clazz)
+        }
         TouchCapturingOverlayFailClosed.install()
         // Before any Preferences DataStore open: undo silent main rollback using a fresher
         // `.bak` (esp. after TBM HU reboot flush). Must stay synchronous and ahead of

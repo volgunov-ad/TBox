@@ -25,9 +25,7 @@ import kotlinx.coroutines.withContext
 import java.lang.reflect.Proxy
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
-import vad.dashing.tbox.AppContextHolder
 import vad.dashing.tbox.Wheels
-import vad.dashing.tbox.esp.HuCanMarkLog
 
 data class VhalKeyDiagnosticEvent(
     val propertyId: Int,
@@ -1373,7 +1371,7 @@ object Android10VhalRepository {
         awaitEarlyBootIfNeeded()
         var newlyConnected = false
         val result = carConnectMutex.withLock {
-            val context = AppContextHolder.appContextOrNull
+            val context = CanRuntime.appContext()
                 ?: return@withLock MbCanAvailability.Unavailable("No app context").also {
                     val reason = "No app context"
                     if (lastAvailabilityReason != reason) {
@@ -2964,8 +2962,8 @@ object Android10VhalRepository {
         }
         scope.launch {
             snapshot.forEach { (propertyId, value) ->
-                if (HuCanMarkLog.shouldMarkVhalPush(propertyId)) {
-                    HuCanMarkLog.markPush(
+                if (CanRuntime.marks.shouldMarkVhalPush(propertyId)) {
+                    CanRuntime.marks.markPush(
                         "vhal propertyId=$propertyId value=$value",
                     )
                 }

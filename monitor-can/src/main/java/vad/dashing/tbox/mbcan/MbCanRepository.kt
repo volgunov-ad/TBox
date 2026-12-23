@@ -20,8 +20,6 @@ import kotlinx.coroutines.job
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import vad.dashing.tbox.Wheels
-import vad.dashing.tbox.automation.AutomationHardKeyForwarder
-import vad.dashing.tbox.esp.HuCanMarkLog
 
 enum class MbCanSignal(val subscribeDataTypes: Set<String>) {
     SteeringWheelHeat(setOf("eMBCAN_CFG_VEHICLE")),
@@ -455,11 +453,9 @@ object MbCanRepository {
         }
     }
 
-    private val automationHardKeyForwarder = AutomationHardKeyForwarder()
-
     private val automationHardKeyListener: (Int, Int, Int) -> Unit =
         { keyCode, keyStatus, _ ->
-            automationHardKeyForwarder.onHardKey(keyCode, keyStatus)
+            CanRuntime.onHardKey(keyCode, keyStatus)
         }
 
     private val cfgPushHandler = Handler(Looper.getMainLooper())
@@ -1155,8 +1151,8 @@ object MbCanRepository {
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             for ((item, raw) in snapshot) {
-                HuCanMarkLog.markPush(
-                    "cfg_vehicle ${HuCanMarkLog.vehicleProp(item)} raw=$raw",
+                CanRuntime.marks.markPush(
+                    "cfg_vehicle ${CanRuntime.marks.vehicleProp(item)} raw=$raw",
                 )
                 runCatching {
                 when (item) {
@@ -1329,7 +1325,7 @@ object MbCanRepository {
             "lka_sla",
             "onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw",
         )
-        HuCanMarkLog.markPush(
+        CanRuntime.marks.markPush(
             "lka_sla onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw",
         )
         val scope = boundScope ?: return
@@ -1351,7 +1347,7 @@ object MbCanRepository {
             "frm_acc",
             "accMode=$accModeRaw vSetDis=$vSetDisRaw",
         )
-        HuCanMarkLog.markPush("frm_acc accMode=$accModeRaw vSetDis=$vSetDisRaw")
+        CanRuntime.marks.markPush("frm_acc accMode=$accModeRaw vSetDis=$vSetDisRaw")
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             _accFrmFeedbackAvailable.value = true
@@ -1371,7 +1367,7 @@ object MbCanRepository {
     fun scheduleGaspedCcsPush(cruiseControlStatusRaw: Int?) {
         if (cruiseControlStatusRaw == null) return
         recordPushDebugEvent("gasped_ccs", "cruiseStatus=$cruiseControlStatusRaw")
-        HuCanMarkLog.markPush("gasped_ccs cruiseStatus=$cruiseControlStatusRaw")
+        CanRuntime.marks.markPush("gasped_ccs cruiseStatus=$cruiseControlStatusRaw")
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             _ccsCruiseStatus.value =
@@ -1605,7 +1601,7 @@ object MbCanRepository {
         if (dxRaw == null && objValidRaw == null) return
         // Always journal both raw fields so ObjValid scale can be audited offline.
         recordPushDebugEvent("frm_dx_tar_obj", "dx=$dxRaw valid=$objValidRaw")
-        HuCanMarkLog.markPush("frm_dx_tar_obj dx=$dxRaw valid=$objValidRaw")
+        CanRuntime.marks.markPush("frm_dx_tar_obj dx=$dxRaw valid=$objValidRaw")
         val scope = boundScope ?: return
         val decoded = FrmDxTarObjDomain.decode(dxRaw, objValidRaw)
         scope.launch(stateApplyDispatcher) {
@@ -1980,7 +1976,7 @@ object MbCanRepository {
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             runCatching {
-                HuCanMarkLog.markPush("trunk_bcm moveDir=$moveDir trunkSts=$trunkSts")
+                CanRuntime.marks.markPush("trunk_bcm moveDir=$moveDir trunkSts=$trunkSts")
                 TrunkDoorRepository.applyBcmPush(moveDir, trunkSts)
             }.onFailure { e ->
                 android.util.Log.e("MbCanRepository", "trunk push apply failed", e)
@@ -1999,8 +1995,8 @@ object MbCanRepository {
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             for ((item, raw) in snapshot) {
-                HuCanMarkLog.markPush(
-                    "cfg_audio ${HuCanMarkLog.audioProp(item)} raw=$raw",
+                CanRuntime.marks.markPush(
+                    "cfg_audio ${CanRuntime.marks.audioProp(item)} raw=$raw",
                 )
                 runCatching {
                     when (item) {
@@ -2108,7 +2104,7 @@ object MbCanRepository {
         }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
-            HuCanMarkLog.markPush("gear_box mode=$mode")
+            CanRuntime.marks.markPush("gear_box mode=$mode")
             _gearBoxModeState.value = mode
         }
     }
@@ -2120,7 +2116,7 @@ object MbCanRepository {
         }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
-            HuCanMarkLog.markPush("reverse_gear engaged=$engaged")
+            CanRuntime.marks.markPush("reverse_gear engaged=$engaged")
             _reverseGearSwitchState.value = engaged
         }
     }
@@ -2289,7 +2285,7 @@ object MbCanRepository {
         } ?: return
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
-            HuCanMarkLog.markPush("turn_signals $state")
+            CanRuntime.marks.markPush("turn_signals $state")
             _turnSignalsState.value = state
         }
     }

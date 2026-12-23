@@ -14,7 +14,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.CruiseControlType
-import vad.dashing.tbox.TripTelemetryRepository
 import vad.dashing.tbox.normalizeAccCruiseStepIntervalMs
 import vad.dashing.tbox.normalizeAccCruiseTargetKmh
 
@@ -51,7 +50,7 @@ object AccCruiseController {
             " vSet=${UniversalCanRepository.accCruiseVSetDisKmh.value}" +
             " ccs=${UniversalCanRepository.ccsCruiseStatus.value}" +
             " ccsSet=${CcsRememberedSetpoint.kmh.value}" +
-            " carSpeed=${TripTelemetryRepository.carSpeed.value}" +
+            " carSpeed=${CanRuntime.carSpeed.value}" +
             " frm=${UniversalCanRepository.accFrmFeedbackAvailable.value}" +
             " accEver=${UniversalCanRepository.accModeEverNonZero.value}"
 
@@ -470,7 +469,7 @@ object AccCruiseController {
             vSetDisKmh = UniversalCanRepository.accCruiseVSetDisKmh.value,
             ccsStatus = UniversalCanRepository.ccsCruiseStatus.value,
             rememberedSetpointKmh = CcsRememberedSetpoint.kmh.value,
-            vehicleSpeedKmh = TripTelemetryRepository.carSpeed.value,
+            vehicleSpeedKmh = CanRuntime.carSpeed.value,
             targetKmh = target,
         )
 
