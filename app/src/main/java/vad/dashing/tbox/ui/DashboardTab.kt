@@ -1,11 +1,6 @@
 package vad.dashing.tbox.ui
 
-import vad.dashing.tbox.ui.theme.tboxTitle
-import vad.dashing.tbox.ui.theme.tboxTabLabel
-import vad.dashing.tbox.ui.theme.tboxHeadline
-import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxBody
-import vad.dashing.tbox.ui.theme.TboxTextStyles
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,21 +44,7 @@ import vad.dashing.tbox.MainDashboardViewModel
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.SharedMediaControlService
-import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
-import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
-import vad.dashing.tbox.AndroidNavActions
-import vad.dashing.tbox.isAndroidNavWidgetDataKey
-import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
-import vad.dashing.tbox.AmbientEffectActions
-import vad.dashing.tbox.ambientEffectDisplaySnapshotOf
 import vad.dashing.tbox.ambientEffectTileSourceKey
-import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
-import vad.dashing.tbox.ScreensaverActions
-import vad.dashing.tbox.screensaverDisplaySnapshotOf
-import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
-import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
-import vad.dashing.tbox.HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY
-import vad.dashing.tbox.HeadlightMode
 import vad.dashing.tbox.HIDE_FLOATING_PANELS_WIDGET_DATA_KEY
 import vad.dashing.tbox.TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY
 import vad.dashing.tbox.TboxViewModel
@@ -79,7 +60,6 @@ import vad.dashing.tbox.needsHeadUnitEngineTemperature
 import vad.dashing.tbox.needsHeadUnitGearNumbers
 import vad.dashing.tbox.isMbCanVhalEngineRpmEnabled
 import vad.dashing.tbox.mbcan.HuMcuBoardVoltage
-import vad.dashing.tbox.isMbCanVhalEngineTemperatureEnabled
 import vad.dashing.tbox.isMbCanVhalCarSpeedEnabled
 import vad.dashing.tbox.isMbCanVhalOdometerEnabled
 import vad.dashing.tbox.isMbCanVhalFuelLevelPercentageEnabled
@@ -91,9 +71,6 @@ import vad.dashing.tbox.isMbCanVhalDistanceToNextMaintenanceEnabled
 import vad.dashing.tbox.isMbCanVhalDistanceToFuelEmptyEnabled
 import vad.dashing.tbox.isMbCanVhalAirQualityEnabled
 import vad.dashing.tbox.isMbCanVhalSteeringEnabled
-import vad.dashing.tbox.resolveDriveModeWidgetOption
-import vad.dashing.tbox.nextDriveModeCycleTarget
-import vad.dashing.tbox.resolveDriveModeCycleCurrentRaw
 import vad.dashing.tbox.normalizeWidgetConfigs
 import vad.dashing.tbox.normalizeWidgetTextAlign
 import vad.dashing.tbox.normalizeWidgetFontWeight
@@ -101,7 +78,6 @@ import vad.dashing.tbox.normalizeWidgetTitlePosition
 import vad.dashing.tbox.ExternalWidgetHostManager
 import vad.dashing.tbox.WidgetPickerActivity
 import vad.dashing.tbox.mbcan.UniversalCanRepository
-import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 import vad.dashing.tbox.mbcan.MbCanSignal
 
 @Composable
@@ -566,69 +542,16 @@ fun MainDashboardTab(
                                         },
                                         onClick = {
                                             val cfg = widgetConfigs.getOrNull(index)
-                                            if (
-                                                cfg?.dataKey == APP_LAUNCHER_WIDGET_DATA_KEY &&
-                                                cfg.launcherAppPackage.isNotBlank()
-                                            ) {
-                                                launchAppFromWidget(
-                                                    context,
-                                                    cfg,
-                                                    settingsViewModel,
-                                                )
-                                            } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
-                                                openAppListDialog(context)
-                                            } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
-                                                AndroidNavActions.perform(context, cfg.dataKey)
-                                            } else if (cfg?.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
-                                                ScreensaverActions.show(
-                                                    context,
-                                                    screensaverDisplaySnapshotOf(cfg),
-                                                )
-                                            } else if (cfg?.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
-                                                AmbientEffectActions.toggle(
-                                                    context,
-                                                    ambientEffectDisplaySnapshotOf(cfg),
-                                                    ambientEffectTileSourceKey(
-                                                        TileBackgroundImageStorage.MAIN_TAB_DASHBOARD_STORAGE_ID,
-                                                        index,
-                                                    ),
-                                                )
-                                            } else if (cfg?.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
-                                                val selectedMode = resolveDriveModeWidgetOption(
-                                                    cfg.selectedDriveMode
-                                                )
-                                                sendSetMbCanProperty(
-                                                    context = context,
-                                                    propertyId = selectedMode.propertyId,
-                                                    value = selectedMode.propertyValue
-                                                )
-                                            } else if (cfg?.dataKey == DRIVE_MODE_CYCLE_WIDGET_DATA_KEY) {
-                                                val currentRaw = resolveDriveModeCycleCurrentRaw(
-                                                    UniversalCanRepository.carSettingsDriveMode.value,
-                                                    UniversalCanRepository.carSettingsDriveMode6dctWet.value,
-                                                    cfg.selectedDriveModes,
-                                                )
-                                                val nextMode = nextDriveModeCycleTarget(
-                                                    currentRaw,
-                                                    cfg.selectedDriveModes,
-                                                )
-                                                sendSetMbCanProperty(
-                                                    context = context,
-                                                    propertyId = nextMode.propertyId,
-                                                    value = nextMode.propertyValue
-                                                )
-                                            } else if (cfg?.dataKey == HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY) {
-                                                val next = HeadlightMode.nextInCycle(
-                                                    UniversalCanRepository.headlightModeRaw.value
-                                                )
-                                                sendSetMbCanProperty(
-                                                    context = context,
-                                                    propertyId = MbCanKnownVehiclePropertyId.LIGHTCONTROL,
-                                                    value = next.rawValue,
-                                                )
-                                            } else if (cfg?.dataKey == "hvacAcCleanWhenLockedWidget") {
-                                                sendToggleHvacAcCleanWhenLocked(context)
-                                            }
+                                                ?: FloatingDashboardWidgetConfig(dataKey = "")
+                                            performDashboardTileClick(
+                                                context,
+                                                cfg,
+                                                ambientEffectTileSourceKey(
+                                                    TileBackgroundImageStorage.MAIN_TAB_DASHBOARD_STORAGE_ID,
+                                                    index,
+                                                ),
+                                                settingsViewModel,
+                                            )
                                         },
                                         onLongClick = { showDialogForIndex = index },
                                         onMusicSelectedPlayerChange = { selectedPackage ->
