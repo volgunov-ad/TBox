@@ -1,4 +1,4 @@
-# TEMPORARY: checks that every module compiles with a small Kotlin heap. Delete after the run.
+# TEMPORARY: two :app variants in one Gradle invocation. Delete after the run.
 name: tmp memory bench
 on:
   push:
@@ -8,29 +8,25 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ota-4g,        heap: 4096m, tasks: "assembleRuRelease assembleEnRelease" }
+          - { name: kt2-release-4g, heap: 4096m, tasks: ":app:compileRuReleaseKotlin :app:compileEnReleaseKotlin" }
+          - { name: kt2-mixed-4g,  heap: 4096m, tasks: ":app:compileRuDebugUnitTestKotlin :app:compileRuReleaseKotlin" }
+          - { name: kt2-release-5g, heap: 5120m, tasks: ":app:compileRuReleaseKotlin :app:compileEnReleaseKotlin" }
+    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-      - name: Compile every module separately, 3 GiB then 2 GiB
+      - name: Build with repository settings
         run: |
-          modules=$(grep -oE 'include\(":[^"]+"\)' settings.gradle.kts | cut -d'"' -f2)
-          for heap in 3072m 2048m; do
-            out=""
-            for m in $modules; do
-              case "$m" in
-                :app|:store) tasks="$m:compileRuDebugUnitTestKotlin $m:compileRuReleaseKotlin" ;;
-                *) tasks="" ; for t in compileDebugUnitTestKotlin compileReleaseKotlin; do
-                     ./gradlew -q help --task $m:$t >/dev/null 2>&1 && tasks="$tasks $m:$t"; done ;;
-              esac
-              [ -n "$tasks" ] || { out="$out%0A$m no-kotlin"; continue; }
-              ./gradlew --stop >/dev/null
-              (while true; do ps -eo rss,args | awk '/[K]otlinCompileDaemon/{k+=$1} END{print k+0}'; sleep 1; done) > /tmp/rss.txt &
-              s=$!; start=$(date +%s); r=ok
-              timeout 900 ./gradlew --no-build-cache --no-configuration-cache --rerun-tasks -Pkotlin.daemon.jvmargs="-Xmx$heap" $tasks > /tmp/b.log 2>&1 || r="FAIL: $(grep -m2 -E 'OutOfMemory|GC overhead|^e:' /tmp/b.log | cut -c1-160 | tr '\n' ' ') $(grep -A2 -m1 'What went wrong' /tmp/b.log | cut -c1-160 | tr '\n' ' ')"
-              kill $s
-              out="$out%0A$m $(( $(date +%s)-start ))s peakRSS=$(awk '$1>k{k=$1} END{printf "%.2f", k/1048576}' /tmp/rss.txt) $r"
-            done
-            echo "::notice title=RESULT::heap=$heap$out"
-          done
+          (while true; do ps -eo rss,args | awk '/[K]otlinCompileDaemon/{k+=$1} END{print k+0}'; sleep 1; done) > /tmp/rss.txt &
+          s=$!; start=$(date +%s); r=ok
+          timeout 2100 ./gradlew --no-build-cache -Pkotlin.daemon.jvmargs="-Xmx${{ matrix.heap }}" ${{ matrix.tasks }} > /tmp/b.log 2>&1 || r=FAIL
+          kill $s
+          echo "::notice title=RESULT::${{ matrix.name }} $r $(( $(date +%s)-start ))s peakRSS=$(awk '$1>k{k=$1} END{printf "%.2f", k/1048576}' /tmp/rss.txt) order: $(grep -E '^> Task :app:compile.*Kotlin' /tmp/b.log | awk '{print $3}' | tr '\n' ' ')"
+          [ $r = ok ] || echo "::warning title=WHY::$( (grep -m2 -E 'OutOfMemory|GC overhead' /tmp/b.log; grep -A2 -m1 'What went wrong' /tmp/b.log) | cut -c1-200 | tr '\n' ' ')"
