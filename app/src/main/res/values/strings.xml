@@ -617,6 +617,8 @@
 
     <string name="widget_music_no_artist">Исполнитель не определён</string>
     <string name="widget_music_no_track">Трек не определён</string>
+    <string name="widget_music_radio_on">Эфир</string>
+    <string name="widget_music_radio_off">Выключено</string>
     <string name="widget_music_player_none">Плеер не найден</string>
     <string name="widget_music_player_with_state_off">%1$s (выключен)</string>
     <string name="widget_music_player_icon">Тип плеера</string>

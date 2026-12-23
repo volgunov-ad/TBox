@@ -126,7 +126,9 @@ class BenchReportTest {
     @Test
     fun labelsKeepServiceProcessSuffix() {
         assertEquals("vad.dashing.tbox:api (TBox Monitor, api)", OurApps.label("vad.dashing.tbox:api"))
+        assertEquals("vad.dashing.rootsvc.daemon.ServiceMain (служба TBox Root)", OurApps.label("vad.dashing.rootsvc.daemon.ServiceMain"))
         assertEquals("system_server", OurApps.label("system_server"))
+        assertTrue(OurApps.isOurs("vad.dashing.rootsvc.daemon.ServiceMain"))
         assertTrue(OurApps.isOurs("vad.dashing.voice"))
         assertTrue(!OurApps.isOurs("com.wt.launcher3"))
     }
@@ -168,6 +170,124 @@ class BenchReportTest {
         assertTrue(compare, compare.contains("== Ядра: занято в среднем, % =="))
         assertTrue(compare, compare.contains("доля времени по ядрам"))
         assertTrue(compare, compare.lines().any { it.startsWith("cpu7") && it.contains("15.00") })
+    }
+
+    private fun memorySnapshot(tboxEndKb: Long, pss: Boolean = true): BenchAccumulator.Snapshot {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8", "MT 8388608 2097152",
+            "U 30 ${if (pss) 102400 else -1} 153600 0 20480 vad.dashing.tbox",
+            "UK 30 30720 51200 10240 20480 10240",
+            "U 40 51200 60000 0 0 vad.dashing.camdbench", "UK 40 10240 20480 10240 0 10240",
+            "T 0 0", "C 0 0", "M 4194304 0", "P 30 0 vad.dashing.tbox",
+            "T 300000 0", "C 240000 180000", "M 3145728 10240", "P 30 3000 vad.dashing.tbox",
+            "U 30 $tboxEndKb 200000 1024 20480 vad.dashing.tbox",
+            "UK 30 30720 ${tboxEndKb - 51200} 10240 20480 10240",
+            "U 40 51200 60000 0 0 vad.dashing.camdbench", "UK 40 10240 20480 10240 0 10240",
+            "U 50 61440 90000 0 10240 ras.dashing.tbox.launcher", "UK 50 20480 20480 10240 20480 0",
+            "E",
+        ).forEach(acc::feed)
+        return acc.snapshot()
+    }
+
+    @Test
+    fun memoryOfOurAppsAndDclHasItsSections() {
+        val s = memorySnapshot(tboxEndKb = 153600)
+        assertTrue(BenchReport.warnings(run(), s).isEmpty())
+        val text = BenchReport.text(run(), s)
+        val system = text.substringAfter("== Память ГУ целиком ==").substringBefore("\n\n")
+        assertTrue(system, system.contains("Всего 8192 МБ") && system.contains("минимум 3072 МБ") && system.contains("(-1024 МБ)"))
+        assertTrue(system, system.contains("Подкачка: занято до 10 из 2048 МБ"))
+
+        val rows = text.substringAfter("== Память наших приложений и DCL, МБ ==").substringBefore("\n\n").lines()
+        fun row(end: String) = rows.first { it.endsWith(end) }.trim().split(Regex(" +")).take(5)
+        assertEquals(listOf("145.5", "171.0", "120.0", "171.0", "+51.0"), row("(TBox Monitor)"))
+        assertEquals(listOf("70.0", "70.0", "—", "70.0", "—"), row("(DCL лаунчер)"))
+        assertEquals(listOf("50.0", "50.0", "50.0", "50.0", "+0.0"), row("(этот тест)"))
+        assertEquals(listOf("180.5", "241.0", "120.0", "241.0", "+121.0"), row("всего без этого теста"))
+
+        val kinds = text.substringAfter("== Из чего состоит память в конце замера, МБ ==").substringBefore("\n\n")
+        assertTrue(kinds, kinds.contains("vad.dashing.tbox (TBox Monitor): Java 30.0, native 100.0 (+50.0), графика 20.0, код 10.0, прочее 10.0, подкачка 1.0 (+1.0)"))
+        assertTrue(kinds, kinds.contains("ras.dashing.tbox.launcher (DCL лаунчер): Java 20.0, native 20.0, графика 20.0, код 10.0\n"))
+    }
+
+    @Test
+    fun memoryRoundTripsIntoComparison() {
+        val a = BenchCompare.parse(BenchReport.summary(run(), memorySnapshot(tboxEndKb = 153600)))
+        val b = BenchCompare.parse(BenchReport.summary(run(), memorySnapshot(tboxEndKb = 102400)))
+        assertEquals(180.5, a.metrics.getValue("our_mem_avg_mb"), 1e-9)
+        assertEquals(121.0, a.metrics.getValue("our_mem_growth_mb"), 1e-9)
+        assertEquals(145.5, a.memory.getValue("vad.dashing.tbox"), 1e-9)
+        assertEquals(100.0, a.memoryKinds.getValue("vad.dashing.tbox/native"), 1e-9)
+
+        val text = BenchCompare.text(a, b, "a", "b")
+        val total = text.lines().first { it.startsWith("Память наших и DCL в среднем, МБ") }
+        assertTrue(total, total.contains("180.50") && total.contains("155.50") && total.contains("-25.00"))
+        val processes = text.substringAfter("== Память наших приложений и DCL в среднем, МБ ==").substringBefore("\n\n")
+        assertTrue(processes, processes.lines().any { it.startsWith("vad.dashing.tbox ") && it.contains("145.50") && it.contains("120.50") })
+        val kinds = text.substringAfter("== vad.dashing.tbox (TBox Monitor): память в конце, МБ ==").substringBefore("\n\n")
+        assertTrue(kinds, kinds.lines().any { it.startsWith("native ") && it.contains("100.00") && it.contains("50.00") })
+
+        // A run of an older version has no memory: dashes instead of numbers.
+        val old = BenchCompare.parse("format\t1\nmetric\tcpu_busy_pct\t10\nproc\tvad.dashing.tbox\t5\t6\n")
+        val mixed = BenchCompare.text(old, b, "old", "b").lines().first { it.startsWith("Память наших и DCL в среднем, МБ") }
+        assertTrue(mixed, mixed.contains("—") && mixed.contains("155.50"))
+        assertTrue(!BenchCompare.text(old, old, "a", "b").contains("== Память наших приложений"))
+    }
+
+    @Test
+    fun missingPssIsMarkedAndWarned() {
+        val s = memorySnapshot(tboxEndKb = 153600, pss = false)
+        assertTrue(BenchReport.warnings(run(), s).single().contains("RSS"))
+        val text = BenchReport.text(run(), s)
+        assertTrue(text, text.contains("vad.dashing.tbox (TBox Monitor) — RSS"))
+        assertTrue(text, !text.contains("(DCL лаунчер) — RSS"))
+    }
+
+    @Test
+    fun gpuSectionMarksTheCeilingAsASuspect() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8", "GX 800000",
+            "T 0 0", "GB 75", "GF 800000",
+            "T 2000 0", "GB 85", "GF 800000",
+            "E",
+        ).forEach(acc::feed)
+        val s = acc.snapshot()
+        val text = BenchReport.text(run(), s)
+        assertTrue(text, text.contains("== Графический процессор =="))
+        assertTrue(text, text.contains("Занято в среднем: 80.0 %, пик за выборку 85.0 %"))
+        assertTrue(text, text.contains("Частота: средняя 800 МГц, потолок 800 МГц"))
+        assertTrue(text, text.contains("GPU упирается"))
+
+        val summary = BenchCompare.parse(BenchReport.summary(run(), s))
+        assertEquals(80.0, summary.metrics.getValue("gpu_busy_avg_pct"), 1e-9)
+        assertEquals(800.0, summary.metrics.getValue("gpu_freq_ceiling_mhz"), 1e-9)
+        val other = BenchCompare.parse(BenchReport.summary(run(), memorySnapshot(tboxEndKb = 153600)))
+        val cmp = BenchCompare.text(summary, other, "a", "b")
+        assertTrue(cmp, cmp.lines().any { it.startsWith("GPU занят в среднем, %") && it.contains("80.00") })
+        assertTrue(cmp, cmp.lines().any { it.startsWith("Потолок частоты GPU, МГц") && it.contains("800.00") })
+        assertTrue(cmp, cmp.lines().any { it.startsWith("Частота GPU средняя, МГц") && it.contains("—") })
+    }
+
+    @Test
+    fun withoutGpuRecordsTheSectionIsAbsent() {
+        val text = BenchReport.text(run(), memorySnapshot(tboxEndKb = 153600))
+        assertTrue(!text.contains("Графический процессор"))
+    }
+
+    @Test
+    fun coreFrequencyLineShowsTheRange() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 2",
+            "T 0 0", "CC 0 1000 900", "CC 1 1000 500", "F 0 300000", "F 1 1800000",
+            "T 2000 0", "CC 0 3000 2700", "CC 1 3000 2000", "F 0 800000", "F 1 1800000",
+            "E",
+        ).forEach(acc::feed)
+        val text = BenchReport.text(run(), acc.snapshot())
+        assertTrue(text, text.contains("550 МГц (300–800)"))
+        assertTrue(text, text.contains(", 1800 МГц"))
     }
 
     @Test

@@ -67,7 +67,10 @@ import vad.dashing.tbox.MediaPlayerState
 import vad.dashing.tbox.SharedMediaControlService
 import vad.dashing.tbox.SupportedMediaPlayer
 import vad.dashing.tbox.TboxRepository
+import vad.dashing.tbox.HeadUnitCanMode
+import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.radio.RadioPlayer
+import vad.dashing.tbox.radio.STOCK_RADIO_APP_PACKAGE
 import vad.dashing.tbox.orderedMediaPlayerPackages
 import vad.dashing.tbox.resolveMediaPlayersForWidget
 import vad.dashing.tbox.resolveSelectedMediaPlayerForWidget
@@ -241,10 +244,8 @@ fun DashboardMusicWidgetItem(
     val playerStates by SharedMediaControlService.playerStates.collectAsStateWithLifecycle()
     val isRadioSelected = remember(selectedPackage) { RadioPlayer.isRadioPackage(selectedPackage) }
     val radioState by RadioPlayer.state.collectAsStateWithLifecycle()
-    val radioContext = LocalContext.current
     DisposableEffect(isRadioSelected) {
         if (isRadioSelected) {
-            RadioPlayer.attach(radioContext)
             RadioPlayer.beginWatch()
         }
         onDispose {
@@ -319,18 +320,27 @@ fun DashboardMusicWidgetItem(
         basePlayerLabel
     }
     val musicHeaderLabel = titleOverride.trim().ifBlank { playerLabel }
-    val line2Text = if (!mediaState.notificationAccessGranted) {
+    // The radio is not a MediaSession player and works without notification access.
+    val playerAccessGranted = mediaState.notificationAccessGranted || isRadioSelected
+    val line2Text = if (!playerAccessGranted) {
         stringResource(R.string.widget_music_access_required)
     } else if (isRadioSelected) {
-        radioState?.bandLabel ?: stringResource(R.string.widget_music_no_artist)
+        radioState?.let { if (it.tuningReported) it.bandLabel else "FM/AM" }
+            ?: stringResource(R.string.widget_music_no_artist)
     } else {
         selectedPlayerState?.artist?.ifBlank { stringResource(R.string.widget_music_no_artist) }
             ?: stringResource(R.string.widget_music_no_artist)
     }
-    val line3Text = if (!mediaState.notificationAccessGranted) {
+    val line3Text = if (!playerAccessGranted) {
         stringResource(R.string.widget_music_open_access_settings)
     } else if (isRadioSelected) {
-        radioState?.trackLabel ?: stringResource(R.string.widget_music_no_track)
+        radioState?.let {
+            when {
+                it.tuningReported -> it.trackLabel
+                it.isPlaying -> stringResource(R.string.widget_music_radio_on)
+                else -> stringResource(R.string.widget_music_radio_off)
+            }
+        } ?: stringResource(R.string.widget_music_no_track)
     } else {
         selectedPlayerState?.track?.ifBlank { stringResource(R.string.widget_music_no_track) }
             ?: stringResource(R.string.widget_music_no_track)
@@ -342,8 +352,8 @@ fun DashboardMusicWidgetItem(
     } else {
         R.drawable.play
     }
-    val canSendPlay = mediaState.notificationAccessGranted && selectedPackage.isNotBlank()
-    val canSendSkip = mediaState.notificationAccessGranted &&
+    val canSendPlay = playerAccessGranted && selectedPackage.isNotBlank()
+    val canSendSkip = playerAccessGranted &&
         (isSelectedPlayerRunning || isRadioSelected)
     val showLikeButton = shouldShowMusicLikeButton(
         optionEnabled = widgetConfig.mediaShowLikeButton,
@@ -553,7 +563,7 @@ fun DashboardMusicWidgetItem(
                     showTrackInfo = widgetConfig.mediaShowTrackInfo,
                     enableInnerInteractions = enableInnerInteractions,
                     onLongClick = onLongClick,
-                    mediaStateNotificationAccessGranted = mediaState.notificationAccessGranted,
+                    mediaStateNotificationAccessGranted = playerAccessGranted,
                     line2Text = line2Text,
                     line3Text = line3Text,
                     playPauseIcon = playPauseIcon,
@@ -619,7 +629,7 @@ fun DashboardMusicWidgetItem(
                             showPlayerHeaderIcon = widgetConfig.mediaShowPlayerHeaderIcon,
                             enableInnerInteractions = enableInnerInteractions,
                             onLongClick = onLongClick,
-                            mediaStateNotificationAccessGranted = mediaState.notificationAccessGranted,
+                            mediaStateNotificationAccessGranted = playerAccessGranted,
                             line2Text = line2Text,
                             line3Text = line3Text,
                             controlsVertical = controlsVertical,
@@ -664,7 +674,7 @@ fun DashboardMusicWidgetItem(
                     showPlayerHeaderIcon = widgetConfig.mediaShowPlayerHeaderIcon,
                     enableInnerInteractions = enableInnerInteractions,
                     onLongClick = onLongClick,
-                    mediaStateNotificationAccessGranted = mediaState.notificationAccessGranted,
+                    mediaStateNotificationAccessGranted = playerAccessGranted,
                     line2Text = line2Text,
                     line3Text = line3Text,
                     controlsVertical = controlsVertical,
@@ -1624,7 +1634,10 @@ private fun openSelectedPlayer(
     settingsViewModel: SettingsViewModel,
 ) {
     if (packageName.isBlank()) return
-    val launchPackage = resolvePlayerLaunchPackage(packageName)
+    val launchPackage = resolvePlayerLaunchPackage(
+        packageName = packageName,
+        headUnitCanMode = UniversalCanRepository.mode.value,
+    )
     val resolved = when {
         context.packageManager.getLaunchIntentForPackage(launchPackage) != null -> launchPackage
         launchPackage != packageName &&
@@ -1648,9 +1661,13 @@ internal fun shouldShowMusicPlayerIconBesideArtist(
     showPlayerHeaderIcon: Boolean,
 ): Boolean = !showTitle && showPlayerHeaderIcon
 
-internal fun resolvePlayerLaunchPackage(packageName: String): String {
+internal fun resolvePlayerLaunchPackage(
+    packageName: String,
+    headUnitCanMode: HeadUnitCanMode = HeadUnitCanMode.Android9MbCan,
+): String {
     return when (SupportedMediaPlayer.fromPackage(packageName)) {
-        SupportedMediaPlayer.HEAD_UNIT_RADIO -> ""
+        SupportedMediaPlayer.HEAD_UNIT_RADIO ->
+            if (headUnitCanMode == HeadUnitCanMode.Android9MbCan) STOCK_RADIO_APP_PACKAGE else ""
         SupportedMediaPlayer.BLUETOOTH_PHONE -> "com.wt.multimedia.local"
         else -> packageName
     }

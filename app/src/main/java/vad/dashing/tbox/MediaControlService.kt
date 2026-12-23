@@ -30,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import vad.dashing.tbox.radio.RadioPlayer
 import vad.dashing.tbox.radio.RADIO_PLAYER_PACKAGE
+import vad.dashing.tbox.radio.hasOtherPlayerStarted
 
 const val MUSIC_WIDGET_DATA_KEY = "musicWidget"
 const val MUSIC_COVER_WIDGET_DATA_KEY = "musicCoverWidget"
@@ -268,6 +269,9 @@ object SharedMediaControlService {
         val image: ImageBitmap?,
     )
 
+    /** Play flags of the last published sessions; null until the first snapshot after (re)start. */
+    private var previousPlayingByPackage: Map<String, Boolean>? = null
+
     private val albumArtCache = mutableMapOf<String, AlbumArtCacheEntry>()
     /** Package → album-art URI currently being fetched (or retried). */
     private val pendingAlbumArtUriLoads = mutableMapOf<String, String>()
@@ -418,7 +422,7 @@ object SharedMediaControlService {
             return MediaWidgetState(
                 player = SupportedMediaPlayer.HEAD_UNIT_RADIO,
                 artist = radioState.bandLabel,
-                track = radioState.trackLabel,
+                track = if (radioState.tuningReported) radioState.trackLabel else "",
                 isPlaying = radioState.isPlaying,
                 controlsAvailable = radioState.backendAvailable,
                 notificationAccessGranted = isNotificationAccessGranted()
@@ -711,7 +715,6 @@ object SharedMediaControlService {
         if (appContext == null) {
             appContext = context.applicationContext
         }
-        RadioPlayer.attach(context)
         val contextRef = appContext ?: return
         if (!lastPlayedLoaded) {
             lastPlayedLoaded = true
@@ -778,7 +781,20 @@ object SharedMediaControlService {
         }
         albumArtCache.clear()
         pendingAlbumArtUriLoads.clear()
+        previousPlayingByPackage = null
         _playerStates.value = emptyMap()
+    }
+
+    /** The head unit keeps the radio audible when another player starts, so switch it off. */
+    private fun stopRadioIfOtherPlayerStartedLocked(states: Map<String, MediaPlayerState>) {
+        val current = states.mapValues { it.value.isPlaying }
+        val started = hasOtherPlayerStarted(previousPlayingByPackage, current)
+        previousPlayingByPackage = current
+        if (started) {
+            RadioPlayer.onOtherPlayerStarted(
+                radioRequested = RADIO_PLAYER_PACKAGE in requestedPackages,
+            )
+        }
     }
 
     private fun syncControllersLocked(
@@ -933,6 +949,7 @@ object SharedMediaControlService {
         if (orderedPackages.isEmpty()) {
             albumArtCache.clear()
             pendingAlbumArtUriLoads.clear()
+            stopRadioIfOtherPlayerStartedLocked(emptyMap())
             _playerStates.value = emptyMap()
             return
         }
@@ -987,6 +1004,7 @@ object SharedMediaControlService {
         }
 
         rememberLastPlayedLocked(updatedStates)
+        stopRadioIfOtherPlayerStartedLocked(updatedStates)
         _playerStates.value = updatedStates
     }
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import vad.dashing.hupatch.HuPatchCodec.Part
 import vad.dashing.hupatch.device.RootShell
 
 data class HuPatchState(
@@ -23,6 +24,8 @@ data class HuPatchState(
     val banner: String? = null,
     val canApply: Boolean = false,
     val canRestore: Boolean = false,
+    /** What the rollback button will do, or why it is off. */
+    val restoreHint: String = "Кнопка неактивна: файлы на ГУ ещё не прочитаны.",
     val perfOn: Boolean = false,
     val wheel: Boolean = true,
     val front: Boolean = true,
@@ -81,8 +84,9 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
         openShell().use { shell ->
             val incremental = shell.rootText("getprop ro.build.version.incremental").trim()
             val firmware = HuPatchCodec.firmwareFor(incremental)
-            val launcher = shell.rootText("md5sum ${HuPatchCodec.LAUNCHER_PATH}").trim().substringBefore(" ")
-            val systemUi = shell.rootText("md5sum ${HuPatchCodec.SYSTEMUI_PATH}").trim().substringBefore(" ")
+            val installed = installedMd5(shell)
+            val launcher = installed.getValue(Part.Launcher)
+            val systemUi = installed.getValue(Part.SystemUi)
             val perf = shell.rootText("settings get global ${HuPatchCodec.PERF_SETTING}").trim()
             fun flag(key: String) = shell.rootText("settings get global $key").trim() != "0"
             val duckOn = shell.rootText("settings get global ${HuPatchCodec.DUCK_SETTING}").trim() == "1"
@@ -92,9 +96,8 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
             val patched = firmware != null &&
                 launcher.equals(firmware.launcherPatchedMd5, true) &&
                 systemUi.equals(firmware.systemUiPatchedMd5, true)
-            val stock = firmware != null &&
-                launcher.equals(firmware.launcherStockMd5, true) &&
-                systemUi.equals(firmware.systemUiStockMd5, true)
+            val stock = firmware?.let { findStock(shell, it) }.orEmpty()
+            val plan = firmware?.let { HuPatchCodec.restorePlan(it, installed, stock) }.orEmpty()
             _state.update {
                 it.copy(
                     facts = listOf(
@@ -102,9 +105,15 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
                         "Лаунчер" to fileLabel(launcher, firmware?.launcherStockMd5, firmware?.launcherPatchedMd5),
                         "Верхний бар" to fileLabel(systemUi, firmware?.systemUiStockMd5, firmware?.systemUiPatchedMd5),
                         "Пакет патчей" to (packDir ?: "не найден"),
-                    ),
+                    ) + firmware?.let { fw ->
+                        Part.entries.map { part ->
+                            "Копия для отката, ${part.title}" to
+                                HuPatchCodec.copyLabel(fw, part, installed.getValue(part), stock[part])
+                        }
+                    }.orEmpty(),
                     canApply = firmware != null && firmware.launcherPatchedMd5.isNotEmpty() && !patched && packDir != null,
-                    canRestore = firmware != null && !stock,
+                    canRestore = plan.values.any { it != null },
+                    restoreHint = HuPatchCodec.restoreHint(firmware, plan),
                     perfOn = perf == "on",
                     wheel = flag(HuPatchCodec.WHEEL_SETTING),
                     front = flag(HuPatchCodec.FRONT_SETTING),
@@ -130,18 +139,24 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
         val pack = requirePack(firmware)
         val launcher = stagePackFile(pack, "launcher.apk", firmware.launcherPatchedMd5)
         val systemUi = stagePackFile(pack, "systemui.apk", firmware.systemUiPatchedMd5)
-        runScript(HuPatchCodec.applyScript(firmware, launcher, systemUi), HuPatchCodec.APPLIED_MARKER)
-        inspect()
+        val plan = restorePlan(firmware)
+        val missing = plan.filterValues { it == null }.keys
+        if (missing.isNotEmpty()) {
+            throw IOException("Патчи не записаны, иначе их нельзя будет откатить. ${HuPatchCodec.stockRequest(firmware, missing)} и повторите.")
+        }
+        runScript(HuPatchCodec.applyScript(firmware, launcher, systemUi, plan), HuPatchCodec.APPLIED_MARKER)
         _state.update { it.copy(banner = "Патчи записаны. Перезагрузите ГУ.") }
     }
 
     private fun restore() {
         val firmware = currentFirmware()
-        val launcher = stockForRestore(firmware, HuPatchCodec.LAUNCHER_BACKUP, "stock-launcher.apk", firmware.launcherStockMd5)
-        val systemUi = stockForRestore(firmware, HuPatchCodec.SYSTEMUI_BACKUP, "stock-systemui.apk", firmware.systemUiStockMd5)
-        runScript(HuPatchCodec.restoreScript(firmware, launcher, systemUi), HuPatchCodec.RESTORED_MARKER)
-        inspect()
-        _state.update { it.copy(banner = "Штатные лаунчер и бар возвращены. Перезагрузите ГУ.") }
+        val copies = restorePlan(firmware).entries.mapNotNull { (part, path) -> path?.let { part to it } }.toMap()
+        if (copies.isEmpty()) {
+            inspect()
+            throw IOException("Откат не выполнен, файлы в /system не менялись.")
+        }
+        runScript(HuPatchCodec.restoreScript(firmware, copies), HuPatchCodec.RESTORED_MARKER)
+        _state.update { it.copy(banner = "Возвращены штатные файлы: ${HuPatchCodec.names(copies.keys)}. Перезагрузите ГУ.") }
     }
 
     private fun currentFirmware(): HuPatchCodec.Firmware {
@@ -151,18 +166,39 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Re-reads the files even after a failure: the script may have replaced one of the two. */
     private fun runScript(script: String, marker: String) {
-        openShell().use { shell ->
-            if (shell.rootText("id -u").trim() != "0") throw IOException("su не дал root")
-            shell.rootText("mkdir -p ${HuPatchCodec.WORK_DIR}")
-            val path = if (marker == HuPatchCodec.APPLIED_MARKER) HuPatchCodec.APPLY_SCRIPT else HuPatchCodec.RESTORE_SCRIPT
-            shell.writeFile(path, script.toByteArray())
-            val result = shell.root("sh $path")
-            val output = "${result.stdout}\n${result.stderr}"
-            HuPatchCodec.errorCode(output)?.let { throw IOException("скрипт: $it") }
-            if (!HuPatchCodec.parseMarker(output, marker)) throw IOException("скрипт не подтвердил запись")
+        try {
+            openShell().use { shell ->
+                if (shell.rootText("id -u").trim() != "0") throw IOException("su не дал root")
+                shell.rootText("mkdir -p ${HuPatchCodec.WORK_DIR}")
+                val path = if (marker == HuPatchCodec.APPLIED_MARKER) HuPatchCodec.APPLY_SCRIPT else HuPatchCodec.RESTORE_SCRIPT
+                shell.writeFile(path, script.toByteArray())
+                val result = shell.root("sh $path")
+                val output = "${result.stdout}\n${result.stderr}"
+                HuPatchCodec.errorCode(output)?.let { throw IOException(HuPatchCodec.errorText(it)) }
+                if (!HuPatchCodec.parseMarker(output, marker)) throw IOException("скрипт не подтвердил запись")
+            }
+        } finally {
+            inspect()
         }
     }
+
+    private fun restorePlan(firmware: HuPatchCodec.Firmware): Map<Part, String?> =
+        openShell().use { HuPatchCodec.restorePlan(firmware, installedMd5(it), findStock(it, firmware)) }
+
+    /** MD5 of the two files in /system, empty for a missing one. */
+    private fun installedMd5(shell: RootShell): Map<Part, String> = Part.entries.associateWith { part ->
+        shell.rootText("md5sum ${part.systemPath} 2>/dev/null; true").trim().substringBefore(" ")
+    }
+
+    /** Stock APKs the rollback can use: the copy on the head unit, or the one in a pack folder. */
+    private fun findStock(shell: RootShell, firmware: HuPatchCodec.Firmware): Map<Part, String> =
+        Part.entries.mapNotNull { part ->
+            val paths = HuPatchCodec.stockCandidates(firmware, part)
+            val found = shell.rootText(HuPatchCodec.findByMd5Command(paths, firmware.stockMd5(part))).trim()
+            if (found in paths) part to found else null
+        }.toMap()
 
     private fun findPack(shell: RootShell, firmware: HuPatchCodec.Firmware): String? {
         for (dir in HuPatchCodec.packCandidates(firmware)) {
@@ -193,21 +229,8 @@ class HuPatchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun stockForRestore(
-        firmware: HuPatchCodec.Firmware,
-        backup: String,
-        packName: String,
-        expected: String,
-    ): String {
-        openShell().use { shell ->
-            val backupMd5 = shell.rootText("md5sum $backup 2>/dev/null; true").trim().substringBefore(" ")
-            if (backupMd5.equals(expected, true)) return backup
-        }
-        val pack = requirePack(firmware)
-        return stagePackFile(pack, packName, expected)
-    }
-
     private fun fileLabel(md5: String, stock: String?, patched: String?): String = when {
+        md5.isEmpty() -> "файла нет"
         stock != null && md5.equals(stock, true) -> "штатный"
         patched != null && patched.isNotEmpty() && md5.equals(patched, true) -> "патч установлен"
         else -> "другой файл ($md5)"

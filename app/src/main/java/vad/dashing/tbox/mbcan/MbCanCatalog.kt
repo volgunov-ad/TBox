@@ -606,6 +606,8 @@ object BodyComfortWrite {
 
 /** [com.mengbo.mbCan.defines.MBAudioProperty] integer ids for [com.mengbo.mbCan.MBCanEngine.canGetAudioParam]. */
 object MbCanKnownAudioPropertyId {
+    /** `eAUDIO_PROPERTY_SOURCE`: [com.mengbo.mbCan.defines.MBAudioSource] value (1 media, 2 radio). */
+    @JvmField val SOURCE = 1
     /** [com.mengbo.mbCan.defines.MBAudioProperty.eAUDIO_PROPERTY_VOLUME] */
     @JvmField val VOLUME = 2
     /** [com.mengbo.mbCan.defines.MBAudioProperty.eAUDIO_PROPERTY_VOLUME_SPEED] */

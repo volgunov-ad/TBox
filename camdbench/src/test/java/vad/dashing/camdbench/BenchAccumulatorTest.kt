@@ -75,6 +75,11 @@ class BenchAccumulatorTest {
         val s = feed(twoSamples).snapshot()
         assertEquals(1250.0, s.freqMhz[0], 1e-9)
         assertEquals(2000.0, s.freqMhz[1], 1e-9)
+        assertEquals(1000.0, s.freqMinMhz[0], 1e-9)
+        assertEquals(1500.0, s.freqMaxMhz[0], 1e-9)
+        assertEquals(2000.0, s.freqMinMhz[1], 1e-9)
+        assertEquals(2000.0, s.freqMaxMhz[1], 1e-9)
+        assertNull(s.gpu)
         assertEquals("cpu-0", s.zones.single().name)
         assertEquals(45.0, s.zones.single().avgC, 1e-9)
         assertEquals(50.0, s.zones.single().maxC, 1e-9)
@@ -163,6 +168,184 @@ class BenchAccumulatorTest {
         assertFalse(acc.snapshot().ended)
     }
 
+    // kB, 1024 = 1 MB. Read before the first sample, during the second one and at the end: the
+    // last sample has a reading of its own, which the final one with the kinds replaces.
+    private val memoryRun = """
+        K 100
+        N 8
+        MT 8388608 2097152
+        U 10 102400 150000 0 20480 vad.dashing.tbox
+        UK 10 30720 51200 10240 20480 10240
+        U 20 51200 60000 1024 0 vad.dashing.camdbench
+        UK 20 10240 20480 10240 0 10240
+        U 30 10240 20000 0 0 dclwm
+        UK 30 5120 5120 0 0 0
+        T 0 0
+        M 4194304 0
+        T 10000 0
+        M 3145728 10240
+        U 10 153600 200000 0 20480 vad.dashing.tbox
+        U 20 51200 60000 1024 0 vad.dashing.camdbench
+        U 40 61440 90000 0 10240 ras.dashing.tbox.launcher
+        T 20000 0
+        M 2097152 5120
+        U 10 158720 200000 0 20480 vad.dashing.tbox
+        U 20 51200 60000 1024 0 vad.dashing.camdbench
+        U 40 61440 90000 0 10240 ras.dashing.tbox.launcher
+        U 10 163840 210000 2048 20480 vad.dashing.tbox
+        UK 10 81920 61440 10240 20480 10240
+        U 20 51200 60000 1024 0 vad.dashing.camdbench
+        UK 20 10240 20480 10240 0 10240
+        U 40 63488 90000 0 10240 ras.dashing.tbox.launcher
+        UK 40 20480 20480 10240 20480 2048
+        E
+    """
+
+    @Test
+    fun processMemoryIsPssWithSwapAndGpu() {
+        val memory = feed(memoryRun).snapshot().ourMemory!!
+        assertEquals(3, memory.readings)
+        assertTrue(memory.hasGpu)
+        assertEquals(
+            listOf("vad.dashing.tbox", "ras.dashing.tbox.launcher", "vad.dashing.camdbench", "dclwm"),
+            memory.processes.map { it.name },
+        )
+        val tbox = memory.processes[0]
+        assertEquals(120.0, tbox.startMb!!, 1e-9)
+        assertEquals(182.0, tbox.endMb!!, 1e-9)
+        assertEquals(182.0, tbox.maxMb, 1e-9)
+        assertEquals((120.0 + 170.0 + 182.0) / 3, tbox.avgMb, 1e-9)
+        assertEquals(62.0, tbox.growthMb!!, 1e-9)
+        assertFalse(tbox.isRss)
+    }
+
+    @Test
+    fun memoryKindsAreKeptForTheStartAndTheEnd() {
+        val tbox = feed(memoryRun).snapshot().ourMemory!!.processes[0]
+        assertEquals(30.0, tbox.startKinds.getValue(BenchAccumulator.MemoryKind.JAVA), 1e-9)
+        assertEquals(80.0, tbox.endKinds.getValue(BenchAccumulator.MemoryKind.JAVA), 1e-9)
+        assertEquals(60.0, tbox.endKinds.getValue(BenchAccumulator.MemoryKind.NATIVE), 1e-9)
+        assertEquals(10.0, tbox.endKinds.getValue(BenchAccumulator.MemoryKind.CODE), 1e-9)
+        assertEquals(20.0, tbox.endKinds.getValue(BenchAccumulator.MemoryKind.GPU), 1e-9)
+        assertEquals(2.0, tbox.endKinds.getValue(BenchAccumulator.MemoryKind.SWAP), 1e-9)
+        assertEquals(tbox.endMb!!, tbox.endKinds.values.sum(), 1e-9)
+    }
+
+    @Test
+    fun processThatRanOnlyPartOfTheTimeHasNoGrowth() {
+        val processes = feed(memoryRun).snapshot().ourMemory!!.processes.associateBy { it.name }
+        val launcher = processes.getValue(OurApps.DCL_LAUNCHER)
+        assertNull(launcher.startMb)
+        assertEquals(72.0, launcher.endMb!!, 1e-9)
+        assertEquals(71.0, launcher.avgMb, 1e-9)
+        assertNull(launcher.growthMb)
+        val window = processes.getValue(OurApps.DCL_WM)
+        assertEquals(10.0, window.avgMb, 1e-9)
+        assertNull(window.endMb)
+        assertTrue(window.endKinds.isEmpty())
+    }
+
+    @Test
+    fun totalMemorySumsEachReadingWithoutThisTest() {
+        val total = feed(memoryRun).snapshot().ourMemory!!.total
+        assertEquals(130.0, total.startMb!!, 1e-9)
+        assertEquals(254.0, total.endMb!!, 1e-9)
+        assertEquals(254.0, total.maxMb, 1e-9)
+        assertEquals((130.0 + 240.0 + 254.0) / 3, total.avgMb, 1e-9)
+    }
+
+    @Test
+    fun systemMemoryAndSwap() {
+        val system = feed(memoryRun).snapshot().systemMemory!!
+        assertEquals(8192.0, system.totalMb, 1e-9)
+        assertEquals(3072.0, system.availableAvgMb, 1e-9)
+        assertEquals(4096.0, system.availableStartMb, 1e-9)
+        assertEquals(2048.0, system.availableEndMb, 1e-9)
+        assertEquals(2048.0, system.swapTotalMb, 1e-9)
+        assertEquals(10.0, system.swapMaxMb, 1e-9)
+    }
+
+    @Test
+    fun withoutPssTheMemoryIsRss() {
+        val memory = feed(
+            """
+            U 10 -1 20480 1024 -1 vad.dashing.tbox
+            U 20 2048 9000 0 0 dclwm
+            U 21 1024 9000 0 0 dclwm
+            T 0 0
+            """,
+        ).snapshot().ourMemory!!
+        assertEquals(21.0, memory.processes[0].avgMb, 1e-9)
+        assertTrue(memory.processes[0].isRss)
+        // Two processes under one name are one row.
+        assertEquals(3.0, memory.processes[1].avgMb, 1e-9)
+        assertFalse(memory.processes[1].isRss)
+        assertTrue(memory.total.isRss)
+        assertFalse(memory.hasGpu)
+    }
+
+    @Test
+    fun liveMemoryIsTheLastCompleteReading() {
+        val lines = memoryRun.trimIndent().lines()
+        val acc = BenchAccumulator()
+        lines.take(lines.indexOf("T 0 0")).forEach(acc::feed)
+        assertEquals(0.0, acc.live().ourMemoryMb, 1e-9)
+        acc.feed("T 0 0")
+        assertEquals(130.0, acc.live().ourMemoryMb, 1e-9)
+        lines.subList(lines.indexOf("T 0 0") + 1, lines.indexOf("T 20000 0")).forEach(acc::feed)
+        assertEquals(130.0, acc.live().ourMemoryMb, 1e-9)
+        acc.feed("T 20000 0")
+        assertEquals(240.0, acc.live().ourMemoryMb, 1e-9)
+    }
+
+    @Test
+    fun gpuBusyClockAndCeiling() {
+        val s = feed(
+            """
+            K 100
+            N 8
+            GX 800000
+            T 0 0
+            GB 10
+            GF 300000
+            T 2000 0
+            GB 80
+            GF 800000
+            T 4000 0
+            GB 40
+            GF 576000
+            E
+            """,
+        ).snapshot()
+        val gpu = s.gpu!!
+        assertEquals((10 + 80 + 40) / 3.0, gpu.avgPct, 1e-9)
+        assertEquals(80.0, gpu.maxPct, 1e-9)
+        assertEquals((300000 + 800000 + 576000) / 3.0 / 1000.0, gpu.avgMhz!!, 1e-9)
+        assertEquals(300.0, gpu.minMhz!!, 1e-9)
+        assertEquals(800.0, gpu.maxMhz!!, 1e-9)
+        assertEquals(800.0, gpu.ceilingMhz!!, 1e-9)
+    }
+
+    @Test
+    fun gpuBusyWithoutClockKeepsBusyOnly() {
+        val s = feed(
+            """
+            K 100
+            N 2
+            T 0 0
+            GB 55
+            T 2000 0
+            GB 65
+            E
+            """,
+        ).snapshot()
+        val gpu = s.gpu!!
+        assertEquals(60.0, gpu.avgPct, 1e-9)
+        assertEquals(65.0, gpu.maxPct, 1e-9)
+        assertNull(gpu.avgMhz)
+        assertNull(gpu.ceilingMhz)
+    }
+
     @Test
     fun emptyInputIsSafe() {
         val s = BenchAccumulator().snapshot()
@@ -170,5 +353,7 @@ class BenchAccumulatorTest {
         assertEquals(0.0, s.cpuBusyPct, 1e-9)
         assertNull(s.process("vad.dashing.camd"))
         assertNotNull(s.freqMhz)
+        assertNull(s.ourMemory)
+        assertNull(s.systemMemory)
     }
 }
