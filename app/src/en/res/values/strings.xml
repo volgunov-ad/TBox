@@ -3207,7 +3207,7 @@
     <string name="themes_target_ui_icons">Widget and menu icons</string>
     <string name="settings_ui_icons_open">Configure widget and menu icons</string>
     <string name="ui_icons_settings_title">Widget and menu icons</string>
-    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. You can choose PNG, WebP, JPEG, or XML (vector, shape, layer-list) with #RRGGBB / #AARRGGBB colors, up to 512×512 pixels and 512 KiB. XML is converted to PNG when saved. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
+    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. You can choose PNG, WebP, JPEG, or XML (vector, shape, layer-list) with #RRGGBB / #AARRGGBB colors, up to 512×512 pixels and 512 KiB. XML is converted to PNG when saved. Numbers such as .3 are accepted; tint and autoMirrored from Android Studio exports are ignored. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
     <string name="ui_icons_search">Search by name</string>
     <string name="ui_icons_navigation_description">The “%1$s” icon in the app’s left menu.</string>
     <string name="ui_icons_main_screen_description">The “%1$s” corner button on the main screen.</string>

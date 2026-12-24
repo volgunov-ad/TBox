@@ -5,7 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +40,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.CustomIconImport
 import vad.dashing.tbox.DEFAULT_HTTP_REQUEST_WIDGET_YAML
 import vad.dashing.tbox.HttpRequestIconPaths
 import vad.dashing.tbox.HttpRequestYandexNaviKind
@@ -84,7 +82,7 @@ internal fun HttpRequestWidgetSettingsSection(
     val iconCopyFailedToast = stringResource(R.string.widget_app_launcher_icon_copy_failed)
     val wallpaperNoPickerToast = stringResource(R.string.settings_main_screen_wallpaper_no_picker)
     val pickCustomIcon = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = CustomIconPickerContract()
     ) { uri: Uri? ->
         val key = pendingIconKey ?: iconKey
         pendingIconKey = null
@@ -378,7 +376,14 @@ internal fun HttpRequestWidgetSettingsSection(
                 onClick = rememberWrappedOnClick {
                     if (canPickImage) {
                         pendingIconKey = iconKey
-                        pickCustomIcon.launch(CustomIconImport.PICKER_MIME_TYPES)
+                        if (!launchCustomIconPicker(context, pickCustomIcon)) {
+                            pendingIconKey = null
+                            Toast.makeText(
+                                context,
+                                wallpaperNoPickerToast,
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     } else {
                         Toast.makeText(
                             context,

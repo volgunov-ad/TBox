@@ -179,7 +179,8 @@ PNG (или исходный XML `vector` / `shape` / `layer-list`, которы
 Идентификаторы стабильны и не зависят от числовых Android resource id. Файлы находятся в
 `assets/ui_icons/{iconKey}`, после materialize — в `files/themes/{cacheKey}/ui_icons/{iconKey}`.
 Допустимы растр и XML `vector` / `shape` / `layer-list` без ссылок `@`/`?`; XML при materialize
-записывается как PNG. То же для варианта `{iconKey}.dark`.
+записывается как PNG. Числа вида `.3` принимаются; битые числа и обрезанный `pathData` отклоняются.
+`android:tint` с hex-цветом и `android:autoMirrored` игнорируются. То же для варианта `{iconKey}.dark`.
 
 Ключи угловых кнопок главного экрана: `main_screen.button.settings`, `main_screen.button.add`,
 `main_screen.button.wallpaper.prev` / `.next`, `main_screen.button.window.exit` / `.restore`.
