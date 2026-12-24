@@ -8,6 +8,7 @@
 //   ZT <zone> <type>             header, thermal zone names
 //   MT <kb> <swap_kb>            header, MemTotal and SwapTotal
 //   GX <khz>                     header, GPU clock ceiling
+//   GN <busy> <clock> <ceiling>  header, kgsl node paths or "-" when the file is missing
 //   T <uptime_ms> <wall_ms>      sample start
 //   C <total_ticks> <idle_ticks> aggregate /proc/stat (idle includes iowait)
 //   CC <cpu> <total> <idle>      the same for one core
@@ -425,9 +426,24 @@ static void header_meminfo(FILE* out) {
     fprintf(out, "MT %lld %lld\n", kb_of(buf, "MemTotal:"), kb_of(buf, "SwapTotal:"));
 }
 
+static const char* first_existing(const char* a, const char* b) {
+    if (access(a, F_OK) == 0) return a;
+    if (access(b, F_OK) == 0) return b;
+    return "-";
+}
+
 // kgsl device counters: how busy the GPU was in the window the driver last accounted and
 // its clock. Older kernels have gpubusy and gpuclk, newer ones gpu_busy_percentage and
-// clock_mhz; nothing is written when the kernel tells neither.
+// clock_mhz. The directory is the one this sampler already uses for GPU memory
+// (`/sys/class/kgsl/kgsl`); the A9 busy node itself is not confirmed on the head unit.
+// `GN` always records which of those files exist, so a missing node is visible in the report.
+static void header_gpu_nodes(FILE* out) {
+    fprintf(out, "GN %s %s %s\n",
+            first_existing(KGSL_DEV "/gpu_busy_percentage", KGSL_DEV "/gpubusy"),
+            first_existing(KGSL_DEV "/clock_mhz", KGSL_DEV "/gpuclk"),
+            first_existing(KGSL_DEV "/max_clock_mhz", KGSL_DEV "/max_gpuclk"));
+}
+
 static void sample_gpu(FILE* out) {
     char buf[128];
     if (read_small(KGSL_DEV "/gpu_busy_percentage", buf, sizeof(buf)) > 0) {
@@ -643,6 +659,7 @@ int main(int argc, char** argv) {
     fprintf(out, "N %d\n", cpus);
     header_zones(out);
     header_meminfo(out);
+    header_gpu_nodes(out);
     header_gpu(out);
     // The kinds take a longer read, so they stay outside the measured time.
     sample_our_memory(out, 1);

@@ -13,6 +13,9 @@
     <queries>
         <package android:name="vad.dashing.camd" />
         <package android:name="vad.dashing.rootsvc" />
+        <package android:name="vad.dashing.tbox" />
+        <package android:name="ras.dashing.tbox.launcher" />
+        <package android:name="com.wt.launcher3" />
     </queries>
 
     <application

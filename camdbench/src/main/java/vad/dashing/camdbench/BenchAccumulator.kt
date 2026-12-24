@@ -5,6 +5,9 @@ package vad.dashing.camdbench
  * per-thread CPU usage and the memory of our processes. Fed line by line, so the service
  * can tail the raw file live and the final report reuses the same state.
  *
+ * Threads are counted by tid. A thread whose `comm` changes (the TBM CAN receive thread
+ * is renamed `Thread-N` on every sample) stays one row; the report marks that the name moved.
+ *
  * Process ticks are cumulative; a process seen in the first sample is its own baseline,
  * one that appears later (or a reused pid whose ticks went down) counts from zero.
  * The sampler prints a process only when its ticks changed, so a missing line means "idle".
@@ -29,6 +32,20 @@ class BenchAccumulator {
         /** What the driver allows at most; null when not told. */
         val ceilingMhz: Double?,
     )
+
+    /**
+     * Which kgsl nodes the sampler looked at. `-` means that counter file was not there.
+     * Null on a run whose sampler did not write `GN` (before 1.4.1).
+     */
+    class GpuNodes(
+        val busy: String,
+        val clock: String,
+        val ceiling: String,
+    ) {
+        val busyPresent: Boolean get() = busy != "-"
+        val clockPresent: Boolean get() = clock != "-"
+        val ceilingPresent: Boolean get() = ceiling != "-"
+    }
 
     /**
      * Where one of our processes ran: allowed cores (last seen), share of its CPU time per
@@ -102,6 +119,7 @@ class BenchAccumulator {
         val freqMaxMhz: List<Double>,
         val zones: List<Zone>,
         val gpu: Gpu?,
+        val gpuNodes: GpuNodes? = null,
         val memAvailableMinMb: Long,
         val ended: Boolean,
         val cpuCores: List<Core> = emptyList(),
@@ -156,9 +174,12 @@ class BenchAccumulator {
     private val lastIntervalProc = HashMap<String, Double>()
 
     private val threadTicks = HashMap<Int, Long>()
-    private val threadTotal = HashMap<String, Long>()
-    private val threadInterval = HashMap<String, Long>()
-    private val threadMax = HashMap<String, Double>()
+    private val threadOwner = HashMap<Int, String>()
+    private val threadLastName = HashMap<Int, String>()
+    private val threadRenamed = HashSet<Int>()
+    private val threadTotal = HashMap<Int, Long>()
+    private val threadInterval = HashMap<Int, Long>()
+    private val threadMax = HashMap<Int, Double>()
 
     private val coreFirst = HashMap<Int, LongArray>()
     private val coreLast = HashMap<Int, LongArray>()
@@ -168,8 +189,7 @@ class BenchAccumulator {
     private val placementByPid = HashMap<Int, Pair<String, String>>()
     private val allowedByName = HashMap<String, String>()
     private val cpusetTicks = HashMap<String, HashMap<String, Long>>()
-    private val threadKeyByTid = HashMap<Int, String>()
-    private val threadCoreTicks = HashMap<String, HashMap<Int, Long>>()
+    private val threadCoreTicks = HashMap<Int, HashMap<Int, Long>>()
     private val procCoreTicks = HashMap<String, HashMap<Int, Long>>()
 
     private val freqSum = HashMap<Int, Long>()
@@ -184,6 +204,7 @@ class BenchAccumulator {
     private var gpuKhzMin = Long.MAX_VALUE
     private var gpuKhzMax = 0L
     private var gpuCeilingKhz: Long? = null
+    private var gpuNodes: GpuNodes? = null
     private val zoneSum = HashMap<Int, Long>()
     private val zoneCount = HashMap<Int, Int>()
     private val zoneMax = HashMap<Int, Long>()
@@ -228,6 +249,7 @@ class BenchAccumulator {
                 }
             }
             "GX" -> parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 }?.let { gpuCeilingKhz = it }
+            "GN" -> gpuNodes(parts)
             "GB" -> {
                 val pct = parts.getOrNull(1)?.toIntOrNull() ?: return
                 if (pct !in 0..100) return
@@ -306,9 +328,16 @@ class BenchAccumulator {
         val tid = parts.getOrNull(1)?.toIntOrNull() ?: return
         val cpu = parts.getOrNull(2)?.toIntOrNull() ?: return
         val ticks = parts.getOrNull(3)?.toLongOrNull()?.takeIf { it > 0 } ?: return
-        val key = threadKeyByTid[tid] ?: return
-        threadCoreTicks.getOrPut(key) { HashMap() }.merge(cpu, ticks, Long::plus)
-        procCoreTicks.getOrPut(OurApps.ownerOf(key)) { HashMap() }.merge(cpu, ticks, Long::plus)
+        val owner = threadOwner[tid] ?: return
+        threadCoreTicks.getOrPut(tid) { HashMap() }.merge(cpu, ticks, Long::plus)
+        procCoreTicks.getOrPut(owner) { HashMap() }.merge(cpu, ticks, Long::plus)
+    }
+
+    private fun gpuNodes(parts: List<String>) {
+        val busy = parts.getOrNull(1) ?: return
+        val clock = parts.getOrNull(2) ?: return
+        val ceiling = parts.getOrNull(3) ?: return
+        gpuNodes = GpuNodes(busy, clock, ceiling)
     }
 
     private fun meminfo(parts: List<String>) {
@@ -385,9 +414,22 @@ class BenchAccumulator {
         val ticks = parts.getOrNull(3)?.toLongOrNull() ?: return
         val threadName = parts.drop(4).joinToString(" ").ifBlank { "tid$tid" }
         val owner = procNames[pid] ?: "pid$pid"
-        val key = "$owner/$threadName"
-        threadKeyByTid[tid] = key
         val prev = threadTicks[tid]
+        val reused = prev != null && ticks < prev
+        if (prev == null || reused) {
+            threadOwner[tid] = owner
+            threadLastName[tid] = threadName
+            threadRenamed.remove(tid)
+            if (reused) {
+                threadTotal[tid] = 0L
+                threadMax.remove(tid)
+                threadCoreTicks.remove(tid)
+            }
+        } else {
+            threadOwner[tid] = owner
+            if (threadLastName[tid] != threadName) threadRenamed += tid
+            threadLastName[tid] = threadName
+        }
         val delta = when {
             prev == null && samples <= 1 -> 0L
             prev == null -> ticks
@@ -396,11 +438,39 @@ class BenchAccumulator {
         }
         threadTicks[tid] = ticks
         if (delta > 0) {
-            threadTotal[key] = (threadTotal[key] ?: 0L) + delta
-            threadInterval[key] = (threadInterval[key] ?: 0L) + delta
+            threadTotal[tid] = (threadTotal[tid] ?: 0L) + delta
+            threadInterval[tid] = (threadInterval[tid] ?: 0L) + delta
         } else {
-            threadTotal.putIfAbsent(key, 0L)
+            threadTotal.putIfAbsent(tid, 0L)
         }
+    }
+
+    /**
+     * Stable name keeps `process/thread` so old comparisons still match. A thread whose
+     * `comm` changed is one row with the tid; two live threads with the same name get the tid too.
+     */
+    private fun threadDisplayKey(tid: Int, nameCounts: Map<String, Int>): String {
+        val owner = threadOwner[tid] ?: "tid$tid"
+        val last = threadLastName[tid] ?: "tid$tid"
+        val renamed = tid in threadRenamed
+        val duplicate = (nameCounts["$owner/$last"] ?: 0) > 1
+        return when {
+            renamed -> "$owner/$last (tid $tid, имя менялось)"
+            duplicate -> "$owner/$last (tid $tid)"
+            else -> "$owner/$last"
+        }
+    }
+
+    private fun threadNameCounts(): Map<String, Int> {
+        val counts = HashMap<String, Int>()
+        threadTotal.keys.forEach { tid ->
+            val owner = threadOwner[tid] ?: return@forEach
+            val last = threadLastName[tid] ?: return@forEach
+            if (tid in threadRenamed) return@forEach
+            val key = "$owner/$last"
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        return counts
     }
 
     /** Closes the interval that ends at the current sample: peaks and the live view. */
@@ -427,9 +497,9 @@ class BenchAccumulator {
                 val busy = (100.0 * (dt - (last[1] - prev[1])) / dt).coerceIn(0.0, 100.0)
                 if (busy > (coreMax[cpu] ?: 0.0)) coreMax[cpu] = busy
             }
-            threadInterval.forEach { (key, ticks) ->
+            threadInterval.forEach { (tid, ticks) ->
                 val pct = pct(ticks, seconds)
-                if (pct > (threadMax[key] ?: 0.0)) threadMax[key] = pct
+                if (pct > (threadMax[tid] ?: 0.0)) threadMax[tid] = pct
             }
         }
         procInterval.clear()
@@ -521,8 +591,10 @@ class BenchAccumulator {
         val processes = procTotal.map { (name, ticks) ->
             Usage(name, pct(ticks, seconds), procMax[name] ?: 0.0)
         }.sortedByDescending { it.avgPct }
-        val threads = threadTotal.map { (key, ticks) ->
-            Usage(key, pct(ticks, seconds), threadMax[key] ?: 0.0)
+        val nameCounts = threadNameCounts()
+        val displayKey = threadTotal.keys.associateWith { threadDisplayKey(it, nameCounts) }
+        val threads = threadTotal.map { (tid, ticks) ->
+            Usage(displayKey.getValue(tid), pct(ticks, seconds), threadMax[tid] ?: 0.0)
         }.sortedByDescending { it.avgPct }
         val freq = (0 until cores).map { cpu ->
             val count = freqCount[cpu] ?: 0
@@ -574,11 +646,14 @@ class BenchAccumulator {
             freqMaxMhz = freqHi,
             zones = zones,
             gpu = gpu,
+            gpuNodes = gpuNodes,
             memAvailableMinMb = if (memMinKb == Long.MAX_VALUE) 0 else memMinKb / 1024,
             ended = ended,
             cpuCores = cpuCores,
             placements = placements,
-            threadCores = threadCoreTicks.mapValues { shares(it.value) },
+            threadCores = threadCoreTicks.mapNotNull { (tid, ticks) ->
+                displayKey[tid]?.let { it to shares(ticks) }
+            }.toMap(),
             ourMemory = ourMemory(),
             systemMemory = systemMemory(),
         )

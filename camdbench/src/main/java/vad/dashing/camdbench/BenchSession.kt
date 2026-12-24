@@ -102,6 +102,7 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
             segmentFps = CamdProbe.segmentFps(folder, startedWall, endedWall),
             recorderFolder = folder,
             usbUnlock = BenchLogs.parseUsbUnlock(logcat),
+            identity = CamdProbe.identity(context),
         )
 
         val out = File(resultsRoot(), "${stamp(startedWall, "yyyy-MM-dd_HH-mm-ss")}_camd-$camdVersionName")
