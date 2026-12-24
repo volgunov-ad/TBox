@@ -4983,40 +4983,16 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
                 clearCustomLauncherAppIcon(packageName)
                 return@withContext SetLauncherAppCustomIconResult.Success
             }
-            val bounds = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-                opts
-            }.getOrNull() ?: return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
+            val imported = CustomIconImport.importFromUri(
+                context = context,
+                sourceUri = sourceUri,
+                dest = dest,
+                maxEdgePx = MAX_LAUNCHER_APP_ICON_EDGE_PX,
+                maxBytes = MAX_LAUNCHER_APP_ICON_BYTES,
+            )
+            if (imported != SetLauncherAppCustomIconResult.Success) {
+                return@withContext imported
             }
-            if (bounds.outWidth > MAX_LAUNCHER_APP_ICON_EDGE_PX ||
-                bounds.outHeight > MAX_LAUNCHER_APP_ICON_EDGE_PX
-            ) {
-                return@withContext SetLauncherAppCustomIconResult.DimensionsTooLarge
-            }
-            val copiedOk = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.exists() && dest.length() > 0L && dest.length() <= MAX_LAUNCHER_APP_ICON_BYTES
-            }.getOrElse {
-                if (dest.exists()) dest.delete()
-                false
-            }
-            if (!copiedOk) {
-                if (dest.exists()) dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.CopyFailed
-            }
-            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
-            if (decoded == null) {
-                dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            }
-            decoded.recycle()
             bumpLauncherAppIconRevision()
             SetLauncherAppCustomIconResult.Success
         }
@@ -5036,40 +5012,16 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
                 clearCustomHttpRequestIcon(iconKey)
                 return@withContext SetLauncherAppCustomIconResult.Success
             }
-            val bounds = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-                opts
-            }.getOrNull() ?: return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
+            val imported = CustomIconImport.importFromUri(
+                context = context,
+                sourceUri = sourceUri,
+                dest = dest,
+                maxEdgePx = MAX_LAUNCHER_APP_ICON_EDGE_PX,
+                maxBytes = MAX_LAUNCHER_APP_ICON_BYTES,
+            )
+            if (imported != SetLauncherAppCustomIconResult.Success) {
+                return@withContext imported
             }
-            if (bounds.outWidth > MAX_LAUNCHER_APP_ICON_EDGE_PX ||
-                bounds.outHeight > MAX_LAUNCHER_APP_ICON_EDGE_PX
-            ) {
-                return@withContext SetLauncherAppCustomIconResult.DimensionsTooLarge
-            }
-            val copiedOk = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.exists() && dest.length() > 0L && dest.length() <= MAX_LAUNCHER_APP_ICON_BYTES
-            }.getOrElse {
-                if (dest.exists()) dest.delete()
-                false
-            }
-            if (!copiedOk) {
-                if (dest.exists()) dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.CopyFailed
-            }
-            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
-            if (decoded == null) {
-                dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            }
-            decoded.recycle()
             bumpHttpRequestIconRevision()
             SetLauncherAppCustomIconResult.Success
         }
@@ -5092,40 +5044,16 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
                 clearCustomUiIconVariant(iconKey, variant)
                 return@withContext SetLauncherAppCustomIconResult.Success
             }
-            val bounds = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-                opts
-            }.getOrNull() ?: return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
+            val imported = CustomIconImport.importFromUri(
+                context = context,
+                sourceUri = sourceUri,
+                dest = dest,
+                maxEdgePx = UiIconPaths.MAX_EDGE_PX,
+                maxBytes = UiIconPaths.MAX_BYTES,
+            )
+            if (imported != SetLauncherAppCustomIconResult.Success) {
+                return@withContext imported
             }
-            if (bounds.outWidth > UiIconPaths.MAX_EDGE_PX ||
-                bounds.outHeight > UiIconPaths.MAX_EDGE_PX
-            ) {
-                return@withContext SetLauncherAppCustomIconResult.DimensionsTooLarge
-            }
-            val copiedOk = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.exists() && dest.length() > 0L && dest.length() <= UiIconPaths.MAX_BYTES
-            }.getOrElse {
-                if (dest.exists()) dest.delete()
-                false
-            }
-            if (!copiedOk) {
-                if (dest.exists()) dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.CopyFailed
-            }
-            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
-            if (decoded == null) {
-                dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            }
-            decoded.recycle()
             bumpUiIconRevision()
             SetLauncherAppCustomIconResult.Success
         }

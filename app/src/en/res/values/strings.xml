@@ -2684,9 +2684,9 @@
     <string name="widget_app_launcher_remove_icon">Remove icon</string>
     <string name="widget_app_launcher_remove_icon_from_theme">Remove icon from theme</string>
     <string name="widget_app_launcher_icon_saved">Icon saved</string>
-    <string name="widget_app_launcher_icon_too_large">Image is too large for an icon (max 512×512 px)</string>
-    <string name="widget_app_launcher_icon_invalid">Could not read the image</string>
-    <string name="widget_app_launcher_icon_copy_failed">Could not save the image</string>
+    <string name="widget_app_launcher_icon_too_large">File is too large for an icon (max 512×512 px)</string>
+    <string name="widget_app_launcher_icon_invalid">Could not read the icon</string>
+    <string name="widget_app_launcher_icon_copy_failed">Could not save the icon</string>
     <string name="widget_app_launcher_freeform_enable">Launch in window mode</string>
     <string name="widget_app_launcher_freeform_enable_desc">Opens the app beside TBox Monitor (freeform). Requires freeform support on the head unit.</string>
     <string name="widget_app_launcher_launch_mode">Launch mode</string>
@@ -3199,7 +3199,7 @@
     <string name="themes_target_ui_icons">Widget and menu icons</string>
     <string name="settings_ui_icons_open">Configure widget and menu icons</string>
     <string name="ui_icons_settings_title">Widget and menu icons</string>
-    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. PNG or WebP with a transparent background is recommended, up to 512×512 pixels and 512 KiB. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
+    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. You can choose PNG, WebP, JPEG, or XML (vector, shape, layer-list) with #RRGGBB / #AARRGGBB colors, up to 512×512 pixels and 512 KiB. XML is converted to PNG when saved. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
     <string name="ui_icons_search">Search by name</string>
     <string name="ui_icons_navigation_description">The “%1$s” icon in the app’s left menu.</string>
     <string name="ui_icons_main_screen_description">The “%1$s” corner button on the main screen.</string>
