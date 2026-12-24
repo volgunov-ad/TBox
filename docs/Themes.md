@@ -166,7 +166,7 @@ assets/screensaver_backgrounds/
 
 #### 3. `appIcons`
 
-PNG для виджетов «Ярлык приложения» и «HTTP-запрос».
+PNG (или исходный XML `vector` / `shape` / `layer-list`, который при materialize растеризуется в PNG) для виджетов «Ярлык приложения» и «HTTP-запрос».
 
 - Ярлыки приложений: `packages[]`, zip-папка `assets/icons/`, кэш `files/themes/{cacheKey}/icons/{packageName}`.
 - HTTP-запросы: `httpRequestIconKeys[]`, zip-папка `assets/http_request_icons/`, кэш `files/themes/{cacheKey}/http_request_icons/{panelId}-{widgetIndex}`.
@@ -178,6 +178,8 @@ PNG для виджетов «Ярлык приложения» и «HTTP-зап
 Пользовательские иконки встроенных виджетов, левого меню и угловых кнопок главного экрана.
 Идентификаторы стабильны и не зависят от числовых Android resource id. Файлы находятся в
 `assets/ui_icons/{iconKey}`, после materialize — в `files/themes/{cacheKey}/ui_icons/{iconKey}`.
+Допустимы растр и XML `vector` / `shape` / `layer-list` без ссылок `@`/`?`; XML при materialize
+записывается как PNG. То же для варианта `{iconKey}.dark`.
 
 Ключи угловых кнопок главного экрана: `main_screen.button.settings`, `main_screen.button.add`,
 `main_screen.button.wallpaper.prev` / `.next`, `main_screen.button.window.exit` / `.restore`.

@@ -2,7 +2,6 @@ package vad.dashing.tbox.ui
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vad.dashing.tbox.CustomIconImport
 import vad.dashing.tbox.DEFAULT_HTTP_REQUEST_WIDGET_YAML
 import vad.dashing.tbox.HttpRequestIconPaths
 import vad.dashing.tbox.HttpRequestYandexNaviKind
@@ -76,10 +76,7 @@ internal fun HttpRequestWidgetSettingsSection(
     LaunchedEffect(iconKey, iconRevision) {
         selectedHasCustomIcon = settingsViewModel.hasCustomHttpRequestIcon(iconKey)
     }
-    val canPickImage = remember(context) {
-        Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
-            .resolveActivity(context.packageManager) != null
-    }
+    val canPickImage = remember(context) { canOpenCustomIconPicker(context) }
     var pendingIconKey by rememberSaveable { mutableStateOf<String?>(null) }
     val iconSavedToast = stringResource(R.string.widget_app_launcher_icon_saved)
     val iconTooLargeToast = stringResource(R.string.widget_app_launcher_icon_too_large)
@@ -87,7 +84,7 @@ internal fun HttpRequestWidgetSettingsSection(
     val iconCopyFailedToast = stringResource(R.string.widget_app_launcher_icon_copy_failed)
     val wallpaperNoPickerToast = stringResource(R.string.settings_main_screen_wallpaper_no_picker)
     val pickCustomIcon = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         val key = pendingIconKey ?: iconKey
         pendingIconKey = null
@@ -381,7 +378,7 @@ internal fun HttpRequestWidgetSettingsSection(
                 onClick = rememberWrappedOnClick {
                     if (canPickImage) {
                         pendingIconKey = iconKey
-                        pickCustomIcon.launch("image/*")
+                        pickCustomIcon.launch(CustomIconImport.PICKER_MIME_TYPES)
                     } else {
                         Toast.makeText(
                             context,
