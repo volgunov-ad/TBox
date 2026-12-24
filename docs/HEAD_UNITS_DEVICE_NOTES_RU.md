@@ -4,7 +4,7 @@
 
 Исследование взаимозаменяемости A9/A10, таблицы CAN MCU и ограничения переноса этих карт на поток TBox: [HEAD_UNITS_CAN_COMPATIBILITY_RU.md](HEAD_UNITS_CAN_COMPATIBILITY_RU.md). Полная взаимозаменяемость конкретных экземпляров пока не подтверждена.
 
-OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md); OEM DTC: [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md).
+OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md); OEM DTC: [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md). Прямой USB GNSS и компаньон ESP32: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md). Снимок USB Host 25.12.2026 (преобразователь UART UM980 на шине не виден) — §13.
 
 ## 1. Профили устройств
 
@@ -600,3 +600,38 @@ mount -o remount,rw /vendor            # проходит
 - Том под приложения в хвосте eMMC (§6.6): возможен только через правку `/system` или `/vendor` после снятия защиты.
 - Инструкция по восстановлению ГУ через UART (§6.4): вход в консоль LK и формат `atc.upd` не исследованы. В обычной загрузке LK приглашения консоли не выводит.
 - Удаление `/cache/fota`: только после копирования `update_os.zip` на ПК — это единственная полная прошивка (§6.1).
+
+## 13. USB Host: преобразователь UART UM980 (проверено 25.12.2026)
+
+Проверка около 00:25 MSK, только чтение, оба стенда: A10 `192.168.1.7` и A9 `192.168.1.128`. Wi‑Fi на обоих оставался включённым, ADB шёл по Wi‑Fi. Модем ZTE на A10 не отключался. Код не менялся, перезагрузки не было. Радио, маршруты и USB после проверки в том же составе.
+
+Преобразователь UART для UM980 в этот момент не виден ни на A10, ни на A9. На шине нет CH340 (`1a86`), CP210x (`10c4`), FTDI (`0403`), Prolific (`067b`) и отдельного CDC‑устройства UM980. Узла `/dev/ttyUSB*` нет ни на одном ГУ. Monitor не может открыть UM980 как прямой USB GNSS, пока устройство, которое нужно выбрать, не появилось на USB.
+
+### 13.1. A10
+
+| Устройство | VID:PID | Что это |
+|---|---|---|
+| USB‑хаб | `05e3:0610` | хаб |
+| модем ZTE | `19d2:1405` | оставлен воткнутым |
+| Espressif | `303a:4001` | компаньон ESP, `/dev/ttyACM1` |
+
+Espressif — компаньон, не преобразователь UM980. У него CDC ACM и CDC data. Прямой USB GNSS этот VID специально исключает. `/dev/ttyUSB*` и `/dev/ttyACM0` нет.
+
+Драйверы USB на A10: есть `cdc_acm`, `usbserial`, `option`. Нет `ch341`, `cp210x`, `ftdi_sio`, `pl2303`. Сейчас это не причина пропажи: чип преобразователя на шине не появился. Если позже воткнуть CH340, CP210x или FTDI именно в A10, ядро может не создать `ttyUSB`. Monitor открывает USB GNSS через `UsbManager`, не через `/dev/ttyUSB`, поэтому одно отсутствие узла `tty` этот путь само по себе не закрывает. CDC ACM на A10 уже есть.
+
+### 13.2. A9
+
+| Устройство | VID:PID | Что это |
+|---|---|---|
+| USB‑хаб | `1a40:0101` | хаб |
+| Neoway | `2949:7252` | составной USB TBox, `ttyACM0` / `ttyACM1` |
+
+Neoway — не UM980 и не UART‑преобразователь. `/dev/ttyUSB*` нет. Около 00:05 Neoway отключился и снова определился как `2949:7252`; другого нового USB‑устройства в журнале нет.
+
+Драйверы A9: есть `cdc_acm`, `ch341`, `ftdi_sio`, `pl2303`, `usbserial_generic`. Каталога `cp210x` нет. Преобразователь на A9 в момент проверки тоже не числится.
+
+### 13.3. Как Monitor выбирает устройство
+
+Список «USB‑устройства ГУ» (`HuUsbDeviceCatalog.readDevices`) показывает все устройства `UsbManager`. Кандидаты USB GNSS (`UsbGnssDeviceScanner.listCandidates`) нуждаются в bulk IN и либо в CDC data, либо в известном UART VID; Espressif и сетевой CDC/RNDIS исключаются. Neoway попал бы в список USB ГУ, но в кандидаты USB GNSS не проходит: у него ECM.
+
+Путь компаньона `EspUsbSerialSession` ищет только Espressif. На A10 в момент проверки Espressif был, на A9 — нет. Подробности источника USB и компаньона: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md).
