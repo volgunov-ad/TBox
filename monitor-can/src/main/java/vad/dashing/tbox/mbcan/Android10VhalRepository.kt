@@ -2963,9 +2963,11 @@ object Android10VhalRepository {
         scope.launch {
             snapshot.forEach { (propertyId, value) ->
                 if (CanRuntime.marks.shouldMarkVhalPush(propertyId)) {
-                    CanRuntime.marks.markPush(
-                        "vhal propertyId=$propertyId value=$value",
-                    )
+                    if (CanRuntime.marks.pushMarksEnabled()) {
+                        CanRuntime.marks.markPush(
+                            "vhal propertyId=$propertyId value=$value",
+                        )
+                    }
                 }
                 runCatching { applyPushPropertyUpdate(propertyId, value) }
                     .onFailure { e ->

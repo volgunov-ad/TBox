@@ -44,6 +44,7 @@ class TboxApplication : Application() {
         CanRuntime.marks = object : CanMarkSink {
             override fun markUi(detail: String) = HuCanMarkLog.markUi(detail)
             override fun markPush(detail: String) = HuCanMarkLog.markPush(detail)
+            override fun pushMarksEnabled(): Boolean = HuCanMarkLog.pushMarksEnabled()
             override fun markUiCommand(command: MbCanCommand, result: MbCanCommandResult) =
                 HuCanMarkLog.markUiCommand(command, result)
             override fun markUiAudioVolume(value: Int, result: MbCanCommandResult) =

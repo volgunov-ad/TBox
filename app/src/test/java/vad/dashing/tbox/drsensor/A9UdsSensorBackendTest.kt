@@ -11,7 +11,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.SocketTimeoutException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -193,7 +192,8 @@ class A9UdsSensorBackendTest {
                         if (pendingTimeouts.get() > 0) {
                             pendingTimeouts.decrementAndGet()
                             timeoutsThrown.incrementAndGet()
-                            throw SocketTimeoutException("Read timed out")
+                            // Android 9 LocalSocket throws IOException, not SocketTimeoutException.
+                            throw IOException("Try again")
                         }
                         val n = copyAvailable(b, off, len)
                         if (n > 0) return n

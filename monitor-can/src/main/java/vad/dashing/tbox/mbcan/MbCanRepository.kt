@@ -1132,7 +1132,9 @@ object MbCanRepository {
         synchronized(pendingCfgPushes) {
             pendingCfgPushes[item] = value
         }
-        recordPushDebugEvent("cfg_vehicle/$item") { "raw=$value" }
+        if (MbCanDiagnostics.enabled.value) {
+            recordPushDebugEvent("cfg_vehicle/$item") { "raw=$value" }
+        }
         synchronized(cfgPushScheduleLock) {
             if (cfgPushFlushScheduled) return
             cfgPushFlushScheduled = true
@@ -1151,9 +1153,9 @@ object MbCanRepository {
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             for ((item, raw) in snapshot) {
-                CanRuntime.marks.markPush(
-                    "cfg_vehicle ${CanRuntime.marks.vehicleProp(item)} raw=$raw",
-                )
+                markPushIfEnabled {
+                    "cfg_vehicle ${CanRuntime.marks.vehicleProp(item)} raw=$raw"
+                }
                 runCatching {
                 when (item) {
                     MbCanKnownVehiclePropertyId.STEERING_WHEEL_HEAT_SWITCH ->
@@ -1324,9 +1326,9 @@ object MbCanRepository {
         recordPushDebugEvent("lka_sla") {
             "onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw"
         }
-        CanRuntime.marks.markPush(
-            "lka_sla onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw",
-        )
+        markPushIfEnabled {
+            "lka_sla onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw"
+        }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             // Settings toggle reads TSR_SPEED_LIMIT_SIGN (18) only; FCM OnOff/State drive sign UI.
@@ -1345,7 +1347,7 @@ object MbCanRepository {
         recordPushDebugEvent("frm_acc") {
             "accMode=$accModeRaw vSetDis=$vSetDisRaw"
         }
-        CanRuntime.marks.markPush("frm_acc accMode=$accModeRaw vSetDis=$vSetDisRaw")
+        markPushIfEnabled { "frm_acc accMode=$accModeRaw vSetDis=$vSetDisRaw" }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             _accFrmFeedbackAvailable.value = true
@@ -1365,7 +1367,7 @@ object MbCanRepository {
     fun scheduleGaspedCcsPush(cruiseControlStatusRaw: Int?) {
         if (cruiseControlStatusRaw == null) return
         recordPushDebugEvent("gasped_ccs") { "cruiseStatus=$cruiseControlStatusRaw" }
-        CanRuntime.marks.markPush("gasped_ccs cruiseStatus=$cruiseControlStatusRaw")
+        markPushIfEnabled { "gasped_ccs cruiseStatus=$cruiseControlStatusRaw" }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             _ccsCruiseStatus.value =
@@ -1597,7 +1599,7 @@ object MbCanRepository {
         if (dxRaw == null && objValidRaw == null) return
         // Always journal both raw fields so ObjValid scale can be audited offline.
         recordPushDebugEvent("frm_dx_tar_obj") { "dx=$dxRaw valid=$objValidRaw" }
-        CanRuntime.marks.markPush("frm_dx_tar_obj dx=$dxRaw valid=$objValidRaw")
+        markPushIfEnabled { "frm_dx_tar_obj dx=$dxRaw valid=$objValidRaw" }
         val scope = boundScope ?: return
         val decoded = FrmDxTarObjDomain.decode(dxRaw, objValidRaw)
         scope.launch(stateApplyDispatcher) {
@@ -1628,7 +1630,9 @@ object MbCanRepository {
         synchronized(pendingAudioPushes) {
             pendingAudioPushes[item] = value
         }
-        recordPushDebugEvent("cfg_audio/$item") { "raw=$value" }
+        if (MbCanDiagnostics.enabled.value) {
+            recordPushDebugEvent("cfg_audio/$item") { "raw=$value" }
+        }
         synchronized(audioPushScheduleLock) {
             if (audioPushFlushScheduled) return
             audioPushFlushScheduled = true
@@ -1968,7 +1972,7 @@ object MbCanRepository {
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             runCatching {
-                CanRuntime.marks.markPush("trunk_bcm moveDir=$moveDir trunkSts=$trunkSts")
+                markPushIfEnabled { "trunk_bcm moveDir=$moveDir trunkSts=$trunkSts" }
                 TrunkDoorRepository.applyBcmPush(moveDir, trunkSts)
             }.onFailure { e ->
                 android.util.Log.e("MbCanRepository", "trunk push apply failed", e)
@@ -1987,9 +1991,9 @@ object MbCanRepository {
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             for ((item, raw) in snapshot) {
-                CanRuntime.marks.markPush(
-                    "cfg_audio ${CanRuntime.marks.audioProp(item)} raw=$raw",
-                )
+                markPushIfEnabled {
+                    "cfg_audio ${CanRuntime.marks.audioProp(item)} raw=$raw"
+                }
                 runCatching {
                     when (item) {
                         MbCanKnownAudioPropertyId.SOURCE -> HoldLastKnown.set(_audioSourceState, raw)
@@ -2096,7 +2100,7 @@ object MbCanRepository {
         }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
-            CanRuntime.marks.markPush("gear_box mode=$mode")
+            markPushIfEnabled { "gear_box mode=$mode" }
             _gearBoxModeState.value = mode
         }
     }
@@ -2108,7 +2112,7 @@ object MbCanRepository {
         }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
-            CanRuntime.marks.markPush("reverse_gear engaged=$engaged")
+            markPushIfEnabled { "reverse_gear engaged=$engaged" }
             _reverseGearSwitchState.value = engaged
         }
     }
@@ -2277,7 +2281,7 @@ object MbCanRepository {
         } ?: return
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
-            CanRuntime.marks.markPush("turn_signals $state")
+            markPushIfEnabled { "turn_signals $state" }
             _turnSignalsState.value = state
         }
     }
@@ -2299,6 +2303,11 @@ object MbCanRepository {
         }.onFailure { e ->
             android.util.Log.e("MbCanRepository", "flushPendingWheelPulsePush failed", e)
         }
+    }
+
+    private inline fun markPushIfEnabled(detail: () -> String) {
+        if (!CanRuntime.marks.pushMarksEnabled()) return
+        CanRuntime.marks.markPush(detail())
     }
 
     private inline fun recordPushDebugEvent(key: String, sample: () -> String) {
@@ -4695,9 +4704,15 @@ object MbCanRepository {
     private fun pollSeatBeltWarningForJournal() {
         val pair = MbCanEngineFacade.readSeatBeltWarningRaw() ?: return
         val (driver, passenger) = pair
-        val sample = BcmDoorDomain.seatBeltJournalSample(driver, passenger)
-        recordPushDebugEvent("telemetry/seat_belt") { sample }
-        DeepCanDiagnostics.recordMbCanObjectSnapshot("eMBCAN_SEAT_BELT_STATUS", sample)
+        recordPushDebugEvent("telemetry/seat_belt") {
+            BcmDoorDomain.seatBeltJournalSample(driver, passenger)
+        }
+        if (MbCanDiagnostics.deepEnabled.value) {
+            DeepCanDiagnostics.recordMbCanObjectSnapshot(
+                "eMBCAN_SEAT_BELT_STATUS",
+                BcmDoorDomain.seatBeltJournalSample(driver, passenger),
+            )
+        }
     }
 
     private suspend fun reapplyAllInterests() {

@@ -57,12 +57,14 @@ class A9UdsSensorBackend internal constructor(
                     while (running.get()) {
                         val n = try {
                             input.read(buf)
-                        } catch (_: SocketTimeoutException) {
-                            // soTimeout is 5 s; a quiet sensor is a pause, not a disconnect.
-                            continue
-                        } catch (_: IOException) {
+                        } catch (e: IOException) {
+                            // Android LocalSocket throws IOException ("Try again"),
+                            // not SocketTimeoutException. A quiet sensor is a pause.
+                            if (!running.get()) break
+                            if (isReadPause(e)) continue
                             break
                         }
+                        if (!running.get()) break
                         if (n <= 0) break
                         if (!clockSent) {
                             try {
@@ -145,5 +147,26 @@ class A9UdsSensorBackend internal constructor(
         private const val RECONNECT_MS = 2_000L
         private val UTF8: Charset = Charset.forName("UTF-8")
         internal val CLOCK_CMD = "\$SET,CLOCK,7\r\n".toByteArray(Charsets.UTF_8)
+
+        /**
+         * LocalSocket on API 28 reports a receive timeout as [IOException]
+         * with errno EAGAIN ("Try again"). [SocketTimeoutException] is kept
+         * for Java sockets and the unit-test fake.
+         */
+        internal fun isReadPause(error: IOException): Boolean {
+            if (error is SocketTimeoutException) return true
+            var current: Throwable? = error
+            while (current != null) {
+                val message = current.message.orEmpty()
+                if (message.contains("Try again", ignoreCase = true) ||
+                    message.contains("EAGAIN", ignoreCase = true) ||
+                    message.contains("timed out", ignoreCase = true)
+                ) {
+                    return true
+                }
+                current = current.cause
+            }
+            return false
+        }
     }
 }

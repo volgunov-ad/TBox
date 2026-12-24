@@ -78,5 +78,25 @@ class RoadMatchFollowCameraTest {
                 speedKmh = 0.0,
             ),
         )
+        val lagging = parked.copy(lat = parked.lat + 2.0 / 111_320.0)
+        assertFalse(
+            RoadMatchMapRedraw.followNeedsStep(
+                camera = parked,
+                target = lagging,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 0.0,
+            ),
+        )
+        assertTrue(
+            RoadMatchMapRedraw.followNeedsStep(
+                camera = parked,
+                target = lagging,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 0.0,
+                holdParkedJitter = false,
+            ),
+        )
     }
 }
