@@ -110,7 +110,7 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/USB_AUDIO_A10_RU.md](docs/USB_AUDIO_A10_RU.md) | Звук через USB-карту на A10: хаб-обход бага ядра, защита eMMC, постоянное включение (`:usbaudio`) и временный bind в TBox Monitor |
 | [docs/USB_AUDIO_A10_SIMPLE_RU.md](docs/USB_AUDIO_A10_SIMPLE_RU.md) | То же самое простыми словами: Блокнот + копировать/вставить, без диагностики |
 | [docs/HEAD_UNITS_DEVICE_NOTES_RU.md](docs/HEAD_UNITS_DEVICE_NOTES_RU.md) §5.2 | «Файрвол ГУ» (`:fwunlock`): постоянный белый список сети для приложений на A10 (файрвол Adayo), рантайм-фикс в TBox Monitor — страховка |
-| [docs/HEAD_UNITS_WIFI_BLUETOOTH_RU.md](docs/HEAD_UNITS_WIFI_BLUETOOTH_RU.md) | Проба 24.12.2026: Wi-Fi и Bluetooth из обычного приложения на A9 и A10, контакты, что не проверялось без телефона |
+| [docs/HEAD_UNITS_WIFI_BLUETOOTH_RU.md](docs/HEAD_UNITS_WIFI_BLUETOOTH_RU.md) | Проба 24.12.2026: Wi-Fi и Bluetooth из обычного приложения на A9 и A10, повтор A9 с телефоном, контакты |
 | [docs/LAUNCHER_WINDOW_AA_CARPLAY_RU.md](docs/LAUNCHER_WINDOW_AA_CARPLAY_RU.md) §7.8 | «AA/CarPlay окна ГУ» (`:winpatch`): постоянная установка/откат универсальных патченных AndroidAuto p6 и CarPlayView p6 (и встроенных стоковых резервов) на всех прошивках A10 |
 | [docs/LAUNCHER_A9_APP_WINDOW_RU.md](docs/LAUNCHER_A9_APP_WINDOW_RU.md) | Штатный лаунчер A9: полный экран и окно приложений (`start_activity`), сетка карточек |
 | [docs/CAMERAS_A9_RU.md](docs/CAMERAS_A9_RU.md) | Камеры A9: чистый кадр `ais_server`, XML-окна `qcarcam_test`, запрет сокета (только root) |

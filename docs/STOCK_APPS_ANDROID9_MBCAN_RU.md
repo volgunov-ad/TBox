@@ -185,4 +185,4 @@ Package name и label сняты через `aapt dump badging` со всех AP
 | EasyConnect | `net.easyconn` |
 | Навигация | `com.huawei.maps.auto.app` |
 
-Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). На A9 прокси PBAP client обычному приложению не выдан; синхронизация контактов недоступна.
+Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). На A9 прокси PBAP client обычному приложению не выдан и при живом подключённом телефоне; контакты после штатной связи остались 0; синхронизация контактов недоступна. Отключение и обратное подключение телефона в зоне на A9 сработали.
