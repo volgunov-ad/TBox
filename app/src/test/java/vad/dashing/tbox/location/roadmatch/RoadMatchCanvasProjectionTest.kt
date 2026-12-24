@@ -245,4 +245,44 @@ class RoadMatchCanvasProjectionTest {
             ),
         )
     }
+
+    @Test
+    fun overlayNeedsRedraw_ignoresCandidateScoreWhenRankAndEdgeStay() {
+        val edge = OverlayEdgePolyline(
+            edgeId = 42L,
+            regionId = "r",
+            highwayClass = "residential",
+            points = listOf(OverlayLatLon(55.75, 37.61), OverlayLatLon(55.76, 37.62)),
+        )
+        val previous = RoadMatchOverlayState(
+            active = true,
+            rankedCandidates = listOf(OverlayRankedCandidate(edge = edge, rank = 1, score = 1.0)),
+        )
+        val sameDraw = previous.copy(
+            rankedCandidates = listOf(OverlayRankedCandidate(edge = edge, rank = 1, score = 1.0001)),
+        )
+        assertFalse(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = sameDraw,
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 40.0,
+            ),
+        )
+        val rankChanged = previous.copy(
+            rankedCandidates = listOf(OverlayRankedCandidate(edge = edge, rank = 2, score = 1.0)),
+        )
+        assertTrue(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = rankChanged,
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 40.0,
+            ),
+        )
+    }
 }

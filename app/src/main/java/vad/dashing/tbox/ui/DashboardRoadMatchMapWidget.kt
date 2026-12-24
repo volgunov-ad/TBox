@@ -266,10 +266,12 @@ fun DashboardRoadMatchMapWidgetItem(
         }
         var camera: RoadMatchFollowCamera? = null
         var lastNs = 0L
+        var chasing = false
         while (isActive) {
             val target = followTarget()
             if (target == null) {
                 camera = null
+                chasing = false
                 snapshotFlow { followTarget() }.first { it != null }
                 lastNs = 0L
                 continue
@@ -277,19 +279,36 @@ fun DashboardRoadMatchMapWidgetItem(
             val canvasH = canvasHeightLatest
             val dens = densityLatest
             val speed = speedKmhLatest
-            if (!RoadMatchMapRedraw.followNeedsStep(camera, target, canvasH, dens, speed)) {
-                // Nothing visible left to move: no frame requests until the pose
-                // leaves the parked hold or moves by a visible pixel.
-                snapshotFlow { followTarget() }.first { next ->
-                    next == null ||
-                        RoadMatchMapRedraw.followNeedsStep(
-                            camera,
-                            next,
-                            canvasHeightLatest,
-                            densityLatest,
-                            speedKmhLatest,
-                        )
+            if (!chasing) {
+                if (!RoadMatchMapRedraw.followNeedsStep(camera, target, canvasH, dens, speed)) {
+                    // Idle: ignore parked GNSS jitter until the pose leaves the hold
+                    // or moves by a visible pixel.
+                    snapshotFlow { followTarget() }.first { next ->
+                        next == null ||
+                            RoadMatchMapRedraw.followNeedsStep(
+                                camera,
+                                next,
+                                canvasHeightLatest,
+                                densityLatest,
+                                speedKmhLatest,
+                            )
+                    }
+                    lastNs = 0L
+                    continue
                 }
+                chasing = true
+            } else if (
+                !RoadMatchMapRedraw.followNeedsStep(
+                    camera,
+                    target,
+                    canvasH,
+                    dens,
+                    speed,
+                    holdParkedJitter = false,
+                )
+            ) {
+                // Already chasing: finish settling even if speed dropped below 2 km/h.
+                chasing = false
                 lastNs = 0L
                 continue
             }

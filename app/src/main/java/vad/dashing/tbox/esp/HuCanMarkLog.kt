@@ -22,6 +22,10 @@ object HuCanMarkLog {
         CompanionProtocolLogRecorder.appendMark("PUSH", detail)
     }
 
+    fun pushMarksEnabled(): Boolean =
+        CompanionProtocolLogRecorder.isRecording() &&
+            CompanionProtocolLogRecorder.isHuMarksEnabled()
+
     fun markUiCommand(command: MbCanCommand, result: MbCanCommandResult) {
         val ok = if (result.success) "ok" else "fail"
         markUi("${formatCommand(command)} → $ok")

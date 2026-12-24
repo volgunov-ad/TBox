@@ -41,6 +41,7 @@ internal object RoadMatchMapRedraw {
         canvasHeightPx: Int,
         density: Float,
         speedKmh: Double,
+        holdParkedJitter: Boolean = true,
     ): Boolean {
         if (target == null) return camera != null
         if (camera == null) return true
@@ -51,6 +52,7 @@ internal object RoadMatchMapRedraw {
                 toDeg = target.headingDeg,
                 tickPx = headingTickPx(density),
                 speedKmh = speedKmh,
+                holdParkedJitter = holdParkedJitter,
             )
         ) {
             return true
@@ -63,6 +65,7 @@ internal object RoadMatchMapRedraw {
             halfHeightM = camera.halfHeightM,
             canvasHeightPx = canvasHeightPx,
             speedKmh = speedKmh,
+            holdParkedJitter = holdParkedJitter,
         )
     }
 
@@ -80,7 +83,7 @@ internal object RoadMatchMapRedraw {
         if (previous.fallbackReason != next.fallbackReason) return true
         if (previous.matchedEdge != next.matchedEdge) return true
         if (previous.neighborEdges != next.neighborEdges) return true
-        if (previous.rankedCandidates != next.rankedCandidates) return true
+        if (!sameDrawnCandidates(previous.rankedCandidates, next.rankedCandidates)) return true
         val tickPx = headingTickPx(density)
         if (poseNeedsRedraw(previous.shadow, next.shadow, halfHeightM, canvasHeightPx, tickPx, speedKmh)) {
             return true
@@ -101,12 +104,13 @@ internal object RoadMatchMapRedraw {
         halfHeightM: Double,
         canvasHeightPx: Int,
         speedKmh: Double,
+        holdParkedJitter: Boolean = true,
     ): Boolean {
         if (!fromLat.isFinite() || !fromLon.isFinite()) return toLat.isFinite() && toLon.isFinite()
         if (!toLat.isFinite() || !toLon.isFinite()) return true
         val distM = RoadMatchCanvasProjection.approxDistanceM(fromLat, fromLon, toLat, toLon)
         if (!distM.isFinite()) return true
-        if (isParked(speedKmh) && distM < PARKED_HOLD_M) return false
+        if (holdParkedJitter && isParked(speedKmh) && distM < PARKED_HOLD_M) return false
         val mpp = metresPerPixel(halfHeightM, canvasHeightPx)
         if (!mpp.isFinite() || mpp <= 0.0) {
             return distM >= FOLLOW_SETTLED_POSITION_M
@@ -119,12 +123,13 @@ internal object RoadMatchMapRedraw {
         toDeg: Float?,
         tickPx: Float,
         speedKmh: Double,
+        holdParkedJitter: Boolean = true,
     ): Boolean {
         if (fromDeg == null && toDeg == null) return false
         if (fromDeg == null || toDeg == null) return true
         if (!fromDeg.isFinite() || !toDeg.isFinite()) return fromDeg != toDeg
         val delta = abs(RoadMatchCanvasProjection.shortestHeadingDeltaDeg(fromDeg, toDeg))
-        if (isParked(speedKmh) && delta < PARKED_HOLD_HEADING_DEG) return false
+        if (holdParkedJitter && isParked(speedKmh) && delta < PARKED_HOLD_HEADING_DEG) return false
         val tipPx = tickPx.coerceAtLeast(1f) * abs(sin(Math.toRadians(delta.toDouble()))).toFloat()
         return tipPx >= MIN_VISIBLE_PX || delta >= FOLLOW_SETTLED_HEADING_DEG
     }
@@ -152,5 +157,18 @@ internal object RoadMatchMapRedraw {
             return true
         }
         return headingNeedsRedraw(previous.bearingDeg, next.bearingDeg, tickPx, speedKmh)
+    }
+
+    /** Score is stored for logs; the tile colours candidates by rank and edge. */
+    private fun sameDrawnCandidates(
+        previous: List<OverlayRankedCandidate>,
+        next: List<OverlayRankedCandidate>,
+    ): Boolean {
+        if (previous.size != next.size) return false
+        for (i in previous.indices) {
+            if (previous[i].rank != next[i].rank) return false
+            if (previous[i].edge != next[i].edge) return false
+        }
+        return true
     }
 }

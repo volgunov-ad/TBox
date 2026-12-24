@@ -20,7 +20,9 @@ internal class LocalSocketUdsSensorConnection private constructor(
     override val output: OutputStream = socket.outputStream
 
     override fun close() {
-        socket.close()
+        // close(fd) does not wake a thread blocked in recvmsg; shutdownInput does.
+        runCatching { socket.shutdownInput() }
+        runCatching { socket.close() }
     }
 
     companion object {
@@ -29,11 +31,9 @@ internal class LocalSocketUdsSensorConnection private constructor(
             sock.connect(
                 LocalSocketAddress(SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT),
             )
-            sock.soTimeout = SOCKET_TIMEOUT_MS
             return LocalSocketUdsSensorConnection(sock)
         }
 
         private const val SOCKET_NAME = "uds-sensor"
-        private const val SOCKET_TIMEOUT_MS = 5_000
     }
 }

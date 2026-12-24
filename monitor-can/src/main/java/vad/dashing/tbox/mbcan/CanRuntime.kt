@@ -72,6 +72,7 @@ object CanRuntime {
 interface CanMarkSink {
     fun markUi(detail: String)
     fun markPush(detail: String)
+    fun pushMarksEnabled(): Boolean
     fun markUiCommand(command: MbCanCommand, result: MbCanCommandResult)
     fun markUiAudioVolume(value: Int, result: MbCanCommandResult)
     fun vehicleProp(propertyId: Int): String
@@ -82,6 +83,7 @@ interface CanMarkSink {
     object None : CanMarkSink {
         override fun markUi(detail: String) = Unit
         override fun markPush(detail: String) = Unit
+        override fun pushMarksEnabled(): Boolean = false
         override fun markUiCommand(command: MbCanCommand, result: MbCanCommandResult) = Unit
         override fun markUiAudioVolume(value: Int, result: MbCanCommandResult) = Unit
         override fun vehicleProp(propertyId: Int): String = "id=$propertyId"
