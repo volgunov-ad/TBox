@@ -148,3 +148,5 @@ ISO в той же папке (для ориентира версии образ
 Механика окна лаунчера (ActivityView 1327×865/1920×1080, интенты `LAUNCH_APP` / `SourceType` /
 `com.adayo.launcher.FULLSCREEN`) и диагностика AA/CarPlay в окне — отдельная дока:
 [LAUNCHER_WINDOW_AA_CARPLAY_RU.md](LAUNCHER_WINDOW_AA_CARPLAY_RU.md).
+
+Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). На A10 прокси PBAP client выдаётся, но у класса нет методов `connect` / `pullPhonebook`; синхронизация контактов обычным приложением недоступна.

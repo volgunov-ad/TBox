@@ -184,3 +184,5 @@ Package name и label сняты через `aapt dump badging` со всех AP
 | Медиа | `com.wt.multimedia.local` |
 | EasyConnect | `net.easyconn` |
 | Навигация | `com.huawei.maps.auto.app` |
+
+Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). На A9 прокси PBAP client обычному приложению не выдан; синхронизация контактов недоступна.
