@@ -153,7 +153,7 @@
 
 PBAP-прокси обычному приложению выдался. На классе по-прежнему нет `connect` и `pullPhonebook`, только `getConnectedDevices`, `getConnectionState`, `getDevicesMatchingConnectionStates`. `connectedDevices=0`.
 
-`com.adayo.bt` резолвит экспортированные экраны `com.adayo.ui.BT_CONTACT`, `BT_ACTIVITY`, `BT_DIAL`, `BT_HISTORY` в `HKBTMainActivity`. Отдельного sync action / receiver / service нет. `ACTION_SYNC` и `com.android.contacts.action.SYNC` не резолвятся.
+`com.adayo.bt` резолвит экспортированные экраны `com.adayo.ui.BT_CONTACT`, `BT_ACTIVITY`, `BT_DIAL`, `BT_HISTORY` в `HKBTMainActivity`. Отдельного sync action / receiver / service нет. `ACTION_SYNC` и `com.android.contacts.action.SYNC` не резолвятся. Это наблюдение того прогона: в нём искали sync action, receiver и отдельный sync service. Поздняя проверка ADB/root его перекрыла: найден экспортированный сервис `action.adayo.BTSERVICE` и команда `startDownload(1)`. См. раздел [Синхронизация контактов через ADB или root, A10](#синхронизация-контактов-через-adb-или-root-a10).
 
 ### Зависание установки и перезагрузка
 
@@ -187,7 +187,7 @@ PBAP-прокси обычному приложению выдался. На к�
 
 Прокси `BluetoothPbapClient` выдался. На классе снова нет `connect`, `pullPhonebook` и `setPhonebook`: только `getConnectedDevices`, `getConnectionState`, `getDevicesMatchingConnectionStates`. Вызовы `pullPhonebook` и `connect` дали `NoSuchMethodException`. После попытки PBAP state остался `0`, контакты остались 0.
 
-`com.adayo.bt` снова резолвит только экспортированные экраны, включая `com.adayo.ui.BT_CONTACT` → `HKBTMainActivity`. Отдельного sync action нет.
+`com.adayo.bt` снова резолвит только экспортированные экраны, включая `com.adayo.ui.BT_CONTACT` → `HKBTMainActivity`. Отдельного sync action нет. Это наблюдение того прогона. Поздняя проверка ADB/root его перекрыла: найден экспортированный сервис `action.adayo.BTSERVICE` и команда `startDownload(1)`. См. раздел [Синхронизация контактов через ADB или root, A10](#синхронизация-контактов-через-adb-или-root-a10).
 
 ### Отключение
 
