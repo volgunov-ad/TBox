@@ -377,7 +377,8 @@ object BluetoothController {
             context,
             receiver,
             filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
+            // Bluetooth process sends these protected broadcasts; NOT_EXPORTED can drop them on API 28.
+            ContextCompat.RECEIVER_EXPORTED,
         )
     }
 
