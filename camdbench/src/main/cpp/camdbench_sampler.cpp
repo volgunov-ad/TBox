@@ -1,4 +1,4 @@
-// Root CPU and memory sampler for the camd A/B benchmark. Started by mb_daemon through run.sh.
+// Root CPU and memory sampler for the HU load A/B benchmark. Started by mb_daemon through run.sh.
 //
 // Usage: camdbench_sampler <raw> <ctl> <nonce> <max_sec> <interval_ms>
 //

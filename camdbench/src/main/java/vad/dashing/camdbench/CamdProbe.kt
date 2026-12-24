@@ -52,8 +52,14 @@ object CamdProbe {
         }
     }
 
-    fun camdVersionName(context: Context): String = try {
-        context.packageManager.getPackageInfo(CAMD_PACKAGE, 0).versionName ?: "unknown"
+    fun camdVersionName(context: Context): String = packageVersionName(context, CAMD_PACKAGE)
+
+    fun tbmVersionName(context: Context): String = packageVersionName(context, BenchIdentity.TBM_PACKAGE)
+
+    fun camdInstalled(context: Context): Boolean = camdVersionName(context) != "none"
+
+    private fun packageVersionName(context: Context, packageName: String): String = try {
+        context.packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
     } catch (_: PackageManager.NameNotFoundException) {
         "none"
     }

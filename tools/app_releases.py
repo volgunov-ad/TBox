@@ -174,8 +174,8 @@ APPS: tuple[AppRelease, ...] = (
     ),
     AppRelease(
         "camdbench",
-        "Тест нагрузки камер",
-        "camdbench",
+        "Нагрузка ГУ",
+        "huload",
         "camdbench/build.gradle.kts",
         "gradle",
         "camdbench/Changelog.dm",

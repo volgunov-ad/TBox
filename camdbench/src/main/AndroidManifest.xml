@@ -44,7 +44,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Замер нагрузки процессора и памяти приложением Камеры ГУ" />
+                android:value="Замер нагрузки процессора и памяти головного устройства" />
         </service>
     </application>
 </manifest>
