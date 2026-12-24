@@ -4,22 +4,24 @@
 
 Связанные документы: [профили ГУ](HEAD_UNITS_DEVICE_NOTES_RU.md), [автоматизации](AUTOMATIONS_RU.md), [прямой Bluetooth телефона](PHONE_COMPANION_BLE_PLAN_RU.md) §8, [ELM327](OBD_ELM327_RU.md), штатные приложения [A9](STOCK_APPS_ANDROID9_MBCAN_RU.md) и [A10](STOCK_APPS_ANDROID10_VHAL_RU.md).
 
-Проверки обычного приложения шли из его процесса, не из `adb shell` и не под root. Ответ скрытого метода `true` успехом подключения не считался: смотрели фактическую связь. Отдельные проверки синхронизации контактов через ADB или root — разделы «Синхронизация контактов через ADB или root, A10» и «Синхронизация контактов через ADB или root, A9».
+Проверки обычного приложения шли из его процесса, не из `adb shell` и не под root. Ответ скрытого метода `true` успехом подключения не считался: смотрели фактическую связь. Отдельные проверки синхронизации контактов — разделы «Синхронизация контактов через ADB или root, A10» и «Синхронизация контактов через ADB, A9».
 
-Первая проба шла без телефона в зоне. Поздний повтор на A9 с подключённым телефоном — раздел «Повтор A9 с телефоном». Два повтора на A10 — разделы «Повтор A10 с телефоном» и «Повтор A10 с телефоном, вторая попытка».
+Первая проба шла, когда телефон не был подключён. Поздний повтор на A9 с подключённым телефоном — раздел «Повтор A9 с телефоном». Два повтора на A10 — разделы «Повтор A10 с телефоном» и «Повтор A10 с телефоном, вторая попытка».
+
+Первая проба и успешные повторы шли с разными телефонами. На A9 первая проба целилась в ранее сопряжённый телефон и ещё два устройства; успешный повтор использовал телефон, который пользователь сопряг заново. На A10 в первой пробе был сопряжён один телефон; в повторах сопряжены два, и во второй попытке подключён был не тот телефон, что в первой пробе. Первая проба записала только то, что телефон не был подключён. Дальше ли он был вне зоны, отдельно не проверялось.
 
 ## Итог
 
 | ГУ | Радио Wi-Fi и Bluetooth | Скрытое подключение и отключение | Синхронизация контактов обычным приложением |
 |---|---|---|---|
-| A9 `192.168.1.128` | вкл/выкл из приложения удалось | первая проба без телефона в зоне: `connect` вернул `true`, связи не появилось. Повтор с телефоном в зоне: отключение и обратное подключение фактически сработали | Через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис `setAutoSyncPhoneBook` из обычного приложения не проверялось |
-| A10 `192.168.1.7` | вкл/выкл из приложения удалось | первая проба без телефона в зоне: `connect` вернул `true`, связи не появилось. Первый повтор: приложение телефон подключённым не увидело, отключение не запускалось. Вторая попытка, когда приложение увидело телефон подключённым: отключение и обратное подключение фактически сработали | Через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис `startDownload` из обычного приложения не проверялось |
+| A9 `192.168.1.128` | вкл/выкл из приложения удалось | первая проба: телефон не был подключён, `connect` вернул `true`, связи не появилось. Повтор с другим, заново сопряжённым телефоном: отключение и обратное подключение фактически сработали | Через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис `setAutoSyncPhoneBook` из обычного приложения не проверялось |
+| A10 `192.168.1.7` | вкл/выкл из приложения удалось | первая проба: телефон не был подключён, `connect` вернул `true`, связи не появилось. Первый повтор: приложение телефон подключённым не увидело, отключение не запускалось. Вторая попытка, когда приложение увидело другой подключённый телефон: отключение и обратное подключение фактически сработали | Через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис `startDownload` из обычного приложения не проверялось |
 
 В первой пробе телефон не был подключён ни к A9, ни к A10. Живой PBAP-pull и отключение уже поднятой связи тогда не проверялись.
 
-Ворота для скрытых `connect` / `disconnect`: на A9 и на A10, когда приложение видело телефон фактически подключённым, обычное приложение отключило его и подключило обратно. Без телефона в зоне `connect` по-прежнему возвращал `true` без связи. Код плиток и действий в этой работе не писался.
+Ворота для скрытых `connect` / `disconnect`: на A9 и на A10, когда приложение видело телефон фактически подключённым, обычное приложение отключило его и подключило обратно. Когда телефон не был подключён, `connect` по-прежнему возвращал `true` без связи. Код плиток и действий в этой работе не писался.
 
-Синхронизация контактов обычным приложением: через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис (`startDownload` на A10, `setAutoSyncPhoneBook` на A9) из обычного приложения не проверялось. На A10 через ADB/root штатная команда `com.adayo.bt` `startDownload(1)` записала контакты в базу Bluetooth ГУ; Android `ContactsContract` остался пустым. Вызов этой команды из обычного приложения не проверялся: установка такого APK зависла. На A9 телефон был подключён; штатное хранилище `wt.bluetooth` уже содержало 529 контактов до команды; `setAutoSyncPhoneBook(true)` из shell uid 2000 перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0. Эта проверка не создавала контакты из пустого хранилища. ADB на A9 root стать не может. Команды A10 `startDownload` на A9 нет.
+Синхронизация контактов обычным приложением: через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис (`startDownload` на A10, `setAutoSyncPhoneBook` на A9) из обычного приложения не проверялось. На A10 через ADB/root штатная команда `com.adayo.bt` `startDownload(1)` записала контакты в базу Bluetooth ГУ; Android `ContactsContract` остался пустым. Вызов этой команды из обычного приложения не проверялся: установка такого APK зависла. На A9 телефон был подключён; штатное хранилище `wt.bluetooth` уже содержало 529 до команды; `setAutoSyncPhoneBook(true)` из shell uid 2000 перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0. Что считает это число на A9 — людей или номера — не установлено. Эта проверка не создавала контакты из пустого хранилища. ADB на A9 root стать не может. Команды A10 `startDownload` на A9 нет.
 
 ## Условия первой пробы
 
@@ -31,11 +33,11 @@
 
 Имя клиентской сети, MAC-адреса и отображаемое имя телефона в этот документ не входят.
 
-## A9 `192.168.1.128` — первая проба без телефона в зоне
+## A9 `192.168.1.128` — первая проба, телефон не подключён
 
-Прошивка: API 28, Android 9, `PQ3B.190801.002`, модель `X50`. Сопряжены три устройства: телефон и два адаптера. Живого соединения с ELM327 не было. Пакеты стека: `com.android.bluetooth`, `com.nforetek.bt`, `com.wt.wtbtservice`. Штатный телефон: `com.autopai.car.dialer`.
+Прошивка: API 28, Android 9, `PQ3B.190801.002`, модель `X50`. Сопряжены три устройства: телефон и два устройства, которые похожи на адаптеры. Живого соединения с ELM327 не было. Пакеты стека: `com.android.bluetooth`, `com.nforetek.bt`, `com.wt.wtbtservice`. Штатный телефон: `com.autopai.car.dialer`.
 
-Первый запуск пробного APK оборвался на `HeadsetClient.connect` (ответ `true`). Повторный полный прогон дошёл до конца; ниже его результаты. Вывод этой таблицы про отсутствие связи после `connect` относится к прогону, когда телефона в зоне не было. Повтор с живым телефоном — ниже.
+Первый запуск пробного APK оборвался на `HeadsetClient.connect` (ответ `true`). Повторный полный прогон дошёл до конца; ниже его результаты. Вывод этой таблицы про отсутствие связи после `connect` относится к прогону, когда телефон не был подключён. Повтор с другим телефоном — ниже.
 
 | Что проверяли | Результат | API / разрешение | Обычное приложение |
 |---|---|---|---|
@@ -47,7 +49,7 @@
 | Уровень Wi-Fi | RSSI около −58 dBm, уровень 3 из 0–4; за 8 с RSSI сдвинулся на 1 dBm, уровень не менялся; смена уровня при удалении от точки не проверялась | `WifiInfo.getRssi`, `WifiManager.calculateSignalLevel(rssi, 5)`, `RSSI_CHANGED_ACTION` | да, при `ACCESS_FINE_LOCATION` |
 | Список сопряжённых и признак связи | три устройства, все `isConnected=false`, профили HFP/A2DP = 0 | `getBondedDevices`, скрытый `BluetoothDevice.isConnected`, `getProfileConnectionState` | да. Подключённый телефон и ELM327 в этой пробе не наблюдались |
 | Прокси HeadsetClient (профиль 16) и A2dpSink (11) | выдаются | `getProfileProxy` | да |
-| `BluetoothHeadsetClient.connect` / `disconnect` | `connect` к каждому из трёх сопряжённых вернул `true`, фактической связи за 15 с нет; `disconnect` без связи вернул `false` | скрытые методы профиля 16, `BLUETOOTH` / `BLUETOOTH_ADMIN` | вызов проходит. Без телефона в зоне успеха связи нет. Живой обрыв в этой пробе не проверялся |
+| `BluetoothHeadsetClient.connect` / `disconnect` | `connect` к каждому из трёх сопряжённых вернул `true`, фактической связи за 15 с нет; `disconnect` без связи вернул `false` | скрытые методы профиля 16, `BLUETOOTH` / `BLUETOOTH_ADMIN` | вызов проходит. Телефон не был подключён, успеха связи нет. Живой обрыв в этой пробе не проверялся |
 | `BluetoothA2dpSink.connect(BluetoothDevice)` | метода нет, `disconnect` есть | профиль 11 | `disconnect` без связи вернул `false` |
 | Подключение при выключенном радио | `connect` вернул `false`, связь не появилась | HeadsetClient | да, отказ виден |
 | ACL | событий `ACL_CONNECTED` / `ACL_DISCONNECTED` за окно первой пробы не было | широковещательные ACL | не наблюдалось |
@@ -62,7 +64,7 @@
 
 ## Повтор A9 с телефоном
 
-Повтор только на A9 `192.168.1.128`, около 22:18 MSK. A10 не использовался. Новое сопряжение сделал пользователь; это устройство с сопряжения не снималось. Контакты не очищались. Пробные APK `vad.dashing.a9liveprobe` и затем `vad.dashing.contactsprobe` ставились только на A9 и сняты. Проверка из процесса обычного приложения, `targetSdk` 36, подпись debug. Перед отключением приложение подтвердило живую связь.
+Повтор только на A9 `192.168.1.128`, около 22:18 MSK. A10 не использовался. Новое сопряжение сделал пользователь; это устройство с сопряжения не снималось. Успешный повтор шёл с этим заново сопряжённым телефоном, не с ранее сопряжённым телефоном первой пробы. Контакты не очищались. Пробные APK `vad.dashing.a9liveprobe` и затем `vad.dashing.contactsprobe` ставились только на A9 и сняты. Проверка из процесса обычного приложения, `targetSdk` 36, подпись debug. Перед отключением приложение подтвердило живую связь.
 
 ### Связь до отключения
 
@@ -86,7 +88,7 @@
 
 `BluetoothHeadsetClient.connect(device)` вернул `true`. У `BluetoothA2dpSink` метода `connect(BluetoothDevice)` по-прежнему нет. Связь реально вернулась: HFP `0→1`, затем `ACL_CONNECTED`, `isConnected=true`. Сразу после этого HFP ещё был в состоянии connecting (`1`), A2DP ещё `0`. Через короткое время пришли connected: HFP `1→2`, PBAP `0→1→2`, A2DP `0→1→2`. В конце пробы приложение снова видело телефон connected по HFP и A2DP.
 
-Успех обратного подключения: да, по фактическому возврату ACL и `isConnected=true`, затем HFP и A2DP. Ответ `true` сам по себе успехом не считался. Первая проба, когда телефона в зоне не было, этого не доказала: там тот же `connect` вернул `true` без связи.
+Успех обратного подключения: да, по фактическому возврату ACL и `isConnected=true`, затем HFP и A2DP. Ответ `true` сам по себе успехом не считался. Первая проба, когда телефон не был подключён, этого не доказала: там тот же `connect` вернул `true` без связи.
 
 ### Контакты и PBAP при живом телефоне
 
@@ -96,7 +98,7 @@
 
 Стек сам поднимал PBAP: приложение получило broadcast `android.bluetooth.pbapclient.profile.action.CONNECTION_STATE_CHANGED` для этого телефона со состояниями `0→1→2`. Это наблюдение состояния, не команда синхронизации. В одном снимке `getProfileConnectionState(PBAP_CLIENT)` стал `2`. Позже, уже без нашего pull, тот же adapter-метод снова показал `0`. Контакты после этих PBAP-переходов так и не появились в провайдере. Отдельный provider `content://com.android.bluetooth.pbapclient/phonebook` на A9 не найден.
 
-Вердикт синхронизации контактов на A9 при живом телефоне: **нет**. Обычное приложение не получает PBAP-прокси и не может вызвать `pullPhonebook`. В этом прогоне обычное приложение и shell `content query` читали только `ContactsContract`, там осталось 0. Штатное хранилище Bluetooth в этом прогоне не читали. Поздняя проверка ADB — раздел «Синхронизация контактов через ADB или root, A9».
+Вердикт синхронизации контактов на A9 при живом телефоне: **нет**. Обычное приложение не получает PBAP-прокси и не может вызвать `pullPhonebook`. В этом прогоне обычное приложение и shell `content query` читали только `ContactsContract`, там осталось 0. Штатное хранилище Bluetooth в этом прогоне не читали. Поздняя проверка ADB — раздел «Синхронизация контактов через ADB, A9».
 
 ### Состояние A9 после повтора
 
@@ -113,7 +115,7 @@
 | Прокси HeadsetClient (16) и A2dpSink (11) | выдаются. У HeadsetClient есть `connect(BluetoothDevice)` и `disconnect(BluetoothDevice)`. У A2dpSink есть `disconnect`, метода `connect(BluetoothDevice)` нет | `getProfileProxy` | да |
 | `BluetoothDevice.isConnected()` | метод есть, для сопряжённого телефона вернул `false` | скрытый метод | да, чтение |
 | Выкл/вкл Bluetooth | успех: `disable` / `enable` вернули `true`, радио реально погасло (`state=10`) и снова включилось (`state=12`) | `BluetoothAdapter.disable` / `enable`, `BLUETOOTH_ADMIN` | да |
-| Подключение выбранного телефона | не удалось: `BluetoothHeadsetClient.connect` вернул `true`, через 15 с `isConnected=false`, HFP=0, A2DP=0 | скрытые методы профиля 16 | вызов проходит. Без телефона в connected успеха связи нет |
+| Подключение выбранного телефона | не удалось: `BluetoothHeadsetClient.connect` вернул `true`, через 15 с `isConnected=false`, HFP=0, A2DP=0 | скрытые методы профиля 16 | вызов проходит. Телефон не был подключён, успеха связи нет |
 | Отключение выбранного устройства | не проверено: на старте устройство не было подключено | HeadsetClient / A2dpSink | живой обрыв в первой пробе не проверялся |
 | Отключение уже отключённого | `disconnect` HeadsetClient и A2dpSink вернул `false`, устройство осталось отключённым | те же | да, состояние не изменилось |
 | Подключение при выключенном радио | HeadsetClient.connect вернул `false`, связь не появилась | профиль 16 | да, отказ виден |
@@ -123,13 +125,15 @@
 | Обнаружение телефона и ELM327 | телефон виден как сопряжённый и неподключённый через `isConnected()` и состояние профилей. Подключённый телефон не наблюдался. ELM327 на A10 не сопряжён | `isConnected`, профили | частично |
 | ACL | событий ACL за окно пробы не было | `ACL_*` | не наблюдалось |
 | Прокси PbapClient (17) | выдаётся | `getProfileProxy(17)` | да, но методов pull/connect на классе нет (см. контакты) |
-| MAP | прокси за 5 с не пришёл | MAP client | нет |
+| MAP | прокси за 5 с не пришёл. У класса `BluetoothMapClient` из полезного виден `sendMessage(...)` | MAP client | нет |
 | Контакты на ГУ | провайдер и `com.android.contacts` есть, записей 0 | `content://com.android.contacts` | без `READ_CONTACTS` читать нельзя; с разрешением пустой список |
 | PBAP pull | на полученном `BluetoothPbapClient` нет `connect`, `disconnect` и `pullPhonebook`: `getDeclaredMethods` показывает только `getConnectedDevices`, `getConnectionState`, `getDevicesMatchingConnectionStates`. Вызовы `pullPhonebook(...)` и `connect(BluetoothDevice)` дают `NoSuchMethodException`. Подключённых PBAP-устройств 0 | скрытый PBAP client | синхронизацию запустить нельзя |
 | UI контактов | экспортирован `com.adayo.ui.BT_CONTACT` → `HKBTMainActivity` | intent | это экран, не доказанный sync API. Запуск из Monitor не выполнялся |
 | Вердикт синхронизации контактов | **нет** | — | root не проверялся |
 
 В одном снимке кратковременно были HFP=1 или A2DP=1, при этом `isConnected()` у телефона оставался `false`, `mCurrentDevice` пустой. Устойчивых HFP/PBAP/MAP/A2DP нет. Это не считалось подключённым телефоном.
+
+Широковещательные PBAP (`android.bluetooth.pbapclient.profile.action.CONNECTION_STATE_CHANGED` и похожие) из приложения в первой пробе не резолвились.
 
 После пробы радио и связь возвращены: Bluetooth включён, телефон не подключён, Wi-Fi включён.
 
@@ -139,7 +143,7 @@
 
 ## Повтор A10 с телефоном
 
-Повтор только на A10 `192.168.1.7`. A9 в этом прогоне не трогали. Проверка синхронизации через ADB или root не запускалась. Проверка шла из обычного приложения `vad.dashing.a10liveprobe`, `targetSdk` 36, без `adb root`. Перед любым отключением приложение само читало `isConnected` и прокси профилей.
+Повтор только на A10 `192.168.1.7`. A9 в этом прогоне не трогали. Проверка синхронизации через ADB или root не запускалась. Проверка шла из обычного приложения `vad.dashing.a10liveprobe`, `targetSdk` 36, без `adb root`. Перед любым отключением приложение само читало `isConnected` и прокси профилей. В первой пробе на A10 был сопряжён один телефон; в этом повторе сопряжены два.
 
 ### Первый снимок приложения, около 22:35 MSK
 
@@ -171,13 +175,13 @@ PBAP-прокси обычному приложению выдался. На к�
 
 ## Повтор A10 с телефоном, вторая попытка
 
-Вторая попытка только на A10 `192.168.1.7`, около 23:00 MSK. Без `adb root`. Проверка ADB/root синхронизации не запускалась. A9 не трогали. A10 не перезагружали: установка пробного APK на этот раз прошла.
+Вторая попытка только на A10 `192.168.1.7`, около 23:00 MSK. Без `adb root`. Проверка ADB/root синхронизации не запускалась. A9 не трогали. A10 не перезагружали: установка пробного APK на этот раз прошла. Подключённый телефон в этой попытке — не тот, что был единственным сопряжённым в первой пробе.
 
 Проверка из обычного приложения `vad.dashing.a10liveprobe`, `targetSdk` 36. Сначала приложение подтвердило связь, поэтому отключение запускалось.
 
 ### Связь до отключения
 
-Приложение увидело телефон подключённым: `isConnected=true`, HFP=`2`, A2DP=`2`. `getConnectedDevices()` HeadsetClient и A2dpSink содержали этот телефон. Второй сопряжённый телефон не подключён. Adapter state на этот раз совпал: HFP=`2`, A2DP=`2`. PBAP у прокси=`0`, adapter PBAP=`0`, connectedDevices PBAP пустой. MAP=`0`.
+Приложение увидело телефон подключённым: `isConnected=true`, HFP=`2`, A2DP=`2`. `getConnectedDevices()` HeadsetClient и A2dpSink содержали этот телефон. Второй сопряжённый телефон не подключён. Подключённый телефон — не тот, что был единственным сопряжённым в первой пробе. Adapter state на этот раз совпал: HFP=`2`, A2DP=`2`. PBAP у прокси=`0`, adapter PBAP=`0`, connectedDevices PBAP пустой. MAP=`0`.
 
 Звонка не было, музыка не играла: `callState=0`, `musicActive=false`.
 
@@ -213,7 +217,7 @@ PBAP-прокси обычному приложению выдался. На к�
 
 Проверка только на A10 `192.168.1.7`. A9 не трогали. Контакты вручную не очищались, сопряжения не снимались.
 
-Перед pull root-снимок подтвердил, что телефон подключён: adapter `STATE_CONNECTED`, HFP `BTA_HF_CLIENT_OPEN_ST`, A2DP sink connected. Повторный Java-снимок: `isConnected=true`, HFP=`2`, A2DP=`2`, PBAP=`0`. Android `ContactsContract` = 0. Штатная база `com.adayo.bt` `table_contacts` = 0. Автозагрузка контактов в `com.adayo.bt` была выключена: `auto_download_contact=false`, `getAutoDownloadContacts=false`.
+Перед pull root-снимок подтвердил, что телефон подключён: adapter `STATE_CONNECTED`, HFP `BTA_HF_CLIENT_OPEN_ST`, A2DP sink connected. Повторный Java-снимок: `isConnected=true`, HFP=`2`, A2DP=`2`, PBAP=`0`. Android `ContactsContract` = 0. Штатный UI читает свою базу `bt_db`, не `ContactsContract`; таблица `table_contacts` до команды была 0. Автозагрузка контактов в `com.adayo.bt` была выключена: `auto_download_contact=false`, `getAutoDownloadContacts=false`.
 
 Установка обычного contacts-probe для прикладного снимка зависла и не завершилась. Пакет на ГУ не появился. Связь брали из root-снимка. Из этого не следует, что обычное приложение может вызвать `startDownload`: этот вызов из обычного приложения не проверялся.
 
@@ -231,11 +235,11 @@ PBAP-прокси обычному приложению выдался. На к�
 
 Через штатный binder `com.adayo.service.BTService` / `com.adayo.aidl.IBluetooth` pull запустился.
 
-Root получил binder через `ServiceManager`. До команды: `getConnState=2`, HFP=`2`, A2DP=`2`, PBAP=`0`, контактов 0. `startDownload(1)` (`BTDownloadType.CONTACTS`) прошёл. Через несколько секунд `getDownloadState` стал `1` LOADING, `getContactListTotal` стал 65, adapter PBAP стал `2`. Сразу после короткого ожидания строки в базе ещё не были видны. Позже база `table_contacts` содержала 529 строк, `getContactListTotal=457`, `getDownloadState=4` SAVED, тип загрузки contacts. Android `ContactsContract` остался 0. После завершения PBAP снова `0`. Телефон остался `isConnected=true`, HFP=`2`, A2DP=`2`.
+Root получил binder через `ServiceManager`. До команды: `getConnState=2`, HFP=`2`, A2DP=`2`, PBAP=`0`, контактов 0. `startDownload(1)` (`BTDownloadType.CONTACTS`) прошёл. Через несколько секунд `getDownloadState` стал `1` LOADING, `getContactListTotal` стал 65, adapter PBAP стал `2`. Сразу после короткого ожидания строки в базе ещё не были видны. Позже штатная база `bt_db`, таблица `table_contacts`, содержала 529 строк номеров, `getContactListTotal=457` контактов, `getDownloadState=4` SAVED, тип загрузки contacts. Android `ContactsContract` остался 0. После завершения PBAP снова `0`. Телефон остался `isConnected=true`, HFP=`2`, A2DP=`2`.
 
-Повторный `startDownload(1)` уже из shell uid 2000 тоже прошёл: total на короткое время стал 0, затем снова вырос до 457, состояние снова SAVED. Это штатная перезагрузка списка. После неё база снова 529 строк.
+Повторный `startDownload(1)` уже из shell uid 2000 тоже прошёл: total на короткое время стал 0, затем снова вырос до 457 контактов, состояние снова SAVED. Это штатная перезагрузка списка. После неё база снова 529 строк номеров.
 
-Контакты появляются в штатной базе Bluetooth ГУ, не в `content://com.android.contacts`.
+Контакты появляются в штатной базе Bluetooth ГУ `bt_db`, не в `content://com.android.contacts`. 457 — число контактов, 529 — число строк номеров.
 
 ### Команда sync `com.adayo.bt`
 
@@ -251,15 +255,15 @@ Shell uid 2000 без root получил тот же binder, прочитал �
 
 ### Итог ADB/root на A10
 
-Синхронизация контактов через ADB/root на A10: **да**, если читать штатную базу `com.adayo.bt`. Через Android `ContactsContract`: **нет**. `pullPhonebook` для привилегированного вызывающего нет. `connect` у привилегированного `BluetoothPbapClient` есть, живой вызов из незарегистрированного root-процесса не выполнен. Pull запускается командой `startDownload(1)`; её вызвали из root и из shell uid 2000. Обычное приложение эту команду не вызывало.
+Синхронизация контактов через ADB/root на A10: **да**, если читать штатную базу `com.adayo.bt` `bt_db`. Через Android `ContactsContract`: **нет**. `pullPhonebook` для привилегированного вызывающего нет. `connect` у привилегированного `BluetoothPbapClient` есть, живой вызов из незарегистрированного root-процесса не выполнен. Pull запускается командой `startDownload(1)`; её вызвали из root и из shell uid 2000. Обычное приложение эту команду не вызывало.
 
-Телефон оставлен подключённым. Bluetooth включён, Wi-Fi включён и `CONNECTED`. Пробные APK не установлены.
+Телефон оставлен подключённым. Bluetooth включён, Wi-Fi включён и `CONNECTED`. ADB снова uid 2000. Пробные APK не установлены. Временные jar и логи этой проверки с `/data/local/tmp` сняты.
 
-## Синхронизация контактов через ADB или root, A9
+## Синхронизация контактов через ADB, A9
 
 Проверка только на A9 `192.168.1.128`, около 23:25–23:40 MSK. A10 не использовался. Контакты вручную не очищались, сопряжения не снимались. A9 не перезагружали: Bluetooth оставался пригоден.
 
-Перед любой командой загрузки Java-снимок подтвердил, что телефон подключён: Bluetooth включён, целевой телефон `isConnected=true`. Остальные сопряжённые устройства `isConnected=false`. `dumpsys` в тот же момент показывал HeadsetClient Connected. `BluetoothAdapter.getProfileConnectionState(16)` снова вернул `0` при живом HFP, `getProfileConnectionState(11)` вернул `2`. Android `ContactsContract` до команды: contacts/phones/raw = 0. Provider `content://com.android.bluetooth.pbapclient` на A9 нет.
+Перед любой командой загрузки Java-снимок подтвердил, что телефон подключён: Bluetooth включён, целевой телефон `isConnected=true`. Остальные сопряжённые устройства `isConnected=false`. `dumpsys` в тот же момент показывал HeadsetClient Connected. `BluetoothAdapter.getProfileConnectionState(16)` снова вернул `0` при живом HFP, `getProfileConnectionState(11)` вернул `2`. `IBluetoothInterface.isPbapClientConnected` был `true`. `BluetoothAdapter.getProfileConnectionState(17)` в том же Java-снимке вернул `0`. Для признака PBAP на A9 надёжнее штатный binder, не adapter-метод. Android `ContactsContract` до команды: contacts/phones/raw = 0. Provider `content://com.android.bluetooth.pbapclient` на A9 нет.
 
 ### ADB и rootsvc
 
@@ -279,7 +283,7 @@ ADB на A9 — uid 2000 shell. `adb root` отказал: `adbd cannot run as r
 
 Класс `android.bluetooth.BluetoothPbapClient` в процессе shell `app_process` содержит `pullPhonebook`, `pullVcardListing`, `setPhonebook`, `connect`, `disconnect`. Живой PBAP-прокси в этом шаге не запрашивали: штатный сервис уже отдавал контакты.
 
-До команды штатное хранилище уже содержало контакты: `getAutoSyncPhoneBook=true`, `getContactSize=529`, `getContacts` вернул список из 529, `getContactsByOffset(0,3)` вернул 3, `isPhoneBookDownloaded=true`, `getPhoneContactSyncState=2`, PBAP connected, HFP connected. `getSyncContactsTotal` и `getSyncContactsDownload` остались 0 и во время обновления не менялись. Shell-запрос `content://nfore.db.provider/PhoneBookContent` строк не вернул.
+До команды штатное хранилище уже содержало контакты: `getAutoSyncPhoneBook=true`, `getContactSize=529`, `getContacts` вернул список из 529, `getContactsByOffset(0,3)` вернул 3, `isPhoneBookDownloaded=true`, `getPhoneContactSyncState=2`, PBAP connected, HFP connected. Что считает `getContactSize` на A9 — людей или номера — не установлено. `getSyncContactsTotal` и `getSyncContactsDownload` остались 0 и во время обновления не менялись, пока `getContactSize` был 529. Для числа контактов использовать `getContactSize` / `getContacts`. Shell-запрос `content://nfore.db.provider/PhoneBookContent` строк не вернул.
 
 ### Запуск и результат
 
@@ -287,9 +291,9 @@ ADB на A9 — uid 2000 shell. `adb root` отказал: `adbd cannot run as r
 
 Контакты лежат в штатном хранилище Bluetooth ГУ, которое читается через `wt.bluetooth`, не в `content://com.android.contacts`.
 
-### Итог ADB/root на A9
+### Итог ADB на A9
 
-Синхронизация контактов через ADB на A9: **да** для штатного хранилища `wt.bluetooth` / `IBluetoothInterface`. Через Android `ContactsContract`: **нет**. Root для этого не нужен: shell uid 2000 читает список и вызывает `setAutoSyncPhoneBook(true)`. ADB root стать не может. rootsvc `ping` проходит, `script.run` из shell выполнить нельзя. Команды A10 `startDownload` на A9 нет. `getProfileConnectionState(16)` при живом HFP остался `0`.
+Синхронизация контактов через ADB на A9: **да** для штатного хранилища `wt.bluetooth` / `IBluetoothInterface`. Через Android `ContactsContract`: **нет**. Root для этого не нужен: shell uid 2000 читает список и вызывает `setAutoSyncPhoneBook(true)`. ADB root стать не может. rootsvc `ping` проходит, `script.run` из shell выполнить нельзя. Команды A10 `startDownload` на A9 нет. `getProfileConnectionState(16)` при живом HFP остался `0`. `getProfileConnectionState(17)` вернул `0`, пока `isPbapClientConnected` был `true`. Для числа контактов использовать `getContactSize` / `getContacts`.
 
 Телефон оставлен подключённым. Bluetooth включён, Wi-Fi включён и связан. ADB uid 2000. Пробные jar и логи этой проверки с `/data/local/tmp` сняты. A10 не трогали. Перезагрузки не было.
 
@@ -297,12 +301,12 @@ ADB на A9 — uid 2000 shell. `adb root` отказал: `adbd cannot run as r
 
 Вопрос пробы: может ли TBox Monitor дать действие автоматизации «синхронизировать контакты с уже подключённым по Bluetooth телефоном».
 
-Краткий ответ: через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис (`startDownload` на A10, `setAutoSyncPhoneBook` на A9) из обычного приложения не проверялось. На A9 при живом подключённом телефоне `ContactsContract` остался 0 после штатной связи и после обратного подключения, PBAP-прокси обычному приложению по-прежнему не выдан. Поздняя проверка ADB на A9 нашла в штатном хранилище `wt.bluetooth` уже 529 контактов до команды; `setAutoSyncPhoneBook(true)` из shell uid 2000 перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0. На A10 при живом подключённом телефоне обычное приложение тоже не записало контакты в `ContactsContract`, PBAP остался disconnected, методов pull нет. Отдельно на A10 команда `startDownload(1)` из root и из shell uid 2000 записала контакты в штатную базу `com.adayo.bt`; `ContactsContract` остался пустым.
+Краткий ответ: через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис (`startDownload` на A10, `setAutoSyncPhoneBook` на A9) из обычного приложения не проверялось. На A9 при живом подключённом телефоне `ContactsContract` остался 0 после штатной связи и после обратного подключения, PBAP-прокси обычному приложению по-прежнему не выдан. Поздняя проверка ADB на A9 нашла в штатном хранилище `wt.bluetooth` уже 529 до команды; `setAutoSyncPhoneBook(true)` из shell uid 2000 перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0. Что считает это число на A9 — людей или номера — не установлено. На A10 при живом подключённом телефоне обычное приложение тоже не записало контакты в `ContactsContract`, PBAP остался disconnected, методов pull нет. Отдельно на A10 команда `startDownload(1)` из root и из shell uid 2000 записала 457 контактов и 529 строк номеров в штатную базу `com.adayo.bt` `bt_db`; `ContactsContract` остался пустым.
 
 Разница A9 и A10:
 
-- **A9.** Класс `BluetoothPbapClient` содержит `pullPhonebook` / `pullVcardListing` / `setPhonebook`, но прокси профиля 17 обычному приложению не приходит (в первой пробе за 5 с, в повторе за 8 с), поэтому pull из процесса приложения вызвать нельзя. `BLUETOOTH_PRIVILEGED` обычному APK выдать нельзя; у штатного `com.autopai.car.dialer` (uid 1000, privileged) оно есть. Пакета `com.android.contacts` нет. В повторе с живым телефоном стек сам поднимал PBAP, приложение видело broadcast состояния, `ContactsContract` остался 0. Позже ADB uid 2000 прочитал штатное хранилище `wt.bluetooth`: до команды там уже было 529 контактов. `setAutoSyncPhoneBook(true)` перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0. ADB root стать не может. rootsvc `ping` проходит, `script.run` из shell выполнить нельзя. Команды A10 `startDownload` на A9 нет. `getProfileConnectionState(16)` при живом HFP остался `0`.
-- **A10.** Прокси `BluetoothPbapClient` обычному приложению выдаётся, в том числе без `BLUETOOTH_PRIVILEGED`, но на классе нет методов `connect` / `disconnect` / `pullPhonebook` / `setPhonebook`. У привилегированного classloader на том же классе есть `connect` / `disconnect`, `pullPhonebook` нет; root `app_process` PBAP-прокси не получил. Штатный UI: `com.adayo.bt` (uid 1000, privileged) и `com.adayo.phonelink`. У `com.adayo.bt` `BLUETOOTH_PRIVILEGED` granted. Во второй попытке с живым телефоном контакты в `ContactsContract` остались 0, PBAP остался disconnected. Позже `startDownload(1)` записал контакты в штатную базу Bluetooth; `ContactsContract` остался пустым. Вызов `startDownload` из обычного приложения не проверялся.
+- **A9.** Класс `BluetoothPbapClient` содержит `pullPhonebook` / `pullVcardListing` / `setPhonebook`, но прокси профиля 17 обычному приложению не приходит (в первой пробе за 5 с, в повторе за 8 с), поэтому pull из процесса приложения вызвать нельзя. `BLUETOOTH_PRIVILEGED` обычному APK выдать нельзя; у штатного `com.autopai.car.dialer` (uid 1000, privileged) оно есть. Пакета `com.android.contacts` нет. В повторе с живым телефоном стек сам поднимал PBAP, приложение видело broadcast состояния, `ContactsContract` остался 0. Позже ADB uid 2000 прочитал штатное хранилище `wt.bluetooth`: до команды `getContactSize` уже был 529. Что считает это число — людей или номера — не установлено. `setAutoSyncPhoneBook(true)` перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0. ADB root стать не может. rootsvc `ping` проходит, `script.run` из shell выполнить нельзя. Команды A10 `startDownload` на A9 нет. `getProfileConnectionState(16)` при живом HFP остался `0`. `getProfileConnectionState(17)` вернул `0`, пока `isPbapClientConnected` был `true`. Для числа контактов использовать `getContactSize` / `getContacts`.
+- **A10.** Прокси `BluetoothPbapClient` обычному приложению выдаётся, в том числе без `BLUETOOTH_PRIVILEGED`, но на классе нет методов `connect` / `disconnect` / `pullPhonebook` / `setPhonebook`. У привилегированного classloader на том же классе есть `connect` / `disconnect`, `pullPhonebook` нет; root `app_process` PBAP-прокси не получил. Штатный UI: `com.adayo.bt` (uid 1000, privileged) и `com.adayo.phonelink`. У `com.adayo.bt` `BLUETOOTH_PRIVILEGED` granted. Во второй попытке с живым телефоном контакты в `ContactsContract` остались 0, PBAP остался disconnected. Позже `startDownload(1)` записал 457 контактов и 529 строк номеров в штатную базу `bt_db`; `ContactsContract` остался пустым. Штатный UI читает `bt_db`, не `ContactsContract`. Вызов `startDownload` из обычного приложения не проверялся.
 
 `READ_CONTACTS` открывает только Android `ContactsContract`. На обоих ГУ `ContactsContract` остался пустым, а контакты лежат в штатном хранилище Bluetooth. `READ_CONTACTS` доступа к этому штатному списку не даёт. Этого недостаточно для запуска синхронизации. Публичного API синхронизации на обоих ГУ нет.
 
@@ -312,7 +316,7 @@ ADB на A9 — uid 2000 shell. `adb root` отказал: `adbd cannot run as r
 
 - обрыв звонков и музыки на уже подключённом телефоне (в повторах A9 и A10 звонок и музыка не были активны);
 - 2 минуты ожидания автоподключения после отключения;
-- телефон вне зоны или с выключенным Bluetooth как отдельные сценарии (первая проба без телефона в зоне показала `connect`=`true` без связи, отдельный сценарий «далеко / Bluetooth на телефоне выкл» не ставился);
+- телефон вне зоны или с выключенным Bluetooth как отдельные сценарии (первая проба показала `connect`=`true` без связи, когда телефон не был подключён; отдельно «далеко / Bluetooth на телефоне выкл» не ставился);
 - два телефона сразу;
 - 10 циклов подключения/отключения;
 - повтор после перезагрузки как отдельный пункт проверки (перезагрузка A10 была только восстановлением стенда);
@@ -335,6 +339,6 @@ ADB на A9 — uid 2000 shell. `adb root` отказал: `adbd cannot run as r
 
 После второй попытки A10: телефон оставлен подключённым, Bluetooth и Wi-Fi включены, контактов 0, пробный APK снят, повторной перезагрузки не было.
 
-После проверки ADB/root на A10: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Контакты после `startDownload(1)` лежат в штатной базе `com.adayo.bt`; Android `ContactsContract` пуст. A10 один раз перезагружали после того, как Bluetooth не вернулся. Пробные APK не установлены.
+После проверки ADB/root на A10: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Контакты после `startDownload(1)` лежат в штатной базе `com.adayo.bt` `bt_db`; Android `ContactsContract` пуст. A10 один раз перезагружали после того, как Bluetooth не вернулся. ADB снова uid 2000. Пробные APK не установлены. Временные jar и логи этой проверки сняты.
 
-После проверки ADB/root на A9: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Штатное хранилище `wt.bluetooth` снова содержало 529 контактов; Android `ContactsContract` остался 0. A9 не перезагружали. A10 не трогали. Пробные файлы этой проверки удалены.
+После проверки ADB на A9: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Штатное хранилище `wt.bluetooth` снова содержало 529; Android `ContactsContract` остался 0. A9 не перезагружали. A10 не трогали. Пробные файлы этой проверки удалены.
