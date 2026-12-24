@@ -209,11 +209,9 @@ object WifiStaController {
         if (!enabled) return radioOffSnapshot()
         val info = runCatching { wifi.connectionInfo }.getOrNull()
         val ssid = WifiStaSsid.normalize(info?.ssid)
-        val networkId = info?.networkId ?: -1
         val completed = info?.supplicantState == SupplicantState.COMPLETED
         val associated = WifiStaSsid.isAssociated(
             radioEnabled = true,
-            networkId = networkId,
             supplicantCompleted = completed,
         )
         val rssi = info?.rssi ?: -127

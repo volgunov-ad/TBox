@@ -70,6 +70,9 @@ object BluetoothController {
     var elm327Address: () -> String = { "" }
 
     @Volatile
+    var elm327Enabled: () -> Boolean = { true }
+
+    @Volatile
     var elm327Start: (String) -> Unit = {}
 
     @Volatile
@@ -125,14 +128,26 @@ object BluetoothController {
     suspend fun connect(context: Context, address: String): AutomationActionResult {
         start(context)
         return commandMutex.withLock {
-            connectLocked(context, address)
+            _toggling.value = true
+            try {
+                connectLocked(context, address)
+            } finally {
+                _toggling.value = false
+                refresh()
+            }
         }
     }
 
     suspend fun disconnect(context: Context, address: String): AutomationActionResult {
         start(context)
         return commandMutex.withLock {
-            disconnectLocked(context, address)
+            _toggling.value = true
+            try {
+                disconnectLocked(context, address)
+            } finally {
+                _toggling.value = false
+                refresh()
+            }
         }
     }
 
@@ -143,7 +158,8 @@ object BluetoothController {
         if (!Elm327BluetoothPower.canToggleBluetooth(context)) {
             return AutomationActionResult.failure(ruEn("Нет разрешения на Bluetooth", "Bluetooth permission is missing"))
         }
-        if (adapter.isEnabled == enabled) {
+        val targetState = if (enabled) BluetoothAdapter.STATE_ON else BluetoothAdapter.STATE_OFF
+        if (adapter.state == targetState) {
             return AutomationActionResult.ok(
                 if (enabled) ruEn("Bluetooth уже включён", "Bluetooth is already on")
                 else ruEn("Bluetooth уже выключен", "Bluetooth is already off"),
@@ -153,7 +169,7 @@ object BluetoothController {
             if (enabled) runCatching { adapter.enable() }.getOrDefault(false)
             else runCatching { adapter.disable() }.getOrDefault(false)
         }
-        val ok = waitUntil(RADIO_WAIT_MS) { adapter.isEnabled == enabled }
+        val ok = waitUntil(RADIO_WAIT_MS) { adapter.state == targetState }
         return if (ok) {
             AutomationActionResult.ok(
                 if (enabled) ruEn("Bluetooth включён", "Bluetooth on")
@@ -183,10 +199,15 @@ object BluetoothController {
                 ruEn("Устройство $address больше не сопряжено", "Device $address is no longer paired"),
             )
         refresh()
-        if (snapshot.value.isConnected(address) || isElm327Linked(address)) {
-            return AutomationActionResult.ok(ruEn("Уже подключено: ${labelOf(device)}", "Already connected: ${labelOf(device)}"))
-        }
         if (isSelectedElm327(address)) {
+            if (!elm327Enabled()) {
+                return AutomationActionResult.failure(
+                    ruEn("ELM327 выключен в настройках", "ELM327 is disabled in settings"),
+                )
+            }
+            if (isElm327Linked(address)) {
+                return AutomationActionResult.ok(ruEn("Уже подключено: ${labelOf(device)}", "Already connected: ${labelOf(device)}"))
+            }
             elm327Start(address)
             val ok = waitUntil(LINK_WAIT_MS) { ObdRepository.connected.value }
             refresh()
@@ -200,10 +221,13 @@ object BluetoothController {
             ?: return AutomationActionResult.failure(
                 ruEn("Профиль Headset Client недоступен", "Headset Client profile is unavailable"),
             )
+        if (BluetoothProfileLink.headsetConnected(profileState(proxy, device))) {
+            return AutomationActionResult.ok(ruEn("Уже подключено: ${labelOf(device)}", "Already connected: ${labelOf(device)}"))
+        }
         invokeDeviceMethod(proxy, "connect", device)
         val ok = waitUntil(LINK_WAIT_MS) {
             refresh()
-            snapshot.value.isConnected(address)
+            BluetoothProfileLink.headsetConnected(profileState(proxy, device))
         }
         return if (ok) {
             AutomationActionResult.ok(ruEn("Подключено: ${labelOf(device)}", "Connected: ${labelOf(device)}"))
@@ -225,10 +249,10 @@ object BluetoothController {
                 ruEn("Устройство $address больше не сопряжено", "Device $address is no longer paired"),
             )
         refresh()
-        if (!snapshot.value.isConnected(address) && !isElm327Linked(address)) {
-            return AutomationActionResult.ok(ruEn("Уже отключено: ${labelOf(device)}", "Already disconnected: ${labelOf(device)}"))
-        }
         if (isSelectedElm327(address)) {
+            if (!isElm327Linked(address)) {
+                return AutomationActionResult.ok(ruEn("Уже отключено: ${labelOf(device)}", "Already disconnected: ${labelOf(device)}"))
+            }
             elm327Stop()
             val ok = waitUntil(LINK_WAIT_MS) { !ObdRepository.connected.value }
             refresh()
@@ -238,11 +262,14 @@ object BluetoothController {
                 AutomationActionResult.failure(ruEn("Таймаут отключения ELM327", "ELM327 disconnect timed out"))
             }
         }
+        if (phoneProfilesDown(device)) {
+            return AutomationActionResult.ok(ruEn("Уже отключено: ${labelOf(device)}", "Already disconnected: ${labelOf(device)}"))
+        }
         headsetClientProxy?.let { invokeDeviceMethod(it, "disconnect", device) }
         a2dpSinkProxy?.let { invokeDeviceMethod(it, "disconnect", device) }
         val ok = waitUntil(LINK_WAIT_MS) {
             refresh()
-            !snapshot.value.isConnected(address)
+            phoneProfilesDown(device)
         }
         return if (ok) {
             AutomationActionResult.ok(ruEn("Отключено: ${labelOf(device)}", "Disconnected: ${labelOf(device)}"))
@@ -368,17 +395,14 @@ object BluetoothController {
             }
         }
         val filter = IntentFilter().apply {
-            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            BluetoothReceiverPolicy.ACTIONS.forEach(::addAction)
         }
         ContextCompat.registerReceiver(
             context,
             receiver,
             filter,
             // Bluetooth process sends these protected broadcasts; NOT_EXPORTED can drop them on API 28.
-            ContextCompat.RECEIVER_EXPORTED,
+            BluetoothReceiverPolicy.REGISTER_FLAGS,
         )
     }
 
@@ -402,12 +426,26 @@ object BluetoothController {
         return runCatching { device.name }.getOrNull().orEmpty().ifBlank { address }
     }
 
-    private suspend fun waitUntil(timeoutMs: Long, predicate: () -> Boolean): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (predicate()) return true
-            delay(POLL_MS)
-        }
-        return predicate()
+    private fun profileState(proxy: Any?, device: BluetoothDevice): Int {
+        if (proxy == null) return BluetoothProfileLink.STATE_DISCONNECTED
+        return runCatching {
+            val method = proxy.javaClass.getMethod("getConnectionState", BluetoothDevice::class.java)
+            (method.invoke(proxy, device) as? Int) ?: BluetoothProfileLink.STATE_DISCONNECTED
+        }.getOrDefault(BluetoothProfileLink.STATE_DISCONNECTED)
     }
+
+    private fun phoneProfilesDown(device: BluetoothDevice): Boolean =
+        BluetoothProfileLink.profilesDown(
+            headsetState = profileState(headsetClientProxy, device),
+            a2dpState = profileState(a2dpSinkProxy, device),
+        )
+
+    private suspend fun waitUntil(timeoutMs: Long, predicate: () -> Boolean): Boolean =
+        BluetoothWait.until(
+            timeoutMs = timeoutMs,
+            pollMs = POLL_MS,
+            nowMs = { SystemClock.elapsedRealtime() },
+            delayMs = { delay(it) },
+            predicate = predicate,
+        )
 }

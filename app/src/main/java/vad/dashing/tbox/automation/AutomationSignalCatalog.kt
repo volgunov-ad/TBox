@@ -1029,8 +1029,8 @@ object AutomationSignalCatalog {
             AutomationSignalId.BLUETOOTH_DEVICE,
             ruEn("Bluetooth: устройство", "Bluetooth: device"),
             appOnly,
-            typicalRange = ruEn("Адрес выбранного сопряжённого устройства, если оно среди подключённых, иначе none. ", "Address of the chosen paired device if it is among the connected ones, otherwise none. ") +
-                ruEn("Сравнение по вхождению: несколько устройств могут быть подключены сразу.", "Membership match: several devices can be connected at once."),
+            typicalRange = ruEn("Список адресов подключённых устройств через запятую, либо none. ", "Comma-separated addresses of connected devices, or none. ") +
+                ruEn("Сравнение по вхождению: «равно X» — X среди подключённых.", "Membership match: “equals X” means X is among the connected devices."),
         ),
         state(
             AutomationSignalId.HU_INTERNET_STATUS,

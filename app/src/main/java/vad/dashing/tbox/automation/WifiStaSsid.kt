@@ -36,16 +36,16 @@ object WifiStaSsid {
         networks.mapNotNull(::normalize).distinctBy { it.lowercase() }
 
     /**
-     * Association is the supplicant [SupplicantState.COMPLETED] (or a live network id),
-     * not a visible SSID. Hidden SSIDs still count as associated.
+     * Association is supplicant COMPLETED. A live networkId is not enough:
+     * Android 9 assigns it as soon as connecting starts. Hidden SSIDs still
+     * count as associated once the supplicant is COMPLETED.
      */
     fun isAssociated(
         radioEnabled: Boolean,
-        networkId: Int,
         supplicantCompleted: Boolean,
     ): Boolean {
         if (!radioEnabled) return false
-        return supplicantCompleted || networkId >= 0
+        return supplicantCompleted
     }
 
     fun clampSignalLevel(level: Int): Int = level.coerceIn(0, 4)

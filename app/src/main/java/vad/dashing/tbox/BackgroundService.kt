@@ -2609,6 +2609,9 @@ class BackgroundService : Service() {
                 vad.dashing.tbox.bluetooth.BluetoothController.elm327Address = {
                     if (::elm327DeviceAddress.isInitialized) elm327DeviceAddress.value else ""
                 }
+                vad.dashing.tbox.bluetooth.BluetoothController.elm327Enabled = {
+                    ::elm327Enabled.isInitialized && elm327Enabled.value
+                }
                 vad.dashing.tbox.bluetooth.BluetoothController.elm327Start = { address ->
                     elm327Manager?.start(address) ?: startElm327()
                 }

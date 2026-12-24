@@ -59,11 +59,10 @@ class WifiStaSsidTest {
     }
 
     @Test
-    fun association_usesCompletedOrNetworkIdWithoutVisibleSsid() {
-        assertFalse(WifiStaSsid.isAssociated(radioEnabled = false, networkId = 3, supplicantCompleted = true))
-        assertTrue(WifiStaSsid.isAssociated(radioEnabled = true, networkId = -1, supplicantCompleted = true))
-        assertTrue(WifiStaSsid.isAssociated(radioEnabled = true, networkId = 4, supplicantCompleted = false))
-        assertFalse(WifiStaSsid.isAssociated(radioEnabled = true, networkId = -1, supplicantCompleted = false))
+    fun association_requiresCompletedEvenWhenNetworkIdIsLive() {
+        assertFalse(WifiStaSsid.isAssociated(radioEnabled = false, supplicantCompleted = true))
+        assertTrue(WifiStaSsid.isAssociated(radioEnabled = true, supplicantCompleted = true))
+        assertFalse(WifiStaSsid.isAssociated(radioEnabled = true, supplicantCompleted = false))
     }
 
     @Test

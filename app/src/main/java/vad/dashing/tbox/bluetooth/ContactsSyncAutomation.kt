@@ -53,8 +53,10 @@ object ContactsSyncAutomation {
             return AutomationActionResult.failure(ruEn("Не найден APK Monitor", "Monitor APK path is missing"))
         }
         val result = AdbAutomationActions.runShellCommand(context, shellCommand(apk))
-        if (!result.success) return result
-        return parseHelperOutput(result.message, kind)
+        if (result.message.contains("TBOX_CONTACTS_SYNC") || result.success) {
+            return parseHelperOutput(result.message, kind)
+        }
+        return result
     }
 
     internal fun parseHelperOutput(output: String, kind: HeadUnitKind): AutomationActionResult {

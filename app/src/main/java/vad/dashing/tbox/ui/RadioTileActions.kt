@@ -40,6 +40,7 @@ internal object RadioTileActions {
     }
 
     fun toggleBluetooth(context: Context) {
+        if (BluetoothController.toggling.value) return
         if (!bluetoothBusy.compareAndSet(false, true)) return
         val app = context.applicationContext
         scope.launch {

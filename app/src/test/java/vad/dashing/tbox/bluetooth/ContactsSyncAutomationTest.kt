@@ -32,6 +32,7 @@ class ContactsSyncAutomationTest {
         )
         assertFalse(fail.success)
         assertTrue(fail.message.contains("a9-timeout"))
+        assertFalse(fail.message.startsWith("TBOX_CONTACTS_SYNC"))
     }
 
     @Test

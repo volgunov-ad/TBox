@@ -1000,7 +1000,7 @@ TCP :5555 включают только если порт ещё не слуша
 | `wifi_ssid` | `app` | точный SSID или `none` |
 | `bluetooth_enabled` | `app` | `off`, `on` |
 | `bluetooth_connected` | `app` | `off`, `on` — хотя бы одно подключённое устройство |
-| `bluetooth_device` | `app` | MAC сопряжённого устройства или `none`; сравнение по вхождению |
+| `bluetooth_device` | `app` | адреса подключённых устройств через запятую или `none`; сравнение по вхождению |
 | `hu_internet_status` | `app` | `unknown`, `checking`, `online`, `offline` (см. вкладку «Модем»; offline после 2 fail подряд) |
 | `wifi_modem_link_status` | `app` | `idle`, `ok`, `auth_failed`, `unreachable`, `error` (HTTP к Wi‑Fi модему; idle без поллера / источник TBox) |
 | `modem_net_type` | `app` | `none`, `2g`, `3g`, `4g` |

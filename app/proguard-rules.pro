@@ -44,6 +44,7 @@
 }
 
 # app_process loads this class by name from the app APK (shell uid).
+-keep class vad.dashing.tbox.bluetooth.ContactsSyncLogic { *; }
 -keep class vad.dashing.tbox.bluetooth.ContactsSyncHelper {
     public static void main(java.lang.String[]);
 }

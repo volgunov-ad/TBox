@@ -25,7 +25,6 @@ public final class ContactsSyncHelper {
     private static final String A9_STUB = "com.openos.bluetoothexp.entity.IBluetoothInterface$Stub";
     private static final String A10_STUB = "com.adayo.aidl.IBluetooth$Stub";
     private static final int A10_DOWNLOAD_CONTACTS = 1;
-    private static final int A10_STATE_SAVED = 4;
     private static final long WAIT_MS = 30_000L;
     private static final long POLL_MS = 500L;
 
@@ -57,6 +56,10 @@ public final class ContactsSyncHelper {
 
     private static boolean runA9(IBinder binder) throws Exception {
         Object api = asInterface(A9_PACKAGE, A9_STUB, binder);
+        if (!boolCall(api, "isHeadsetClientConnected")) {
+            fail("a9-no-phone");
+            return false;
+        }
         int before = intCall(api, "getContactSize");
         Object accepted = invoke(api, "setAutoSyncPhoneBook", new Class<?>[] {boolean.class}, true);
         if (!(accepted instanceof Boolean) || !((Boolean) accepted)) {
@@ -71,40 +74,46 @@ public final class ContactsSyncHelper {
             int size = intCall(api, "getContactSize");
             boolean downloaded = boolCall(api, "isPhoneBookDownloaded");
             int sync = intCall(api, "getPhoneContactSyncState");
-            if (size != before || !downloaded || sync == 1) {
+            if (ContactsSyncLogic.a9SawReload(before, size, downloaded, sync)) {
                 sawReload = true;
             }
             last = size;
-            if (sawReload && downloaded && sync == 2) {
+            if (ContactsSyncLogic.a9Accept(sawReload, downloaded, sync)) {
                 ok("a9", last);
                 return true;
             }
         }
-        boolean downloaded = boolCall(api, "isPhoneBookDownloaded");
-        if (downloaded) {
-            ok("a9", last);
-            return true;
-        }
-        fail("a9-timeout size=" + last);
+        fail("a9-timeout_size=" + last + "_reload=" + (sawReload ? 1 : 0));
         return false;
     }
 
     private static boolean runA10(IBinder binder) throws Exception {
         Object api = asInterface(A10_PACKAGE, A10_STUB, binder);
+        int conn = intCall(api, "getConnState");
+        if (!ContactsSyncLogic.a10PhoneConnected(conn)) {
+            fail("a10-no-phone_conn=" + conn);
+            return false;
+        }
+        int beforeState = intCall(api, "getDownloadState");
+        int beforeTotal = intCall(api, "getContactListTotal");
         invoke(api, "startDownload", new Class<?>[] {int.class}, A10_DOWNLOAD_CONTACTS);
         long deadline = System.currentTimeMillis() + WAIT_MS;
-        int lastState = -1;
-        int lastTotal = -1;
+        int lastState = beforeState;
+        int lastTotal = beforeTotal;
+        boolean sawChange = false;
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(POLL_MS);
             lastState = intCall(api, "getDownloadState");
             lastTotal = intCall(api, "getContactListTotal");
-            if (lastState == A10_STATE_SAVED) {
+            if (ContactsSyncLogic.a10SawChange(beforeState, beforeTotal, lastState, lastTotal)) {
+                sawChange = true;
+            }
+            if (ContactsSyncLogic.a10AcceptSaved(sawChange, lastState)) {
                 ok("a10", lastTotal);
                 return true;
             }
         }
-        fail("a10-timeout state=" + lastState + " total=" + lastTotal);
+        fail("a10-timeout_state=" + lastState + "_total=" + lastTotal);
         return false;
     }
 

@@ -456,7 +456,10 @@ fun Elm327TabContent(
                         isChecked = bluetoothEnabled,
                         onCheckedChange = { on ->
                             bluetoothScope.launch {
-                                vad.dashing.tbox.bluetooth.BluetoothController.setEnabled(context, on)
+                                val result = vad.dashing.tbox.bluetooth.BluetoothController.setEnabled(context, on)
+                                if (!result.success) {
+                                    Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         text = stringResource(R.string.elm327_bluetooth_title),

@@ -336,11 +336,11 @@ wall-clock). До первого сохранённого старта оба �
 | Сигнал | Значения |
 |--------|----------|
 | **Wi-Fi** (`wifi_enabled`) | `on` / `off` — радио |
-| **Wi-Fi: подключение к сети** (`wifi_associated`) | `on` — supplicant `COMPLETED` или живой networkId, даже если SSID скрыт; `off` — нет ассоциации **или радио выключено** |
+| **Wi-Fi: подключение к сети** (`wifi_associated`) | `on` — supplicant `COMPLETED`, даже если SSID скрыт; `off` — нет ассоциации **или радио выключено**. Живой networkId во время подключения ещё не считается связью |
 | **Wi-Fi: точка доступа** (`wifi_ssid`) | SSID текущей сети или `none`, если радио выключено / ассоциации нет |
 | **Bluetooth** (`bluetooth_enabled`) | `on` / `off` — радио |
 | **Bluetooth: подключение** (`bluetooth_connected`) | `on` — подключено хотя бы одно устройство (телефон, ELM327 и др.); `off` — ни одного **или радио выключено** |
-| **Bluetooth: устройство** (`bluetooth_device`) | адрес выбранного сопряжённого устройства или `none`. Сравнение по вхождению: «равно X» — X среди подключённых |
+| **Bluetooth: устройство** (`bluetooth_device`) | адреса подключённых устройств через запятую или `none`. Сравнение по вхождению: «равно X» — X среди подключённых |
 | **Интернет ГУ** (`hu_internet_status`) | `online` / `offline` / `unknown` (/ `checking`) — HTTP(S) probe URL с вкладки «Модем». `online` сразу после удачной проверки; `offline` только после **двух** подряд неудачных |
 | **Wi‑Fi модем: связь** (`wifi_modem_link_status`) | `idle` / `ok` / `auth_failed` / `unreachable` / `error` — HTTP к админке при источнике «Wi‑Fi HTTP»; `idle` для TBox / без поллера |
 | **Модем: передача данных** (`modem_mobile_data`) | `on` / `off` — `apnStatus` (TBox MDC или Wi‑Fi модем) |
@@ -600,7 +600,6 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   сохранённой сети / отключение от текущей, **Bluetooth** вкл/выкл / подключить или
   отключить выбранное сопряжённое устройство, **синхронизация контактов** (`contacts_sync`,
   localhost ADB, класс dangerous), **Wi‑Fi модем** данные вкл/выкл / перезагрузка,
-  сохранённой сети / отключение от текущей, **Wi‑Fi модем** данные вкл/выкл / перезагрузка,
   **окно камеры** (`camd_window`: открыть с положением в процентах, закрыть одну или все),
   **регистратор** (`camd_recorder`, вкл/выкл мастер-переключатель; сигналы
   `camd_recorder_enabled` / `camd_recording_active` — отдельно) и **держать штатный AVM

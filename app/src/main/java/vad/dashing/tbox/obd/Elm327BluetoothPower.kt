@@ -63,19 +63,6 @@ object Elm327BluetoothPower {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    fun setEnabled(context: Context, enabled: Boolean): Boolean {
-        val adapter = adapterOrNull() ?: return false
-        if (!canToggleBluetooth(context)) return false
-        return if (enabled) {
-            if (adapter.isEnabled) true
-            else runCatching { adapter.enable() }.getOrDefault(false)
-        } else {
-            if (!adapter.isEnabled) true
-            else runCatching { adapter.disable() }.getOrDefault(false)
-        }
-    }
-
     fun canToggleBluetooth(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ContextCompat.checkSelfPermission(
