@@ -174,6 +174,111 @@ class CustomIconXmlValidatorTest {
     }
 
     @Test
+    fun acceptsLeadingDotNumbersAndHexTint() {
+        val xml = """
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:width="24dp"
+                android:height="24dp"
+                android:viewportWidth="24"
+                android:viewportHeight="24"
+                android:tint="#FF000000"
+                android:autoMirrored="true">
+                <path
+                    android:fillColor="#FFFF0000"
+                    android:fillAlpha=".3"
+                    android:strokeColor="#FF000000"
+                    android:strokeWidth=".9"
+                    android:pathData="M0,0h24v24h-24z"/>
+            </vector>
+        """.trimIndent()
+        val result = CustomIconXml.validate(xml)
+        assertTrue(result is CustomIconXml.Result.Ok)
+        val vector = (result as CustomIconXml.Result.Ok).drawable as CustomIconXml.Drawable.Vector
+        val path = vector.children.single() as CustomIconXml.VectorNode.Path
+        assertEquals(0.3f, path.fillAlpha)
+        assertEquals(0.9f, path.strokeWidth)
+    }
+
+    @Test
+    fun rejectsInvalidNumbersInsteadOfDefaults() {
+        assertRejected(
+            """
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:viewportWidth="24" android:viewportHeight="24">
+                <path android:fillColor="#FFFFFFFF" android:fillAlpha="nope"
+                    android:pathData="M0,0h24v24h-24z"/>
+            </vector>
+            """.trimIndent(),
+        )
+        assertRejected(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:left="wide">
+                    <shape><solid android:color="#FFFFFF"/></shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        assertRejected(
+            """
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:viewportWidth="24" android:viewportHeight="24">
+                <group android:rotation="bad">
+                    <path android:fillColor="#FFFFFFFF" android:pathData="M0,0h24v24h-24z"/>
+                </group>
+            </vector>
+            """.trimIndent(),
+        )
+    }
+
+    @Test
+    fun rejectsTruncatedPathData() {
+        assertRejected(
+            """
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:viewportWidth="24" android:viewportHeight="24">
+                <path android:fillColor="#FFFFFFFF" android:pathData="M0,0 L5"/>
+            </vector>
+            """.trimIndent(),
+        )
+        assertTrue(CustomIconXml.isCompletePathData("M0,0h24v24h-24z"))
+        assertTrue(!CustomIconXml.isCompletePathData("M0,0 L5"))
+    }
+
+    @Test
+    fun acceptsNegativeLayerInset() {
+        val xml = """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:left="-4dp">
+                    <shape android:shape="rectangle">
+                        <solid android:color="#FFFFFF"/>
+                        <size android:width="24dp" android:height="24dp"/>
+                    </shape>
+                </item>
+            </layer-list>
+        """.trimIndent()
+        val result = CustomIconXml.validate(xml)
+        assertTrue(result is CustomIconXml.Result.Ok)
+        val layers = (result as CustomIconXml.Result.Ok).drawable as CustomIconXml.Drawable.LayerList
+        assertEquals(-4f, layers.items.single().leftPx)
+    }
+
+    @Test
+    fun rejectsResourceTintWithReason() {
+        val result = CustomIconXml.validate(
+            """
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:viewportWidth="24" android:viewportHeight="24"
+                android:tint="@android:color/white">
+                <path android:fillColor="#FFFFFFFF" android:pathData="M0,0h24v24h-24z"/>
+            </vector>
+            """.trimIndent(),
+        )
+        assertTrue(result is CustomIconXml.Result.Rejected)
+        assertEquals("reference", (result as CustomIconXml.Result.Rejected).reason)
+    }
+
+    @Test
     fun normalizeThemeIconAssetName_stripsXmlAndPng() {
         assertEquals("com.example.app", CustomIconImport.normalizeThemeIconAssetName("com.example.app.xml"))
         assertEquals("menu.tab.modem", CustomIconImport.normalizeThemeIconAssetName("menu.tab.modem.png"))

@@ -23,8 +23,10 @@ internal object CustomIconXml {
     const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
     private val HEX_COLOR = Regex("^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
-    private val DIMENSION = Regex("^([0-9]+(?:\\.[0-9]+)?)(dp|dip|px|sp)?$")
-    private val NUMBER = Regex("^-?[0-9]+(?:\\.[0-9]+)?$")
+    private val UNSIGNED_NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)"
+    private val DIMENSION = Regex("^($UNSIGNED_NUMBER)(dp|dip|px|sp)?$")
+    private val SIGNED_DIMENSION = Regex("^(-?$UNSIGNED_NUMBER)(dp|dip|px|sp)?$")
+    private val NUMBER = Regex("^-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)$")
     private val PATH_DATA = Regex("^[MmZzLlHhVvCcSsQqTtAaEe0-9+,\\.\\-\\s]*$")
 
     private val REJECTED_ROOTS = setOf(
@@ -166,6 +168,7 @@ internal object CustomIconXml {
         val drawable = parseDrawable(root, depth = 1, counter) ?: return Result.Rejected(
             counter.reason ?: "invalid",
         )
+        if (counter.reason != null) return Result.Rejected(counter.reason!!)
         if (counter.elements > MAX_ELEMENTS) return Result.Rejected("too_many_elements")
         if (counter.paths > MAX_PATHS) return Result.Rejected("too_many_paths")
         return Result.Ok(drawable)
@@ -198,23 +201,34 @@ internal object CustomIconXml {
     private fun parseVector(element: Element, depth: Int, counter: Counter): Drawable.Vector? {
         if (!allowAttributes(
                 element,
-                setOf("width", "height", "viewportWidth", "viewportHeight", "alpha", "name"),
+                setOf(
+                    "width",
+                    "height",
+                    "viewportWidth",
+                    "viewportHeight",
+                    "alpha",
+                    "name",
+                    "tint",
+                    "tintMode",
+                    "autoMirrored",
+                ),
                 counter,
             )
         ) {
             return null
         }
+        if (!ignoreOptionalExportAttrs(element, counter)) return null
         val width = optionalDimension(element, "width", counter)
         if (hasAttr(element, "width") && width == null) return null
         val height = optionalDimension(element, "height", counter)
         if (hasAttr(element, "height") && height == null) return null
-        val viewportWidth = optionalFloat(element, "viewportWidth", counter) ?: 0f
-        val viewportHeight = optionalFloat(element, "viewportHeight", counter) ?: 0f
+        val viewportWidth = requiredFloat(element, "viewportWidth", counter) ?: return null
+        val viewportHeight = requiredFloat(element, "viewportHeight", counter) ?: return null
         if (viewportWidth <= 0f || viewportHeight <= 0f) return counter.fail("viewport")
         if (viewportWidth > MAX_VIEWPORT || viewportHeight > MAX_VIEWPORT) {
             return counter.fail("viewport_too_large")
         }
-        val alpha = optionalFloat(element, "alpha", counter) ?: 1f
+        val alpha = floatOrDefault(element, "alpha", 1f, counter) ?: return null
         if (alpha < 0f || alpha > 1f) return counter.fail("alpha")
         val children = parseVectorChildren(element, depth, counter) ?: return null
         if (children.none { it is VectorNode.Path || it is VectorNode.Group }) {
@@ -272,13 +286,13 @@ internal object CustomIconXml {
         }
         val children = parseVectorChildren(element, depth, counter) ?: return null
         return VectorNode.Group(
-            translateX = optionalFloat(element, "translateX", counter) ?: 0f,
-            translateY = optionalFloat(element, "translateY", counter) ?: 0f,
-            rotation = optionalFloat(element, "rotation", counter) ?: 0f,
-            pivotX = optionalFloat(element, "pivotX", counter) ?: 0f,
-            pivotY = optionalFloat(element, "pivotY", counter) ?: 0f,
-            scaleX = optionalFloat(element, "scaleX", counter) ?: 1f,
-            scaleY = optionalFloat(element, "scaleY", counter) ?: 1f,
+            translateX = floatOrDefault(element, "translateX", 0f, counter) ?: return null,
+            translateY = floatOrDefault(element, "translateY", 0f, counter) ?: return null,
+            rotation = floatOrDefault(element, "rotation", 0f, counter) ?: return null,
+            pivotX = floatOrDefault(element, "pivotX", 0f, counter) ?: return null,
+            pivotY = floatOrDefault(element, "pivotY", 0f, counter) ?: return null,
+            scaleX = floatOrDefault(element, "scaleX", 1f, counter) ?: return null,
+            scaleY = floatOrDefault(element, "scaleY", 1f, counter) ?: return null,
             children = children,
         )
     }
@@ -311,6 +325,7 @@ internal object CustomIconXml {
         if (pathData.isEmpty()) return counter.fail("pathData")
         if (pathData.length > MAX_PATH_DATA_CHARS) return counter.fail("pathData_too_long")
         if (!PATH_DATA.matches(pathData)) return counter.fail("pathData_chars")
+        if (!isCompletePathData(pathData)) return counter.fail("pathData")
         counter.paths++
         if (counter.paths > MAX_PATHS) return counter.fail("too_many_paths")
         val evenOdd = when (attr(element, "fillType")?.trim()?.lowercase()) {
@@ -326,10 +341,10 @@ internal object CustomIconXml {
         val strokeColor = optionalColor(element, "strokeColor", counter)
         if (hasAttr(element, "strokeColor") && strokeColor == null) return null
         if (fillColor == null && strokeColor == null) return counter.fail("path_color")
-        val fillAlpha = optionalFloat(element, "fillAlpha", counter) ?: 1f
-        val strokeAlpha = optionalFloat(element, "strokeAlpha", counter) ?: 1f
+        val fillAlpha = floatOrDefault(element, "fillAlpha", 1f, counter) ?: return null
+        val strokeAlpha = floatOrDefault(element, "strokeAlpha", 1f, counter) ?: return null
         if (fillAlpha !in 0f..1f || strokeAlpha !in 0f..1f) return counter.fail("alpha")
-        val strokeWidth = optionalFloat(element, "strokeWidth", counter) ?: 0f
+        val strokeWidth = floatOrDefault(element, "strokeWidth", 0f, counter) ?: return null
         if (strokeWidth < 0f) return counter.fail("strokeWidth")
         val cap = when (attr(element, "strokeLineCap")?.trim()?.lowercase()) {
             null, "", "butt" -> Cap.Butt
@@ -343,10 +358,10 @@ internal object CustomIconXml {
             "bevel" -> Join.Bevel
             else -> return counter.fail("strokeLineJoin")
         }
-        val miter = optionalFloat(element, "strokeMiterLimit", counter) ?: 4f
-        val trimStart = optionalFloat(element, "trimPathStart", counter) ?: 0f
-        val trimEnd = optionalFloat(element, "trimPathEnd", counter) ?: 1f
-        val trimOffset = optionalFloat(element, "trimPathOffset", counter) ?: 0f
+        val miter = floatOrDefault(element, "strokeMiterLimit", 4f, counter) ?: return null
+        val trimStart = floatOrDefault(element, "trimPathStart", 0f, counter) ?: return null
+        val trimEnd = floatOrDefault(element, "trimPathEnd", 1f, counter) ?: return null
+        val trimOffset = floatOrDefault(element, "trimPathOffset", 0f, counter) ?: return null
         return VectorNode.Path(
             pathData = pathData,
             fillColor = fillColor,
@@ -484,10 +499,10 @@ internal object CustomIconXml {
             if (nested.size != 1) return counter.fail("layer_item")
             val drawable = parseDrawable(nested[0], depth + 1, counter) ?: return null
             items += LayerItem(
-                leftPx = optionalDimension(child, "left", counter) ?: 0f,
-                topPx = optionalDimension(child, "top", counter) ?: 0f,
-                rightPx = optionalDimension(child, "right", counter) ?: 0f,
-                bottomPx = optionalDimension(child, "bottom", counter) ?: 0f,
+                leftPx = signedDimensionOrDefault(child, "left", 0f, counter) ?: return null,
+                topPx = signedDimensionOrDefault(child, "top", 0f, counter) ?: return null,
+                rightPx = signedDimensionOrDefault(child, "right", 0f, counter) ?: return null,
+                bottomPx = signedDimensionOrDefault(child, "bottom", 0f, counter) ?: return null,
                 drawable = drawable,
             )
             if (widthPx == null) widthPx = drawable.widthPx
@@ -581,13 +596,33 @@ internal object CustomIconXml {
     }
 
     private fun optionalDimension(element: Element, name: String, counter: Counter): Float? {
+        return parseDimension(element, name, counter, DIMENSION, allowNegative = false)
+    }
+
+    private fun signedDimensionOrDefault(
+        element: Element,
+        name: String,
+        default: Float,
+        counter: Counter,
+    ): Float? {
+        if (!hasAttr(element, name)) return default
+        return parseDimension(element, name, counter, SIGNED_DIMENSION, allowNegative = true)
+    }
+
+    private fun parseDimension(
+        element: Element,
+        name: String,
+        counter: Counter,
+        pattern: Regex,
+        allowNegative: Boolean,
+    ): Float? {
         val raw = attr(element, name)?.trim() ?: return null
-        val match = DIMENSION.matchEntire(raw) ?: run {
+        val match = pattern.matchEntire(raw) ?: run {
             counter.fail("dimension")
             return null
         }
         val number = match.groupValues[1].toFloat()
-        if (number < 0f || number > 4096f) {
+        if ((!allowNegative && number < 0f) || number > 4096f || number < -4096f) {
             counter.fail("dimension")
             return null
         }
@@ -601,6 +636,129 @@ internal object CustomIconXml {
             return null
         }
         return raw.toFloat()
+    }
+
+    private fun requiredFloat(element: Element, name: String, counter: Counter): Float? {
+        if (!hasAttr(element, name)) {
+            counter.fail("number")
+            return null
+        }
+        return optionalFloat(element, name, counter)
+    }
+
+    private fun floatOrDefault(
+        element: Element,
+        name: String,
+        default: Float,
+        counter: Counter,
+    ): Float? {
+        if (!hasAttr(element, name)) return default
+        return optionalFloat(element, name, counter)
+    }
+
+    /**
+     * Android Studio exports often include [tint], [tintMode] and [autoMirrored].
+     * Hex tint is ignored because UI icons are tinted later; resource tints are
+     * already rejected as references. [autoMirrored] has no effect on a static PNG.
+     */
+    private fun ignoreOptionalExportAttrs(element: Element, counter: Counter): Boolean {
+        val tint = attr(element, "tint")?.trim()
+        if (tint != null && tint.isNotEmpty() && !HEX_COLOR.matches(tint)) {
+            counter.fail("tint")
+            return false
+        }
+        val tintMode = attr(element, "tintMode")?.trim()?.lowercase()
+        if (tintMode != null && tintMode.isNotEmpty() && tintMode !in TINT_MODES) {
+            counter.fail("tintMode")
+            return false
+        }
+        val mirrored = attr(element, "autoMirrored")?.trim()?.lowercase()
+        if (mirrored != null && mirrored.isNotEmpty() && mirrored != "true" && mirrored != "false") {
+            counter.fail("autoMirrored")
+            return false
+        }
+        return true
+    }
+
+    private val TINT_MODES = setOf(
+        "src_over",
+        "src_in",
+        "src_atop",
+        "multiply",
+        "screen",
+        "add",
+    )
+
+    /**
+     * Rejects truncated path data such as `M0,0 L5`, which the character whitelist
+     * still accepts and which would otherwise rasterize to a blank icon.
+     */
+    internal fun isCompletePathData(pathData: String): Boolean {
+        val s = pathData
+        var i = 0
+        var sawCommand = false
+        fun skipSep() {
+            while (i < s.length) {
+                val c = s[i]
+                if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',') i++ else break
+            }
+        }
+        fun readNumber(): Boolean {
+            skipSep()
+            if (i >= s.length) return false
+            val start = i
+            if (s[i] == '+' || s[i] == '-') i++
+            var digits = 0
+            while (i < s.length && s[i].isDigit()) {
+                i++
+                digits++
+            }
+            if (i < s.length && s[i] == '.') {
+                i++
+                while (i < s.length && s[i].isDigit()) {
+                    i++
+                    digits++
+                }
+            }
+            if (digits == 0) {
+                i = start
+                return false
+            }
+            return true
+        }
+        fun argCount(command: Char): Int = when (command.uppercaseChar()) {
+            'M', 'L', 'T' -> 2
+            'H', 'V' -> 1
+            'C' -> 6
+            'S', 'Q' -> 4
+            'A' -> 7
+            'Z' -> 0
+            else -> -1
+        }
+        skipSep()
+        while (i < s.length) {
+            skipSep()
+            if (i >= s.length) break
+            val c = s[i]
+            if (!c.isLetter()) return false
+            val needed = argCount(c)
+            if (needed < 0) return false
+            sawCommand = true
+            i++
+            if (needed == 0) continue
+            repeat(needed) { if (!readNumber()) return false }
+            while (true) {
+                skipSep()
+                if (i >= s.length || s[i].isLetter()) break
+                val implicit = when (c) {
+                    'M' -> 'L'
+                    'm' -> 'l'
+                    else -> c
+                }
+                repeat(argCount(implicit)) { if (!readNumber()) return false }
+            }
+        }
+        return sawCommand
     }
 
     private fun hasAttr(element: Element, name: String): Boolean = attr(element, name) != null

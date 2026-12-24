@@ -10,7 +10,6 @@ import vad.dashing.tbox.ui.theme.TboxTextStyles
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.CustomIconImport
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SetLauncherAppCustomIconResult
 import vad.dashing.tbox.SettingsViewModel
@@ -77,8 +75,10 @@ fun MediaPlayersInlineSelection(
     val iconTooLargeToast = stringResource(R.string.widget_app_launcher_icon_too_large)
     val iconInvalidToast = stringResource(R.string.widget_app_launcher_icon_invalid)
     val iconCopyFailedToast = stringResource(R.string.widget_app_launcher_icon_copy_failed)
+    val canPickImage = remember(context) { canOpenCustomIconPicker(context) }
+    val wallpaperNoPickerToast = stringResource(R.string.settings_main_screen_wallpaper_no_picker)
     val pickCustomIcon = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
+        contract = CustomIconPickerContract()
     ) { uri: Uri? ->
         val pkg = pendingIconPackage ?: return@rememberLauncherForActivityResult
         pendingIconPackage = null
@@ -213,8 +213,23 @@ fun MediaPlayersInlineSelection(
                         ) {
                             OutlinedButton(
                                 onClick = rememberWrappedOnClick {
-                                    pendingIconPackage = pkg
-                                    pickCustomIcon.launch(CustomIconImport.PICKER_MIME_TYPES)
+                                    if (canPickImage) {
+                                        pendingIconPackage = pkg
+                                        if (!launchCustomIconPicker(context, pickCustomIcon)) {
+                                            pendingIconPackage = null
+                                            Toast.makeText(
+                                                context,
+                                                wallpaperNoPickerToast,
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            wallpaperNoPickerToast,
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
                                 },
                                 enabled = enabled,
                             ) {
@@ -307,8 +322,23 @@ fun MediaPlayersInlineSelection(
                         ) {
                             OutlinedButton(
                                 onClick = rememberWrappedOnClick {
-                                    pendingIconPackage = pkg
-                                    pickCustomIcon.launch(CustomIconImport.PICKER_MIME_TYPES)
+                                    if (canPickImage) {
+                                        pendingIconPackage = pkg
+                                        if (!launchCustomIconPicker(context, pickCustomIcon)) {
+                                            pendingIconPackage = null
+                                            Toast.makeText(
+                                                context,
+                                                wallpaperNoPickerToast,
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            wallpaperNoPickerToast,
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
                                 },
                                 enabled = enabled,
                             ) {

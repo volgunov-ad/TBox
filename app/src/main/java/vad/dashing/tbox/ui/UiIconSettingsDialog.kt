@@ -4,7 +4,6 @@ import vad.dashing.tbox.LeftMenuTabField
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.CustomIconImport
 import vad.dashing.tbox.LauncherAppIconPaths
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SetLauncherAppCustomIconResult
@@ -71,7 +69,7 @@ fun UiIconSettingsDialog(
     var pendingIconKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingVariantOrdinal by rememberSaveable { mutableIntStateOf(0) }
     val canPickImage = remember(context) { canOpenCustomIconPicker(context) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val picker = rememberLauncherForActivityResult(CustomIconPickerContract()) { uri: Uri? ->
         val iconKey = pendingIconKey
         val variant = UiIconPaths.Variant.entries.getOrElse(pendingVariantOrdinal) {
             UiIconPaths.Variant.Day
@@ -96,7 +94,14 @@ fun UiIconSettingsDialog(
         if (canPickImage) {
             pendingIconKey = iconKey
             pendingVariantOrdinal = variant.ordinal
-            picker.launch(CustomIconImport.PICKER_MIME_TYPES)
+            if (!launchCustomIconPicker(context, picker)) {
+                pendingIconKey = null
+                Toast.makeText(
+                    context,
+                    R.string.settings_main_screen_wallpaper_no_picker,
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         } else {
             Toast.makeText(
                 context,

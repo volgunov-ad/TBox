@@ -23,9 +23,15 @@ internal object CustomIconXmlRasterizer {
         if (width <= 0 || height <= 0 || width > safeMax || height > safeMax) return null
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        val dest = RectF(0f, 0f, width.toFloat(), height.toFloat())
+        val scale = rasterScale(drawable, dest)
         return try {
-            drawDrawable(canvas, drawable, RectF(0f, 0f, width.toFloat(), height.toFloat()))
-            bitmap
+            if (!drawDrawable(canvas, drawable, dest, scale)) {
+                bitmap.recycle()
+                null
+            } else {
+                bitmap
+            }
         } catch (_: Exception) {
             bitmap.recycle()
             null
@@ -49,27 +55,50 @@ internal object CustomIconXmlRasterizer {
         -> 512f to 512f
     }
 
-    private fun drawDrawable(canvas: Canvas, drawable: CustomIconXml.Drawable, dest: RectF) {
-        when (drawable) {
+    private fun sourceSize(drawable: CustomIconXml.Drawable): Pair<Float, Float> {
+        val srcW = drawable.widthPx?.takeIf { it > 0f } ?: defaultEdge(drawable).first
+        val srcH = drawable.heightPx?.takeIf { it > 0f } ?: defaultEdge(drawable).second
+        return srcW to srcH
+    }
+
+    /** Scale from the drawable's source units to the rasterized bitmap. */
+    private fun rasterScale(drawable: CustomIconXml.Drawable, dest: RectF): Float {
+        val (srcW, srcH) = sourceSize(drawable)
+        val scaleX = dest.width() / srcW.coerceAtLeast(1f)
+        val scaleY = dest.height() / srcH.coerceAtLeast(1f)
+        return minOf(scaleX, scaleY)
+    }
+
+    private fun drawDrawable(
+        canvas: Canvas,
+        drawable: CustomIconXml.Drawable,
+        dest: RectF,
+        scale: Float,
+    ): Boolean {
+        return when (drawable) {
             is CustomIconXml.Drawable.Vector -> drawVector(canvas, drawable, dest)
-            is CustomIconXml.Drawable.Shape -> drawShape(canvas, drawable, dest)
+            is CustomIconXml.Drawable.Shape -> {
+                drawShape(canvas, drawable, dest, scale)
+                true
+            }
             is CustomIconXml.Drawable.LayerList -> {
                 for (item in drawable.items) {
                     val inset = RectF(
-                        dest.left + item.leftPx,
-                        dest.top + item.topPx,
-                        dest.right - item.rightPx,
-                        dest.bottom - item.bottomPx,
+                        dest.left + item.leftPx * scale,
+                        dest.top + item.topPx * scale,
+                        dest.right - item.rightPx * scale,
+                        dest.bottom - item.bottomPx * scale,
                     )
                     if (inset.width() > 0f && inset.height() > 0f) {
-                        drawDrawable(canvas, item.drawable, inset)
+                        if (!drawDrawable(canvas, item.drawable, inset, scale)) return false
                     }
                 }
+                true
             }
         }
     }
 
-    private fun drawVector(canvas: Canvas, vector: CustomIconXml.Drawable.Vector, dest: RectF) {
+    private fun drawVector(canvas: Canvas, vector: CustomIconXml.Drawable.Vector, dest: RectF): Boolean {
         val save = canvas.save()
         canvas.clipRect(dest)
         canvas.translate(dest.left, dest.top)
@@ -83,32 +112,37 @@ internal object CustomIconXmlRasterizer {
                 (vector.alpha * 255f).roundToInt().coerceIn(0, 255),
             )
         }
-        drawVectorNodes(canvas, vector.children)
+        val ok = drawVectorNodes(canvas, vector.children)
         canvas.restoreToCount(save)
+        return ok
     }
 
-    private fun drawVectorNodes(canvas: Canvas, nodes: List<CustomIconXml.VectorNode>) {
-        var clip: Path? = null
+    private fun drawVectorNodes(canvas: Canvas, nodes: List<CustomIconXml.VectorNode>): Boolean {
+        val clips = mutableListOf<Path>()
         for (node in nodes) {
             when (node) {
                 is CustomIconXml.VectorNode.ClipPath -> {
-                    clip = pathFromData(node.pathData, node.evenOdd)
+                    val clip = pathFromData(node.pathData, node.evenOdd) ?: return false
+                    clips += clip
                 }
                 is CustomIconXml.VectorNode.Group -> {
                     val save = canvas.save()
-                    clip?.let { canvas.clipPath(it) }
+                    for (clip in clips) canvas.clipPath(clip)
                     applyGroup(canvas, node)
-                    drawVectorNodes(canvas, node.children)
+                    val ok = drawVectorNodes(canvas, node.children)
                     canvas.restoreToCount(save)
+                    if (!ok) return false
                 }
                 is CustomIconXml.VectorNode.Path -> {
                     val save = canvas.save()
-                    clip?.let { canvas.clipPath(it) }
-                    drawPath(canvas, node)
+                    for (clip in clips) canvas.clipPath(clip)
+                    val ok = drawPath(canvas, node)
                     canvas.restoreToCount(save)
+                    if (!ok) return false
                 }
             }
         }
+        return true
     }
 
     private fun applyGroup(canvas: Canvas, group: CustomIconXml.VectorNode.Group) {
@@ -120,8 +154,8 @@ internal object CustomIconXmlRasterizer {
         canvas.concat(matrix)
     }
 
-    private fun drawPath(canvas: Canvas, node: CustomIconXml.VectorNode.Path) {
-        val path = pathFromData(node.pathData, node.evenOdd) ?: return
+    private fun drawPath(canvas: Canvas, node: CustomIconXml.VectorNode.Path): Boolean {
+        val path = pathFromData(node.pathData, node.evenOdd) ?: return false
         val drawn = trimmedPath(path, node.trimStart, node.trimEnd, node.trimOffset)
         node.fillColor?.let { color ->
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -149,10 +183,17 @@ internal object CustomIconXmlRasterizer {
             }
             canvas.drawPath(drawn, paint)
         }
+        return true
     }
 
-    private fun drawShape(canvas: Canvas, shape: CustomIconXml.Drawable.Shape, dest: RectF) {
-        val strokeInset = shape.strokeWidthPx / 2f
+    private fun drawShape(
+        canvas: Canvas,
+        shape: CustomIconXml.Drawable.Shape,
+        dest: RectF,
+        scale: Float,
+    ) {
+        val strokeWidth = shape.strokeWidthPx * scale
+        val strokeInset = strokeWidth / 2f
         val rect = RectF(
             dest.left + strokeInset,
             dest.top + strokeInset,
@@ -165,15 +206,15 @@ internal object CustomIconXmlRasterizer {
                 style = Paint.Style.FILL
                 this.color = color
             }
-            drawShapeGeometry(canvas, shape, rect, paint)
+            drawShapeGeometry(canvas, shape, rect, paint, scale)
         }
-        if (shape.strokeColor != null && shape.strokeWidthPx > 0f) {
+        if (shape.strokeColor != null && strokeWidth > 0f) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 color = shape.strokeColor
-                strokeWidth = shape.strokeWidthPx
+                this.strokeWidth = strokeWidth
             }
-            drawShapeGeometry(canvas, shape, rect, paint)
+            drawShapeGeometry(canvas, shape, rect, paint, scale)
         }
     }
 
@@ -182,17 +223,20 @@ internal object CustomIconXmlRasterizer {
         shape: CustomIconXml.Drawable.Shape,
         rect: RectF,
         paint: Paint,
+        scale: Float,
     ) {
         when (shape.kind) {
             CustomIconXml.ShapeKind.Oval -> canvas.drawOval(rect, paint)
             CustomIconXml.ShapeKind.Rectangle -> {
                 val radii = shape.cornerRadiiPx
                 if (radii != null) {
+                    val scaled = FloatArray(radii.size) { radii[it] * scale }
                     val path = Path()
-                    path.addRoundRect(rect, radii, Path.Direction.CW)
+                    path.addRoundRect(rect, scaled, Path.Direction.CW)
                     canvas.drawPath(path, paint)
                 } else if (shape.cornerRadiusPx > 0f) {
-                    canvas.drawRoundRect(rect, shape.cornerRadiusPx, shape.cornerRadiusPx, paint)
+                    val radius = shape.cornerRadiusPx * scale
+                    canvas.drawRoundRect(rect, radius, radius, paint)
                 } else {
                     canvas.drawRect(rect, paint)
                 }
