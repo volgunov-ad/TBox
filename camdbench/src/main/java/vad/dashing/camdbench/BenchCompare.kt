@@ -8,6 +8,10 @@ object BenchCompare {
     private const val THREADS_PER_APP = 12
     private const val MIN_SHOWN_PCT = 0.05
     private const val MIN_SHOWN_MB = 1.0
+    private const val RENAMED_MARK = " (имя менялось)"
+    private val TID_RENAMED = Regex(""" \(tid \d+, имя менялось\)$""")
+    private val TID_SUFFIX = Regex(""" \(tid \d+\)$""")
+    private val TRAILING_NUMBER = Regex("""\d+$""")
 
     class Summary(
         val info: Map<String, String>,
@@ -50,7 +54,10 @@ object BenchCompare {
                 "fps" -> value.toDoubleOrNull()?.let { fps[key] = it }
                 "copy" -> value.toDoubleOrNull()?.let { copy[key] = it }
                 "proc" -> value.toDoubleOrNull()?.let { proc[key] = it }
-                "thread" -> value.toDoubleOrNull()?.let { threads[key] = it }
+                "thread" -> value.toDoubleOrNull()?.let { pct ->
+                    val stable = stableThreadKey(key)
+                    threads[stable] = (threads[stable] ?: 0.0) + pct
+                }
                 "core" -> value.toDoubleOrNull()?.let { cores[key] = it }
                 "placement" -> value.toDoubleOrNull()?.let { placement[key] = it }
                 "mem" -> value.toDoubleOrNull()?.let { memory[key] = it }
@@ -69,8 +76,38 @@ object BenchCompare {
             BenchLogs.statusFields(s.info["status_end"].orEmpty())["rec_active"] == "1"
         return recording ||
             (s.metrics["camd_app_pct"] ?: 0.0) >= 1.0 ||
-            s.copyAvgMs.isNotEmpty() ||
-            s.fps.isNotEmpty()
+            s.copyAvgMs.isNotEmpty()
+    }
+
+    /**
+     * Comparison key without tid or a changing `Thread-N` number, so two runs match.
+     * Duplicate names such as `DefaultDispatch` are summed. Already-stable keys stay as they are.
+     */
+    fun stableThreadKey(key: String): String {
+        val renamedTid = TID_RENAMED.find(key)
+        val renamedBare = key.endsWith(RENAMED_MARK)
+        if (renamedTid != null || renamedBare) {
+            var base = key.replace(TID_RENAMED, "")
+            if (base.endsWith(RENAMED_MARK)) base = base.removeSuffix(RENAMED_MARK)
+            if (base.endsWith("*")) return "$base$RENAMED_MARK"
+            val owner = base.substringBefore('/')
+            val name = base.substringAfter('/', missingDelimiterValue = base)
+            val stem = name.replace(TRAILING_NUMBER, "").trimEnd('-', '_', '.', ' ')
+            val label = if (stem.isEmpty()) "имя менялось" else "$stem*$RENAMED_MARK"
+            return if (owner == base) label else "$owner/$label"
+        }
+        return key.replace(TID_SUFFIX, "")
+    }
+
+    /** Sum rows that share a stable name; used when writing `summary.tsv`. */
+    fun threadsForCompare(threads: List<BenchAccumulator.Usage>): List<BenchAccumulator.Usage> {
+        val grouped = LinkedHashMap<String, MutableList<BenchAccumulator.Usage>>()
+        threads.forEach { usage ->
+            grouped.getOrPut(stableThreadKey(usage.name)) { ArrayList() } += usage
+        }
+        return grouped.map { (key, group) ->
+            BenchAccumulator.Usage(key, group.sumOf { it.avgPct }, group.maxOf { it.maxPct })
+        }.sortedByDescending { it.avgPct }
     }
 
     private val metricLabels = listOf(

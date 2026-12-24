@@ -388,7 +388,82 @@ class BenchReportTest {
         assertTrue(text, text.contains("vad.dashing.tbox/Thread-226 (tid 77, имя менялось)"))
         assertTrue(text, !text.contains("Thread-100"))
         val summary = BenchCompare.parse(BenchReport.summary(run(), acc.snapshot()))
-        assertEquals(10.0, summary.threads.getValue("vad.dashing.tbox/Thread-226 (tid 77, имя менялось)"), 1e-9)
+        assertEquals(10.0, summary.threads.getValue("vad.dashing.tbox/Thread* (имя менялось)"), 1e-9)
+    }
+
+    @Test
+    fun compareMatchesThreadsWhenTidsDiffer() {
+        fun runWithTids(canTid: Int, dispatchA: Int, dispatchB: Int, canTicks: Long, dispatchTicks: Long): BenchAccumulator.Snapshot {
+            val acc = BenchAccumulator()
+            listOf(
+                "K 100", "N 8",
+                "T 0 0", "C 0 0",
+                "P 30 0 vad.dashing.tbox",
+                "H 30 $canTid 0 Thread-100",
+                "H 30 $dispatchA 0 DefaultDispatch",
+                "H 30 $dispatchB 0 DefaultDispatch",
+                "H 30 31 0 main",
+                "T 100000 0", "C 80000 60000",
+                "P 30 ${canTicks + dispatchTicks + 500} vad.dashing.tbox",
+                "H 30 $canTid $canTicks Thread-226",
+                "H 30 $dispatchA $dispatchTicks DefaultDispatch",
+                "H 30 $dispatchB ${dispatchTicks / 2} DefaultDispatch",
+                "H 30 31 500 main",
+                "E",
+            ).forEach(acc::feed)
+            return acc.snapshot()
+        }
+        val a = BenchCompare.parse(BenchReport.summary(run(), runWithTids(77, 21, 22, 1000, 400)))
+        val b = BenchCompare.parse(BenchReport.summary(run(), runWithTids(88, 41, 42, 800, 200)))
+        assertEquals(10.0, a.threads.getValue("vad.dashing.tbox/Thread* (имя менялось)"), 1e-9)
+        assertEquals(8.0, b.threads.getValue("vad.dashing.tbox/Thread* (имя менялось)"), 1e-9)
+        assertEquals(6.0, a.threads.getValue("vad.dashing.tbox/DefaultDispatch"), 1e-9)
+        assertEquals(3.0, b.threads.getValue("vad.dashing.tbox/DefaultDispatch"), 1e-9)
+        val text = BenchCompare.text(a, b, "run-a", "run-b")
+        val canRow = text.lines().first { it.contains("Thread* (имя менялось)") }
+        assertTrue(canRow, canRow.contains("10.00") && canRow.contains("8.00") && canRow.contains("-2.00"))
+        assertTrue(canRow, !canRow.contains("—"))
+        val dispatchRow = text.lines().first { it.trimStart().startsWith("DefaultDispatch") }
+        assertTrue(dispatchRow, dispatchRow.contains("6.00") && dispatchRow.contains("3.00") && dispatchRow.contains("-3.00"))
+        assertTrue(dispatchRow, !dispatchRow.contains("—"))
+        assertTrue(text, !text.contains("tid 77") && !text.contains("tid 88"))
+    }
+
+    @Test
+    fun oldTidThreadKeysStillCompare() {
+        val a = BenchCompare.parse(
+            "format\t1\n" +
+                "thread\tvad.dashing.tbox/Thread-226 (tid 77, имя менялось)\t10.00\t12.00\n" +
+                "thread\tvad.dashing.tbox/DefaultDispatch (tid 21)\t4.00\t5.00\n" +
+                "thread\tvad.dashing.tbox/DefaultDispatch (tid 22)\t2.00\t3.00\n" +
+                "proc\tvad.dashing.tbox\t20\t20\n",
+        )
+        val b = BenchCompare.parse(
+            "format\t1\n" +
+                "thread\tvad.dashing.tbox/Thread* (имя менялось)\t8.00\t9.00\n" +
+                "thread\tvad.dashing.tbox/DefaultDispatch\t3.00\t4.00\n" +
+                "proc\tvad.dashing.tbox\t16\t16\n",
+        )
+        assertEquals(10.0, a.threads.getValue("vad.dashing.tbox/Thread* (имя менялось)"), 1e-9)
+        assertEquals(6.0, a.threads.getValue("vad.dashing.tbox/DefaultDispatch"), 1e-9)
+        val text = BenchCompare.text(a, b, "old", "new")
+        val canRow = text.lines().first { it.contains("Thread* (имя менялось)") }
+        assertTrue(canRow, canRow.contains("10.00") && canRow.contains("8.00") && !canRow.contains("—"))
+    }
+
+    @Test
+    fun compareIgnoresFpsWhenCamdDidNotTakePart() {
+        val idle = "format\t1\ninfo\ttbm\t1.2.62-ru (262)\n" +
+            "info\tstatus_start\tOK windows=none rec_active=0\n" +
+            "info\tstatus_end\tOK windows=none rec_active=0\n" +
+            "metric\tcamd_app_pct\t0\nmetric\tcpu_busy_pct\t10\n" +
+            "fps\tcam4\t12.5\n"
+        val a = BenchCompare.parse(idle)
+        val b = BenchCompare.parse(idle.replace("cpu_busy_pct\t10", "cpu_busy_pct\t12"))
+        assertTrue(!BenchCompare.camdInvolved(a))
+        val text = BenchCompare.text(a, b, "huload_a", "huload_b")
+        assertTrue(text, !text.contains("camd (приложение)"))
+        assertTrue(text, !text.contains("Фактическая частота записи"))
     }
 
     @Test

@@ -7,6 +7,7 @@ package vad.dashing.camdbench
  *
  * Threads are counted by tid. A thread whose `comm` changes (the TBM CAN receive thread
  * is renamed `Thread-N` on every sample) stays one row; the report marks that the name moved.
+ * A reused tid keeps the earlier thread's CPU time as its own row.
  *
  * Process ticks are cumulative; a process seen in the first sample is its own baseline,
  * one that appears later (or a reused pid whose ticks went down) counts from zero.
@@ -147,6 +148,16 @@ class BenchAccumulator {
         var kinds: Map<MemoryKind, Long> = emptyMap()
     }
 
+    private class FinishedThread(
+        val tid: Int,
+        val owner: String,
+        val lastName: String,
+        val renamed: Boolean,
+        val ticks: Long,
+        val maxPct: Double,
+        val coreTicks: Map<Int, Long>,
+    )
+
     private var clkTck = 100L
     private var cores = 1
     private val zoneNames = HashMap<Int, String>()
@@ -180,6 +191,8 @@ class BenchAccumulator {
     private val threadTotal = HashMap<Int, Long>()
     private val threadInterval = HashMap<Int, Long>()
     private val threadMax = HashMap<Int, Double>()
+    /** Threads whose tid was later reused; their CPU time stays in the report. */
+    private val finishedThreads = ArrayList<FinishedThread>()
 
     private val coreFirst = HashMap<Int, LongArray>()
     private val coreLast = HashMap<Int, LongArray>()
@@ -417,6 +430,7 @@ class BenchAccumulator {
         val prev = threadTicks[tid]
         val reused = prev != null && ticks < prev
         if (prev == null || reused) {
+            if (reused) archiveThread(tid)
             threadOwner[tid] = owner
             threadLastName[tid] = threadName
             threadRenamed.remove(tid)
@@ -445,14 +459,31 @@ class BenchAccumulator {
         }
     }
 
+    private fun archiveThread(tid: Int) {
+        val owner = threadOwner[tid] ?: return
+        val last = threadLastName[tid] ?: return
+        finishedThreads += FinishedThread(
+            tid = tid,
+            owner = owner,
+            lastName = last,
+            renamed = tid in threadRenamed,
+            ticks = threadTotal[tid] ?: 0L,
+            maxPct = threadMax[tid] ?: 0.0,
+            coreTicks = threadCoreTicks[tid]?.toMap().orEmpty(),
+        )
+    }
+
     /**
      * Stable name keeps `process/thread` so old comparisons still match. A thread whose
      * `comm` changed is one row with the tid; two live threads with the same name get the tid too.
      */
-    private fun threadDisplayKey(tid: Int, nameCounts: Map<String, Int>): String {
-        val owner = threadOwner[tid] ?: "tid$tid"
-        val last = threadLastName[tid] ?: "tid$tid"
-        val renamed = tid in threadRenamed
+    private fun threadDisplayKey(
+        owner: String,
+        last: String,
+        tid: Int,
+        renamed: Boolean,
+        nameCounts: Map<String, Int>,
+    ): String {
         val duplicate = (nameCounts["$owner/$last"] ?: 0) > 1
         return when {
             renamed -> "$owner/$last (tid $tid, имя менялось)"
@@ -461,16 +492,50 @@ class BenchAccumulator {
         }
     }
 
-    private fun threadNameCounts(): Map<String, Int> {
+    private fun threadNameCounts(rows: List<ThreadRow>): Map<String, Int> {
         val counts = HashMap<String, Int>()
-        threadTotal.keys.forEach { tid ->
-            val owner = threadOwner[tid] ?: return@forEach
-            val last = threadLastName[tid] ?: return@forEach
-            if (tid in threadRenamed) return@forEach
-            val key = "$owner/$last"
+        rows.forEach { row ->
+            if (row.renamed) return@forEach
+            val key = "${row.owner}/${row.lastName}"
             counts[key] = (counts[key] ?: 0) + 1
         }
         return counts
+    }
+
+    private class ThreadRow(
+        val tid: Int,
+        val owner: String,
+        val lastName: String,
+        val renamed: Boolean,
+        val ticks: Long,
+        val maxPct: Double,
+        val coreTicks: Map<Int, Long>,
+    )
+
+    private fun threadRows(): List<ThreadRow> {
+        val live = threadTotal.keys.map { tid ->
+            ThreadRow(
+                tid = tid,
+                owner = threadOwner[tid] ?: "tid$tid",
+                lastName = threadLastName[tid] ?: "tid$tid",
+                renamed = tid in threadRenamed,
+                ticks = threadTotal[tid] ?: 0L,
+                maxPct = threadMax[tid] ?: 0.0,
+                coreTicks = threadCoreTicks[tid].orEmpty(),
+            )
+        }
+        val finished = finishedThreads.map { thread ->
+            ThreadRow(
+                tid = thread.tid,
+                owner = thread.owner,
+                lastName = thread.lastName,
+                renamed = thread.renamed,
+                ticks = thread.ticks,
+                maxPct = thread.maxPct,
+                coreTicks = thread.coreTicks,
+            )
+        }
+        return live + finished
     }
 
     /** Closes the interval that ends at the current sample: peaks and the live view. */
@@ -591,10 +656,18 @@ class BenchAccumulator {
         val processes = procTotal.map { (name, ticks) ->
             Usage(name, pct(ticks, seconds), procMax[name] ?: 0.0)
         }.sortedByDescending { it.avgPct }
-        val nameCounts = threadNameCounts()
-        val displayKey = threadTotal.keys.associateWith { threadDisplayKey(it, nameCounts) }
-        val threads = threadTotal.map { (tid, ticks) ->
-            Usage(displayKey.getValue(tid), pct(ticks, seconds), threadMax[tid] ?: 0.0)
+        val rows = threadRows()
+        val nameCounts = threadNameCounts(rows)
+        val keyed = rows.map { row ->
+            val key = threadDisplayKey(row.owner, row.lastName, row.tid, row.renamed, nameCounts)
+            key to row
+        }
+        val threads = keyed.groupBy({ it.first }, { it.second }).map { (key, group) ->
+            Usage(
+                key,
+                pct(group.sumOf { it.ticks }, seconds),
+                group.maxOf { it.maxPct },
+            )
         }.sortedByDescending { it.avgPct }
         val freq = (0 until cores).map { cpu ->
             val count = freqCount[cpu] ?: 0
@@ -651,9 +724,13 @@ class BenchAccumulator {
             ended = ended,
             cpuCores = cpuCores,
             placements = placements,
-            threadCores = threadCoreTicks.mapNotNull { (tid, ticks) ->
-                displayKey[tid]?.let { it to shares(ticks) }
-            }.toMap(),
+            threadCores = keyed.groupBy({ it.first }, { it.second }).mapValues { (_, group) ->
+                val merged = HashMap<Int, Long>()
+                group.forEach { row ->
+                    row.coreTicks.forEach { (cpu, ticks) -> merged.merge(cpu, ticks, Long::plus) }
+                }
+                shares(merged)
+            }.filterValues { it.isNotEmpty() },
             ourMemory = ourMemory(),
             systemMemory = systemMemory(),
         )
