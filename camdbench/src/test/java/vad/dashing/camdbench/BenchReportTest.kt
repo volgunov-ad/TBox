@@ -53,7 +53,7 @@ class BenchReportTest {
         assertTrue(text, text.contains("memcpy сред. 9.50 мс"))
         assertTrue(text, text.contains("vad.dashing.camd/camd-rec-4"))
         assertTrue(text, text.contains("TBM: 1.2.40 (240)"))
-        assertTrue(text, text.contains("camdbench: 1.4.1 (9)"))
+        assertTrue(text, text.contains("Нагрузка ГУ: 1.4.1 (9)"))
         assertTrue(text, text.contains("DCL: 0.8.2 (82)"))
         assertTrue(text, text.contains("ГУ: X50 (TINNOVE, Android 9)"))
     }
@@ -76,7 +76,7 @@ class BenchReportTest {
         val b = BenchCompare.parse(BenchReport.summary(run(camd = "0.9.5 (23)"), snapshot(12_000, 9_000)))
         assertEquals("0.9.4 (22)", a.info["camd"])
         assertEquals("1.2.40 (240)", a.info["tbm"])
-        assertEquals("1.4.1 (9)", a.info["camdbench"])
+        assertEquals("1.4.1 (9)", a.info["huload"])
         assertEquals("0.8.2 (82)", a.info["dcl"])
         assertEquals("X50 (TINNOVE, Android 9)", a.info["hu"])
         assertEquals(50.0, a.metrics.getValue("camd_app_pct"), 1e-9)
@@ -91,8 +91,26 @@ class BenchReportTest {
         val camdRow = text.lines().first { it.startsWith("camd (приложение), % ядра") }
         assertTrue(camdRow, camdRow.contains("50.00") && camdRow.contains("40.00") && camdRow.contains("-10.00") && camdRow.contains("0.80"))
         assertTrue(text, text.contains("0.9.5 (23)"))
+        assertTrue(text, text.contains("A: run-a — TBM 1.2.40 (240), camd 0.9.4 (22)"))
         val othersRow = text.lines().first { it.startsWith("Всё остальное (не camd)") }
         assertTrue(othersRow, othersRow.contains("120.00"))
+    }
+
+    @Test
+    fun compareWithoutCamdHidesCamdRows() {
+        val idle = "format\t1\ninfo\ttbm\t1.2.62-ru (262)\ninfo\tstarted\t2026-12-24 09:38:48\n" +
+            "info\tstatus_start\tOK windows=none rec_active=0\n" +
+            "info\tstatus_end\tOK windows=none rec_active=0\n" +
+            "metric\tcamd_app_pct\t0\nmetric\tcpu_busy_pct\t10\n"
+        val a = BenchCompare.parse(idle)
+        val b = BenchCompare.parse(idle.replace("cpu_busy_pct\t10", "cpu_busy_pct\t12"))
+        assertTrue(!BenchCompare.camdInvolved(a))
+        val text = BenchCompare.text(a, b, "huload_a", "huload_b")
+        assertTrue(text, text.contains("A: huload_a — TBM 1.2.62-ru (262), 2026-12-24 09:38:48"))
+        assertTrue(text, !text.contains("camd (приложение)"))
+        assertTrue(text, !text.contains("Всё остальное (не camd)"))
+        assertTrue(text, !text.contains("camd_grab: memcpy"))
+        assertTrue(text, !text.contains("Фактическая частота записи"))
     }
 
     @Test

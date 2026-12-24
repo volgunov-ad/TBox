@@ -60,12 +60,22 @@ object BenchCompare {
         return Summary(info, warnings, metrics, fps, copy, proc, threads, cores, placement, memory, memoryKinds)
     }
 
+    /**
+     * Same rule as [BenchReport.camdInvolved], read back from `summary.tsv` so old
+     * and new runs stay comparable: recording, camd at least 1 % of a core, or grabber copies.
+     */
+    fun camdInvolved(s: Summary): Boolean {
+        val recording = BenchLogs.statusFields(s.info["status_start"].orEmpty())["rec_active"] == "1" ||
+            BenchLogs.statusFields(s.info["status_end"].orEmpty())["rec_active"] == "1"
+        return recording ||
+            (s.metrics["camd_app_pct"] ?: 0.0) >= 1.0 ||
+            s.copyAvgMs.isNotEmpty() ||
+            s.fps.isNotEmpty()
+    }
+
     private val metricLabels = listOf(
         "cpu_busy_pct" to "Процессор занят, % всех ядер",
         "cpu_cores_used" to "Процессор занят, ядер",
-        "camd_app_pct" to "camd (приложение), % ядра",
-        "camd_grab_pct" to "camd_grab, % ядра",
-        "camd_total_pct" to "camd всего, % ядра",
         "cpu_busy_max_pct" to "Пик за выборку, % всех ядер",
         "gpu_busy_avg_pct" to "GPU занят в среднем, %",
         "gpu_busy_max_pct" to "GPU занят, пик за выборку, %",
@@ -79,24 +89,40 @@ object BenchCompare {
         "duration_s" to "Длительность, с",
     )
 
+    private val camdMetricLabels = listOf(
+        "camd_app_pct" to "camd (приложение), % ядра",
+        "camd_grab_pct" to "camd_grab, % ядра",
+        "camd_total_pct" to "camd всего, % ядра",
+    )
+
     fun text(a: Summary, b: Summary, nameA: String, nameB: String): String = buildString {
+        val camdOn = camdInvolved(a) || camdInvolved(b)
         appendLine("Сравнение замеров")
-        appendLine("A: $nameA — camd ${a.info["camd"] ?: "?"}, camd_grab ${a.info["grab"] ?: "?"}, ${a.info["started"] ?: ""}")
-        appendLine("B: $nameB — camd ${b.info["camd"] ?: "?"}, camd_grab ${b.info["grab"] ?: "?"}, ${b.info["started"] ?: ""}")
+        appendLine(runHeader("A", nameA, a))
+        appendLine(runHeader("B", nameB, b))
         a.warnings.forEach { appendLine("ВНИМАНИЕ (A): $it") }
         b.warnings.forEach { appendLine("ВНИМАНИЕ (B): $it") }
         appendLine()
         header("Итог")
-        metricLabels.forEach { (key, label) -> row(label, a.metrics[key], b.metrics[key]) }
-        row("Всё остальное (не camd), % ядра", othersPct(a), othersPct(b))
+        metricLabels.forEach { (key, label) ->
+            row(label, a.metrics[key], b.metrics[key])
+            if (key == "cpu_cores_used" && camdOn) {
+                camdMetricLabels.forEach { (camdKey, camdLabel) ->
+                    row(camdLabel, a.metrics[camdKey], b.metrics[camdKey])
+                }
+            }
+        }
+        if (camdOn) {
+            row("Всё остальное (не camd), % ядра", othersPct(a), othersPct(b))
 
-        appendLine()
-        header("Фактическая частота записи, кадр/с")
-        (a.fps.keys + b.fps.keys).distinct().sorted().forEach { row(it, a.fps[it], b.fps[it]) }
+            appendLine()
+            header("Фактическая частота записи, кадр/с")
+            (a.fps.keys + b.fps.keys).distinct().sorted().forEach { row(it, a.fps[it], b.fps[it]) }
 
-        appendLine()
-        header("camd_grab: memcpy кадра, мс")
-        (a.copyAvgMs.keys + b.copyAvgMs.keys).distinct().sorted().forEach { row(it, a.copyAvgMs[it], b.copyAvgMs[it]) }
+            appendLine()
+            header("camd_grab: memcpy кадра, мс")
+            (a.copyAvgMs.keys + b.copyAvgMs.keys).distinct().sorted().forEach { row(it, a.copyAvgMs[it], b.copyAvgMs[it]) }
+        }
 
         appendLine()
         header("Процессы, % ядра")
@@ -148,6 +174,15 @@ object BenchCompare {
         }
         appendLine()
         appendLine("«—» — значения нет в этом замере (старая версия его не пишет или процесс не работал).")
+    }
+
+    private fun runHeader(mark: String, name: String, s: Summary): String = buildString {
+        append("$mark: $name — TBM ${s.info["tbm"] ?: "?"}")
+        if (camdInvolved(s)) {
+            append(", camd ${s.info["camd"] ?: "?"}, camd_grab ${s.info["grab"] ?: "?"}")
+        }
+        val started = s.info["started"].orEmpty()
+        if (started.isNotEmpty()) append(", $started")
     }
 
     /** Load outside camd; when it differs a lot, the total CPU of the two runs is not comparable. */

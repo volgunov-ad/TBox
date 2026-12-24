@@ -99,6 +99,7 @@ private fun BenchScreen(onStart: (Int) -> Unit, onStop: () -> Unit) {
     val context = LocalContext.current
     var minutes by remember { mutableIntStateOf(10) }
     var info by remember { mutableStateOf(CamdInfo("…", "…", "…")) }
+    var camdInstalled by remember { mutableStateOf(false) }
     var runs by remember { mutableStateOf(listOf<File>()) }
     var selected by remember { mutableStateOf(listOf<File>()) }
     var compareText by remember { mutableStateOf("") }
@@ -106,10 +107,14 @@ private fun BenchScreen(onStart: (Int) -> Unit, onStop: () -> Unit) {
 
     LaunchedEffect(ui.busy, refresh) {
         while (true) {
-            info = withContext(Dispatchers.IO) {
-                CamdInfo(CamdProbe.camdVersion(context), CamdProbe.grabVersion(), CamdProbe.status())
+            val installed = withContext(Dispatchers.IO) { CamdProbe.camdInstalled(context) }
+            camdInstalled = installed
+            if (installed) {
+                info = withContext(Dispatchers.IO) {
+                    CamdInfo(CamdProbe.camdVersion(context), CamdProbe.grabVersion(), CamdProbe.status())
+                }
             }
-            runs = withContext(Dispatchers.IO) { savedRuns() }
+            runs = withContext(Dispatchers.IO) { BenchSession.savedRuns() }
             if (ui.busy) break
             delay(5_000)
         }
@@ -124,29 +129,10 @@ private fun BenchScreen(onStart: (Int) -> Unit, onStop: () -> Unit) {
     ) {
         Text(stringResource(R.string.app_name), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Запустите то, что хотите измерить (запись «Камер ГУ», DCL, TBox Monitor…), подождите минуту " +
+            "Запустите то, что хотите измерить (TBox Monitor, DCL, запись «Камер ГУ»…), подождите минуту " +
                 "и начните сбор. Для сравнения версий установите другую и повторите с той же длительностью.",
             color = Color(0xFF555555),
         )
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Камеры ГУ", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Text("Версия: ${info.version}   camd_grab: ${info.grab}")
-                val fields = BenchLogs.statusFields(info.status)
-                val recording = fields["rec_active"] == "1"
-                Text(
-                    if (recording) "Запись идёт" else "Запись не идёт — для замера регистратора включите её",
-                    color = if (recording) Color(0xFF2E7D32) else Color(0xFF777777),
-                    fontWeight = FontWeight.SemiBold,
-                )
-                val windows = fields["windows"]
-                if (windows != null && windows != "none") {
-                    Text("Открыты окна камер: $windows — лучше закрыть", color = Color(0xFFEF6C00))
-                }
-                Text(info.status, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color(0xFF777777))
-            }
-        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -170,6 +156,27 @@ private fun BenchScreen(onStart: (Int) -> Unit, onStop: () -> Unit) {
                     }
                 }
                 StatusBlock(ui)
+            }
+        }
+
+        if (camdInstalled) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Камеры ГУ", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                    Text("Версия: ${info.version}   camd_grab: ${info.grab}")
+                    val fields = BenchLogs.statusFields(info.status)
+                    val recording = fields["rec_active"] == "1"
+                    Text(
+                        if (recording) "Запись идёт" else "Запись не идёт — для замера регистратора включите её",
+                        color = if (recording) Color(0xFF2E7D32) else Color(0xFF777777),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val windows = fields["windows"]
+                    if (windows != null && windows != "none") {
+                        Text("Открыты окна камер: $windows — лучше закрыть", color = Color(0xFFEF6C00))
+                    }
+                    Text(info.status, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color(0xFF777777))
+                }
             }
         }
 
@@ -224,7 +231,10 @@ private fun BenchScreen(onStart: (Int) -> Unit, onStop: () -> Unit) {
 @Composable
 private fun StatusBlock(ui: BenchUi) {
     when (ui.phase) {
-        BenchPhase.IDLE -> Text("Результаты сохраняются в Загрузки/camdbench", color = Color(0xFF555555))
+        BenchPhase.IDLE -> Text(
+            "Результаты сохраняются в Загрузки/huload. Старые замеры из Загрузки/camdbench остаются в списке.",
+            color = Color(0xFF555555),
+        )
         BenchPhase.STARTING, BenchPhase.FINISHING -> Text(ui.message)
         BenchPhase.RUNNING -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -251,12 +261,6 @@ private fun StatusBlock(ui: BenchUi) {
 
 private fun clock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
 
-private fun savedRuns(): List<File> =
-    BenchSession.resultsRoot().listFiles()
-        ?.filter { File(it, BenchSession.SUMMARY).isFile }
-        ?.sortedByDescending { it.name }
-        .orEmpty()
-
 private fun compare(a: File, b: File): String {
     val text = BenchCompare.text(
         BenchCompare.parse(File(a, BenchSession.SUMMARY).readText()),
@@ -264,7 +268,9 @@ private fun compare(a: File, b: File): String {
         a.name,
         b.name,
     )
-    val out = File(BenchSession.resultsRoot(), "compare_${a.name}__vs__${b.name}.txt")
+    val root = BenchSession.resultsRoot()
+    root.mkdirs()
+    val out = File(root, "compare_${a.name}__vs__${b.name}.txt")
     out.writeText(text)
     return text + "\nСохранено: ${out.absolutePath}\n"
 }

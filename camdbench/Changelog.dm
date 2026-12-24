@@ -1,7 +1,13 @@
 # Changelog — Нагрузка ГУ (`:camdbench`, `vad.dashing.camdbench`; до 1.3.0 «Тест нагрузки камер»)
 
 Версии APK: `versionName` / `versionCode` в `camdbench/build.gradle.kts`.
-Имя APK: `camdbench-<versionName>-<debug|release>.apk`.
+Имя APK: `huload-<versionName>-<debug|release>.apk`.
+
+1.5.0
+1. Папка замеров — `Загрузки/huload`. Имя замера: `huload_<дата>_tbm-<версия>` и `_camd-<версия>`, только если camd участвовал. Старые папки `Загрузки/camdbench` и замеры `<дата>_camd-*` остаются в списке сравнения.
+2. Шапка отчёта: «Нагрузка ГУ», в `summary.tsv` ключ `info huload`. Пустой `camd-grab-log.txt` больше не пишется.
+3. Карточка «Камеры ГУ» на экране — ниже «Сбора данных» и только если camd установлен. Сравнение показывает строки camd, только если camd участвовал хотя бы в одном из двух замеров.
+4. Имя APK: `huload-<версия>-<debug|release>.apk`. Пакет `vad.dashing.camdbench` и модуль `:camdbench` прежние.
 
 1.4.1
 1. Потоки считаются по tid, а не по имени. Поток TBox Monitor, который штатная библиотека CAN переименовывает в `Thread-N` на каждой выборке, больше не рассыпается по сотням строк и виден в отчёте одной строкой с пометкой «имя менялось».
