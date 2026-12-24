@@ -34,16 +34,38 @@ object WifiStaSsid {
 
     fun uniqueSsids(networks: List<String?>): List<String> =
         networks.mapNotNull(::normalize).distinctBy { it.lowercase() }
+
+    /**
+     * Association is the supplicant [SupplicantState.COMPLETED] (or a live network id),
+     * not a visible SSID. Hidden SSIDs still count as associated.
+     */
+    fun isAssociated(
+        radioEnabled: Boolean,
+        networkId: Int,
+        supplicantCompleted: Boolean,
+    ): Boolean {
+        if (!radioEnabled) return false
+        return supplicantCompleted || networkId >= 0
+    }
+
+    fun clampSignalLevel(level: Int): Int = level.coerceIn(0, 4)
 }
 
 data class WifiStaSnapshot(
     val radioEnabled: Boolean,
     val associated: Boolean,
     val ssid: String?,
+    val signalLevel: Int = 0,
 ) {
     fun radioState(): String = if (radioEnabled) "on" else "off"
 
     fun associatedState(): String = if (associated) "on" else "off"
 
     fun ssidState(): String = ssid ?: WifiStaSsid.NONE
+
+    fun tileIconLevel(): Int? = when {
+        !radioEnabled -> null
+        !associated -> null
+        else -> WifiStaSsid.clampSignalLevel(signalLevel)
+    }
 }

@@ -604,6 +604,7 @@ private fun StateTriggerFields(
     val descriptor = AutomationSignalCatalog.get(trigger.signal)
     val isForegroundApp = trigger.signal == AutomationSignalId.FOREGROUND_APP
     val isWifiSsid = trigger.signal == AutomationSignalId.WIFI_SSID
+    val isBluetoothDevice = trigger.signal == AutomationSignalId.BLUETOOTH_DEVICE
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AutomationDropdown(
             label = ruEn("Сравнение", "Match"),
@@ -623,7 +624,7 @@ private fun StateTriggerFields(
             onValueChange = { onChange(trigger.copy(source = it)) },
             modifier = Modifier.weight(1f),
         )
-        if (!isForegroundApp && !isWifiSsid) {
+        if (!isForegroundApp && !isWifiSsid && !isBluetoothDevice) {
             if (descriptor.stateOptions.isNotEmpty()) {
                 AutomationDropdown(
                     label = ruEn("Состояние", "State"),
@@ -661,6 +662,14 @@ private fun StateTriggerFields(
         AutomationWifiSsidPicker(
             label = ruEn("Точка доступа", "Hotspot"),
             ssid = trigger.expectedState,
+            includeNone = true,
+            onValueChange = { onChange(trigger.copy(expectedState = it)) },
+        )
+    }
+    if (isBluetoothDevice) {
+        AutomationBluetoothDevicePicker(
+            label = ruEn("Устройство", "Device"),
+            address = trigger.expectedState,
             includeNone = true,
             onValueChange = { onChange(trigger.copy(expectedState = it)) },
         )

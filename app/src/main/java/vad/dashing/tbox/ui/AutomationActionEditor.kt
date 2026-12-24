@@ -754,6 +754,7 @@ internal fun defaultBuiltinAction(
         else -> 0
     },
     boolValue = type == AutomationBuiltinActionType.WIFI_SET_ENABLED ||
+        type == AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED ||
         type == AutomationBuiltinActionType.WIFI_MODEM_SET_DATA ||
         type == AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS ||
         type == AutomationBuiltinActionType.SET_AUTOMATION_TRIGGER_WIDGET ||
@@ -766,6 +767,9 @@ internal fun defaultBuiltinAction(
         type == AutomationBuiltinActionType.ADB_FORCE_STOP ->
             apps.firstOrNull()?.packageName.orEmpty()
         type == AutomationBuiltinActionType.WIFI_CONNECT -> savedWifiSsid
+        type == AutomationBuiltinActionType.BLUETOOTH_CONNECT ||
+            type == AutomationBuiltinActionType.BLUETOOTH_DISCONNECT ->
+            vad.dashing.tbox.bluetooth.BluetoothController.bondedDevices().firstOrNull()?.address.orEmpty()
         type == AutomationBuiltinActionType.SET_HU_DAY_NIGHT_THEME -> "auto"
         type == AutomationBuiltinActionType.SET_HEADREST_SPEAKER -> "assist"
         type == AutomationBuiltinActionType.SET_AUTOMATION_ENABLED ->
@@ -978,6 +982,36 @@ private fun BuiltinActionFields(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED -> AutomationDropdown(
+            label = "Bluetooth",
+            value = action.boolValue,
+            options = listOf(true, false),
+            optionLabel = { if (it) ruEn("Включить", "On") else ruEn("Выключить", "Off") },
+            onValueChange = { onChange(action.copy(boolValue = it)) },
+        )
+
+        AutomationBuiltinActionType.BLUETOOTH_CONNECT,
+        AutomationBuiltinActionType.BLUETOOTH_DISCONNECT,
+        -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AutomationBluetoothDevicePicker(
+                label = ruEn("Сопряжённое устройство", "Paired device"),
+                address = action.stringValue,
+                includeNone = false,
+                onValueChange = { onChange(action.copy(stringValue = it)) },
+            )
+            if (action.type == AutomationBuiltinActionType.BLUETOOTH_DISCONNECT) {
+                Text(
+                    text = ruEn(
+                        "Отключает только выбранное устройство. ГУ или телефон могут сразу подключиться снова.",
+                        "Disconnects only the chosen device. The HU or the phone may reconnect immediately.",
+                    ),
+                    style = MaterialTheme.typography.tboxCaption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
         AutomationBuiltinActionType.WIFI_MODEM_SET_DATA -> AutomationDropdown(
             label = ruEn("Данные Wi‑Fi модема", "Wi‑Fi modem data"),
             value = action.boolValue,
@@ -1037,6 +1071,16 @@ private fun BuiltinActionFields(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+
+        AutomationBuiltinActionType.CONTACTS_SYNC -> Text(
+            text = ruEn(
+                "Через localhost ADB запускает штатную загрузку телефонной книги. Контакты остаются в хранилище Bluetooth ГУ, не в Android ContactsContract. На A9 команда A10 не вызывается.",
+                "Starts the stock phone-book download over localhost ADB. Contacts stay in the HU Bluetooth store, not Android ContactsContract. The A10 command is not used on A9.",
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         AutomationBuiltinActionType.ADB_FORCE_STOP -> Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),

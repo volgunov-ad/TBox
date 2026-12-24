@@ -81,6 +81,9 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.WIFI_SET_ENABLED -> listOf("вайфай", "сеть", "радио")
     AutomationBuiltinActionType.WIFI_CONNECT -> listOf("вайфай", "сеть", "подключение")
     AutomationBuiltinActionType.WIFI_DISCONNECT -> listOf("вайфай", "сеть", "отключение")
+    AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED -> listOf("блютуз", "bluetooth", "радио")
+    AutomationBuiltinActionType.BLUETOOTH_CONNECT -> listOf("блютуз", "bluetooth", "подключить")
+    AutomationBuiltinActionType.BLUETOOTH_DISCONNECT -> listOf("блютуз", "bluetooth", "отключить")
     AutomationBuiltinActionType.WIFI_MODEM_SET_DATA ->
         listOf("модем", "данные", "интернет", "apn")
     AutomationBuiltinActionType.WIFI_MODEM_REBOOT ->
@@ -88,6 +91,7 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.ADB_SET_TCP -> listOf("adb", "отладка", "порт", "5555")
     AutomationBuiltinActionType.ADB_SHELL -> listOf("adb", "команда", "shell", "консоль")
     AutomationBuiltinActionType.ADB_FORCE_STOP -> listOf("adb", "приложение", "закрыть", "убить")
+    AutomationBuiltinActionType.CONTACTS_SYNC -> listOf("контакты", "телефонная книга", "bluetooth", "adb")
     AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS ->
         listOf("яркость", "подсветка", "экран")
     AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS ->
@@ -342,6 +346,9 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.WIFI_SET_ENABLED,
     AutomationBuiltinActionType.WIFI_CONNECT,
     AutomationBuiltinActionType.WIFI_DISCONNECT,
+    AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED,
+    AutomationBuiltinActionType.BLUETOOTH_CONNECT,
+    AutomationBuiltinActionType.BLUETOOTH_DISCONNECT,
     AutomationBuiltinActionType.WIFI_MODEM_SET_DATA,
     AutomationBuiltinActionType.WIFI_MODEM_REBOOT,
     -> AutomationActionGroup.NETWORK
@@ -349,6 +356,7 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.ADB_SET_TCP,
     AutomationBuiltinActionType.ADB_SHELL,
     AutomationBuiltinActionType.ADB_FORCE_STOP,
+    AutomationBuiltinActionType.CONTACTS_SYNC,
     -> AutomationActionGroup.NETWORK
 
     AutomationBuiltinActionType.SET_AUTOMATION_TRIGGER_WIDGET,

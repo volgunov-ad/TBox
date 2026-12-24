@@ -342,3 +342,9 @@ ADB на A9 — uid 2000 shell. `adb root` отказал: `adbd cannot run as r
 После проверки ADB/root на A10: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Контакты после `startDownload(1)` лежат в штатной базе `com.adayo.bt` `bt_db`; Android `ContactsContract` пуст. A10 один раз перезагружали после того, как Bluetooth не вернулся. ADB снова uid 2000. Пробные APK не установлены. Временные jar и логи этой проверки сняты.
 
 После проверки ADB на A9: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Штатное хранилище `wt.bluetooth` снова содержало 529; Android `ContactsContract` остался 0. A9 не перезагружали. A10 не трогали. Пробные файлы этой проверки удалены.
+
+## Реализация в Monitor 1.2.63
+
+Плитки `wifiToggleWidget` / `bluetoothToggleWidget` и действия автоматизаций опираются на эти наблюдения. Подключение и отключение выбранного устройства: скрытые `BluetoothHeadsetClient.connect` / `disconnect` (профиль 16); отключение также вызывает `BluetoothA2dpSink.disconnect`. Ответ `true` успехом не считается — контроллер ждёт фактическую связь до 15 с. Без телефона в зоне `connect` по-прежнему может вернуть `true` без связи; тогда действие завершается таймаутом. Для выбранного ELM327 Monitor вызывает свой `Elm327Manager.start` / `stop`.
+
+Синхронизация контактов идёт через localhost ADB, тем же путём, что `adb_shell`. A9: сервис `wt.bluetooth`, `setAutoSyncPhoneBook(true)`; команду A10 `startDownload` на A9 не вызывают. A10: `com.adayo.service.BTService` / `startDownload(1)`. Контакты остаются в штатном хранилище Bluetooth ГУ, не в Android `ContactsContract`. Обычное приложение само pull не запускает.

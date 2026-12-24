@@ -483,6 +483,18 @@ class AutomationSignalCatalogTest {
     }
 
     @Test
+    fun bluetoothSignals_areAppOnly() {
+        val enabled = AutomationSignalCatalog.get(AutomationSignalId.BLUETOOTH_ENABLED)
+        val connected = AutomationSignalCatalog.get(AutomationSignalId.BLUETOOTH_CONNECTED)
+        val device = AutomationSignalCatalog.get(AutomationSignalId.BLUETOOTH_DEVICE)
+        assertEquals(listOf("off", "on"), enabled.stateOptions)
+        assertEquals(listOf("off", "on"), connected.stateOptions)
+        assertTrue(device.stateOptions.isEmpty())
+        assertEquals(AutomationSignalSource.APP, AutomationSignalCatalog.preferredSource(device.id))
+        assertTrue(device.valueHint().contains("none"))
+    }
+
+    @Test
     fun huInternetStatus_isAppOnlyWithExplicitStates() {
         val signal = AutomationSignalCatalog.get(AutomationSignalId.HU_INTERNET_STATUS)
         assertEquals(

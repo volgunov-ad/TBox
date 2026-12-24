@@ -57,4 +57,23 @@ class WifiStaSsidTest {
         assertEquals("on", associated.associatedState())
         assertEquals("home", associated.ssidState())
     }
+
+    @Test
+    fun association_usesCompletedOrNetworkIdWithoutVisibleSsid() {
+        assertFalse(WifiStaSsid.isAssociated(radioEnabled = false, networkId = 3, supplicantCompleted = true))
+        assertTrue(WifiStaSsid.isAssociated(radioEnabled = true, networkId = -1, supplicantCompleted = true))
+        assertTrue(WifiStaSsid.isAssociated(radioEnabled = true, networkId = 4, supplicantCompleted = false))
+        assertFalse(WifiStaSsid.isAssociated(radioEnabled = true, networkId = -1, supplicantCompleted = false))
+    }
+
+    @Test
+    fun snapshot_tileIconLevelOnlyWhenAssociated() {
+        val off = WifiStaSnapshot(radioEnabled = false, associated = false, ssid = null, signalLevel = 3)
+        assertEquals(null, off.tileIconLevel())
+        val on = WifiStaSnapshot(radioEnabled = true, associated = false, ssid = null, signalLevel = 3)
+        assertEquals(null, on.tileIconLevel())
+        val linked = WifiStaSnapshot(radioEnabled = true, associated = true, ssid = null, signalLevel = 9)
+        assertEquals(4, linked.tileIconLevel())
+        assertEquals(0, WifiStaSsid.clampSignalLevel(-2))
+    }
 }

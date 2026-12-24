@@ -329,7 +329,7 @@
 ```
 
 `holdMillis` и `startupBehavior` имеют тот же смысл, что у числового порога. Используй только
-сигналы и значения из каталога состояний. Для `wifi_ssid` и `foreground_app` допустимы
+сигналы и значения из каталога состояний. Для `wifi_ssid`, `bluetooth_device` и `foreground_app` допустимы
 динамические строки, указанные пользователем.
 
 ### Геозона
@@ -765,6 +765,10 @@
 | Wi-Fi радио | `wifi_set_enabled` | `boolValue`: включить/выключить |
 | Подключиться к сохранённой Wi-Fi-сети | `wifi_connect` | `stringValue`: точный SSID без кавычек |
 | Отключиться от текущей Wi-Fi-сети | `wifi_disconnect` | значения по умолчанию; радио остаётся включённым |
+| Bluetooth радио | `bluetooth_set_enabled` | `boolValue`: включить/выключить |
+| Подключить Bluetooth-устройство | `bluetooth_connect` | `stringValue`: MAC сопряжённого устройства. Успех только когда связь реально появилась |
+| Отключить Bluetooth-устройство | `bluetooth_disconnect` | `stringValue`: MAC. Отключает только выбранное устройство; ГУ или телефон могут сразу подключиться снова |
+| Синхронизировать контакты | `contacts_sync` | без параметров. localhost ADB, как `adb_shell`. A10: `startDownload(1)`; A9: `setAutoSyncPhoneBook(true)`. Контакты в штатном хранилище Bluetooth, не в ContactsContract. Класс `dangerous` |
 | Wi‑Fi модем: данные | `wifi_modem_set_data` | `boolValue`: включить/выключить mobile data; нужен источник модема Wi‑Fi HTTP |
 | Wi‑Fi модем: перезагрузка | `wifi_modem_reboot` | значения по умолчанию; нужен источник модема Wi‑Fi HTTP |
 | ADB TCP | `adb_set_tcp` | `boolValue`: включить/выключить ADB TCP на порту 5555 (перезапуск adbd) |
@@ -819,6 +823,9 @@ Android 10 и новее стороннее приложение обычно н
 тип триггера, условия или действия автоматизации. Для «скрыть панели, пока открыто
 приложение X» в автоматизациях используй триггер/условие `foreground_app` плюс
 `toggle_hide_floating_panels`, а не sticky-hide.
+
+`contacts_sync` — синхронизация телефонной книги через тот же localhost ADB, что `adb_shell`.
+На A9 команда A10 `startDownload` не вызывается. Контакты пишутся в штатное хранилище Bluetooth ГУ.
 
 `adb_shell` — произвольная shell-команда через localhost ADB (тот же уровень, что вкладка ADB).
 TCP :5555 включают только если порт ещё не слушает; после команды возвращают только если
@@ -991,6 +998,9 @@ TCP :5555 включают только если порт ещё не слуша
 | `audio_radar_alarm_volume` | `head_unit` | `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_eq_mode` | `head_unit` | `pop`, `rock`, `jazz`, `classic`, `voice`, `custom`; только A9/mbCAN |
 | `wifi_ssid` | `app` | точный SSID или `none` |
+| `bluetooth_enabled` | `app` | `off`, `on` |
+| `bluetooth_connected` | `app` | `off`, `on` — хотя бы одно подключённое устройство |
+| `bluetooth_device` | `app` | MAC сопряжённого устройства или `none`; сравнение по вхождению |
 | `hu_internet_status` | `app` | `unknown`, `checking`, `online`, `offline` (см. вкладку «Модем»; offline после 2 fail подряд) |
 | `wifi_modem_link_status` | `app` | `idle`, `ok`, `auth_failed`, `unreachable`, `error` (HTTP к Wi‑Fi модему; idle без поллера / источник TBox) |
 | `modem_net_type` | `app` | `none`, `2g`, `3g`, `4g` |
@@ -1044,7 +1054,7 @@ TCP :5555 включают только если порт ещё не слуша
 | Источник | `signal` |
 |---|---|
 | `head_unit` | `steering_wheel_heat`, `wiper_maintenance`, `rain_detected`, `parking_radar`, `rear_fog`, `avh`, `hdc`, `esp_off`, `tja_ica`, `hma`, `high_beam`, `hazard`, `drl`, `epb_park_lamp`, `engine_oil_pressure`, `brake_fluid`, `hvac_ac_max`, `hvac_power`, `hvac_auto`, `hvac_recirculation`, `hvac_sync`, `reverse_gear`, `door_auto_lock`, `door_ignoff_unlock`, `rear_wiper`, `mirror_auto_fold`, `blind_spot_detection`, `door_open_warning`, `fcw`, `front_windscreen_heat`, `hvac_rear_defroster`, `hvac_ac_clean_when_locked`, `hvac_anion_purify`, `fragrance`, `hvac_first_blowing`, `bt_reduce_fan`, `hvac_auto_ventilation`, `hvac_front_off`, `hud`, `hud_auto_brightness`, `tsr_switch` |
-| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_overlay_open`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
+| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `bluetooth_enabled`, `bluetooth_connected`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_overlay_open`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
 
 `foreground_app` требует разрешение на статистику использования. Состояния ESP доступны только
 при подключённом USB-компаньоне. `fragrance`, `fragrance_smell` и

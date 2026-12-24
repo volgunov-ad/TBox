@@ -24,6 +24,8 @@ import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.CarDataRepository
 import vad.dashing.tbox.ForegroundAppMonitor
 import vad.dashing.tbox.AppContextHolder
+import vad.dashing.tbox.bluetooth.BluetoothController
+import vad.dashing.tbox.bluetooth.BluetoothRadioSnapshot
 import vad.dashing.tbox.HeadUnitBrightnessRepository
 import vad.dashing.tbox.HeadUnitCanMode
 import vad.dashing.tbox.HeadUnitDayNightRepository
@@ -619,6 +621,14 @@ internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
             WifiStaSnapshot(radioEnabled = false, associated = false, ssid = null),
         )
     return WifiStaController.snapshots(context)
+}
+
+internal fun bluetoothSnapshotFlow(): Flow<BluetoothRadioSnapshot> {
+    val context = AppContextHolder.appContextOrNull
+    if (context != null) {
+        BluetoothController.start(context)
+    }
+    return BluetoothController.snapshot
 }
 
 internal fun geoDisplayFlow(): Flow<AutomationSignalValue> =

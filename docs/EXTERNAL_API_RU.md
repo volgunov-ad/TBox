@@ -203,7 +203,7 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
 | Уровень | Содержание |
 |---------|------------|
 | **Базовый** (после подтверждения) | `catalog`, чтение сигналов, `actions/invoke` для действий уровня `safe` / `confirm` по политике, список и `run` автоматизаций |
-| **Опасные команды** | Отдельный **тумблер в Настройки → API** (не галочки в диалоге pairing): ADB, `adb_set_tcp`, `adb_shell`, `adb_force_stop`. По умолчанию **выкл.** |
+| **Опасные команды** | Отдельный **тумблер в Настройки → API** (не галочки в диалоге pairing): ADB, `adb_set_tcp`, `adb_shell`, `adb_force_stop`, `contacts_sync`. По умолчанию **выкл.** |
 
 Диалог подтверждения без набора галочек — проще для пользователя. В v1 достаточно пары «доверенный клиент» + тумблер «Опасные команды».
 
@@ -279,7 +279,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 23,
+  "catalogVersion": 24,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -337,7 +337,10 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **23** — builtin `ambient_effect_start` / `ambient_effect_stop`
+- `catalogVersion` (сейчас **24** — сигналы `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
+  и builtin `bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect` (класс `confirm`)
+  плюс `contacts_sync` (класс `dangerous`, localhost ADB, штатное хранилище Bluetooth ГУ);
+  **23** — builtin `ambient_effect_start` / `ambient_effect_stop`
   (класс `confirm`, fullscreen `TYPE_APPLICATION_OVERLAY` с пропуском касаний, без службы доступности;
   start: пустой `stringValue` (дефолт UI) — плитка или дефолты; иначе `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`);
   **22** — builtin `screensaver_show` / `screensaver_hide`
@@ -381,7 +384,7 @@ wifi, круиз, can_command on/off).
 
 | `write.kind` | Смысл |
 |--------------|--------|
-| `binary` | пары `off`/`on` → значение invoke (у `wifi_set_enabled` → `boolValue`) |
+| `binary` | пары `off`/`on` → значение invoke (у `wifi_set_enabled` и `bluetooth_set_enabled` → `boolValue`) |
 | `options` | `state` как у сигнала, `value` — тело команды (ключ или целое) |
 | `number` | `min`/`max`/`step`/`unit` и пары «число сигнала → value»; builtins: volume `0..31`, brightness `1..10`, cruise_nudge `±1`, cruise_engage `30..150` |
 | `pulse` | кнопки `open`/`close`, без `signalId` |
@@ -576,8 +579,8 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
 | `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
-| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, `ambient_effect_start` / `ambient_effect_stop`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
-| `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop` | только если в Monitor включён тумблер опасных команд |
+| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, `ambient_effect_start` / `ambient_effect_stop`, круиз, Wi‑Fi, Bluetooth (`bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect`), restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
+| `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop`, `contacts_sync` | только если в Monitor включён тумблер опасных команд |
 
 Точная разметка `safety` по каждому builtin/can_command — в `ExternalApiActionSafety.kt` + поле `safety` в `/v1/catalog`.
 

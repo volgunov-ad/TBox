@@ -854,6 +854,15 @@ class AutomationActionExecutor(
         AutomationBuiltinActionType.WIFI_DISCONNECT ->
             WifiStaController.disconnectCurrent(appContext)
 
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED ->
+            vad.dashing.tbox.bluetooth.BluetoothController.setEnabled(appContext, action.boolValue)
+
+        AutomationBuiltinActionType.BLUETOOTH_CONNECT ->
+            vad.dashing.tbox.bluetooth.BluetoothController.connect(appContext, action.stringValue)
+
+        AutomationBuiltinActionType.BLUETOOTH_DISCONNECT ->
+            vad.dashing.tbox.bluetooth.BluetoothController.disconnect(appContext, action.stringValue)
+
         AutomationBuiltinActionType.WIFI_MODEM_SET_DATA ->
             serviceActions.setWifiModemMobileDataEnabled(action.boolValue)
 
@@ -874,6 +883,9 @@ class AutomationActionExecutor(
                 appContext,
                 action.stringValue,
             )
+
+        AutomationBuiltinActionType.CONTACTS_SYNC ->
+            vad.dashing.tbox.bluetooth.ContactsSyncAutomation.sync(appContext)
 
         AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS -> {
             if (!HeadUnitBrightnessRepository.isAvailable(appContext)) {

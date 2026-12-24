@@ -375,9 +375,10 @@ fun Elm327TabContent(
         startDiscovery()
     }
 
-    val bluetoothEnabled by remember {
-        Elm327BluetoothPower.enabledFlow(context)
-    }.collectAsStateWithLifecycle(initialValue = Elm327BluetoothPower.isEnabled())
+    val bluetoothScope = rememberCoroutineScope()
+    LaunchedEffect(context) { vad.dashing.tbox.bluetooth.BluetoothController.start(context) }
+    val bluetoothSnapshot by vad.dashing.tbox.bluetooth.BluetoothController.snapshot.collectAsStateWithLifecycle()
+    val bluetoothEnabled = bluetoothSnapshot.enabled
     val canToggleBluetooth = remember {
         Elm327BluetoothPower.canToggleBluetooth(context)
     }
@@ -454,7 +455,9 @@ fun Elm327TabContent(
                     SettingSwitch(
                         isChecked = bluetoothEnabled,
                         onCheckedChange = { on ->
-                            Elm327BluetoothPower.setEnabled(context, on)
+                            bluetoothScope.launch {
+                                vad.dashing.tbox.bluetooth.BluetoothController.setEnabled(context, on)
+                            }
                         },
                         text = stringResource(R.string.elm327_bluetooth_title),
                         description = stringResource(R.string.elm327_bluetooth_desc),

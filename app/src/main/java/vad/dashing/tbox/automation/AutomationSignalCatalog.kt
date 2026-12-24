@@ -1000,8 +1000,8 @@ object AutomationSignalCatalog {
             ruEn("Wi-Fi: подключение к сети", "Wi-Fi: network connection"),
             appOnly,
             binaryStates,
-            typicalRange = ruEn("on — есть ассоциация с любой сохранённой сетью; off — нет ассоциации ", "on — associated with any saved network; off — no association ") +
-                ruEn("или радио выключено (явный off, не «нет значения»).", "or the radio is off (an explicit off, not “no value”)."),
+            typicalRange = ruEn("on — supplicant COMPLETED или живой networkId, даже если SSID скрыт; ", "on — supplicant COMPLETED or a live networkId, even if the SSID is hidden; ") +
+                ruEn("off — нет ассоциации или радио выключено (явный off, не «нет значения»).", "off — no association or the radio is off (an explicit off, not “no value”)."),
         ),
         state(
             AutomationSignalId.WIFI_SSID,
@@ -1009,6 +1009,28 @@ object AutomationSignalCatalog {
             appOnly,
             typicalRange = ruEn("SSID текущей сети или none, если радио выключено или ассоциации нет. ", "SSID of the current network, or none if the radio is off or there is no association. ") +
                 ruEn("Выбор из сохранённых сетей ГУ.", "Chosen from the saved networks on the HU."),
+        ),
+        state(
+            AutomationSignalId.BLUETOOTH_ENABLED,
+            "Bluetooth",
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn("on — радио Bluetooth включено, off — выключено.", "on — the Bluetooth radio is on, off — it is off."),
+        ),
+        state(
+            AutomationSignalId.BLUETOOTH_CONNECTED,
+            ruEn("Bluetooth: подключение", "Bluetooth: connection"),
+            appOnly,
+            binaryStates,
+            typicalRange = ruEn("on — подключено хотя бы одно устройство (телефон, ELM327 и др.); ", "on — at least one device is connected (phone, ELM327, and others); ") +
+                ruEn("off — ни одного или радио выключено.", "off — none, or the radio is off."),
+        ),
+        state(
+            AutomationSignalId.BLUETOOTH_DEVICE,
+            ruEn("Bluetooth: устройство", "Bluetooth: device"),
+            appOnly,
+            typicalRange = ruEn("Адрес выбранного сопряжённого устройства, если оно среди подключённых, иначе none. ", "Address of the chosen paired device if it is among the connected ones, otherwise none. ") +
+                ruEn("Сравнение по вхождению: несколько устройств могут быть подключены сразу.", "Membership match: several devices can be connected at once."),
         ),
         state(
             AutomationSignalId.HU_INTERNET_STATUS,
@@ -2049,6 +2071,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.WIFI_ENABLED,
         AutomationSignalId.WIFI_ASSOCIATED,
         AutomationSignalId.WIFI_SSID,
+        AutomationSignalId.BLUETOOTH_ENABLED,
+        AutomationSignalId.BLUETOOTH_CONNECTED,
+        AutomationSignalId.BLUETOOTH_DEVICE,
         AutomationSignalId.HU_INTERNET_STATUS,
         AutomationSignalId.WIFI_MODEM_LINK_STATUS,
         AutomationSignalId.MODEM_MOBILE_DATA,
@@ -2374,6 +2399,9 @@ object AutomationSignalCatalog {
         AutomationSignalId.WIFI_ENABLED -> listOf("вайфай", "wi-fi", "сеть", "радио")
         AutomationSignalId.WIFI_ASSOCIATED -> listOf("вайфай", "wi-fi", "сеть", "подключение")
         AutomationSignalId.WIFI_SSID -> listOf("вайфай", "wi-fi", "сеть", "ssid")
+        AutomationSignalId.BLUETOOTH_ENABLED -> listOf("блютуз", "bluetooth", "радио")
+        AutomationSignalId.BLUETOOTH_CONNECTED -> listOf("блютуз", "bluetooth", "подключение")
+        AutomationSignalId.BLUETOOTH_DEVICE -> listOf("блютуз", "bluetooth", "устройство", "телефон")
         AutomationSignalId.WIFI_MODEM_LINK_STATUS ->
             listOf("модем", "вайфай", "админка", "связь")
         AutomationSignalId.HU_INTERNET_STATUS -> listOf("интернет", "сеть", "проверка")

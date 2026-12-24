@@ -91,7 +91,9 @@ object ExternalApiCatalogWrite {
             max = 10.0,
             step = 1.0,
         )
-        AutomationBuiltinActionType.WIFI_SET_ENABLED -> WriteSchema(
+        AutomationBuiltinActionType.WIFI_SET_ENABLED,
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED,
+        -> WriteSchema(
             kind = KIND_BINARY,
             // Portable on/off keys; Voice maps them to builtin boolValue.
             options = listOf(
@@ -129,6 +131,8 @@ object ExternalApiCatalogWrite {
             AutomationSignalId.HU_SCREEN_BRIGHTNESS.storageKey
         AutomationBuiltinActionType.WIFI_SET_ENABLED ->
             AutomationSignalId.WIFI_ENABLED.storageKey
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED ->
+            AutomationSignalId.BLUETOOTH_ENABLED.storageKey
         else -> null
     }
 

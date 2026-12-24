@@ -43,6 +43,11 @@
     public static void main(java.lang.String[]);
 }
 
+# app_process loads this class by name from the app APK (shell uid).
+-keep class vad.dashing.tbox.bluetooth.ContactsSyncHelper {
+    public static void main(java.lang.String[]);
+}
+
 # Expert raw Get/Set and HuCanMarkLog resolve names via Class.getDeclaredFields.
 # Kotlin `const val` is inlined then dropped by R8 even under `-keep class { *; }`.
 # The id objects use `@JvmField val` plus this keep so the static ints survive.

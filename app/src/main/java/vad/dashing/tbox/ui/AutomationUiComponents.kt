@@ -583,6 +583,7 @@ private fun StateConditionFields(
     val descriptor = AutomationSignalCatalog.get(condition.signal)
     val isForegroundApp = condition.signal == AutomationSignalId.FOREGROUND_APP
     val isWifiSsid = condition.signal == AutomationSignalId.WIFI_SSID
+    val isBluetoothDevice = condition.signal == AutomationSignalId.BLUETOOTH_DEVICE
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AutomationDropdown(
             label = ruEn("Источник", "Source"),
@@ -592,7 +593,7 @@ private fun StateConditionFields(
             onValueChange = { onChange(condition.copy(source = it)) },
             modifier = Modifier.weight(1f),
         )
-        if (!isForegroundApp && !isWifiSsid) {
+        if (!isForegroundApp && !isWifiSsid && !isBluetoothDevice) {
             if (descriptor.stateOptions.isNotEmpty()) {
                 AutomationDropdown(
                     label = ruEn("Состояние", "State"),
@@ -624,6 +625,14 @@ private fun StateConditionFields(
         AutomationWifiSsidPicker(
             label = ruEn("Точка доступа", "Hotspot"),
             ssid = condition.expectedState,
+            includeNone = true,
+            onValueChange = { onChange(condition.copy(expectedState = it)) },
+        )
+    }
+    if (isBluetoothDevice) {
+        AutomationBluetoothDevicePicker(
+            label = ruEn("Устройство", "Device"),
+            address = condition.expectedState,
             includeNone = true,
             onValueChange = { onChange(condition.copy(expectedState = it)) },
         )
@@ -1287,6 +1296,9 @@ internal fun automationExpectedStateForSignal(
 ): String {
     if (signal == AutomationSignalId.FOREGROUND_APP) return ""
     if (signal == AutomationSignalId.WIFI_SSID) return WifiStaSsid.NONE
+    if (signal == AutomationSignalId.BLUETOOTH_DEVICE) {
+        return vad.dashing.tbox.bluetooth.BluetoothDeviceAddress.NONE
+    }
     return AutomationSignalCatalog.get(signal).stateOptions.firstOrNull() ?: previous
 }
 
@@ -1296,6 +1308,9 @@ internal fun automationTriggerExpectedStateForSignal(
 ): String {
     if (signal == AutomationSignalId.FOREGROUND_APP) return ""
     if (signal == AutomationSignalId.WIFI_SSID) return WifiStaSsid.NONE
+    if (signal == AutomationSignalId.BLUETOOTH_DEVICE) {
+        return vad.dashing.tbox.bluetooth.BluetoothDeviceAddress.NONE
+    }
     return AutomationSignalCatalog.defaultTriggerStateOption(signal) ?: previous
 }
 
@@ -1329,6 +1344,55 @@ internal fun AutomationWifiSsidPicker(
                 value.isBlank() -> ruEn("Выберите…", "Choose…")
                 value.equals(WifiStaSsid.NONE, ignoreCase = true) -> ruEn("Нет сети", "No network")
                 else -> value
+            }
+        },
+        onValueChange = onValueChange,
+    )
+}
+
+@Composable
+internal fun AutomationBluetoothDevicePicker(
+    label: String,
+    address: String,
+    includeNone: Boolean,
+    onValueChange: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val bonded = remember(context) {
+        vad.dashing.tbox.bluetooth.BluetoothController.start(context)
+        vad.dashing.tbox.bluetooth.BluetoothController.bondedDevices()
+    }
+    val none = vad.dashing.tbox.bluetooth.BluetoothDeviceAddress.NONE
+    val options = buildList {
+        if (includeNone) add(none)
+        add("")
+        if (
+            address.isNotBlank() &&
+            !address.equals(none, ignoreCase = true) &&
+            bonded.none { vad.dashing.tbox.bluetooth.BluetoothDeviceAddress.matches(it.address, address) }
+        ) {
+            add(address)
+        }
+        addAll(bonded.map { it.address })
+    }.distinct()
+    AutomationDropdown(
+        label = label,
+        value = address,
+        options = options,
+        optionLabel = { value ->
+            when {
+                value.isBlank() -> ruEn("Выберите…", "Choose…")
+                value.equals(none, ignoreCase = true) -> ruEn("Нет устройства", "No device")
+                else -> {
+                    val known = bonded.firstOrNull {
+                        vad.dashing.tbox.bluetooth.BluetoothDeviceAddress.matches(it.address, value)
+                    }
+                    if (known == null) {
+                        ruEn("Нет среди сопряжённых: $value", "Not among paired devices: $value")
+                    } else {
+                        known.name.ifBlank { known.address }
+                    }
+                }
             }
         },
         onValueChange = onValueChange,
