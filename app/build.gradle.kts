@@ -39,8 +39,8 @@ android {
         applicationId = "vad.dashing.tbox"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10097
-        versionName = "1.2.61"
+        versionCode = 10098
+        versionName = "1.2.62"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
