@@ -2,6 +2,7 @@ package vad.dashing.tbox.ui
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -129,7 +130,7 @@ private fun MainScreenWallpaperFolderContent(
     maxHeightPx: Int,
 ) {
     val context = LocalContext.current
-    val folderUri = remember(folderUriStr) { Uri.parse(folderUriStr) }
+    val folderUri = remember(folderUriStr) { folderUriStr.toUri() }
     val wallpaperSelections by settingsViewModel.mainScreenWallpaperSelectionsByPage.collectAsStateWithLifecycle()
     val activeThemeUri by settingsViewModel.activeThemeUri.collectAsStateWithLifecycle()
     val epoch by settingsViewModel.mainScreenWallpaperEpoch.collectAsStateWithLifecycle()

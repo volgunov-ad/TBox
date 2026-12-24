@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -382,7 +383,7 @@ class PhoneDirectServer(
     }
 
     private fun saveRecords() {
-        prefs.edit().putString(KEY_PHONES, PhoneDirectHost.toJson(host.records())).apply()
+        prefs.edit { putString(KEY_PHONES, PhoneDirectHost.toJson(host.records())) }
     }
 
     private fun publishPhones() {

@@ -2,6 +2,7 @@ package vad.dashing.tbox
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.core.content.edit
 
 /**
  * Pure policy + lightweight prefs for «open main screen after boot».
@@ -61,19 +62,19 @@ internal object MainScreenBootOpenStore {
 
     fun markPending(context: Context, sourceAction: String?) {
         val deadline = MainScreenBootOpenPolicy.newDeadlineElapsedRealtimeMs()
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_PENDING, true)
-            .putLong(KEY_DEADLINE_ELAPSED, deadline)
-            .putString(KEY_SOURCE, sourceAction.orEmpty())
-            .apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_PENDING, true)
+            putLong(KEY_DEADLINE_ELAPSED, deadline)
+            putString(KEY_SOURCE, sourceAction.orEmpty())
+        }
     }
 
     fun clearPending(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_PENDING, false)
-            .remove(KEY_DEADLINE_ELAPSED)
-            .remove(KEY_SOURCE)
-            .apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_PENDING, false)
+            remove(KEY_DEADLINE_ELAPSED)
+            remove(KEY_SOURCE)
+        }
     }
 
     fun isPending(context: Context): Boolean =
@@ -88,7 +89,7 @@ internal object MainScreenBootOpenStore {
     fun extendDeadlineTo(context: Context, deadlineElapsedRealtimeMs: Long) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (deadlineElapsedRealtimeMs <= prefs.getLong(KEY_DEADLINE_ELAPSED, 0L)) return
-        prefs.edit().putLong(KEY_DEADLINE_ELAPSED, deadlineElapsedRealtimeMs).apply()
+        prefs.edit { putLong(KEY_DEADLINE_ELAPSED, deadlineElapsedRealtimeMs) }
     }
 
     fun sourceAction(context: Context): String =

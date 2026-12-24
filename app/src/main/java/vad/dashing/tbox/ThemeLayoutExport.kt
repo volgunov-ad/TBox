@@ -1,7 +1,7 @@
 package vad.dashing.tbox
 
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -287,14 +287,14 @@ object ThemeLayoutExport {
             )
             val lightFolderStr = sm.mainScreenWallpaperLightFolderUriFlow.first()
             if (lightFolderStr.isNotBlank()) {
-                val lightImages = listSortedWallpaperImagesInFolder(context, Uri.parse(lightFolderStr))
+                val lightImages = listSortedWallpaperImagesInFolder(context, lightFolderStr.toUri())
                 if (lightImages.isNotEmpty()) {
                     o.put("wallpaperLightFolderBundledPath", ThemeBundleExport.ASSETS_WALLPAPER_LIGHT_DIR)
                 }
             }
             val darkFolderStr = sm.mainScreenWallpaperDarkFolderUriFlow.first()
             if (darkFolderStr.isNotBlank()) {
-                val darkImages = listSortedWallpaperImagesInFolder(context, Uri.parse(darkFolderStr))
+                val darkImages = listSortedWallpaperImagesInFolder(context, darkFolderStr.toUri())
                 if (darkImages.isNotEmpty()) {
                     o.put("wallpaperDarkFolderBundledPath", ThemeBundleExport.ASSETS_WALLPAPER_DARK_DIR)
                 }

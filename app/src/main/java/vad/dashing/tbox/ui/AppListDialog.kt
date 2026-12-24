@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.util.Log
 import android.widget.Toast
 import java.io.File
@@ -119,7 +119,7 @@ private const val APP_LIST_UNINSTALL_TAG = "AppListUninstall"
  */
 internal fun buildSystemUninstallIntent(packageName: String): Intent {
     return Intent(Intent.ACTION_DELETE).apply {
-        data = Uri.parse("package:$packageName")
+        data = "package:$packageName".toUri()
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
@@ -134,7 +134,7 @@ internal fun requestSystemUninstall(context: Context, packageName: String): Bool
     val pm = appContext.packageManager
     val primary = buildSystemUninstallIntent(packageName)
     val fallback = Intent(Intent.ACTION_UNINSTALL_PACKAGE).apply {
-        data = Uri.parse("package:$packageName")
+        data = "package:$packageName".toUri()
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val intent = when {

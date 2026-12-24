@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,7 +69,7 @@ fun UiIconSettingsDialog(
     val lookup = rememberLauncherAppIconLookup(settingsViewModel)
     var filter by rememberSaveable { mutableStateOf("") }
     var pendingIconKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingVariantOrdinal by rememberSaveable { mutableStateOf(0) }
+    var pendingVariantOrdinal by rememberSaveable { mutableIntStateOf(0) }
     val canPickImage = remember(context) {
         Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
             .resolveActivity(context.packageManager) != null

@@ -159,8 +159,8 @@ fun StatusRow(
 fun GeoSourceCompareTable(
     rows: List<GeoSourceCompareRow>,
     showMockColumn: Boolean,
-    labelColumnWidthPercent: Int = 25,
     modifier: Modifier = Modifier,
+    labelColumnWidthPercent: Int = 25,
 ) {
     val labelPercent = TripWidgetTileDisplay.normalizeLabelColumnWidthPercent(
         labelColumnWidthPercent,
@@ -1303,6 +1303,7 @@ fun GeometryWhxyCommitBlock(
     savedY: Int,
     minWidth: Int,
     minHeight: Int,
+    modifier: Modifier = Modifier,
     minX: Int = 0,
     minY: Int = 0,
     maxWidth: Int = Int.MAX_VALUE,
@@ -1310,7 +1311,6 @@ fun GeometryWhxyCommitBlock(
     maxX: Int = Int.MAX_VALUE,
     maxY: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
     resetKey: Any? = null,
     onCommit: (width: Int, height: Int, x: Int, y: Int) -> Unit,
 ) {

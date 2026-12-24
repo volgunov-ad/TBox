@@ -7,6 +7,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -23,7 +24,7 @@ internal fun huSoftApQrImage(payload: String, sizePx: Int): ImageBitmap {
             pixels[row + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
         }
     }
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
     return bitmap.asImageBitmap()
 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1459,7 +1460,7 @@ private fun CamdWindowActionFields(
     ): String = formatCamdAutomationWindowArgs(mode, x, y, w, h, rotation, flipH, flipV, crop, presetName, circle)
     // Frame mode lives inside the command line (tokens decide), the dropdown just edits it.
     var frameMode by remember {
-        mutableStateOf(
+        mutableIntStateOf(
             when {
                 args.presetName != null -> CAMD_FRAME_MODE_PRESET
                 args.rotation != 0 || args.flipH || args.flipV || args.crop != null -> CAMD_FRAME_MODE_CUSTOM
@@ -1659,7 +1660,7 @@ private fun CamdPercentField(
 private fun PhoneCallPermissionGrantButton() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var refreshTick by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {

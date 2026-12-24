@@ -2747,8 +2747,8 @@ fun LocationTabContent(
     }
 
     var locCommandButtonsEnabled by remember { mutableStateOf(true) }
-    var usbNmeaAgeTick by remember { mutableStateOf(0L) }
-    var incomingBitRateTick by remember { mutableStateOf(0L) }
+    var usbNmeaAgeTick by remember { mutableLongStateOf(0L) }
+    var incomingBitRateTick by remember { mutableLongStateOf(0L) }
     var locationSourceBlockedDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     val espCompanionEnabled by settingsViewModel.espCompanionEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(locationSource) {

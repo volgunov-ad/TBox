@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.os.Build
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -259,12 +258,7 @@ class UpdateRepository(
 
     private fun currentVersionCode(): Long {
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            packageInfo.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            packageInfo.versionCode.toLong()
-        }
+        return packageInfo.longVersionCode
     }
 
     private fun apkDestinationFile(info: UpdateReleaseInfo): File {
@@ -324,18 +318,11 @@ class UpdateRepository(
 
     private fun signingCertSha256(apkFile: File): String {
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val archiveInfo =
             context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
-        } ?: throw IOException("Cannot read APK signing info")
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            archiveInfo.signingInfo?.apkContentsSigners
-        } else {
-            @Suppress("DEPRECATION")
-            archiveInfo.signatures
-        } ?: throw IOException("APK has no signatures")
+                ?: throw IOException("Cannot read APK signing info")
+        val signatures = archiveInfo.signingInfo?.apkContentsSigners
+            ?: throw IOException("APK has no signatures")
         if (signatures.isEmpty()) throw IOException("APK has no signatures")
         val cert = CertificateFactory.getInstance("X.509")
             .generateCertificate(ByteArrayInputStream(signatures.first().toByteArray())) as X509Certificate

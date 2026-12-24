@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.WindowManager
+import androidx.core.view.isGone
 import vad.dashing.tbox.automation.AutomationUserMessageOverlay
 import vad.dashing.tbox.externalapi.ExternalApiConnectPromptOverlay
 
@@ -53,14 +54,14 @@ internal fun applyTouchCapturingFailClosedUntouchable(
 ): Boolean {
     val params = view.layoutParams as? WindowManager.LayoutParams ?: return false
     params.flags = touchCapturingOverlayFailClosedFlags(params.flags)
-    view.visibility = View.GONE
+    view.isGone = true
     val targetWm = wm ?: return false
     return try {
         targetWm.updateViewLayout(view, params)
         true
     } catch (_: Exception) {
         // GONE still helps if the OEM keeps the window; flags may not apply.
-        view.visibility == View.GONE
+        view.isGone
     }
 }
 

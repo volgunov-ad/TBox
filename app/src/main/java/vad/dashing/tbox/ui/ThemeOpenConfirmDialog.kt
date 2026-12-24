@@ -1,6 +1,6 @@
 package vad.dashing.tbox.ui
 
-import android.net.Uri
+import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -100,7 +100,7 @@ fun ThemeOpenConfirmDialog(
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
-                                val uri = Uri.parse(request.uriString)
+                                val uri = request.uriString.toUri()
                                 context.contentResolver.takePersistableUriPermission(
                                     uri,
                                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,

@@ -12,12 +12,13 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -949,9 +950,7 @@ object SharedMediaControlService {
         if (playing == context.packageName) return
         lastPlayedPackage = playing
         context.getSharedPreferences(MEDIA_CONTROL_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(PREF_LAST_PLAYED_PACKAGE, playing)
-            .apply()
+            .edit { putString(PREF_LAST_PLAYED_PACKAGE, playing) }
     }
 
     private fun shouldMonitorLocked(): Boolean =
@@ -1122,7 +1121,7 @@ object SharedMediaControlService {
                         image = null,
                         failedAtElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                     )
-                    val host = runCatching { Uri.parse(artUri).host }.getOrNull()
+                    val host = runCatching { artUri.toUri().host }.getOrNull()
                     TboxRepository.addLog(
                         "WARN",
                         "MediaControl",
@@ -1291,7 +1290,7 @@ private fun MediaMetadata?.extractAlbumArtImageBitmap(): ImageBitmap? {
 private fun decodeAlbumArtUriToImageBitmap(context: Context, artUri: String): ImageBitmap? {
     val trimmed = artUri.trim()
     if (trimmed.isBlank()) return null
-    val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
+    val uri = runCatching { trimmed.toUri() }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase().orEmpty()
     val decoded = when (scheme) {
         "content", "file", "android.resource" -> {
@@ -1345,7 +1344,7 @@ private fun decodeHttpAlbumArt(urlString: String): Bitmap? {
                     val next = runCatching {
                         URL(URL(currentUrl), location).toString()
                     }.getOrNull() ?: return null
-                    val nextScheme = Uri.parse(next).scheme?.lowercase().orEmpty()
+                    val nextScheme = next.toUri().scheme?.lowercase().orEmpty()
                     if (nextScheme != "http" && nextScheme != "https") return null
                     currentUrl = next
                 }

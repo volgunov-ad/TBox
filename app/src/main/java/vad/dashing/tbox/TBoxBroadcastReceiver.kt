@@ -1,6 +1,5 @@
 package vad.dashing.tbox
 
-import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -119,11 +118,7 @@ class TboxBroadcastReceiver : BroadcastReceiver() {
 
     private fun startServiceSafely(context: Context, intent: Intent): Boolean {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            context.startForegroundService(intent)
         } catch (e: Exception) {
             e.printStackTrace()
             return false

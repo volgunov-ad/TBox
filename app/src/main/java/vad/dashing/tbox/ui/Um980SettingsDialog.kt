@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -239,11 +240,11 @@ fun Um980SettingsContent(
         Um980NmeaRateOption(1.0, stringResource(R.string.esp_um980_rate_1s)),
         Um980NmeaRateOption(2.0, stringResource(R.string.esp_um980_rate_2s)),
     )
-    var coordPeriod by remember { mutableStateOf(0.5) }
-    var gsaPeriod by remember { mutableStateOf(1.0) }
-    var gsvPeriod by remember { mutableStateOf(1.0) }
-    var zdaPeriod by remember { mutableStateOf(2.0) }
-    var vtgPeriod by remember { mutableStateOf(2.0) }
+    var coordPeriod by remember { mutableDoubleStateOf(0.5) }
+    var gsaPeriod by remember { mutableDoubleStateOf(1.0) }
+    var gsvPeriod by remember { mutableDoubleStateOf(1.0) }
+    var zdaPeriod by remember { mutableDoubleStateOf(2.0) }
+    var vtgPeriod by remember { mutableDoubleStateOf(2.0) }
 
     val modeOptions = listOf(
         Um980ModeOption("AUTOMOTIVE", stringResource(R.string.esp_um980_mode_automotive)),

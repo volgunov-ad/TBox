@@ -1,6 +1,7 @@
 package vad.dashing.tbox.esp
 
 import android.content.Context
+import androidx.core.content.edit
 import vad.dashing.tbox.AppContextHolder
 
 /**
@@ -40,9 +41,7 @@ object EspBleRosterStore {
         }
         val app = context?.applicationContext ?: AppContextHolder.appContextOrNull ?: return
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_JSON, encoded)
-            .apply()
+            .edit { putString(KEY_JSON, encoded) }
     }
 
     fun clear(context: Context? = AppContextHolder.appContextOrNull) {

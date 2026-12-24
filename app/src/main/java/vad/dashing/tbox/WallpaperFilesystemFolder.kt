@@ -1,6 +1,7 @@
 package vad.dashing.tbox
 
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.os.Environment
 import java.io.File
@@ -14,7 +15,7 @@ internal fun hasManageAllFilesAccess(): Boolean =
 internal fun displayWallpaperFolderSummary(uriString: String): String {
     if (uriString.isBlank()) return ""
     return runCatching {
-        val u = Uri.parse(uriString)
+        val u = uriString.toUri()
         when {
             u.scheme.equals("file", ignoreCase = true) -> {
                 // [Uri.getPath] is often null for Robolectric / percent-encoded `file://` URIs; [File(URI)] decodes reliably.
@@ -33,7 +34,7 @@ internal fun normalizeFilesystemWallpaperFolderPath(raw: String): String? {
     var s = raw.trim().trim('"')
     if (s.isEmpty()) return null
     if (s.startsWith("file:", ignoreCase = true)) {
-        s = runCatching { Uri.parse(s).path }.getOrNull() ?: return null
+        s = runCatching { s.toUri().path }.getOrNull() ?: return null
     }
     val dir = runCatching { File(s).canonicalFile }.getOrNull() ?: return null
     if (!dir.isDirectory) return null

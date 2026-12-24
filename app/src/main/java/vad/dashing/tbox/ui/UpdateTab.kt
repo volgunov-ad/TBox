@@ -1,6 +1,5 @@
 package vad.dashing.tbox.ui
 
-import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,14 +70,7 @@ fun UpdateTab(
         context.packageManager.getPackageInfo(context.packageName, 0)
     }
     val currentVersionName = remember { packageInfo.versionName.orEmpty() }
-    val currentVersionCode = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            packageInfo.longVersionCode
-        } else {
-            @Suppress("DEPRECATION")
-            packageInfo.versionCode.toLong()
-        }
-    }
+    val currentVersionCode = remember { packageInfo.longVersionCode }
 
     val scrollState = rememberScrollState()
 

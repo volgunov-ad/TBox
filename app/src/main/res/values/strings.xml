@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">TBox Monitor</string>
     <string name="keyboard_accessibility_description">Track keyboard visibility for floating panels</string>
 
@@ -2728,7 +2728,7 @@
     <string name="widget_app_launcher_dcl_env_legacy_mode_hint">Текущий режим сохранён. При среде DCL новый выбор freeform / вирт. дисплея / штатного окна недоступен — выберите «Обычный», «На всю ширину (DCL)» или «На весь экран (DCL)».</string>
     <string name="widget_app_launcher_stock_window_hint">Приложение откроется в правой панели штатного лаунчера Adayo (ActivityView), как Media или Настройки. TBox уходит на фон. Не все приложения и проекции (CarPlay/AA) корректно работают в этом окне.</string>
     <string name="widget_app_launcher_virtual_display">Виртуальный дисплей</string>
-    <string name="widget_app_launcher_virtual_display_desc">Целевой дисплей для am start --display (без дисплея 0). Список общий; сохраняется id и разрешение для remap после рестарта лаунчера.</string>
+    <string name="widget_app_launcher_virtual_display_desc" tools:ignore="TypographyDashes">Целевой дисплей для am start --display (без дисплея 0). Список общий; сохраняется id и разрешение для remap после рестарта лаунчера.</string>
     <string name="widget_app_launcher_virtual_display_none">— не выбран —</string>
     <string name="widget_app_launcher_virtual_display_unknown">Дисплей %1$d (нет в кэше)</string>
     <string name="widget_app_launcher_virtual_display_refresh">Обновить список</string>

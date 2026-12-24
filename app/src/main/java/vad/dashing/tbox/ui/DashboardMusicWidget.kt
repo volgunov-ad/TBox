@@ -369,7 +369,7 @@ fun DashboardMusicWidgetItem(
     val playbackSpeed = selectedPlayerState?.playbackSpeed ?: mediaState.playbackSpeed
     val positionUpdateTimeMs =
         selectedPlayerState?.positionUpdateTimeMs ?: mediaState.positionUpdateTimeMs
-    var progressTick by remember(widget.id, selectedPackage) { mutableStateOf(0L) }
+    var progressTick by remember(widget.id, selectedPackage) { mutableLongStateOf(0L) }
     val playbackProgress = remember(
         buttonsOnly,
         isPlaying,
@@ -1539,8 +1539,8 @@ private fun MusicWidgetPlayerAvatar(
     selectedPackage: String,
     launcherIconRevision: Int,
     iconLookup: LauncherAppIconPaths.Lookup,
+    modifier: Modifier = Modifier,
     suppressCustomIcon: Boolean = false,
-    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val iconSizePx = remember(context) {

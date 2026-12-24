@@ -202,10 +202,8 @@ object ScreensaverOverlayController {
                     x = 0
                     y = 0
                     title = WINDOW_TITLE
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        layoutInDisplayCutoutMode =
-                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
                 a11yWm.addView(host, params)
                 rememberHostedView(host)

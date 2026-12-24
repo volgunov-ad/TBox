@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,7 +83,7 @@ fun SteerCalibrationSection(
     var leftFill by remember { mutableFloatStateOf(0f) }
     var rightFill by remember { mutableFloatStateOf(0f) }
     var speedFill by remember { mutableFloatStateOf(0f) }
-    var lagMs by remember { mutableStateOf(0L) }
+    var lagMs by remember { mutableLongStateOf(0L) }
     var previewLowQuality by remember { mutableStateOf(false) }
     var reversePaused by remember { mutableStateOf(false) }
     val samples = remember { mutableStateListOf<SteerCalibrationMath.SteerSample>() }

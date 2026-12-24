@@ -3,6 +3,7 @@ package vad.dashing.tbox.dcl
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * stalling forever.
  */
 object DclLauncherApiClient {
-    private val uri: Uri = Uri.parse(DclLauncherApiContract.URI)
+    private val uri: Uri = DclLauncherApiContract.URI.toUri()
 
     /** Per-Binder-call watchdog; timeout is indistinguishable from "API не отвечает". */
     const val CALL_TIMEOUT_MS = 3_000L

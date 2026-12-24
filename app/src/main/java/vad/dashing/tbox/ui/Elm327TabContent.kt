@@ -144,8 +144,8 @@ private fun Elm327SectionBanner(enabled: Boolean, connected: Boolean) {
 @Composable
 private fun Elm327SectionHeader(
     text: String,
-    showTopDivider: Boolean = true,
     modifier: Modifier = Modifier,
+    showTopDivider: Boolean = true,
 ) {
     if (showTopDivider) {
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

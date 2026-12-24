@@ -2,6 +2,7 @@ package vad.dashing.tbox
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.os.Environment
 import kotlinx.coroutines.flow.first
@@ -588,7 +589,7 @@ object ThemeBundleExport {
         ).forEach { (flow, zipDir) ->
             val folderUriStr = flow.first()
             if (folderUriStr.isBlank()) return@forEach
-            val folderUri = Uri.parse(folderUriStr)
+            val folderUri = folderUriStr.toUri()
             listSortedWallpaperImagesInFolder(context, folderUri).forEach { (name, fileUri) ->
                 putUriEntry(context, zos, "$zipDir$name", fileUri)
             }

@@ -800,14 +800,14 @@ internal class WidgetSelectionDialogState(
             ""
         }
     )
-    var camdWindowCameraId by mutableStateOf(
+    var camdWindowCameraId by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowCamera(initialConfig.camdWindowCameraId)
         } else {
             CAMD_WINDOW_DEFAULT_CAMERA
         }
     )
-    var camdWindowX by mutableStateOf(
+    var camdWindowX by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowGeometry(
                 initialConfig.camdWindowX,
@@ -819,7 +819,7 @@ internal class WidgetSelectionDialogState(
             CAMD_WINDOW_DEFAULT_X
         }
     )
-    var camdWindowY by mutableStateOf(
+    var camdWindowY by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowGeometry(
                 initialConfig.camdWindowX,
@@ -831,7 +831,7 @@ internal class WidgetSelectionDialogState(
             CAMD_WINDOW_DEFAULT_Y
         }
     )
-    var camdWindowW by mutableStateOf(
+    var camdWindowW by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowGeometry(
                 initialConfig.camdWindowX,
@@ -843,7 +843,7 @@ internal class WidgetSelectionDialogState(
             CAMD_WINDOW_DEFAULT_W
         }
     )
-    var camdWindowH by mutableStateOf(
+    var camdWindowH by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowGeometry(
                 initialConfig.camdWindowX,
@@ -855,7 +855,7 @@ internal class WidgetSelectionDialogState(
             CAMD_WINDOW_DEFAULT_H
         }
     )
-    var camdWindowRotation by mutableStateOf(
+    var camdWindowRotation by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdRotation(initialConfig.camdWindowRotation)
         } else {
@@ -871,7 +871,7 @@ internal class WidgetSelectionDialogState(
     var camdWindowCropEnabled by mutableStateOf(
         initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY && initialConfig.camdWindowCropEnabled,
     )
-    var camdWindowCropX by mutableStateOf(
+    var camdWindowCropX by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowCrop(
                 initialConfig.camdWindowCropX,
@@ -883,7 +883,7 @@ internal class WidgetSelectionDialogState(
             0
         }
     )
-    var camdWindowCropY by mutableStateOf(
+    var camdWindowCropY by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowCrop(
                 initialConfig.camdWindowCropX,
@@ -895,7 +895,7 @@ internal class WidgetSelectionDialogState(
             0
         }
     )
-    var camdWindowCropW by mutableStateOf(
+    var camdWindowCropW by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowCrop(
                 initialConfig.camdWindowCropX,
@@ -907,7 +907,7 @@ internal class WidgetSelectionDialogState(
             100
         }
     )
-    var camdWindowCropH by mutableStateOf(
+    var camdWindowCropH by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowCrop(
                 initialConfig.camdWindowCropX,
@@ -919,7 +919,7 @@ internal class WidgetSelectionDialogState(
             100
         }
     )
-    var camdWindowFrameMode by mutableStateOf(
+    var camdWindowFrameMode by mutableIntStateOf(
         if (initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY) {
             normalizeCamdWindowFrameMode(initialConfig.camdWindowFrameMode)
         } else {
@@ -939,7 +939,7 @@ internal class WidgetSelectionDialogState(
     var camdWindowCircle by mutableStateOf(
         initialConfig.dataKey == CAMD_WINDOW_WIDGET_DATA_KEY && initialConfig.camdWindowCircle,
     )
-    var screensaverBgColor by mutableStateOf(
+    var screensaverBgColor by mutableIntStateOf(
         if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
             initialConfig.screensaverBgColor
         } else {
@@ -962,7 +962,7 @@ internal class WidgetSelectionDialogState(
             ScreensaverClockMode.DEFAULT
         },
     )
-    var screensaverClockColor by mutableStateOf(
+    var screensaverClockColor by mutableIntStateOf(
         if (initialConfig.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
             initialConfig.screensaverClockColor
         } else {
