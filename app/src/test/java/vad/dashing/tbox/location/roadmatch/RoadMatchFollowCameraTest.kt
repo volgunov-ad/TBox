@@ -1,6 +1,7 @@
 package vad.dashing.tbox.location.roadmatch
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,5 +41,42 @@ class RoadMatchFollowCameraTest {
         val next = start.stepTowards(target, 0.05)
         assertEquals(56.31, next.lat, 0.0)
         assertTrue(next.halfHeightM < 280.0)
+    }
+
+    @Test
+    fun followNeedsStep_ignoresParkedJitterAndKeepsVisibleMove() {
+        val parked = start.copy(halfHeightM = 70.0, headingDeg = 10f)
+        val jitter = parked.copy(
+            lat = parked.lat + 1.5 / 111_320.0,
+            headingDeg = 11.5f,
+        )
+        assertFalse(
+            RoadMatchMapRedraw.followNeedsStep(
+                camera = parked,
+                target = jitter,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 0.0,
+            ),
+        )
+        val crawl = parked.copy(lat = parked.lat + 8.0 / 111_320.0)
+        assertTrue(
+            RoadMatchMapRedraw.followNeedsStep(
+                camera = parked,
+                target = crawl,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 30.0,
+            ),
+        )
+        assertTrue(
+            RoadMatchMapRedraw.followNeedsStep(
+                camera = null,
+                target = parked,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 0.0,
+            ),
+        )
     }
 }

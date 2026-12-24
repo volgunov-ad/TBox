@@ -1132,7 +1132,7 @@ object MbCanRepository {
         synchronized(pendingCfgPushes) {
             pendingCfgPushes[item] = value
         }
-        recordPushDebugEvent("cfg_vehicle/$item", "raw=$value")
+        recordPushDebugEvent("cfg_vehicle/$item") { "raw=$value" }
         synchronized(cfgPushScheduleLock) {
             if (cfgPushFlushScheduled) return
             cfgPushFlushScheduled = true
@@ -1321,10 +1321,9 @@ object MbCanRepository {
 
     fun scheduleLkaSlaPush(slaOnOffRaw: Int?, slaStateRaw: Int?, slaLimitRaw: Int?) {
         if (slaOnOffRaw == null && slaStateRaw == null && slaLimitRaw == null) return
-        recordPushDebugEvent(
-            "lka_sla",
-            "onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw",
-        )
+        recordPushDebugEvent("lka_sla") {
+            "onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw"
+        }
         CanRuntime.marks.markPush(
             "lka_sla onOff=$slaOnOffRaw state=$slaStateRaw limit=$slaLimitRaw",
         )
@@ -1343,10 +1342,9 @@ object MbCanRepository {
 
     fun scheduleFrmAccPush(accModeRaw: Int?, vSetDisRaw: Int?) {
         if (accModeRaw == null && vSetDisRaw == null) return
-        recordPushDebugEvent(
-            "frm_acc",
-            "accMode=$accModeRaw vSetDis=$vSetDisRaw",
-        )
+        recordPushDebugEvent("frm_acc") {
+            "accMode=$accModeRaw vSetDis=$vSetDisRaw"
+        }
         CanRuntime.marks.markPush("frm_acc accMode=$accModeRaw vSetDis=$vSetDisRaw")
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
@@ -1366,7 +1364,7 @@ object MbCanRepository {
 
     fun scheduleGaspedCcsPush(cruiseControlStatusRaw: Int?) {
         if (cruiseControlStatusRaw == null) return
-        recordPushDebugEvent("gasped_ccs", "cruiseStatus=$cruiseControlStatusRaw")
+        recordPushDebugEvent("gasped_ccs") { "cruiseStatus=$cruiseControlStatusRaw" }
         CanRuntime.marks.markPush("gasped_ccs cruiseStatus=$cruiseControlStatusRaw")
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
@@ -1388,7 +1386,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/gas_pedal", "pos=$position invalid=$invalidRaw pct=$percent")
+        recordPushDebugEvent("telemetry/gas_pedal") { "pos=$position invalid=$invalidRaw pct=$percent" }
     }
 
     /**
@@ -1404,7 +1402,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushBrakePedalPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/brake_pedal", "raw=$raw pressed=$pressed")
+        recordPushDebugEvent("telemetry/brake_pedal") { "raw=$raw pressed=$pressed" }
     }
 
     /**
@@ -1419,10 +1417,9 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushBodyComfortPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent(
-            "telemetry/windows",
-            "FL=${snapshot.windowFl} FR=${snapshot.windowFr} RL=${snapshot.windowRl} RR=${snapshot.windowRr}",
-        )
+        recordPushDebugEvent("telemetry/windows") {
+            "FL=${snapshot.windowFl} FR=${snapshot.windowFr} RL=${snapshot.windowRl} RR=${snapshot.windowRr}"
+        }
     }
 
     /**
@@ -1430,7 +1427,7 @@ object MbCanRepository {
      * Called from settings BCM bridge and deep [IMbCanVehicleDoorCallback].
      */
     fun scheduleDoorsBcmPush(snapshot: BcmDoorSnapshot) {
-        recordPushDebugEvent("telemetry/doors", snapshot.journalSample())
+        recordPushDebugEvent("telemetry/doors") { snapshot.journalSample() }
         if (MbCanDiagnostics.deepEnabled.value) {
             DeepCanDiagnostics.recordMbCanObjectSnapshot(
                 "eMBCAN_VEHICLE_DOOR",
@@ -1444,7 +1441,7 @@ object MbCanRepository {
     }
 
     fun scheduleFrmTimeGapIcmPush(raw: Int) {
-        recordPushDebugEvent("frm_time_gap_icm", "raw=$raw")
+        recordPushDebugEvent("frm_time_gap_icm") { "raw=$raw" }
         val scope = boundScope ?: return
         scope.launch(stateApplyDispatcher) {
             HoldLastKnown.set(_accTimeGap, CarSettingsAdasDomain.decodeAccTimeGapStatus(raw))
@@ -1464,7 +1461,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushWiperStsPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/wiper_sts", "raw=$raw mode=$mode")
+        recordPushDebugEvent("telemetry/wiper_sts") { "raw=$raw mode=$mode" }
     }
 
     /**
@@ -1480,7 +1477,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushRainDetectedPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/rain_detected", "raw=$raw detected=$detected")
+        recordPushDebugEvent("telemetry/rain_detected") { "raw=$raw detected=$detected" }
     }
 
     /**
@@ -1496,7 +1493,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushHighBeamPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/high_beam", "raw=$raw on=$on")
+        recordPushDebugEvent("telemetry/high_beam") { "raw=$raw on=$on" }
     }
 
     /**
@@ -1512,10 +1509,9 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushHazardPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent(
-            "telemetry/hazard",
-            "turn=$turnSts direction=$directionLightSts active=$active",
-        )
+        recordPushDebugEvent("telemetry/hazard") {
+            "turn=$turnSts direction=$directionLightSts active=$active"
+        }
     }
 
     /**
@@ -1531,7 +1527,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushDrlPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/drl", "raw=$raw on=$on")
+        recordPushDebugEvent("telemetry/drl") { "raw=$raw on=$on" }
     }
 
     /**
@@ -1543,10 +1539,10 @@ object MbCanRepository {
     fun scheduleEpbParkLampPush(raw: Int?) {
         val on = raw?.let(EpbParkLampDomain::decodeOn)
         if (on != null && icmEpbLampSeen) {
-            recordPushDebugEvent("telemetry/epb_park_lamp", "bcm raw=$raw ignored: icm latch active")
+            recordPushDebugEvent("telemetry/epb_park_lamp") { "bcm raw=$raw ignored: icm latch active" }
             return
         }
-        scheduleEpbParkLampOn(on, "bcm raw=$raw")
+        scheduleEpbParkLampOn(on) { "bcm raw=$raw" }
     }
 
     /** True once the ICM alarm lamp delivered an applied/releasing event in this process. */
@@ -1563,10 +1559,10 @@ object MbCanRepository {
     fun scheduleIcmAlarmEpbPush(infoDisplayRaw: Int?) {
         val on = infoDisplayRaw?.let(EpbParkLampDomain::decodeIcmInfoDisplayApplied) ?: return
         icmEpbLampSeen = true
-        scheduleEpbParkLampOn(on, "icm raw=$infoDisplayRaw")
+        scheduleEpbParkLampOn(on) { "icm raw=$infoDisplayRaw" }
     }
 
-    private fun scheduleEpbParkLampOn(on: Boolean?, debug: String) {
+    private inline fun scheduleEpbParkLampOn(on: Boolean?, debug: () -> String) {
         synchronized(pendingEpbParkLampPush) {
             pendingEpbParkLamp = on ?: return@synchronized
             if (!pendingEpbParkLampFlushScheduled) {
@@ -1590,7 +1586,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushCurrentGearNumberPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/current_gear_number", "raw=$raw gear=$gear")
+        recordPushDebugEvent("telemetry/current_gear_number") { "raw=$raw gear=$gear" }
     }
 
     /**
@@ -1600,7 +1596,7 @@ object MbCanRepository {
     fun scheduleFrmDxTarObjPush(dxRaw: Int?, objValidRaw: Int?) {
         if (dxRaw == null && objValidRaw == null) return
         // Always journal both raw fields so ObjValid scale can be audited offline.
-        recordPushDebugEvent("frm_dx_tar_obj", "dx=$dxRaw valid=$objValidRaw")
+        recordPushDebugEvent("frm_dx_tar_obj") { "dx=$dxRaw valid=$objValidRaw" }
         CanRuntime.marks.markPush("frm_dx_tar_obj dx=$dxRaw valid=$objValidRaw")
         val scope = boundScope ?: return
         val decoded = FrmDxTarObjDomain.decode(dxRaw, objValidRaw)
@@ -1632,7 +1628,7 @@ object MbCanRepository {
         synchronized(pendingAudioPushes) {
             pendingAudioPushes[item] = value
         }
-        recordPushDebugEvent("cfg_audio/$item", "raw=$value")
+        recordPushDebugEvent("cfg_audio/$item") { "raw=$value" }
         synchronized(audioPushScheduleLock) {
             if (audioPushFlushScheduled) return
             audioPushFlushScheduled = true
@@ -1651,7 +1647,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/engine_rpm", "raw=$rpm")
+        recordPushDebugEvent("telemetry/engine_rpm") { "raw=$rpm" }
     }
 
     /**
@@ -1665,7 +1661,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/engine_temp", "raw=$temperature")
+        recordPushDebugEvent("telemetry/engine_temp") { "raw=$temperature" }
     }
 
     /**
@@ -1679,7 +1675,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/car_speed", "raw=$speed")
+        recordPushDebugEvent("telemetry/car_speed") { "raw=$speed" }
     }
 
     fun scheduleLateralAccelerationPush(latAccelMps2: Float?) {
@@ -1690,7 +1686,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/lateral_accel", "mps2=$latAccelMps2")
+        recordPushDebugEvent("telemetry/lateral_accel") { "mps2=$latAccelMps2" }
     }
 
     /**
@@ -1706,7 +1702,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushGearBoxModePushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/vehicle_gear", "raw=$rawGear mode=$mode")
+        recordPushDebugEvent("telemetry/vehicle_gear") { "raw=$rawGear mode=$mode" }
     }
 
     /**
@@ -1722,7 +1718,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushReverseGearPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/reverse_gear_switch", "raw=$raw engaged=$engaged")
+        recordPushDebugEvent("telemetry/reverse_gear_switch") { "raw=$raw engaged=$engaged" }
     }
 
     /**
@@ -1738,7 +1734,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushAccStatusPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/acc_status", "raw=$raw state=$state")
+        recordPushDebugEvent("telemetry/acc_status") { "raw=$raw state=$state" }
     }
 
     /** Key position from the same AccStatus settings push (`getIgnSts`). */
@@ -1751,7 +1747,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushIgnitionKeyPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/ignition_key", "raw=$raw state=$state")
+        recordPushDebugEvent("telemetry/ignition_key") { "raw=$raw state=$state" }
     }
 
     /** HU power mode from `onVehicleSystemModeChange`. */
@@ -1764,7 +1760,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushSystemModePushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/system_mode", "raw=$raw state=$state")
+        recordPushDebugEvent("telemetry/system_mode") { "raw=$raw state=$state" }
     }
 
     /**
@@ -1780,10 +1776,9 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTurnSignalsPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent(
-            "telemetry/turn_signals",
-            "L=$leftRaw R=$rightRaw left=${state.leftActive} right=${state.rightActive} hazard=${state.hazardActive}",
-        )
+        recordPushDebugEvent("telemetry/turn_signals") {
+            "L=$leftRaw R=$rightRaw left=${state.leftActive} right=${state.rightActive} hazard=${state.hazardActive}"
+        }
     }
 
     /**
@@ -1814,10 +1809,9 @@ object MbCanRepository {
                     cfgPushHandler.postDelayed(flushWheelPulsePushRunnable, PUSH_STATE_COALESCE_MS)
                 }
             }
-            recordPushDebugEvent(
-                "telemetry/wheel_pulse",
-                "LHF=$lhf RHF=$rhf LHR=$lhr RHR=$rhr",
-            )
+            recordPushDebugEvent("telemetry/wheel_pulse") {
+                "LHF=$lhf RHF=$rhf LHR=$lhr RHR=$rhr"
+            }
         }.onFailure { e ->
             android.util.Log.e("MbCanRepository", "scheduleWheelPulsePush failed", e)
         }
@@ -1838,7 +1832,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushFuelLevelPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/fuel_level", "raw=$percent dte=$distanceToEmptyKm")
+        recordPushDebugEvent("telemetry/fuel_level") { "raw=$percent dte=$distanceToEmptyKm" }
     }
 
     fun scheduleCurrentFuelConsumptionPush(litersPer100Km: Float?) {
@@ -1849,7 +1843,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/current_fuel", "raw=$litersPer100Km")
+        recordPushDebugEvent("telemetry/current_fuel") { "raw=$litersPer100Km" }
     }
 
     fun scheduleSteeringAnglePush(angleDeg: Float?, angleSpeed: Float?) {
@@ -1862,7 +1856,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/steer", "angle=$angleDeg speed=$angleSpeed")
+        recordPushDebugEvent("telemetry/steer") { "angle=$angleDeg speed=$angleSpeed" }
     }
 
     fun scheduleTotalOdometerPush(km: UInt?) {
@@ -1873,7 +1867,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushOdometerPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/odometer", "raw=$km")
+        recordPushDebugEvent("telemetry/odometer") { "raw=$km" }
     }
 
     fun scheduleOutsideTemperaturePush(celsius: Float?) {
@@ -1884,7 +1878,7 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTelemetryPushesRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent("telemetry/outside_temp", "raw=$celsius")
+        recordPushDebugEvent("telemetry/outside_temp") { "raw=$celsius" }
     }
 
     fun scheduleVehicleTiresPush(pressure: Wheels, temperature: Wheels) {
@@ -1896,10 +1890,9 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTirePushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent(
-            "telemetry/tires",
-            "p=${pressure.wheel1}/${pressure.wheel2}/${pressure.wheel3}/${pressure.wheel4}",
-        )
+        recordPushDebugEvent("telemetry/tires") {
+            "p=${pressure.wheel1}/${pressure.wheel2}/${pressure.wheel3}/${pressure.wheel4}"
+        }
     }
 
     private fun flushPendingTirePush() {
@@ -1956,10 +1949,9 @@ object MbCanRepository {
                 cfgPushHandler.postDelayed(flushTrunkPushRunnable, PUSH_STATE_COALESCE_MS)
             }
         }
-        recordPushDebugEvent(
-            "telemetry/trunk_bcm",
-            "moveDir=$moveDir trunkSts=$trunkSts",
-        )
+        recordPushDebugEvent("telemetry/trunk_bcm") {
+            "moveDir=$moveDir trunkSts=$trunkSts"
+        }
     }
 
     private fun flushPendingTrunkPush() {
@@ -2309,15 +2301,22 @@ object MbCanRepository {
         }
     }
 
-    private fun recordPushDebugEvent(key: String, sample: String) {
+    private inline fun recordPushDebugEvent(key: String, sample: () -> String) {
+        if (!MbCanDiagnostics.enabled.value) return
+        val built = sample()
         synchronized(pendingPushDebugByKey) {
             val prev = pendingPushDebugByKey[key]
             val nextCount = (prev?.first ?: 0) + 1
-            pendingPushDebugByKey[key] = nextCount to sample
+            pendingPushDebugByKey[key] = nextCount to built
             if (pushDebugFlushScheduled) return
             pushDebugFlushScheduled = true
         }
         cfgPushHandler.postDelayed(flushPushDebugRunnable, PUSH_DEBUG_LOG_COALESCE_MS)
+    }
+
+    /** Visible for unit tests: [sample] runs only when CAN diagnostics are enabled. */
+    internal fun recordPushDebugEventForTest(key: String, sample: () -> String) {
+        recordPushDebugEvent(key, sample)
     }
 
     private fun flushPendingPushDebugLogs() {
@@ -2326,6 +2325,7 @@ object MbCanRepository {
             if (pendingPushDebugByKey.isEmpty()) return
             pendingPushDebugByKey.toMap().also { pendingPushDebugByKey.clear() }
         }
+        if (!MbCanDiagnostics.enabled.value) return
         val body = snapshot.entries.joinToString("; ") { (key, payload) ->
             "$key count=${payload.first} last=${payload.second}"
         }
@@ -4057,10 +4057,9 @@ object MbCanRepository {
             _engineOilPressureWarningState.value = lamps?.engineOilWarning
             _brakeFluidWarningState.value = lamps?.brakeFluidWarning
             if (MbCanDiagnostics.deepEnabled.value && lamps != null) {
-                recordPushDebugEvent(
-                    "telemetry/icm_warning_lamps",
-                    "oilWarn=${lamps.engineOilWarning} brakeFluidWarn=${lamps.brakeFluidWarning}",
-                )
+                recordPushDebugEvent("telemetry/icm_warning_lamps") {
+                    "oilWarn=${lamps.engineOilWarning} brakeFluidWarn=${lamps.brakeFluidWarning}"
+                }
             }
         }
     }
@@ -4697,7 +4696,7 @@ object MbCanRepository {
         val pair = MbCanEngineFacade.readSeatBeltWarningRaw() ?: return
         val (driver, passenger) = pair
         val sample = BcmDoorDomain.seatBeltJournalSample(driver, passenger)
-        recordPushDebugEvent("telemetry/seat_belt", sample)
+        recordPushDebugEvent("telemetry/seat_belt") { sample }
         DeepCanDiagnostics.recordMbCanObjectSnapshot("eMBCAN_SEAT_BELT_STATUS", sample)
     }
 
