@@ -24,6 +24,12 @@ class BenchReportTest {
         statusStart: String = "OK windows=none rec_active=1",
         statusEnd: String = "OK windows=none rec_active=1",
         camd: String = "0.9.4 (22)",
+        identity: BenchIdentity = BenchIdentity(
+            tbmVersion = "1.2.40 (240)",
+            benchVersion = "1.4.1 (9)",
+            dclVersion = "0.8.2 (82)",
+            huModel = "X50 (TINNOVE, Android 9)",
+        ),
     ) = BenchRun(
         startedAt = "2026-11-25 10:00:00",
         camdVersion = camd,
@@ -34,6 +40,7 @@ class BenchReportTest {
         recorderSegments = emptyList(),
         segmentFps = listOf(BenchLogs.SegmentFps(4, "cam4_x.mp4", 751, 60.0)),
         recorderFolder = "/storage/usb/dvr",
+        identity = identity,
     )
 
     @Test
@@ -45,6 +52,10 @@ class BenchReportTest {
         assertTrue(text, text.contains("cam4: 12.5 кадр/с"))
         assertTrue(text, text.contains("memcpy сред. 9.50 мс"))
         assertTrue(text, text.contains("vad.dashing.camd/camd-rec-4"))
+        assertTrue(text, text.contains("TBM: 1.2.40 (240)"))
+        assertTrue(text, text.contains("camdbench: 1.4.1 (9)"))
+        assertTrue(text, text.contains("DCL: 0.8.2 (82)"))
+        assertTrue(text, text.contains("ГУ: X50 (TINNOVE, Android 9)"))
     }
 
     @Test
@@ -64,6 +75,10 @@ class BenchReportTest {
         val a = BenchCompare.parse(BenchReport.summary(run(), snapshot(15_000, 9_000)))
         val b = BenchCompare.parse(BenchReport.summary(run(camd = "0.9.5 (23)"), snapshot(12_000, 9_000)))
         assertEquals("0.9.4 (22)", a.info["camd"])
+        assertEquals("1.2.40 (240)", a.info["tbm"])
+        assertEquals("1.4.1 (9)", a.info["camdbench"])
+        assertEquals("0.8.2 (82)", a.info["dcl"])
+        assertEquals("X50 (TINNOVE, Android 9)", a.info["hu"])
         assertEquals(50.0, a.metrics.getValue("camd_app_pct"), 1e-9)
         assertEquals(80.0, a.metrics.getValue("camd_total_pct"), 1e-9)
         assertEquals(2.0, a.metrics.getValue("cpu_cores_used"), 1e-9)
@@ -105,6 +120,7 @@ class BenchReportTest {
         ).forEach(acc::feed)
         val s = acc.snapshot()
         val text = BenchReport.text(run(), s)
+        assertTrue(text, text.contains("Лаунчер: DCL (ras.dashing.tbox.launcher)"))
         assertTrue(text, text.contains("== Наши приложения и DCL =="))
         assertTrue(text, text.contains("vad.dashing.tbox (TBox Monitor)"))
         assertTrue(text, text.contains("dclwm (DCL окна, root)"))
@@ -274,6 +290,108 @@ class BenchReportTest {
     fun withoutGpuRecordsTheSectionIsAbsent() {
         val text = BenchReport.text(run(), memorySnapshot(tboxEndKb = 153600))
         assertTrue(!text.contains("Графический процессор"))
+    }
+
+    @Test
+    fun missingGpuNodeIsNamedInTheReport() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8", "GN - - -",
+            "T 0 0", "C 0 0",
+            "T 2000 0", "C 1600 1200",
+            "E",
+        ).forEach(acc::feed)
+        val text = BenchReport.text(run(), acc.snapshot())
+        assertTrue(text, text.contains("== Графический процессор =="))
+        assertTrue(text, text.contains("нет узла загрузки GPU"))
+        assertTrue(text, text.contains("/sys/class/kgsl/kgsl-3d0/{gpu_busy_percentage,gpubusy}"))
+        assertTrue(text, text.contains("/sys/class/kgsl/kgsl/{gpu_busy_percentage,gpubusy}"))
+        assertTrue(
+            text,
+            text.indexOf("/sys/class/kgsl/kgsl-3d0/") < text.indexOf("/sys/class/kgsl/kgsl/{"),
+        )
+        assertTrue(text, text.contains("проверено: busy нет, clock нет, потолок нет"))
+        val summary = BenchCompare.parse(BenchReport.summary(run(), acc.snapshot()))
+        assertEquals("-", summary.info["gpu_busy_node"])
+        assertTrue(!summary.metrics.containsKey("gpu_busy_avg_pct"))
+    }
+
+    @Test
+    fun gpuLoadFromKgsl3d0NodeIsReported() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8",
+            "GN /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/clock_mhz /sys/class/kgsl/kgsl-3d0/max_clock_mhz",
+            "GX 800000",
+            "T 0 0", "GB 40", "GF 600000",
+            "T 2000 0", "GB 60", "GF 800000",
+            "E",
+        ).forEach(acc::feed)
+        val s = acc.snapshot()
+        assertEquals("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", s.gpuNodes!!.busy)
+        assertTrue(s.gpuNodes!!.busyPresent)
+        val text = BenchReport.text(run(), s)
+        assertTrue(text, text.contains("Узел загрузки: /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage"))
+        assertTrue(text, text.contains("Занято в среднем: 50.0 %, пик за выборку 60.0 %"))
+        assertTrue(text, !text.contains("нет узла загрузки GPU"))
+        val summary = BenchCompare.parse(BenchReport.summary(run(), s))
+        assertEquals("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", summary.info["gpu_busy_node"])
+        assertEquals(50.0, summary.metrics.getValue("gpu_busy_avg_pct"), 1e-9)
+    }
+
+    @Test
+    fun gpuLoadFallsBackToKgslNode() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8",
+            "GN /sys/class/kgsl/kgsl/gpubusy /sys/class/kgsl/kgsl/gpuclk /sys/class/kgsl/kgsl/max_gpuclk",
+            "T 0 0", "GB 20",
+            "T 2000 0", "GB 30",
+            "E",
+        ).forEach(acc::feed)
+        val text = BenchReport.text(run(), acc.snapshot())
+        assertTrue(text, text.contains("Узел загрузки: /sys/class/kgsl/kgsl/gpubusy"))
+        assertTrue(text, text.contains("Занято в среднем: 25.0 %"))
+        assertTrue(text, !text.contains("нет узла загрузки GPU"))
+    }
+
+    @Test
+    fun renamedCanThreadAppearsOnceInTheReport() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8",
+            "T 0 0", "C 0 0",
+            "P 30 0 vad.dashing.tbox", "H 30 77 0 Thread-100", "H 30 31 0 main",
+            "T 100000 0", "C 80000 60000",
+            "P 30 2000 vad.dashing.tbox", "H 30 77 1000 Thread-226", "H 30 31 500 main",
+            "E",
+        ).forEach(acc::feed)
+        val text = BenchReport.text(run(), acc.snapshot())
+        assertTrue(text, text.contains("vad.dashing.tbox/Thread-226 (tid 77, имя менялось)"))
+        assertTrue(text, !text.contains("Thread-100"))
+        val summary = BenchCompare.parse(BenchReport.summary(run(), acc.snapshot()))
+        assertEquals(10.0, summary.threads.getValue("vad.dashing.tbox/Thread-226 (tid 77, имя менялось)"), 1e-9)
+    }
+
+    @Test
+    fun stockLauncherIsNamedWhenItsProcessRan() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8", "T 0 0", "C 0 0",
+            "P 30 0 vad.dashing.tbox", "P 80 0 com.wt.launcher3",
+            "T 100000 0", "C 80000 60000",
+            "P 30 1000 vad.dashing.tbox", "P 80 500 com.wt.launcher3",
+            "E",
+        ).forEach(acc::feed)
+        val text = BenchReport.text(
+            run(identity = BenchIdentity("1.2.40 (240)", "1.4.1 (9)", null, "X50")),
+            acc.snapshot(),
+        )
+        assertTrue(text, text.contains("DCL: не установлен"))
+        assertTrue(text, text.contains("Лаунчер: штатный (com.wt.launcher3)"))
+        assertEquals("штатный (com.wt.launcher3)", BenchIdentity.launcherRunning(listOf("com.wt.launcher3")))
+        assertEquals("DCL (ras.dashing.tbox.launcher)", BenchIdentity.launcherRunning(listOf("ras.dashing.tbox.launcher")))
+        assertEquals("не видно в списке процессов", BenchIdentity.launcherRunning(emptyList()))
     }
 
     @Test

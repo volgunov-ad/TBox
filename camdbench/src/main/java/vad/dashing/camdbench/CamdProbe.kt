@@ -16,12 +16,40 @@ object CamdProbe {
     private const val CAMD_PACKAGE = "vad.dashing.camd"
     private const val API_PORT = 8770
 
-    fun camdVersion(context: Context): String = try {
-        val info = context.packageManager.getPackageInfo(CAMD_PACKAGE, 0)
-        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else 0L
-        "${info.versionName} ($code)"
+    fun camdVersion(context: Context): String = packageVersion(context, CAMD_PACKAGE)
+
+    fun identity(context: Context): BenchIdentity = BenchIdentity(
+        tbmVersion = packageVersion(context, BenchIdentity.TBM_PACKAGE),
+        benchVersion = packageVersion(context, context.packageName),
+        dclVersion = packageVersion(context, BenchIdentity.DCL_PACKAGE).takeUnless { it == "не установлен" },
+        huModel = huModel(),
+    )
+
+    fun packageVersion(context: Context, packageName: String): String = try {
+        val info = context.packageManager.getPackageInfo(packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        BenchIdentity.formatVersion(info.versionName, code)
     } catch (_: PackageManager.NameNotFoundException) {
         "не установлен"
+    }
+
+    fun huModel(): String {
+        val model = Build.MODEL?.trim().orEmpty().ifBlank { BenchIdentity.UNKNOWN }
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val release = Build.VERSION.RELEASE?.trim().orEmpty()
+        return buildString {
+            append(model)
+            if (manufacturer.isNotEmpty() || release.isNotEmpty()) {
+                append(" (")
+                if (manufacturer.isNotEmpty()) append(manufacturer)
+                if (manufacturer.isNotEmpty() && release.isNotEmpty()) append(", ")
+                if (release.isNotEmpty()) append("Android $release")
+                append(")")
+            }
+        }
     }
 
     fun camdVersionName(context: Context): String = try {

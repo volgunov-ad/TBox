@@ -71,6 +71,58 @@ class BenchAccumulatorTest {
     }
 
     @Test
+    fun renamedThreadIsCountedByTid() {
+        val s = feed(
+            """
+            K 100
+            N 1
+            T 0 0
+            C 0 0
+            P 10 0 vad.dashing.tbox
+            H 10 77 0 Thread-100
+            H 10 78 0 RenderThread
+            T 2000 0
+            C 200 100
+            P 10 40 vad.dashing.tbox
+            H 10 77 20 Thread-226
+            H 10 78 10 RenderThread
+            Q 77 6 20
+            E
+            """,
+        ).snapshot()
+        val renamed = s.threads.single { it.name.contains("имя менялось") }
+        assertEquals("vad.dashing.tbox/Thread-226 (tid 77, имя менялось)", renamed.name)
+        assertEquals(10.0, renamed.avgPct, 1e-9)
+        assertTrue(s.threads.none { it.name == "vad.dashing.tbox/Thread-100" })
+        assertTrue(s.threads.none { it.name == "vad.dashing.tbox/Thread-226" })
+        assertEquals(5.0, s.threads.first { it.name == "vad.dashing.tbox/RenderThread" }.avgPct, 1e-9)
+        assertEquals(6, s.threadCores.getValue(renamed.name).single().first)
+    }
+
+    @Test
+    fun twoThreadsWithTheSameNameStaySeparate() {
+        val s = feed(
+            """
+            K 100
+            N 1
+            T 0 0
+            C 0 0
+            P 10 0 vad.dashing.tbox
+            H 10 21 0 DefaultDispatch
+            H 10 22 0 DefaultDispatch
+            T 2000 0
+            C 200 100
+            P 10 30 vad.dashing.tbox
+            H 10 21 20 DefaultDispatch
+            H 10 22 10 DefaultDispatch
+            E
+            """,
+        ).snapshot()
+        assertEquals(10.0, s.threads.first { it.name == "vad.dashing.tbox/DefaultDispatch (tid 21)" }.avgPct, 1e-9)
+        assertEquals(5.0, s.threads.first { it.name == "vad.dashing.tbox/DefaultDispatch (tid 22)" }.avgPct, 1e-9)
+    }
+
+    @Test
     fun freqZonesAndMemory() {
         val s = feed(twoSamples).snapshot()
         assertEquals(1250.0, s.freqMhz[0], 1e-9)
@@ -80,6 +132,7 @@ class BenchAccumulatorTest {
         assertEquals(2000.0, s.freqMinMhz[1], 1e-9)
         assertEquals(2000.0, s.freqMaxMhz[1], 1e-9)
         assertNull(s.gpu)
+        assertNull(s.gpuNodes)
         assertEquals("cpu-0", s.zones.single().name)
         assertEquals(45.0, s.zones.single().avgC, 1e-9)
         assertEquals(50.0, s.zones.single().maxC, 1e-9)
@@ -324,6 +377,47 @@ class BenchAccumulatorTest {
         assertEquals(300.0, gpu.minMhz!!, 1e-9)
         assertEquals(800.0, gpu.maxMhz!!, 1e-9)
         assertEquals(800.0, gpu.ceilingMhz!!, 1e-9)
+    }
+
+    @Test
+    fun missingGpuNodesAreRecorded() {
+        val s = feed(
+            """
+            K 100
+            N 8
+            GN - - -
+            T 0 0
+            T 2000 0
+            E
+            """,
+        ).snapshot()
+        assertNull(s.gpu)
+        assertEquals("-", s.gpuNodes!!.busy)
+        assertEquals("-", s.gpuNodes!!.clock)
+        assertEquals("-", s.gpuNodes!!.ceiling)
+        assertFalse(s.gpuNodes!!.busyPresent)
+    }
+
+    @Test
+    fun kgsl3d0GpuNodeIsKeptWithBusySamples() {
+        val s = feed(
+            """
+            K 100
+            N 8
+            GN /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/clock_mhz -
+            T 0 0
+            GB 10
+            GF 300000
+            T 2000 0
+            GB 30
+            GF 400000
+            E
+            """,
+        ).snapshot()
+        assertEquals(20.0, s.gpu!!.avgPct, 1e-9)
+        assertEquals("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", s.gpuNodes!!.busy)
+        assertEquals("/sys/class/kgsl/kgsl-3d0/clock_mhz", s.gpuNodes!!.clock)
+        assertEquals("-", s.gpuNodes!!.ceiling)
     }
 
     @Test

@@ -17,6 +17,7 @@ class BenchRun(
     val recorderFolder: String?,
     val notes: List<String> = emptyList(),
     val usbUnlock: List<String> = emptyList(),
+    val identity: BenchIdentity = BenchIdentity.missing(),
 )
 
 /**
@@ -33,6 +34,9 @@ object BenchReport {
     private const val MIN_CHANGE_MB = 1.0
     /** Above this average busy with the clock at the ceiling the report names the GPU a suspect. */
     private const val GPU_BUSY_NARROW_PCT = 70.0
+    /** Busy/clock: kgsl-3d0 first, then kgsl. Must match camdbench_sampler.cpp. */
+    const val KGSL_3D0 = "/sys/class/kgsl/kgsl-3d0"
+    const val KGSL_DEV = "/sys/class/kgsl/kgsl"
 
     private val focus = listOf(BenchAccumulator.CAMD_APP, BenchAccumulator.CAMD_GRAB)
 
@@ -76,6 +80,11 @@ object BenchReport {
         appendLine("Нагрузка ГУ — отчёт")
         appendLine("Начало: ${run.startedAt}")
         appendLine("Длительность: ${fmt(s.durationSec, 0)} с, выборок ${s.samples}, ядер ${s.cores}")
+        appendLine("TBM: ${run.identity.tbmVersion}")
+        appendLine("camdbench: ${run.identity.benchVersion}")
+        appendLine("DCL: ${run.identity.dclVersion ?: "не установлен"}")
+        appendLine("Лаунчер: ${BenchIdentity.launcherRunning(s.processes.map { it.name })}")
+        appendLine("ГУ: ${run.identity.huModel}")
         if (camdOn) {
             appendLine("camd: ${run.camdVersion}, camd_grab: ${run.grabVersion}")
             appendLine("STATUS в начале: ${run.statusStart}")
@@ -104,24 +113,7 @@ object BenchReport {
             appendLine("cpu${it.cpu}: занято сред. ${fmt(it.avgPct)} %, пик ${fmt(it.maxPct)} %$mhz")
         }
 
-        s.gpu?.let { gpu ->
-            appendLine()
-            appendLine("== Графический процессор ==")
-            appendLine("Занято в среднем: ${fmt(gpu.avgPct)} %, пик за выборку ${fmt(gpu.maxPct)} %")
-            gpu.avgMhz?.let { avg ->
-                val range = if (gpu.minMhz != null && gpu.maxMhz != null && gpu.maxMhz > gpu.minMhz) {
-                    " (${fmt(gpu.minMhz, 0)}–${fmt(gpu.maxMhz, 0)})"
-                } else {
-                    ""
-                }
-                val ceiling = gpu.ceilingMhz?.let { ", потолок ${fmt(it, 0)} МГц" } ?: ""
-                appendLine("Частота: средняя ${fmt(avg, 0)} МГц$range$ceiling")
-            }
-            val atCeiling = gpu.ceilingMhz != null && gpu.maxMhz != null && gpu.maxMhz * 100.0 >= gpu.ceilingMhz * 99.0
-            if (gpu.avgPct >= GPU_BUSY_NARROW_PCT && atCeiling) {
-                appendLine("Высокая загрузка и частота у потолка — похоже, GPU упирается в свой предел")
-            }
-        }
+        gpuSection(s)
 
         val ours = s.processes.filter { OurApps.isOurs(it.name) }
         appendLine()
@@ -227,6 +219,49 @@ object BenchReport {
         }
     }
 
+    /**
+     * Load is printed when the sampler recorded `GB`. When it wrote `GN` and found no busy
+     * node, the section stays and names the missing files. A run from before 1.4.1 has
+     * neither record, and the section stays absent.
+     */
+    private fun StringBuilder.gpuSection(s: BenchAccumulator.Snapshot) {
+        val gpu = s.gpu
+        val nodes = s.gpuNodes
+        if (gpu == null && nodes == null) return
+        appendLine()
+        appendLine("== Графический процессор ==")
+        if (gpu != null) {
+            nodes?.busy?.takeIf { it != "-" }?.let { appendLine("Узел загрузки: $it") }
+            appendLine("Занято в среднем: ${fmt(gpu.avgPct)} %, пик за выборку ${fmt(gpu.maxPct)} %")
+            gpu.avgMhz?.let { avg ->
+                val range = if (gpu.minMhz != null && gpu.maxMhz != null && gpu.maxMhz > gpu.minMhz) {
+                    " (${fmt(gpu.minMhz, 0)}–${fmt(gpu.maxMhz, 0)})"
+                } else {
+                    ""
+                }
+                val ceiling = gpu.ceilingMhz?.let { ", потолок ${fmt(it, 0)} МГц" } ?: ""
+                appendLine("Частота: средняя ${fmt(avg, 0)} МГц$range$ceiling")
+            }
+            val atCeiling = gpu.ceilingMhz != null && gpu.maxMhz != null && gpu.maxMhz * 100.0 >= gpu.ceilingMhz * 99.0
+            if (gpu.avgPct >= GPU_BUSY_NARROW_PCT && atCeiling) {
+                appendLine("Высокая загрузка и частота у потолка — похоже, GPU упирается в свой предел")
+            }
+            return
+        }
+        val checked = nodes!!
+        if (!checked.busyPresent) {
+            appendLine(
+                "нет узла загрузки GPU: сэмплер читает $KGSL_3D0/{gpu_busy_percentage,gpubusy}, " +
+                    "затем $KGSL_DEV/{gpu_busy_percentage,gpubusy}",
+            )
+        } else {
+            appendLine("узел загрузки GPU есть (${checked.busy}), но чтений за замер нет")
+        }
+        appendLine("проверено: busy ${nodeLabel(checked.busy)}, clock ${nodeLabel(checked.clock)}, потолок ${nodeLabel(checked.ceiling)}")
+    }
+
+    private fun nodeLabel(path: String): String = if (path == "-") "нет" else path
+
     private fun StringBuilder.systemMemory(s: BenchAccumulator.Snapshot) {
         appendLine("== Память ГУ целиком ==")
         val memory = s.systemMemory
@@ -290,6 +325,11 @@ object BenchReport {
         row("info", "started", run.startedAt)
         row("info", "camd", run.camdVersion)
         row("info", "grab", run.grabVersion)
+        row("info", "tbm", run.identity.tbmVersion)
+        row("info", "camdbench", run.identity.benchVersion)
+        row("info", "dcl", run.identity.dclVersion ?: "не установлен")
+        row("info", "launcher", BenchIdentity.launcherRunning(s.processes.map { it.name }))
+        row("info", "hu", run.identity.huModel)
         row("info", "status_start", run.statusStart)
         row("info", "status_end", run.statusEnd)
         warnings(run, s).forEach { row("warn", "-", it) }
@@ -305,6 +345,11 @@ object BenchReport {
             gpu.minMhz?.let { row("metric", "gpu_freq_min_mhz", fmt(it)) }
             gpu.maxMhz?.let { row("metric", "gpu_freq_max_mhz", fmt(it)) }
             gpu.ceilingMhz?.let { row("metric", "gpu_freq_ceiling_mhz", fmt(it)) }
+        }
+        s.gpuNodes?.let { nodes ->
+            row("info", "gpu_busy_node", nodes.busy)
+            row("info", "gpu_clock_node", nodes.clock)
+            row("info", "gpu_ceiling_node", nodes.ceiling)
         }
         val camd = s.process(BenchAccumulator.CAMD_APP)?.avgPct ?: 0.0
         val grab = s.process(BenchAccumulator.CAMD_GRAB)?.avgPct ?: 0.0
