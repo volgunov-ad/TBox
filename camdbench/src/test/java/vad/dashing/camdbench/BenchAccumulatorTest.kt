@@ -100,6 +100,33 @@ class BenchAccumulatorTest {
     }
 
     @Test
+    fun reusedTidKeepsTheEarlierThreadCpu() {
+        val s = feed(
+            """
+            K 100
+            N 1
+            T 0 0
+            C 0 0
+            P 10 0 vad.dashing.tbox
+            H 10 77 0 worker
+            T 2000 0
+            C 200 100
+            P 10 20 vad.dashing.tbox
+            H 10 77 20 worker
+            Q 77 3 20
+            T 4000 0
+            C 400 200
+            P 10 25 vad.dashing.tbox
+            H 10 77 5 other
+            E
+            """,
+        ).snapshot()
+        assertEquals(5.0, s.threads.first { it.name == "vad.dashing.tbox/worker" }.avgPct, 1e-9)
+        assertEquals(1.25, s.threads.first { it.name == "vad.dashing.tbox/other" }.avgPct, 1e-9)
+        assertEquals(3, s.threadCores.getValue("vad.dashing.tbox/worker").single().first)
+    }
+
+    @Test
     fun twoThreadsWithTheSameNameStaySeparate() {
         val s = feed(
             """

@@ -8,7 +8,7 @@
 //   ZT <zone> <type>             header, thermal zone names
 //   MT <kb> <swap_kb>            header, MemTotal and SwapTotal
 //   GX <khz>                     header, GPU clock ceiling
-//   GN <busy> <clock> <ceiling>  header, kgsl node paths or "-" when the file is missing
+//   GN <busy> <clock> <ceiling>  header, kgsl node paths or "-" when the file cannot be read
 //   T <uptime_ms> <wall_ms>      sample start
 //   C <total_ticks> <idle_ticks> aggregate /proc/stat (idle includes iowait)
 //   CC <cpu> <total> <idle>      the same for one core
@@ -427,47 +427,55 @@ static void header_meminfo(FILE* out) {
     fprintf(out, "MT %lld %lld\n", kb_of(buf, "MemTotal:"), kb_of(buf, "SwapTotal:"));
 }
 
-static const char* first_existing(const char* a, const char* b, const char* c, const char* d) {
-    if (access(a, F_OK) == 0) return a;
-    if (access(b, F_OK) == 0) return b;
-    if (access(c, F_OK) == 0) return c;
-    if (access(d, F_OK) == 0) return d;
+static int file_readable(const char* path) {
+    char buf[8];
+    return read_small(path, buf, sizeof(buf)) > 0;
+}
+
+static const char* first_readable(const char* a, const char* b, const char* c, const char* d) {
+    if (file_readable(a)) return a;
+    if (file_readable(b)) return b;
+    if (file_readable(c)) return c;
+    if (file_readable(d)) return d;
     return "-";
 }
 
 // One directory: newer counter name, then the older one. kgsl-3d0 is tried before kgsl.
-static int read_gpu_pair(const char* dir, const char* newer, const char* older, char* buf, int size) {
+// The older file is read only when the newer one cannot be read.
+static int read_gpu_pair(const char* dir, const char* newer, const char* older, char* buf, int size,
+                         int* from_older) {
     char path[128];
     snprintf(path, sizeof(path), "%s/%s", dir, newer);
-    if (read_small(path, buf, size) > 0) return 1;
+    if (read_small(path, buf, size) > 0) {
+        *from_older = 0;
+        return 1;
+    }
     snprintf(path, sizeof(path), "%s/%s", dir, older);
-    return read_small(path, buf, size) > 0;
+    if (read_small(path, buf, size) > 0) {
+        *from_older = 1;
+        return 1;
+    }
+    return 0;
 }
 
 // kgsl device counters: how busy the GPU was in the window the driver last accounted and
 // its clock. Older kernels have gpubusy and gpuclk, newer ones gpu_busy_percentage and
 // clock_mhz. Busy and clock are read from `/sys/class/kgsl/kgsl-3d0/` when those files
-// exist, otherwise from `/sys/class/kgsl/kgsl/` (the directory GPU memory already uses).
-// `GN` always records which of those files exist, so a missing node is visible in the report.
+// can be read, otherwise from `/sys/class/kgsl/kgsl/` (the directory GPU memory already uses).
+// `GN` records which of those files could be read, so a missing node is visible in the report.
 static void header_gpu_nodes(FILE* out) {
     fprintf(out, "GN %s %s %s\n",
-            first_existing(KGSL_3D0 "/gpu_busy_percentage", KGSL_3D0 "/gpubusy",
+            first_readable(KGSL_3D0 "/gpu_busy_percentage", KGSL_3D0 "/gpubusy",
                            KGSL_DEV "/gpu_busy_percentage", KGSL_DEV "/gpubusy"),
-            first_existing(KGSL_3D0 "/clock_mhz", KGSL_3D0 "/gpuclk",
+            first_readable(KGSL_3D0 "/clock_mhz", KGSL_3D0 "/gpuclk",
                            KGSL_DEV "/clock_mhz", KGSL_DEV "/gpuclk"),
-            first_existing(KGSL_3D0 "/max_clock_mhz", KGSL_3D0 "/max_gpuclk",
+            first_readable(KGSL_3D0 "/max_clock_mhz", KGSL_3D0 "/max_gpuclk",
                            KGSL_DEV "/max_clock_mhz", KGSL_DEV "/max_gpuclk"));
 }
 
 static int read_gpu_busy(char* buf, int size, int* from_gpubusy) {
-    if (read_gpu_pair(KGSL_3D0, "gpu_busy_percentage", "gpubusy", buf, size)) {
-        *from_gpubusy = access(KGSL_3D0 "/gpu_busy_percentage", F_OK) != 0;
-        return 1;
-    }
-    if (read_gpu_pair(KGSL_DEV, "gpu_busy_percentage", "gpubusy", buf, size)) {
-        *from_gpubusy = access(KGSL_DEV "/gpu_busy_percentage", F_OK) != 0;
-        return 1;
-    }
+    if (read_gpu_pair(KGSL_3D0, "gpu_busy_percentage", "gpubusy", buf, size, from_gpubusy)) return 1;
+    if (read_gpu_pair(KGSL_DEV, "gpu_busy_percentage", "gpubusy", buf, size, from_gpubusy)) return 1;
     return 0;
 }
 

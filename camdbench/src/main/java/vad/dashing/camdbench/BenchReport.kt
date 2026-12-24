@@ -391,7 +391,7 @@ object BenchReport {
             val u = s.process(name)
             row("proc", name, fmt(u?.avgPct ?: 0.0, 2), fmt(u?.maxPct ?: 0.0, 2))
         }
-        s.threads.groupBy { OurApps.ownerOf(it.name) }.values.forEach { threads ->
+        BenchCompare.threadsForCompare(s.threads).groupBy { OurApps.ownerOf(it.name) }.values.forEach { threads ->
             threads.take(TOP_THREADS_PER_APP).forEach {
                 row("thread", it.name, fmt(it.avgPct, 2), fmt(it.maxPct, 2))
             }
