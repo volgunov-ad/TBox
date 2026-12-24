@@ -149,4 +149,4 @@ ISO в той же папке (для ориентира версии образ
 `com.adayo.launcher.FULLSCREEN`) и диагностика AA/CarPlay в окне — отдельная дока:
 [LAUNCHER_WINDOW_AA_CARPLAY_RU.md](LAUNCHER_WINDOW_AA_CARPLAY_RU.md).
 
-Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). На A10 прокси PBAP client выдаётся, но у класса нет методов `connect` / `pullPhonebook`; синхронизация контактов обычным приложением недоступна.
+Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). На A10 прокси PBAP client выдаётся, но у класса нет методов `connect` / `pullPhonebook`; при живом подключённом телефоне PBAP остался disconnected, контакты 0; синхронизация контактов обычным приложением недоступна. Root-синхронизация на A10 ещё не проверялась. Когда приложение видело телефон подключённым, отключение и обратное подключение сработали.
