@@ -148,3 +148,5 @@ ISO в той же папке (для ориентира версии образ
 Механика окна лаунчера (ActivityView 1327×865/1920×1080, интенты `LAUNCH_APP` / `SourceType` /
 `com.adayo.launcher.FULLSCREEN`) и диагностика AA/CarPlay в окне — отдельная дока:
 [LAUNCHER_WINDOW_AA_CARPLAY_RU.md](LAUNCHER_WINDOW_AA_CARPLAY_RU.md).
+
+Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). Когда приложение видело телефон подключённым, отключение и обратное подключение на A10 сработали. Синхронизация контактов: через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис `startDownload` из обычного приложения не проверялось.

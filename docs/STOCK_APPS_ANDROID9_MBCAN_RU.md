@@ -184,3 +184,5 @@ Package name и label сняты через `aapt dump badging` со всех AP
 | Медиа | `com.wt.multimedia.local` |
 | EasyConnect | `net.easyconn` |
 | Навигация | `com.huawei.maps.auto.app` |
+
+Проба обычного приложения 24.12.2026 (контакты, PBAP, Bluetooth): [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). Когда телефон не был подключён, скрытый `connect` вернул `true` без связи; при подключённом телефоне отключение и обратное подключение на A9 сработали. Синхронизация контактов: через PBAP-прокси и `ContactsContract` — нет. Через штатный сервис `setAutoSyncPhoneBook` из обычного приложения не проверялось.
