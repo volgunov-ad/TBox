@@ -4,7 +4,7 @@
 
 Связанные документы: [профили ГУ](HEAD_UNITS_DEVICE_NOTES_RU.md), [автоматизации](AUTOMATIONS_RU.md), [прямой Bluetooth телефона](PHONE_COMPANION_BLE_PLAN_RU.md) §8, [ELM327](OBD_ELM327_RU.md), штатные приложения [A9](STOCK_APPS_ANDROID9_MBCAN_RU.md) и [A10](STOCK_APPS_ANDROID10_VHAL_RU.md).
 
-Проверка шла из процесса приложения, не из `adb shell` и не под root. Ответ скрытого метода `true` успехом подключения не считался: смотрели фактическую связь.
+Проверки обычного приложения шли из его процесса, не из `adb shell` и не под root. Ответ скрытого метода `true` успехом подключения не считался: смотрели фактическую связь. Отдельная проверка синхронизации контактов через ADB или root на A10 — раздел «Синхронизация контактов через ADB или root, A10».
 
 Первая проба шла без телефона в зоне. Поздний повтор на A9 с подключённым телефоном — раздел «Повтор A9 с телефоном». Два повтора на A10 — разделы «Повтор A10 с телефоном» и «Повтор A10 с телефоном, вторая попытка».
 
@@ -17,7 +17,9 @@
 
 В первой пробе телефон не был подключён ни к A9, ни к A10. Живой PBAP-pull и отключение уже поднятой связи тогда не проверялись.
 
-Ворота для скрытых `connect` / `disconnect`: на A9 и на A10, когда приложение видело телефон фактически подключённым, обычное приложение отключило его и подключило обратно. Без телефона в зоне `connect` по-прежнему возвращал `true` без связи. Код плиток и действий в этой работе не писался. Синхронизация контактов через root на A10 ещё не проверялась.
+Ворота для скрытых `connect` / `disconnect`: на A9 и на A10, когда приложение видело телефон фактически подключённым, обычное приложение отключило его и подключило обратно. Без телефона в зоне `connect` по-прежнему возвращал `true` без связи. Код плиток и действий в этой работе не писался.
+
+Синхронизация контактов обычным приложением на обоих ГУ: **нет**. На A10 через ADB/root штатная команда `com.adayo.bt` `startDownload(1)` записала контакты в базу Bluetooth ГУ; Android `ContactsContract` остался пустым. Вызов этой команды из обычного приложения не проверялся: установка такого APK зависла.
 
 ## Условия первой пробы
 
@@ -205,18 +207,64 @@ PBAP-прокси обычному приложению выдался. На к�
 
 Клиент `adb uninstall` снова завис, но пакет с A10 уже снят: `pm path` пустой. Повторной перезагрузки не было. `system_server` остался жив.
 
-Вердикт синхронизации контактов обычным приложением на A10 при живом телефоне: **нет**. Root-синхронизация на A10 не проверялась.
+Вердикт синхронизации контактов обычным приложением на A10 при живом телефоне: **нет**. Проверка через ADB или root — следующий раздел.
+
+## Синхронизация контактов через ADB или root, A10
+
+Проверка только на A10 `192.168.1.7`. A9 не трогали. Контакты вручную не очищались, сопряжения не снимались.
+
+Перед pull root-снимок подтвердил, что телефон подключён: adapter `STATE_CONNECTED`, HFP `BTA_HF_CLIENT_OPEN_ST`, A2DP sink connected. Повторный Java-снимок: `isConnected=true`, HFP=`2`, A2DP=`2`, PBAP=`0`. Android `ContactsContract` = 0. Штатная база `com.adayo.bt` `table_contacts` = 0. Автозагрузка контактов в `com.adayo.bt` была выключена: `auto_download_contact=false`, `getAutoDownloadContacts=false`.
+
+Установка обычного contacts-probe для прикладного снимка зависла и не завершилась. Пакет на ГУ не появился. Связь брали из root-снимка. Из этого не следует, что обычное приложение может вызвать `startDownload`: этот вызов из обычного приложения не проверялся.
+
+### PBAP для привилегированного вызывающего
+
+В процессе `app_process` от root класс `android.bluetooth.BluetoothPbapClient` содержит `connect(BluetoothDevice)` и `disconnect(BluetoothDevice)`, а также `getPriority` / `setPriority`. Метода `pullPhonebook` нет. Тот же набор у `IBluetoothPbapClient`: `connect`, `disconnect`, списки устройств, priority. `pullPhonebook` нет.
+
+Это отличается от обычного приложения с `targetSdk` 36: там на том же классе видны только `getConnectedDevices`, `getConnectionState`, `getDevicesMatchingConnectionStates`.
+
+Живой прокси профиля 17 процессу `app_process` не пришёл: `getProfileProxy` не завершился, `bindService` вернул `Unable to find app for caller`. Поэтому `connect` на живом PBAP-прокси из этого root-процесса вызвать не удалось. `IBluetooth` на этой прошивке не содержит `getProfileInterface`.
+
+В `Bluetooth.apk` binder `PbapClientService` реализует `connect` и `disconnect`, но не `pullPhonebook`. Внутренний `pullPhonebook` есть только у PBAP-сервера `BluetoothPbapObexServer`, это не клиентский API.
+
+### Pull и появление контактов
+
+Через штатный binder `com.adayo.service.BTService` / `com.adayo.aidl.IBluetooth` pull запустился.
+
+Root получил binder через `ServiceManager`. До команды: `getConnState=2`, HFP=`2`, A2DP=`2`, PBAP=`0`, контактов 0. `startDownload(1)` (`BTDownloadType.CONTACTS`) прошёл. Через несколько секунд `getDownloadState` стал `1` LOADING, `getContactListTotal` стал 65, adapter PBAP стал `2`. Сразу после короткого ожидания строки в базе ещё не были видны. Позже база `table_contacts` содержала 529 строк, `getContactListTotal=457`, `getDownloadState=4` SAVED, тип загрузки contacts. Android `ContactsContract` остался 0. После завершения PBAP снова `0`. Телефон остался `isConnected=true`, HFP=`2`, A2DP=`2`.
+
+Повторный `startDownload(1)` уже из shell uid 2000 тоже прошёл: total на короткое время стал 0, затем снова вырос до 457, состояние снова SAVED. Это штатная перезагрузка списка. После неё база снова 529 строк.
+
+Контакты появляются в штатной базе Bluetooth ГУ, не в `content://com.android.contacts`.
+
+### Команда sync `com.adayo.bt`
+
+Команда sync есть: `IBluetooth.startDownload(int)`, плюс `getDownloadState`, `getContactListTotal`, `setAutoDownloadContacts`. Сервис `action.adayo.BTSERVICE` экспортирован, отдельного permission в манифесте нет. Binder зарегистрирован в `ServiceManager` как `com.adayo.service.BTService`.
+
+Shell uid 2000 без root получил тот же binder, прочитал состояние и успешно вызвал `startDownload(1)`. Обычное приложение в этом шаге отдельно не ставилось: предыдущая установка зависла. Вызов `startDownload` из обычного приложения не проверялся.
+
+У nFore есть свой PBAP API `reqPbapDownload` / `reqPbapDownloadToDatabase`, сервис `NfServicePbap` уже связан с `com.adayo.bt`. Отдельный nFore pull в этом прогоне не вызывался. Методы очистки `clearContactList`, `reqPbapCleanDatabase`, `reqPbapDeleteDatabaseByAddress` не вызывались.
+
+### Сбой и восстановление
+
+Повторный `app_process` с `ActivityThread.systemMain()` совпал с watchdog `system_server` (`Blocked in handler on PackageManager`). После рестарта `system_server` процесс Bluetooth не поднялся, `bluetooth_manager` пропал, `svc bluetooth enable` вернул null adapter. A10 перезагружен один раз. A9 не перезагружался. После загрузки телефон сам переподключился: HFP и A2DP connected. Контакты на тот момент ещё были 0, pull запускался уже после этого подтверждения связи.
+
+### Итог ADB/root на A10
+
+Синхронизация контактов через ADB/root на A10: **да**, если читать штатную базу `com.adayo.bt`. Через Android `ContactsContract`: **нет**. `pullPhonebook` для привилегированного вызывающего нет. `connect` у привилегированного `BluetoothPbapClient` есть, живой вызов из незарегистрированного root-процесса не выполнен. Pull запускается командой `startDownload(1)`; её вызвали из root и из shell uid 2000. Обычное приложение эту команду не вызывало.
+
+Телефон оставлен подключённым. Bluetooth включён, Wi-Fi включён и `CONNECTED`. Пробные APK не установлены.
 
 ## Синхронизация контактов
 
 Вопрос пробы: может ли TBox Monitor дать действие автоматизации «синхронизировать контакты с уже подключённым по Bluetooth телефоном».
 
-Краткий ответ: на обоих ГУ обычное приложение этого сделать не может. На A9 это подтверждено при живом подключённом телефоне: контакты остались 0 после штатной связи и после обратного подключения, PBAP-прокси обычному приложению по-прежнему не выдан. На A10 при живом подключённом телефоне контакты тоже остались 0, PBAP остался disconnected, методов pull нет.
+Краткий ответ: на обоих ГУ обычное приложение этого сделать не может. На A9 это подтверждено при живом подключённом телефоне: контакты остались 0 после штатной связи и после обратного подключения, PBAP-прокси обычному приложению по-прежнему не выдан. На A10 при живом подключённом телефоне обычное приложение тоже не записало контакты в `ContactsContract`, PBAP остался disconnected, методов pull нет. Отдельно на A10 команда `startDownload(1)` из root и из shell uid 2000 записала контакты в штатную базу `com.adayo.bt`; `ContactsContract` остался пустым.
 
 Разница A9 и A10:
 
 - **A9.** Класс `BluetoothPbapClient` содержит `pullPhonebook` / `pullVcardListing` / `setPhonebook`, но прокси профиля 17 обычному приложению не приходит (в первой пробе за 5 с, в повторе за 8 с), поэтому pull из процесса приложения вызвать нельзя. `BLUETOOTH_PRIVILEGED` обычному APK выдать нельзя; у штатного `com.autopai.car.dialer` (uid 1000, privileged) оно есть. Пакета `com.android.contacts` нет. В повторе с живым телефоном стек сам поднимал PBAP, приложение видело broadcast состояния, контакты в провайдере не появились.
-- **A10.** Прокси `BluetoothPbapClient` обычному приложению выдаётся, в том числе без `BLUETOOTH_PRIVILEGED`, но на классе нет методов `connect` / `disconnect` / `pullPhonebook` / `setPhonebook`. Штатный UI: `com.adayo.bt` (uid 1000, privileged) и `com.adayo.phonelink`. У `com.adayo.bt` `BLUETOOTH_PRIVILEGED` granted. Во второй попытке с живым телефоном контакты остались 0, PBAP остался disconnected. Root-синхронизация на A10 ещё не проверялась.
+- **A10.** Прокси `BluetoothPbapClient` обычному приложению выдаётся, в том числе без `BLUETOOTH_PRIVILEGED`, но на классе нет методов `connect` / `disconnect` / `pullPhonebook` / `setPhonebook`. У привилегированного classloader на том же классе есть `connect` / `disconnect`, `pullPhonebook` нет; root `app_process` PBAP-прокси не получил. Штатный UI: `com.adayo.bt` (uid 1000, privileged) и `com.adayo.phonelink`. У `com.adayo.bt` `BLUETOOTH_PRIVILEGED` granted. Во второй попытке с живым телефоном контакты в `ContactsContract` остались 0, PBAP остался disconnected. Позже `startDownload(1)` записал контакты в штатную базу Bluetooth; `ContactsContract` остался пустым. Вызов `startDownload` из обычного приложения не проверялся.
 
 Чтобы читать уже лежащие на ГУ контакты, Monitor нужно объявить и получить `READ_CONTACTS`. Этого недостаточно для запуска синхронизации. Публичного API синхронизации на обоих ГУ нет.
 
@@ -235,9 +283,9 @@ PBAP-прокси обычному приложению выдался. На к�
 - смена уровня Wi-Fi при удалении от точки доступа;
 - гашение точки доступа ГУ при включении клиентского Wi-Fi (точка доступа на старте была выключена).
 
-Синхронизация контактов через root на A10 ещё не проверялась.
+Вызов `com.adayo.bt` `startDownload` из обычного приложения не проверялся: установка contacts-probe на A10 в том шаге зависла.
 
-Интерфейсы заводских служб (`com.nforetek.bt`, `com.wt.wtbtservice`, `com.adayo.bt`) как замена скрытым `connect` / `disconnect` из приложения не вызывались.
+Интерфейсы заводских служб (`com.nforetek.bt`, `com.wt.wtbtservice`, `com.adayo.bt`) как замена скрытым `connect` / `disconnect` из приложения не вызывались. Команда `startDownload` штатного `com.adayo.bt` проверялась отдельно через root и shell, не из обычного приложения.
 
 ## Состояние после работы
 
@@ -248,3 +296,5 @@ PBAP-прокси обычному приложению выдался. На к�
 После первого повтора A10: приложение телефон подключённым не видело, пробный APK снят, A10 один раз перезагружали из-за зависшей установки.
 
 После второй попытки A10: телефон оставлен подключённым, Bluetooth и Wi-Fi включены, контактов 0, пробный APK снят, повторной перезагрузки не было.
+
+После проверки ADB/root на A10: телефон оставлен подключённым, Bluetooth и Wi-Fi включены. Контакты после `startDownload(1)` лежат в штатной базе `com.adayo.bt`; Android `ContactsContract` пуст. A10 один раз перезагружали после того, как Bluetooth не вернулся. Пробные APK не установлены.
