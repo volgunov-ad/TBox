@@ -2604,6 +2604,20 @@ class BackgroundService : Service() {
                 startConstantDrAutoCalibJob()
                 vad.dashing.tbox.drsensor.DrSensorRepository.start(this@BackgroundService)
                 vad.dashing.tbox.phone.PhoneCallStateRepository.start(this@BackgroundService)
+                vad.dashing.tbox.automation.WifiStaController.start(this@BackgroundService)
+                vad.dashing.tbox.bluetooth.BluetoothController.start(this@BackgroundService)
+                vad.dashing.tbox.bluetooth.BluetoothController.elm327Address = {
+                    if (::elm327DeviceAddress.isInitialized) elm327DeviceAddress.value else ""
+                }
+                vad.dashing.tbox.bluetooth.BluetoothController.elm327Enabled = {
+                    ::elm327Enabled.isInitialized && elm327Enabled.value
+                }
+                vad.dashing.tbox.bluetooth.BluetoothController.elm327Start = { address ->
+                    elm327Manager?.start(address) ?: startElm327()
+                }
+                vad.dashing.tbox.bluetooth.BluetoothController.elm327Stop = {
+                    elm327Manager?.stop()
+                }
                 vad.dashing.tbox.dcl.DclLauncherApiRepository.start(this@BackgroundService)
                 vad.dashing.tbox.CamdStatusRepository.start(this@BackgroundService, scope)
                 yield()

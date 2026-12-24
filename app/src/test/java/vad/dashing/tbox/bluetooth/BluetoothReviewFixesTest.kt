@@ -1,0 +1,86 @@
+package vad.dashing.tbox.bluetooth
+
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import androidx.core.content.ContextCompat
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class BluetoothReviewFixesTest {
+    @Test
+    fun receiverPolicy_exportsProtectedBluetoothBroadcasts() {
+        assertEquals(ContextCompat.RECEIVER_EXPORTED, BluetoothReceiverPolicy.REGISTER_FLAGS)
+        assertTrue(BluetoothReceiverPolicy.ACTIONS.contains(BluetoothDevice.ACTION_ACL_CONNECTED))
+        assertTrue(BluetoothReceiverPolicy.ACTIONS.contains(BluetoothDevice.ACTION_ACL_DISCONNECTED))
+        assertTrue(BluetoothReceiverPolicy.ACTIONS.contains(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+        assertTrue(BluetoothReceiverPolicy.ACTIONS.contains(BluetoothAdapter.ACTION_STATE_CHANGED))
+    }
+
+    @Test
+    fun waitUntil_succeedsBeforeTimeoutAndFailsAfter() = runBlocking {
+        var now = 0L
+        val ok = BluetoothWait.until(
+            timeoutMs = 1_000L,
+            pollMs = 200L,
+            nowMs = { now },
+            delayMs = { now += it },
+            predicate = { now >= 400L },
+        )
+        assertTrue(ok)
+
+        now = 0L
+        val timedOut = BluetoothWait.until(
+            timeoutMs = 1_000L,
+            pollMs = 200L,
+            nowMs = { now },
+            delayMs = { now += it },
+            predicate = { false },
+        )
+        assertFalse(timedOut)
+        assertTrue(now >= 1_000L)
+    }
+
+    @Test
+    fun profileLink_connectNeedsHeadsetConnectedDisconnectNeedsBothDown() {
+        assertFalse(BluetoothProfileLink.headsetConnected(BluetoothProfileLink.STATE_CONNECTING))
+        assertTrue(BluetoothProfileLink.headsetConnected(BluetoothProfileLink.STATE_CONNECTED))
+        assertFalse(
+            BluetoothProfileLink.profilesDown(
+                headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
+                a2dpState = BluetoothProfileLink.STATE_CONNECTED,
+            ),
+        )
+        assertTrue(
+            BluetoothProfileLink.profilesDown(
+                headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
+                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+            ),
+        )
+    }
+
+    @Test
+    fun wifiOnAndLevel0Icons_areNotIdentical() {
+        val on = drawableFile("ic_widget_wifi_on.xml").readText()
+        val level0 = drawableFile("ic_widget_wifi_level_0.xml").readText()
+        assertTrue(on.isNotBlank())
+        assertTrue(level0.isNotBlank())
+        assertFalse(on == level0)
+    }
+
+    private fun drawableFile(name: String): File {
+        val candidates = listOf(
+            File("src/main/res/drawable/$name"),
+            File("app/src/main/res/drawable/$name"),
+        )
+        return candidates.first { it.isFile }
+    }
+}

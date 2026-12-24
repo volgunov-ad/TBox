@@ -27,11 +27,15 @@ object ExternalApiActionSafetyRules {
         AutomationBuiltinActionType.ADB_SET_TCP,
         AutomationBuiltinActionType.ADB_SHELL,
         AutomationBuiltinActionType.ADB_FORCE_STOP,
+        AutomationBuiltinActionType.CONTACTS_SYNC,
         -> ExternalApiActionSafety.DANGEROUS
 
         AutomationBuiltinActionType.RESTART_TBOX,
         AutomationBuiltinActionType.WIFI_SET_ENABLED,
         AutomationBuiltinActionType.WIFI_DISCONNECT,
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED,
+        AutomationBuiltinActionType.BLUETOOTH_CONNECT,
+        AutomationBuiltinActionType.BLUETOOTH_DISCONNECT,
         AutomationBuiltinActionType.WIFI_MODEM_REBOOT,
         AutomationBuiltinActionType.GNSS_MODULE_REBOOT,
         AutomationBuiltinActionType.CRUISE_ENGAGE_TO_TARGET,

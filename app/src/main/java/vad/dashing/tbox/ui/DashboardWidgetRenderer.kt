@@ -122,6 +122,8 @@ import vad.dashing.tbox.PARKING_RADAR_WIDGET_DATA_KEY
 import vad.dashing.tbox.REAR_FOG_WIDGET_DATA_KEY
 import vad.dashing.tbox.HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVH_WIDGET_DATA_KEY
+import vad.dashing.tbox.BLUETOOTH_TOGGLE_WIDGET_DATA_KEY
+import vad.dashing.tbox.WIFI_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.HDC_WIDGET_DATA_KEY
 import vad.dashing.tbox.ESP_OFF_WIDGET_DATA_KEY
 import vad.dashing.tbox.GAS_BRAKE_WIDGET_DATA_KEY
@@ -244,6 +246,34 @@ fun DashboardWidgetRenderer(
                 titleOverride = titleOverride,
                 defaultTitleRes = R.string.data_title_net_widget_colored,
                 iconScale = widgetConfig.iconScale
+            )
+        }
+
+        WIFI_TOGGLE_WIDGET_DATA_KEY -> {
+            DashboardWifiToggleWidgetItem(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
+            )
+        }
+
+        BLUETOOTH_TOGGLE_WIDGET_DATA_KEY -> {
+            DashboardBluetoothToggleWidgetItem(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride,
+                iconScale = widgetConfig.iconScale,
             )
         }
 

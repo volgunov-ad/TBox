@@ -107,6 +107,8 @@ object WidgetTypeSections {
             "netWidget",
             "netWidgetNew",
             "netWidgetColored",
+            WIFI_TOGGLE_WIDGET_DATA_KEY,
+            BLUETOOTH_TOGGLE_WIDGET_DATA_KEY,
         )
 
         putAll(

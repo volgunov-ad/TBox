@@ -148,14 +148,12 @@ object AdbAutomationActions {
                 if (failure != null) {
                     return ShellAttempt(AutomationActionResult.failure(failure))
                 }
-                val output = listOf(shell.stdout, shell.stderr)
-                    .firstOrNull { it.isNotBlank() }
-                    .orEmpty()
-                    .trim()
-                    .lines()
-                    .firstOrNull { it.isNotBlank() }
-                    .orEmpty()
-                    .take(120)
+                val combined = listOf(shell.stdout, shell.stderr).joinToString("\n")
+                val marker = combined.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.contains("TBOX_CONTACTS_SYNC") }
+                val output = (marker ?: combined.trim().lineSequence().firstOrNull { it.isNotBlank() }.orEmpty())
+                    .take(200)
                 ShellAttempt(
                     AutomationActionResult.ok(
                         if (output.isBlank()) {

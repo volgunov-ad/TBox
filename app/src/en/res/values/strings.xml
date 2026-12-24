@@ -2543,6 +2543,10 @@
     <string name="data_title_net_widget">Network signal widget</string>
     <string name="data_title_net_widget_new">Network signal widget (new)</string>
     <string name="data_title_net_widget_colored">Network signal widget (colored)</string>
+    <string name="data_title_wifi_toggle_widget">Wi-Fi widget</string>
+    <string name="data_title_bluetooth_toggle_widget">Bluetooth widget</string>
+    <string name="dashboard_wifi_content_desc">Wi-Fi</string>
+    <string name="dashboard_bluetooth_content_desc">Bluetooth</string>
     <string name="data_title_loc_widget">Navigation widget</string>
     <string name="data_title_voltage_engine_temperature_widget">Voltage and engine temperature widget</string>
     <string name="data_title_gearbox_widget">Gearbox mode widget with current gear and temperature</string>
@@ -2895,6 +2899,8 @@
     <string name="widget_desc_rear_fog">Rear fog light status.</string>
     <string name="widget_desc_headlight_mode_cycle">Headlight mode: AUTO / PARK / LOW / OFF.</string>
     <string name="widget_desc_avh">Auto Hold (AVH) status.</string>
+    <string name="widget_desc_wifi_toggle">Head-unit client Wi-Fi: off, on without a network, or connected with signal level. Turning it on may stop the HU hotspot.</string>
+    <string name="widget_desc_bluetooth_toggle">Head-unit Bluetooth: off, on without a connection, or at least one device connected.</string>
     <string name="widget_desc_hdc">HDC (hill descent control) status.</string>
     <string name="widget_desc_esp_off">ESP off status.</string>
     <string name="widget_desc_ldw">Lane Departure Warning (LDW) mode.</string>
@@ -2986,6 +2992,8 @@
     <string name="widget_actions_rear_fog">On a home or floating panel: single tap — turn the rear fog light on or off.</string>
     <string name="widget_actions_headlight_mode_cycle">Single tap — next mode AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">On a home or floating panel: single tap — turn Auto Hold (AVH) on or off.</string>
+    <string name="widget_actions_wifi_toggle">Single tap — turn Wi-Fi on or off. Repeat taps are ignored while the radio is switching.</string>
+    <string name="widget_actions_bluetooth_toggle">Single tap — turn Bluetooth on or off. Repeat taps are ignored while the radio is switching.</string>
     <string name="widget_actions_hdc">On a home or floating panel: single tap — turn hill descent control (HDC) on or off.</string>
     <string name="widget_actions_esp_off">On a home or floating panel: single tap — enable or disable ESP off.</string>
     <string name="widget_actions_ldw">Single tap — enable LDW or turn lane assist OFF.</string>

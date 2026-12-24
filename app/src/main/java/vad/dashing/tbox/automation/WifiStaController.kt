@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.wifi.SupplicantState
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -17,11 +18,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.channels.awaitClose
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 
 /**
@@ -38,33 +40,53 @@ object WifiStaController {
     private const val ASSOCIATE_WAIT_MS = 15_000L
     private const val POLL_MS = 200L
     private const val SOFT_AP_SETTLE_MS = 700L
+    private const val SIGNAL_LEVELS = 5
+
+    private val started = AtomicBoolean(false)
+    private val _snapshot = MutableStateFlow(radioOffSnapshot())
+    val snapshotsFlow: StateFlow<WifiStaSnapshot> = _snapshot.asStateFlow()
+
+    private val _toggling = MutableStateFlow(false)
+    val toggling: StateFlow<Boolean> = _toggling.asStateFlow()
+
+    @Volatile
+    private var wifiRef: WifiManager? = null
+
+    fun start(context: Context) {
+        val app = context.applicationContext
+        val wifi = wifiManager(app)
+        wifiRef = wifi
+        if (wifi == null) {
+            _snapshot.value = radioOffSnapshot()
+            return
+        }
+        if (!started.compareAndSet(false, true)) {
+            _snapshot.value = readSnapshot(wifi)
+            return
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                wifiRef?.let { _snapshot.value = readSnapshot(it) }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+            addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
+            addAction(WifiManager.RSSI_CHANGED_ACTION)
+        }
+        app.registerReceiver(receiver, filter)
+        _snapshot.value = readSnapshot(wifi)
+    }
 
     fun snapshots(context: Context): Flow<WifiStaSnapshot> {
-        val app = context.applicationContext
-        val wifi = wifiManager(app) ?: return flowOf(radioOffSnapshot())
-        return callbackFlow {
-            fun emitNow() {
-                trySend(readSnapshot(wifi))
-            }
-            emitNow()
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(ctx: Context?, intent: Intent?) {
-                    emitNow()
-                }
-            }
-            val filter = IntentFilter().apply {
-                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
-                addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
-                addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
-            }
-            app.registerReceiver(receiver, filter)
-            awaitClose {
-                runCatching { app.unregisterReceiver(receiver) }
-            }
-        }.distinctUntilChanged()
+        start(context)
+        if (wifiManager(context) == null) return flowOf(radioOffSnapshot())
+        return snapshotsFlow
     }
 
     fun snapshot(context: Context): WifiStaSnapshot {
+        start(context)
         val wifi = wifiManager(context) ?: return radioOffSnapshot()
         return readSnapshot(wifi)
     }
@@ -76,49 +98,56 @@ object WifiStaController {
         val app = context.applicationContext
         val wifi = wifiManager(app)
             ?: return AutomationActionResult.failure(ruEn("Wi-Fi недоступен на этом устройстве", "Wi-Fi is unavailable on this device"))
-        if (isRadioEnabled(wifi) == enabled) {
-            return AutomationActionResult.ok(if (enabled) ruEn("Wi-Fi уже включён", "Wi-Fi is already on") else ruEn("Wi-Fi уже выключен", "Wi-Fi is already off"))
-        }
-
-        var softApStopped = false
-        var accepted = setWifiEnabledCompat(wifi, enabled)
-        if (!accepted && isWifiApEnabledCompat(wifi)) {
-            Log.i(TAG, "setWifiEnabled($enabled) rejected; stopping SoftAP and retrying")
-            softApStopped = stopSoftApCompat(app, wifi)
-            if (softApStopped) {
-                delay(SOFT_AP_SETTLE_MS)
-                accepted = setWifiEnabledCompat(wifi, enabled)
+        start(app)
+        _toggling.value = true
+        try {
+            if (isRadioEnabled(wifi) == enabled) {
+                return AutomationActionResult.ok(if (enabled) ruEn("Wi-Fi уже включён", "Wi-Fi is already on") else ruEn("Wi-Fi уже выключен", "Wi-Fi is already off"))
             }
-        }
-        if (!accepted) {
-            // Some HUs honour WIFI_ON when WRITE_SECURE_SETTINGS is granted.
-            if (writeWifiOnSetting(app, enabled)) {
-                Log.i(TAG, "wrote Settings.Global.WIFI_ON=${if (enabled) 1 else 0}; retry setWifiEnabled")
-                setWifiEnabledCompat(wifi, enabled)
-                accepted = true // wait for radio state even if the API still returns false
+
+            var softApStopped = false
+            var accepted = setWifiEnabledCompat(wifi, enabled)
+            if (!accepted && isWifiApEnabledCompat(wifi)) {
+                Log.i(TAG, "setWifiEnabled($enabled) rejected; stopping SoftAP and retrying")
+                softApStopped = stopSoftApCompat(app, wifi)
+                if (softApStopped) {
+                    delay(SOFT_AP_SETTLE_MS)
+                    accepted = setWifiEnabledCompat(wifi, enabled)
+                }
             }
-        }
+            if (!accepted) {
+                // Some HUs honour WIFI_ON when WRITE_SECURE_SETTINGS is granted.
+                if (writeWifiOnSetting(app, enabled)) {
+                    Log.i(TAG, "wrote Settings.Global.WIFI_ON=${if (enabled) 1 else 0}; retry setWifiEnabled")
+                    setWifiEnabledCompat(wifi, enabled)
+                    accepted = true // wait for radio state even if the API still returns false
+                }
+            }
 
-        if (!accepted) {
-            return AutomationActionResult.failure(
-                WifiStaToggleDiagnostics.failureMessage(
-                    airplane = isAirplaneModeOn(app),
-                    softApEnabled = isWifiApEnabledCompat(wifi),
-                    sdkInt = Build.VERSION.SDK_INT,
-                ),
-            )
-        }
+            if (!accepted) {
+                return AutomationActionResult.failure(
+                    WifiStaToggleDiagnostics.failureMessage(
+                        airplane = isAirplaneModeOn(app),
+                        softApEnabled = isWifiApEnabledCompat(wifi),
+                        sdkInt = Build.VERSION.SDK_INT,
+                    ),
+                )
+            }
 
-        val ok = waitUntil(RADIO_WAIT_MS) { isRadioEnabled(wifi) == enabled }
-        return if (ok) {
-            val base = if (enabled) ruEn("Wi-Fi включён", "Wi-Fi on") else ruEn("Wi-Fi выключен", "Wi-Fi off")
-            val suffix = if (softApStopped) ruEn(" (точка доступа ГУ выключена)", " (HU hotspot is off)") else ""
-            AutomationActionResult.ok(base + suffix)
-        } else {
-            AutomationActionResult.failure(
-                ruEn("Таймаут переключения Wi-Fi", "Wi-Fi toggle timed out") +
-                    if (isAirplaneModeOn(app)) ruEn(" (режим полёта)", " (airplane mode)") else "",
-            )
+            val ok = waitUntil(RADIO_WAIT_MS) { isRadioEnabled(wifi) == enabled }
+            wifiRef?.let { _snapshot.value = readSnapshot(it) }
+            return if (ok) {
+                val base = if (enabled) ruEn("Wi-Fi включён", "Wi-Fi on") else ruEn("Wi-Fi выключен", "Wi-Fi off")
+                val suffix = if (softApStopped) ruEn(" (точка доступа ГУ выключена)", " (HU hotspot is off)") else ""
+                AutomationActionResult.ok(base + suffix)
+            } else {
+                AutomationActionResult.failure(
+                    ruEn("Таймаут переключения Wi-Fi", "Wi-Fi toggle timed out") +
+                        if (isAirplaneModeOn(app)) ruEn(" (режим полёта)", " (airplane mode)") else "",
+                )
+            }
+        } finally {
+            _toggling.value = false
         }
     }
 
@@ -180,12 +209,21 @@ object WifiStaController {
         if (!enabled) return radioOffSnapshot()
         val info = runCatching { wifi.connectionInfo }.getOrNull()
         val ssid = WifiStaSsid.normalize(info?.ssid)
-        val networkId = info?.networkId ?: -1
-        val associated = networkId >= 0 && ssid != null
+        val completed = info?.supplicantState == SupplicantState.COMPLETED
+        val associated = WifiStaSsid.isAssociated(
+            radioEnabled = true,
+            supplicantCompleted = completed,
+        )
+        val rssi = info?.rssi ?: -127
+        val level = runCatching {
+            @Suppress("DEPRECATION")
+            WifiManager.calculateSignalLevel(rssi, SIGNAL_LEVELS)
+        }.getOrDefault(0)
         return WifiStaSnapshot(
             radioEnabled = true,
             associated = associated,
             ssid = ssid.takeIf { associated },
+            signalLevel = if (associated) WifiStaSsid.clampSignalLevel(level) else 0,
         )
     }
 

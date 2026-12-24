@@ -336,8 +336,11 @@ wall-clock). До первого сохранённого старта оба �
 | Сигнал | Значения |
 |--------|----------|
 | **Wi-Fi** (`wifi_enabled`) | `on` / `off` — радио |
-| **Wi-Fi: подключение к сети** (`wifi_associated`) | `on` — есть ассоциация с любой сетью; `off` — нет ассоциации **или радио выключено** |
+| **Wi-Fi: подключение к сети** (`wifi_associated`) | `on` — supplicant `COMPLETED`, даже если SSID скрыт; `off` — нет ассоциации **или радио выключено**. Живой networkId во время подключения ещё не считается связью |
 | **Wi-Fi: точка доступа** (`wifi_ssid`) | SSID текущей сети или `none`, если радио выключено / ассоциации нет |
+| **Bluetooth** (`bluetooth_enabled`) | `on` / `off` — радио |
+| **Bluetooth: подключение** (`bluetooth_connected`) | `on` — подключено хотя бы одно устройство (телефон, ELM327 и др.); `off` — ни одного **или радио выключено** |
+| **Bluetooth: устройство** (`bluetooth_device`) | адреса подключённых устройств через запятую или `none`. Сравнение по вхождению: «равно X» — X среди подключённых |
 | **Интернет ГУ** (`hu_internet_status`) | `online` / `offline` / `unknown` (/ `checking`) — HTTP(S) probe URL с вкладки «Модем». `online` сразу после удачной проверки; `offline` только после **двух** подряд неудачных |
 | **Wi‑Fi модем: связь** (`wifi_modem_link_status`) | `idle` / `ok` / `auth_failed` / `unreachable` / `error` — HTTP к админке при источнике «Wi‑Fi HTTP»; `idle` для TBox / без поллера |
 | **Модем: передача данных** (`modem_mobile_data`) | `on` / `off` — `apnStatus` (TBox MDC или Wi‑Fi модем) |
@@ -366,6 +369,23 @@ SSID выбирается из **сохранённых** сетей ГУ.
 PBAP-прокси и `ContactsContract` — нет. Через штатный сервис (`startDownload` на A10,
 `setAutoSyncPhoneBook` на A9) из обычного приложения не проверялось. Наблюдения —
 [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md).
+
+**Bluetooth.** Действия: `bluetooth_set_enabled` (`boolValue`), `bluetooth_connect` и
+`bluetooth_disconnect` (`stringValue` — адрес сопряжённого устройства). Радио выключено —
+`bluetooth_connect` возвращает ошибку и сам Bluetooth не включает. Уже в нужном состоянии —
+успех без вызова. Подключение: скрытый `BluetoothHeadsetClient.connect`; отключение —
+`HeadsetClient.disconnect` и `A2dpSink.disconnect`. Ответ `true` успехом не считается:
+действие ждёт фактическую связь (около 15 с). Без устройства в зоне `connect` может вернуть
+`true` без связи — тогда будет таймаут. ГУ или телефон могут сразу подключить устройство
+снова; отключение тогда не удержится. Для выбранного в настройках ELM327 вызываются
+`Elm327Manager.start` / `stop`. Выключение Bluetooth рвёт звонок, музыку, ELM327 и прямую
+связь с телефоном.
+
+**Контакты.** Действие `contacts_sync` через localhost ADB (тот же путь, что `adb_shell`,
+класс External API `dangerous`). Monitor определяет ГУ: на A10 —
+`com.adayo.bt` `startDownload(1)`, на A9 — `wt.bluetooth` `setAutoSyncPhoneBook(true)`.
+Команду A10 на A9 не вызывают. Контакты остаются в штатном хранилище Bluetooth ГУ, не в
+Android `ContactsContract`. Подробности пробы — [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md).
 
 **Wi‑Fi модем (HTTP):** действия `wifi_modem_set_data` (вкл/выкл передачи данных) и
 `wifi_modem_reboot` — только при источнике модема «Wi‑Fi HTTP» и запущенном поллере.
@@ -577,7 +597,9 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   **плавающие панели — видимость/включение**
   для всех панелей или одной выбранной: переключить / скрыть / показать и
   переключить / включить / выключить, ESP-реле, **Wi-Fi** вкл/выкл / подключение к
-  сохранённой сети / отключение от текущей, **Wi‑Fi модем** данные вкл/выкл / перезагрузка,
+  сохранённой сети / отключение от текущей, **Bluetooth** вкл/выкл / подключить или
+  отключить выбранное сопряжённое устройство, **синхронизация контактов** (`contacts_sync`,
+  localhost ADB, класс dangerous), **Wi‑Fi модем** данные вкл/выкл / перезагрузка,
   **окно камеры** (`camd_window`: открыть с положением в процентах, закрыть одну или все),
   **регистратор** (`camd_recorder`, вкл/выкл мастер-переключатель; сигналы
   `camd_recorder_enabled` / `camd_recording_active` — отдельно) и **держать штатный AVM

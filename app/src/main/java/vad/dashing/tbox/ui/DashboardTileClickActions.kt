@@ -5,6 +5,8 @@ import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVH_WIDGET_DATA_KEY
+import vad.dashing.tbox.BLUETOOTH_TOGGLE_WIDGET_DATA_KEY
+import vad.dashing.tbox.WIFI_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.AmbientEffectActions
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
@@ -56,6 +58,8 @@ internal fun performDashboardTileClick(
         PARKING_RADAR_WIDGET_DATA_KEY -> sendToggleParkingRadar(context)
         REAR_FOG_WIDGET_DATA_KEY -> sendToggleRearFog(context)
         AVH_WIDGET_DATA_KEY -> sendToggleAvh(context)
+        WIFI_TOGGLE_WIDGET_DATA_KEY -> RadioTileActions.toggleWifi(context)
+        BLUETOOTH_TOGGLE_WIDGET_DATA_KEY -> RadioTileActions.toggleBluetooth(context)
         HDC_WIDGET_DATA_KEY -> sendToggleHdc(context)
         ESP_OFF_WIDGET_DATA_KEY -> sendToggleEspOff(context)
         LDW_WIDGET_DATA_KEY -> sendToggleLaneMode(context, MbCanKnownVehiclePropertyId.LAS_MODE_LDW)

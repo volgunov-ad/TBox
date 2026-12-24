@@ -958,6 +958,17 @@ object AutomationValidator {
                 }
             }
 
+            AutomationBuiltinActionType.BLUETOOTH_CONNECT,
+            AutomationBuiltinActionType.BLUETOOTH_DISCONNECT,
+            -> {
+                if (vad.dashing.tbox.bluetooth.BluetoothDeviceAddress.normalize(action.stringValue) == null) {
+                    issues += AutomationValidationIssue(
+                        "$path.stringValue",
+                        ruEn("Выберите сопряжённое устройство Bluetooth", "Choose a paired Bluetooth device"),
+                    )
+                }
+            }
+
             AutomationBuiltinActionType.ADB_SHELL -> {
                 val command = action.stringValue.trim()
                 if (command.isEmpty()) {

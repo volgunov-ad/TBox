@@ -21,6 +21,8 @@ import vad.dashing.tbox.ANDROID_NAV_HOME_WIDGET_DATA_KEY
 import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
 import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.AVH_WIDGET_DATA_KEY
+import vad.dashing.tbox.BLUETOOTH_TOGGLE_WIDGET_DATA_KEY
+import vad.dashing.tbox.WIFI_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.CRUISE_STATUS_WIDGET_DATA_KEY
 import vad.dashing.tbox.DAY_NIGHT_THEME_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
@@ -170,6 +172,8 @@ fun controlAppearanceKindForDataKey(dataKey: String): ControlAppearanceKind {
         PARKING_RADAR_WIDGET_DATA_KEY,
         REAR_FOG_WIDGET_DATA_KEY,
         AVH_WIDGET_DATA_KEY,
+        WIFI_TOGGLE_WIDGET_DATA_KEY,
+        BLUETOOTH_TOGGLE_WIDGET_DATA_KEY,
         HDC_WIDGET_DATA_KEY,
         TJA_ICA_WIDGET_DATA_KEY,
         HMA_WIDGET_DATA_KEY,

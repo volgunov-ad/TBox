@@ -20,7 +20,9 @@ import vad.dashing.tbox.MUSIC_BUTTONS_WIDGET_VERTICAL_DATA_KEY
 import vad.dashing.tbox.MUSIC_COVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.MUSIC_SQUARE_WIDGET_DATA_KEY
 import vad.dashing.tbox.MUSIC_WIDGET_DATA_KEY
+import vad.dashing.tbox.BLUETOOTH_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.PHONE_DIAL_WIDGET_DATA_KEY
+import vad.dashing.tbox.WIFI_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.ROAD_MATCH_MAP_WIDGET_DATA_KEY
 import vad.dashing.tbox.WidgetsRepository
 import vad.dashing.tbox.normalizeDialPhoneNumber
@@ -130,6 +132,8 @@ private fun specialSample(dataKey: String): WidgetPreviewSample? = when (dataKey
     "netWidgetNew",
     "netWidgetColored",
     -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "LTE")
+    WIFI_TOGGLE_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "Wi-Fi")
+    BLUETOOTH_TOGGLE_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "BT")
     else -> null
 }
 

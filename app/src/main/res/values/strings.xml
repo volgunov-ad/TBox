@@ -2551,6 +2551,10 @@
     <string name="data_title_net_widget">Виджет сигнала сети</string>
     <string name="data_title_net_widget_new">Виджет сигнала сети (новый)</string>
     <string name="data_title_net_widget_colored">Виджет сигнала сети (цветной)</string>
+    <string name="data_title_wifi_toggle_widget">Виджет Wi-Fi</string>
+    <string name="data_title_bluetooth_toggle_widget">Виджет Bluetooth</string>
+    <string name="dashboard_wifi_content_desc">Wi-Fi</string>
+    <string name="dashboard_bluetooth_content_desc">Bluetooth</string>
     <string name="data_title_loc_widget">Виджет навигации</string>
     <string name="data_title_voltage_engine_temperature_widget">Виджет напряжения и температуры двигателя</string>
     <string name="data_title_gearbox_widget">Виджет режима КПП с текущей передачей и температурой</string>
@@ -2910,6 +2914,8 @@
     <string name="widget_desc_rear_fog">Состояние заднего противотуманного фонаря.</string>
     <string name="widget_desc_headlight_mode_cycle">Режим фар: AUTO / PARK / LOW / OFF.</string>
     <string name="widget_desc_avh">Состояние Auto Hold (AVH).</string>
+    <string name="widget_desc_wifi_toggle">Клиентский Wi-Fi головного устройства: выключен, включён без сети или подключён с уровнем сигнала. Включение может погасить точку доступа ГУ.</string>
+    <string name="widget_desc_bluetooth_toggle">Bluetooth головного устройства: выключен, включён без подключения или подключено хотя бы одно устройство.</string>
     <string name="widget_desc_hdc">Состояние HDC (помощь при спуске).</string>
     <string name="widget_desc_esp_off">Состояние отключения ESP.</string>
     <string name="widget_desc_ldw">Режим предупреждения о сходе с полосы (LDW).</string>
@@ -3002,6 +3008,8 @@
     <string name="widget_actions_rear_fog">На главной или плавающей панели: одиночное нажатие — включить или выключить задний ПТФ.</string>
     <string name="widget_actions_headlight_mode_cycle">Одиночное нажатие — следующий режим AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">На главной или плавающей панели: одиночное нажатие — включить или выключить Auto Hold (AVH).</string>
+    <string name="widget_actions_wifi_toggle">Одиночное нажатие — включить или выключить Wi-Fi. Пока идёт переключение, повторные нажатия не выполняются.</string>
+    <string name="widget_actions_bluetooth_toggle">Одиночное нажатие — включить или выключить Bluetooth. Пока идёт переключение, повторные нажатия не выполняются.</string>
     <string name="widget_actions_hdc">На главной или плавающей панели: одиночное нажатие — включить или выключить помощь при спуске (HDC).</string>
     <string name="widget_actions_esp_off">На главной или плавающей панели: одиночное нажатие — включить или выключить отключение ESP.</string>
     <string name="widget_actions_ldw">Одиночное нажатие — включить LDW или выключить lane assist (OFF).</string>

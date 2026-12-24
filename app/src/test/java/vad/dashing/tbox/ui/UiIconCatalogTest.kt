@@ -63,4 +63,34 @@ class UiIconCatalogTest {
 
         assertTrue(grouped.filterValues { it.size > 1 }.isEmpty())
     }
+
+    @Test
+    fun wifiAndBluetoothWidgetIconsAreInCatalog() {
+        val expected = listOf(
+            "dashboard.wifi.off" to R.drawable.ic_widget_wifi_off,
+            "dashboard.wifi.on" to R.drawable.ic_widget_wifi_on,
+            "dashboard.wifi.level_0" to R.drawable.ic_widget_wifi_level_0,
+            "dashboard.wifi.level_1" to R.drawable.ic_widget_wifi_level_1,
+            "dashboard.wifi.level_2" to R.drawable.ic_widget_wifi_level_2,
+            "dashboard.wifi.level_3" to R.drawable.ic_widget_wifi_level_3,
+            "dashboard.wifi.level_4" to R.drawable.ic_widget_wifi_level_4,
+            "dashboard.bluetooth.off" to R.drawable.ic_widget_bluetooth_off,
+            "dashboard.bluetooth.on" to R.drawable.ic_widget_bluetooth_on,
+            "dashboard.bluetooth.connected" to R.drawable.ic_widget_bluetooth_connected,
+        )
+        expected.forEach { (key, drawable) ->
+            val entry = UiIconCatalog.entry(key)
+            assertNotNull(key, entry)
+            assertEquals(UiIconCategory.CONNECTIVITY, entry?.category)
+            assertEquals(drawable, entry?.drawableRes)
+        }
+    }
+
+    @Test
+    fun wifiDrawable_picksShapeByState() {
+        assertEquals(R.drawable.ic_widget_wifi_off, wifiDrawable(vad.dashing.tbox.bluetooth.WifiTileVisual.OFF, 3))
+        assertEquals(R.drawable.ic_widget_wifi_on, wifiDrawable(vad.dashing.tbox.bluetooth.WifiTileVisual.ON, 3))
+        assertEquals(R.drawable.ic_widget_wifi_level_0, wifiDrawable(vad.dashing.tbox.bluetooth.WifiTileVisual.CONNECTED, 0))
+        assertEquals(R.drawable.ic_widget_wifi_level_4, wifiDrawable(vad.dashing.tbox.bluetooth.WifiTileVisual.CONNECTED, 4))
+    }
 }

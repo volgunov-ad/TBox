@@ -276,6 +276,9 @@ object AutomationParameterLabels {
         AutomationSignalId.WIFI_ENABLED -> "Wi-Fi"
         AutomationSignalId.WIFI_ASSOCIATED -> ruEn("Wi-Fi: подключение к сети", "Wi-Fi: network connection")
         AutomationSignalId.WIFI_SSID -> ruEn("Wi-Fi: точка доступа", "Wi-Fi: hotspot")
+        AutomationSignalId.BLUETOOTH_ENABLED -> "Bluetooth"
+        AutomationSignalId.BLUETOOTH_CONNECTED -> ruEn("Bluetooth: подключение", "Bluetooth: connection")
+        AutomationSignalId.BLUETOOTH_DEVICE -> ruEn("Bluetooth: устройство", "Bluetooth: device")
         AutomationSignalId.HU_INTERNET_STATUS -> ruEn("Интернет ГУ", "HU internet")
         AutomationSignalId.WIFI_MODEM_LINK_STATUS -> ruEn("Wi‑Fi модем: связь", "Wi‑Fi modem: link")
         AutomationSignalId.PHONE_HFP_CONNECTED -> ruEn("Телефон HFP", "HFP phone")

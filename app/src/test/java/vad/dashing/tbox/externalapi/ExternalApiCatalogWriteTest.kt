@@ -175,6 +175,7 @@ class ExternalApiCatalogWriteTest {
             "set_media_volume",
             "set_hu_screen_brightness",
             "wifi_set_enabled",
+            "bluetooth_set_enabled",
             "cruise_nudge",
             "cruise_engage_to_target",
         )
