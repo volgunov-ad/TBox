@@ -34,7 +34,8 @@ object BenchReport {
     private const val MIN_CHANGE_MB = 1.0
     /** Above this average busy with the clock at the ceiling the report names the GPU a suspect. */
     private const val GPU_BUSY_NARROW_PCT = 70.0
-    /** Path the sampler currently reads; must match `KGSL_DEV` in camdbench_sampler.cpp. */
+    /** Busy/clock: kgsl-3d0 first, then kgsl. Must match camdbench_sampler.cpp. */
+    const val KGSL_3D0 = "/sys/class/kgsl/kgsl-3d0"
     const val KGSL_DEV = "/sys/class/kgsl/kgsl"
 
     private val focus = listOf(BenchAccumulator.CAMD_APP, BenchAccumulator.CAMD_GRAB)
@@ -230,6 +231,7 @@ object BenchReport {
         appendLine()
         appendLine("== Графический процессор ==")
         if (gpu != null) {
+            nodes?.busy?.takeIf { it != "-" }?.let { appendLine("Узел загрузки: $it") }
             appendLine("Занято в среднем: ${fmt(gpu.avgPct)} %, пик за выборку ${fmt(gpu.maxPct)} %")
             gpu.avgMhz?.let { avg ->
                 val range = if (gpu.minMhz != null && gpu.maxMhz != null && gpu.maxMhz > gpu.minMhz) {
@@ -248,16 +250,14 @@ object BenchReport {
         }
         val checked = nodes!!
         if (!checked.busyPresent) {
-            appendLine("нет узла загрузки GPU: сэмплер читает $KGSL_DEV/{gpu_busy_percentage,gpubusy}")
+            appendLine(
+                "нет узла загрузки GPU: сэмплер читает $KGSL_3D0/{gpu_busy_percentage,gpubusy}, " +
+                    "затем $KGSL_DEV/{gpu_busy_percentage,gpubusy}",
+            )
         } else {
             appendLine("узел загрузки GPU есть (${checked.busy}), но чтений за замер нет")
         }
         appendLine("проверено: busy ${nodeLabel(checked.busy)}, clock ${nodeLabel(checked.clock)}, потолок ${nodeLabel(checked.ceiling)}")
-        appendLine(
-            "точный узел A9 в коде и документации не подтверждён: на ГУ проверить " +
-                "`ls /sys/class/kgsl` и наличие gpu_busy_percentage, gpubusy, clock_mhz, gpuclk, " +
-                "max_clock_mhz, max_gpuclk в kgsl и в kgsl-3d0",
-        )
     }
 
     private fun nodeLabel(path: String): String = if (path == "-") "нет" else path

@@ -58,6 +58,7 @@
 #define MEMORY_INTERVAL_MS 10000
 #define MEMORY_COST_SHARE 100
 #define KGSL_DEV "/sys/class/kgsl/kgsl"
+#define KGSL_3D0 "/sys/class/kgsl/kgsl-3d0"
 #define KGSL_PROC "/sys/class/kgsl/kgsl/proc"
 
 struct History {
@@ -426,40 +427,75 @@ static void header_meminfo(FILE* out) {
     fprintf(out, "MT %lld %lld\n", kb_of(buf, "MemTotal:"), kb_of(buf, "SwapTotal:"));
 }
 
-static const char* first_existing(const char* a, const char* b) {
+static const char* first_existing(const char* a, const char* b, const char* c, const char* d) {
     if (access(a, F_OK) == 0) return a;
     if (access(b, F_OK) == 0) return b;
+    if (access(c, F_OK) == 0) return c;
+    if (access(d, F_OK) == 0) return d;
     return "-";
+}
+
+// One directory: newer counter name, then the older one. kgsl-3d0 is tried before kgsl.
+static int read_gpu_pair(const char* dir, const char* newer, const char* older, char* buf, int size) {
+    char path[128];
+    snprintf(path, sizeof(path), "%s/%s", dir, newer);
+    if (read_small(path, buf, size) > 0) return 1;
+    snprintf(path, sizeof(path), "%s/%s", dir, older);
+    return read_small(path, buf, size) > 0;
 }
 
 // kgsl device counters: how busy the GPU was in the window the driver last accounted and
 // its clock. Older kernels have gpubusy and gpuclk, newer ones gpu_busy_percentage and
-// clock_mhz. The directory is the one this sampler already uses for GPU memory
-// (`/sys/class/kgsl/kgsl`); the A9 busy node itself is not confirmed on the head unit.
+// clock_mhz. Busy and clock are read from `/sys/class/kgsl/kgsl-3d0/` when those files
+// exist, otherwise from `/sys/class/kgsl/kgsl/` (the directory GPU memory already uses).
 // `GN` always records which of those files exist, so a missing node is visible in the report.
 static void header_gpu_nodes(FILE* out) {
     fprintf(out, "GN %s %s %s\n",
-            first_existing(KGSL_DEV "/gpu_busy_percentage", KGSL_DEV "/gpubusy"),
-            first_existing(KGSL_DEV "/clock_mhz", KGSL_DEV "/gpuclk"),
-            first_existing(KGSL_DEV "/max_clock_mhz", KGSL_DEV "/max_gpuclk"));
+            first_existing(KGSL_3D0 "/gpu_busy_percentage", KGSL_3D0 "/gpubusy",
+                           KGSL_DEV "/gpu_busy_percentage", KGSL_DEV "/gpubusy"),
+            first_existing(KGSL_3D0 "/clock_mhz", KGSL_3D0 "/gpuclk",
+                           KGSL_DEV "/clock_mhz", KGSL_DEV "/gpuclk"),
+            first_existing(KGSL_3D0 "/max_clock_mhz", KGSL_3D0 "/max_gpuclk",
+                           KGSL_DEV "/max_clock_mhz", KGSL_DEV "/max_gpuclk"));
+}
+
+static int read_gpu_busy(char* buf, int size, int* from_gpubusy) {
+    if (read_gpu_pair(KGSL_3D0, "gpu_busy_percentage", "gpubusy", buf, size)) {
+        *from_gpubusy = access(KGSL_3D0 "/gpu_busy_percentage", F_OK) != 0;
+        return 1;
+    }
+    if (read_gpu_pair(KGSL_DEV, "gpu_busy_percentage", "gpubusy", buf, size)) {
+        *from_gpubusy = access(KGSL_DEV "/gpu_busy_percentage", F_OK) != 0;
+        return 1;
+    }
+    return 0;
 }
 
 static void sample_gpu(FILE* out) {
     char buf[128];
-    if (read_small(KGSL_DEV "/gpu_busy_percentage", buf, sizeof(buf)) > 0) {
-        int pct = atoi(buf);
-        if (pct >= 0 && pct <= 100) fprintf(out, "GB %d\n", pct);
-    } else if (read_small(KGSL_DEV "/gpubusy", buf, sizeof(buf)) > 0) {
-        long long busy = 0, total = 0;
-        if (sscanf(buf, "%lld %lld", &busy, &total) == 2) {
-            long long pct = total > 0 ? busy * 100 / total : 0;
-            if (pct < 0) pct = 0;
-            if (pct > 100) pct = 100;
-            fprintf(out, "GB %lld\n", pct);
+    int from_gpubusy = 0;
+    if (read_gpu_busy(buf, sizeof(buf), &from_gpubusy)) {
+        if (!from_gpubusy) {
+            int pct = atoi(buf);
+            if (pct >= 0 && pct <= 100) fprintf(out, "GB %d\n", pct);
+        } else {
+            long long busy = 0, total = 0;
+            if (sscanf(buf, "%lld %lld", &busy, &total) == 2) {
+                long long pct = total > 0 ? busy * 100 / total : 0;
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                fprintf(out, "GB %lld\n", pct);
+            }
         }
     }
     long long khz = -1;
-    if (read_small(KGSL_DEV "/clock_mhz", buf, sizeof(buf)) > 0) {
+    if (read_small(KGSL_3D0 "/clock_mhz", buf, sizeof(buf)) > 0) {
+        long long mhz = atoll(buf);
+        if (mhz > 0) khz = mhz * 1000;
+    } else if (read_small(KGSL_3D0 "/gpuclk", buf, sizeof(buf)) > 0) {
+        long long hz = atoll(buf);
+        if (hz > 0) khz = hz / 1000;
+    } else if (read_small(KGSL_DEV "/clock_mhz", buf, sizeof(buf)) > 0) {
         long long mhz = atoll(buf);
         if (mhz > 0) khz = mhz * 1000;
     } else if (read_small(KGSL_DEV "/gpuclk", buf, sizeof(buf)) > 0) {
@@ -472,7 +508,13 @@ static void sample_gpu(FILE* out) {
 static void header_gpu(FILE* out) {
     char buf[128];
     long long khz = -1;
-    if (read_small(KGSL_DEV "/max_clock_mhz", buf, sizeof(buf)) > 0) {
+    if (read_small(KGSL_3D0 "/max_clock_mhz", buf, sizeof(buf)) > 0) {
+        long long mhz = atoll(buf);
+        if (mhz > 0) khz = mhz * 1000;
+    } else if (read_small(KGSL_3D0 "/max_gpuclk", buf, sizeof(buf)) > 0) {
+        long long hz = atoll(buf);
+        if (hz > 0) khz = hz / 1000;
+    } else if (read_small(KGSL_DEV "/max_clock_mhz", buf, sizeof(buf)) > 0) {
         long long mhz = atoll(buf);
         if (mhz > 0) khz = mhz * 1000;
     } else if (read_small(KGSL_DEV "/max_gpuclk", buf, sizeof(buf)) > 0) {

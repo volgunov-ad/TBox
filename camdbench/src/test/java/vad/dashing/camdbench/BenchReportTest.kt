@@ -304,13 +304,55 @@ class BenchReportTest {
         val text = BenchReport.text(run(), acc.snapshot())
         assertTrue(text, text.contains("== Графический процессор =="))
         assertTrue(text, text.contains("нет узла загрузки GPU"))
+        assertTrue(text, text.contains("/sys/class/kgsl/kgsl-3d0/{gpu_busy_percentage,gpubusy}"))
         assertTrue(text, text.contains("/sys/class/kgsl/kgsl/{gpu_busy_percentage,gpubusy}"))
+        assertTrue(
+            text,
+            text.indexOf("/sys/class/kgsl/kgsl-3d0/") < text.indexOf("/sys/class/kgsl/kgsl/{"),
+        )
         assertTrue(text, text.contains("проверено: busy нет, clock нет, потолок нет"))
-        assertTrue(text, text.contains("точный узел A9 в коде и документации не подтверждён"))
-        assertTrue(text, text.contains("kgsl-3d0"))
         val summary = BenchCompare.parse(BenchReport.summary(run(), acc.snapshot()))
         assertEquals("-", summary.info["gpu_busy_node"])
         assertTrue(!summary.metrics.containsKey("gpu_busy_avg_pct"))
+    }
+
+    @Test
+    fun gpuLoadFromKgsl3d0NodeIsReported() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8",
+            "GN /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/clock_mhz /sys/class/kgsl/kgsl-3d0/max_clock_mhz",
+            "GX 800000",
+            "T 0 0", "GB 40", "GF 600000",
+            "T 2000 0", "GB 60", "GF 800000",
+            "E",
+        ).forEach(acc::feed)
+        val s = acc.snapshot()
+        assertEquals("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", s.gpuNodes!!.busy)
+        assertTrue(s.gpuNodes!!.busyPresent)
+        val text = BenchReport.text(run(), s)
+        assertTrue(text, text.contains("Узел загрузки: /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage"))
+        assertTrue(text, text.contains("Занято в среднем: 50.0 %, пик за выборку 60.0 %"))
+        assertTrue(text, !text.contains("нет узла загрузки GPU"))
+        val summary = BenchCompare.parse(BenchReport.summary(run(), s))
+        assertEquals("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", summary.info["gpu_busy_node"])
+        assertEquals(50.0, summary.metrics.getValue("gpu_busy_avg_pct"), 1e-9)
+    }
+
+    @Test
+    fun gpuLoadFallsBackToKgslNode() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8",
+            "GN /sys/class/kgsl/kgsl/gpubusy /sys/class/kgsl/kgsl/gpuclk /sys/class/kgsl/kgsl/max_gpuclk",
+            "T 0 0", "GB 20",
+            "T 2000 0", "GB 30",
+            "E",
+        ).forEach(acc::feed)
+        val text = BenchReport.text(run(), acc.snapshot())
+        assertTrue(text, text.contains("Узел загрузки: /sys/class/kgsl/kgsl/gpubusy"))
+        assertTrue(text, text.contains("Занято в среднем: 25.0 %"))
+        assertTrue(text, !text.contains("нет узла загрузки GPU"))
     }
 
     @Test

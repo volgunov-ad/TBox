@@ -399,6 +399,28 @@ class BenchAccumulatorTest {
     }
 
     @Test
+    fun kgsl3d0GpuNodeIsKeptWithBusySamples() {
+        val s = feed(
+            """
+            K 100
+            N 8
+            GN /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/clock_mhz -
+            T 0 0
+            GB 10
+            GF 300000
+            T 2000 0
+            GB 30
+            GF 400000
+            E
+            """,
+        ).snapshot()
+        assertEquals(20.0, s.gpu!!.avgPct, 1e-9)
+        assertEquals("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", s.gpuNodes!!.busy)
+        assertEquals("/sys/class/kgsl/kgsl-3d0/clock_mhz", s.gpuNodes!!.clock)
+        assertEquals("-", s.gpuNodes!!.ceiling)
+    }
+
+    @Test
     fun gpuBusyWithoutClockKeepsBusyOnly() {
         val s = feed(
             """
