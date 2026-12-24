@@ -365,7 +365,10 @@ SSID выбирается из **сохранённых** сетей ГУ.
 и обратное подключение сработали. Синхронизация контактов обычным приложением на обоих ГУ
 недоступна; контакты в `ContactsContract` остались 0 и после живой связи. На A10
 `startDownload(1)` из root и shell записал контакты в штатную базу Bluetooth; вызов из
-обычного приложения не проверялся. Наблюдения — [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md).
+обычного приложения не проверялся. На A9 при подключённом телефоне штатное хранилище
+`wt.bluetooth` уже содержало 529 контактов до команды; `setAutoSyncPhoneBook(true)` из
+shell uid 2000 перезапустил загрузку, размер вернулся к 529; `ContactsContract` остался 0.
+ADB на A9 root стать не может. Наблюдения — [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md).
 
 **Wi‑Fi модем (HTTP):** действия `wifi_modem_set_data` (вкл/выкл передачи данных) и
 `wifi_modem_reboot` — только при источнике модема «Wi‑Fi HTTP» и запущенном поллере.
