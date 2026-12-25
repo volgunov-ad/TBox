@@ -243,6 +243,58 @@ class CustomIconXmlValidatorTest {
         )
         assertTrue(CustomIconXml.isCompletePathData("M0,0h24v24h-24z"))
         assertTrue(!CustomIconXml.isCompletePathData("M0,0 L5"))
+        assertTrue(CustomIconXml.isCompletePathData("M1e1,1.5e-1 L2E+1,3e0"))
+        assertTrue(!CustomIconXml.isCompletePathData("M1e,2 L3,4"))
+        assertTrue(!CustomIconXml.isCompletePathData("M1e1,2 L3"))
+    }
+
+    @Test
+    fun acceptsExponentPathNumbersInVector() {
+        val xml = """
+            <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                android:viewportWidth="24" android:viewportHeight="24">
+                <path android:fillColor="#FFFFFFFF" android:pathData="M1e1,1.5e-1h4v4h-4z"/>
+            </vector>
+        """.trimIndent()
+        val result = CustomIconXml.validate(xml)
+        assertTrue(result is CustomIconXml.Result.Ok)
+    }
+
+    @Test
+    fun parsesLayerItemWidthAndRejectsInvalidSize() {
+        val ok = CustomIconXml.validate(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:width="6dp" android:height="6dp">
+                    <shape android:shape="rectangle">
+                        <solid android:color="#FFFFFF"/>
+                    </shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        assertTrue(ok is CustomIconXml.Result.Ok)
+        val item = ((ok as CustomIconXml.Result.Ok).drawable as CustomIconXml.Drawable.LayerList).items.single()
+        assertEquals(6f, item.widthPx)
+        assertEquals(6f, item.heightPx)
+        assertRejected(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:width="6xx">
+                    <shape android:shape="rectangle"><solid android:color="#FFFFFF"/></shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        assertRejected(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:width="-3dp">
+                    <shape android:shape="rectangle"><solid android:color="#FFFFFF"/></shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
     }
 
     @Test

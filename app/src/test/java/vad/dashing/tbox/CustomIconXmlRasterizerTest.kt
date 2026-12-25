@@ -122,6 +122,39 @@ class CustomIconXmlRasterizerTest {
         assertEquals(0, Color.alpha(layered.getPixel(10, 10)))
         assertEquals(255, Color.alpha(layered.getPixel(256, 256)))
         layered.recycle()
+
+        val unsized = rasterize(
+            """
+            <shape xmlns:android="http://schemas.android.com/apk/res/android"
+                android:shape="rectangle">
+                <solid android:color="#FFFF0000"/>
+                <corners android:radius="12dp"/>
+            </shape>
+            """.trimIndent(),
+        )
+        assertEquals(512, unsized.width)
+        assertEquals(0, Color.alpha(unsized.getPixel(2, 2)))
+        assertEquals(255, Color.alpha(unsized.getPixel(256, 256)))
+        unsized.recycle()
+    }
+
+    @Test
+    fun layerItemWidthDoesNotStretchToFullIcon() {
+        val bitmap = rasterize(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:width="6dp" android:height="6dp">
+                    <shape android:shape="rectangle">
+                        <solid android:color="#FF00FF00"/>
+                        <size android:width="24dp" android:height="24dp"/>
+                    </shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        assertEquals(255, Color.alpha(bitmap.getPixel(10, 10)))
+        assertEquals(0, Color.alpha(bitmap.getPixel(256, 256)))
+        bitmap.recycle()
     }
 
     @Test

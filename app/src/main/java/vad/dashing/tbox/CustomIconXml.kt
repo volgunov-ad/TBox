@@ -126,6 +126,8 @@ internal object CustomIconXml {
         val topPx: Float,
         val rightPx: Float,
         val bottomPx: Float,
+        val widthPx: Float?,
+        val heightPx: Float?,
         val drawable: Drawable,
     )
 
@@ -498,11 +500,17 @@ internal object CustomIconXml {
             val nested = elementChildren(child) ?: return counter.fail("text")
             if (nested.size != 1) return counter.fail("layer_item")
             val drawable = parseDrawable(nested[0], depth + 1, counter) ?: return null
+            val itemWidth = optionalDimension(child, "width", counter)
+            if (hasAttr(child, "width") && itemWidth == null) return null
+            val itemHeight = optionalDimension(child, "height", counter)
+            if (hasAttr(child, "height") && itemHeight == null) return null
             items += LayerItem(
                 leftPx = signedDimensionOrDefault(child, "left", 0f, counter) ?: return null,
                 topPx = signedDimensionOrDefault(child, "top", 0f, counter) ?: return null,
                 rightPx = signedDimensionOrDefault(child, "right", 0f, counter) ?: return null,
                 bottomPx = signedDimensionOrDefault(child, "bottom", 0f, counter) ?: return null,
+                widthPx = itemWidth,
+                heightPx = itemHeight,
                 drawable = drawable,
             )
             if (widthPx == null) widthPx = drawable.widthPx
@@ -723,6 +731,19 @@ internal object CustomIconXml {
             if (digits == 0) {
                 i = start
                 return false
+            }
+            if (i < s.length && (s[i] == 'e' || s[i] == 'E')) {
+                i++
+                if (i < s.length && (s[i] == '+' || s[i] == '-')) i++
+                var expDigits = 0
+                while (i < s.length && s[i].isDigit()) {
+                    i++
+                    expDigits++
+                }
+                if (expDigits == 0) {
+                    i = start
+                    return false
+                }
             }
             return true
         }

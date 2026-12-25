@@ -2899,7 +2899,7 @@
     <string name="widget_desc_rear_fog">Rear fog light status.</string>
     <string name="widget_desc_headlight_mode_cycle">Headlight mode: AUTO / PARK / LOW / OFF.</string>
     <string name="widget_desc_avh">Auto Hold (AVH) status.</string>
-    <string name="widget_desc_wifi_toggle">Head-unit client Wi-Fi: off, on without a network, or connected with signal level. Turning it on may stop the HU hotspot.</string>
+    <string name="widget_desc_wifi_toggle">Head-unit client Wi-Fi: off, on without a network, or connected with signal level. Turning it on may stop the HU hotspot. Turning it off drops network ADB.</string>
     <string name="widget_desc_bluetooth_toggle">Head-unit Bluetooth: off, on without a connection, or at least one device connected.</string>
     <string name="widget_desc_hdc">HDC (hill descent control) status.</string>
     <string name="widget_desc_esp_off">ESP off status.</string>
@@ -2992,7 +2992,8 @@
     <string name="widget_actions_rear_fog">On a home or floating panel: single tap — turn the rear fog light on or off.</string>
     <string name="widget_actions_headlight_mode_cycle">Single tap — next mode AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">On a home or floating panel: single tap — turn Auto Hold (AVH) on or off.</string>
-    <string name="widget_actions_wifi_toggle">Single tap — turn Wi-Fi on or off. Repeat taps are ignored while the radio is switching.</string>
+    <string name="widget_actions_wifi_toggle">Single tap turns Wi-Fi on. To turn it off, tap again within 4 seconds: otherwise network ADB drops. Repeat taps are ignored while the radio is switching.</string>
+    <string name="wifi_toggle_off_confirm">Tap again to turn Wi-Fi off. Network ADB will drop.</string>
     <string name="widget_actions_bluetooth_toggle">Single tap — turn Bluetooth on or off. Repeat taps are ignored while the radio is switching.</string>
     <string name="widget_actions_hdc">On a home or floating panel: single tap — turn hill descent control (HDC) on or off.</string>
     <string name="widget_actions_esp_off">On a home or floating panel: single tap — enable or disable ESP off.</string>
@@ -3207,7 +3208,7 @@
     <string name="themes_target_ui_icons">Widget and menu icons</string>
     <string name="settings_ui_icons_open">Configure widget and menu icons</string>
     <string name="ui_icons_settings_title">Widget and menu icons</string>
-    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. You can choose PNG, WebP, JPEG, or XML (vector, shape, layer-list) with #RRGGBB / #AARRGGBB colors, up to 512×512 pixels and 512 KiB. XML is converted to PNG when saved. Numbers such as .3 are accepted; tint and autoMirrored from Android Studio exports are ignored. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
+    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. You can choose PNG, WebP, JPEG, or XML (vector, shape, layer-list) with #RRGGBB / #AARRGGBB colors, up to 512×512 pixels and 512 KiB. XML is converted to PNG when saved. Numbers such as .3 are accepted. android:tint with a hex color and autoMirrored are ignored; tint=\"?attr/…\" and other @/? references are rejected. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
     <string name="ui_icons_search">Search by name</string>
     <string name="ui_icons_navigation_description">The “%1$s” icon in the app’s left menu.</string>
     <string name="ui_icons_main_screen_description">The “%1$s” corner button on the main screen.</string>

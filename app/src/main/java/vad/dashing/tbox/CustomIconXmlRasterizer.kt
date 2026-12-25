@@ -16,6 +16,8 @@ import kotlin.math.roundToInt
  * Does not inflate framework drawables from XML.
  */
 internal object CustomIconXmlRasterizer {
+    /** Android shape/layer-list without `<size>` is treated as a 24 dp icon. */
+    internal const val DEFAULT_SHAPE_EDGE_DP = 24f
 
     fun rasterize(drawable: CustomIconXml.Drawable, maxEdgePx: Int): Bitmap? {
         val safeMax = maxEdgePx.coerceAtLeast(1)
@@ -52,7 +54,7 @@ internal object CustomIconXmlRasterizer {
         is CustomIconXml.Drawable.Vector -> drawable.viewportWidth to drawable.viewportHeight
         is CustomIconXml.Drawable.Shape,
         is CustomIconXml.Drawable.LayerList,
-        -> 512f to 512f
+        -> DEFAULT_SHAPE_EDGE_DP to DEFAULT_SHAPE_EDGE_DP
     }
 
     private fun sourceSize(drawable: CustomIconXml.Drawable): Pair<Float, Float> {
@@ -89,13 +91,24 @@ internal object CustomIconXmlRasterizer {
                         dest.right - item.rightPx * scale,
                         dest.bottom - item.bottomPx * scale,
                     )
-                    if (inset.width() > 0f && inset.height() > 0f) {
-                        if (!drawDrawable(canvas, item.drawable, inset, scale)) return false
+                    val layerDest = layerItemDest(item, inset, scale)
+                    if (layerDest.width() > 0f && layerDest.height() > 0f) {
+                        if (!drawDrawable(canvas, item.drawable, layerDest, scale)) return false
                     }
                 }
                 true
             }
         }
+    }
+
+    private fun layerItemDest(
+        item: CustomIconXml.LayerItem,
+        inset: RectF,
+        scale: Float,
+    ): RectF {
+        val width = item.widthPx?.takeIf { it > 0f }?.times(scale) ?: inset.width()
+        val height = item.heightPx?.takeIf { it > 0f }?.times(scale) ?: inset.height()
+        return RectF(inset.left, inset.top, inset.left + width, inset.top + height)
     }
 
     private fun drawVector(canvas: Canvas, vector: CustomIconXml.Drawable.Vector, dest: RectF): Boolean {

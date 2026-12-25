@@ -134,10 +134,10 @@ fun DashboardRoadMatchMapWidgetItem(
     val live by RoadMatchOverlayRepository.state.collectAsStateWithLifecycle()
     val speedKmh by remember {
         GeoDisplayRepository.state.map { it.speedKmh }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = GeoDisplayRepository.state.value.speedKmh)
+    }.collectAsStateWithLifecycle(initialValue = 0f)
     val nearbyForMap by remember {
         SpeedCamRepository.state.map { it.nearbyForMap }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = SpeedCamRepository.state.value.nearbyForMap)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(R.string.data_title_road_match_map_widget)
     val title = titleOverride.trim().ifBlank { defaultTitle }

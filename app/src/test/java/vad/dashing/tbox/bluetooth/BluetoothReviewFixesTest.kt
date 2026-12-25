@@ -65,6 +65,34 @@ class BluetoothReviewFixesTest {
                 a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
             ),
         )
+        assertFalse(
+            BluetoothProfileLink.profilesDown(
+                headsetState = BluetoothProfileLink.STATE_UNKNOWN,
+                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+            ),
+        )
+        assertFalse(BluetoothProfileLink.profilesKnown(BluetoothProfileLink.STATE_UNKNOWN, BluetoothProfileLink.STATE_DISCONNECTED))
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = BluetoothProfileLink.STATE_UNKNOWN,
+                a2dpState = BluetoothProfileLink.STATE_UNKNOWN,
+                deviceListedConnected = true,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
+                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+                deviceListedConnected = true,
+            ),
+        )
+        assertTrue(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
+                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+                deviceListedConnected = false,
+            ),
+        )
     }
 
     @Test
@@ -74,6 +102,9 @@ class BluetoothReviewFixesTest {
         assertTrue(on.isNotBlank())
         assertTrue(level0.isNotBlank())
         assertFalse(on == level0)
+        assertFalse(on.contains("M12,19.1"))
+        assertTrue(level0.contains("M12,19.1"))
+        assertTrue(level0.contains("android:fillColor=\"#FFFFFFFF\""))
     }
 
     private fun drawableFile(name: String): File {

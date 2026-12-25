@@ -36,12 +36,12 @@ class A9UdsSensorBackend internal constructor(
     private var accelX: Float? = null
     private var accelY: Float? = null
     private var accelZ: Float? = null
-    private var statusText: String = "connecting…"
+    private var statusText: String = "connectingâ€¦"
 
     override fun start(onUpdate: (DrSensorSnapshot) -> Unit) {
         stop()
         running.set(true)
-        statusText = "connecting…"
+        statusText = "connectingâ€¦"
         onUpdate(buildSnapshot())
         worker = thread(name = "a9-uds-sensor", isDaemon = true) {
             val buf = ByteArray(4096)
@@ -114,7 +114,7 @@ class A9UdsSensorBackend internal constructor(
             gyroRoll = g.roll
         }
         parsed.accels.lastOrNull()?.let { a ->
-            // OEM labels pitch/yaw/roll for A3D — map to X/Y/Z display fields.
+            // OEM labels pitch/yaw/roll for A3D â€” map to X/Y/Z display fields.
             accelX = a.pitch
             accelY = a.yaw
             accelZ = a.roll

@@ -446,6 +446,14 @@ class BenchReportTest {
         )
         assertEquals(10.0, a.threads.getValue("vad.dashing.tbox/Thread* (имя менялось)"), 1e-9)
         assertEquals(6.0, a.threads.getValue("vad.dashing.tbox/DefaultDispatch"), 1e-9)
+        assertEquals(
+            "vad.dashing.tbox/Thread*",
+            BenchCompare.stableThreadKey("vad.dashing.tbox/Thread-5"),
+        )
+        assertEquals(
+            "vad.dashing.tbox/Thread*",
+            BenchCompare.stableThreadKey("vad.dashing.tbox/Thread-5 (tid 12)"),
+        )
         val text = BenchCompare.text(a, b, "old", "new")
         val canRow = text.lines().first { it.contains("Thread* (имя менялось)") }
         assertTrue(canRow, canRow.contains("10.00") && canRow.contains("8.00") && !canRow.contains("—"))

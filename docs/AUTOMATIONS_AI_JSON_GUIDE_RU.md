@@ -8,7 +8,7 @@
 **TBox Monitor → Автоматизации → Импорт**.
 
 Та же схема сигналов и действий используется внешним HTTP API TBox Monitor
-(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 15):
+(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 24):
 форма элементов `actions[]` совпадает с JSON автоматизаций. Подключение и токены —
 в пользовательской инструкции API; здесь — только канонический JSON. Не выдумывай
 отдельные id «для API»: каталог один.
