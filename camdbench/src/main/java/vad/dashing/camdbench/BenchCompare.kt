@@ -130,6 +130,7 @@ object BenchCompare {
         "gpu_freq_ceiling_mhz" to "Потолок частоты GPU, МГц",
         "our_mem_avg_mb" to "Память наших и DCL в среднем, МБ",
         "our_mem_growth_mb" to "Рост памяти наших и DCL за замер, МБ",
+        "our_mem_growth_median_mb" to "Рост памяти по медианам окон, МБ",
         "mem_available_avg_mb" to "MemAvailable в среднем, МБ",
         "mem_available_min_mb" to "Минимум MemAvailable, МБ",
         "duration_s" to "Длительность, с",

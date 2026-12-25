@@ -50,13 +50,16 @@ class BenchAccumulator {
 
     /**
      * Where one of our processes ran: allowed cores (last seen), share of its CPU time per
-     * cpuset (top-app, foreground, background…) and per core. Shares are fractions of 1.
+     * cpuset (top-app, foreground, background…), share of clock time in each cpuset, and
+     * share of CPU time per core. Shares are fractions of 1.
      */
     class Placement(
         val name: String,
         val allowedCpus: String,
         val cpusets: List<Pair<String, Double>>,
         val cores: List<Pair<Int, Double>>,
+        /** Clock-time share of each cpuset; empty on a snapshot built before 1.6.0. */
+        val cpusetsByClock: List<Pair<String, Double>> = emptyList(),
     )
 
     /** What the memory of a process consists of; the sampler sorts it, see `memory_kind()` there. */
@@ -83,9 +86,24 @@ class BenchAccumulator {
         val endKinds: Map<MemoryKind, Double>,
         /** The kernel gave no PSS, so this is RSS: pages shared with others count in full. */
         val isRss: Boolean,
+        /** Median of the first two minutes; on a short run, of the first half. */
+        val firstWindowMedianMb: Double? = null,
+        /** Median of the last two minutes; on a short run, of the second half. */
+        val lastWindowMedianMb: Double? = null,
+        /** Seconds from the start of the run to the peak reading. */
+        val peakAtSec: Double? = null,
     ) {
+        /** Last reading minus first; kept so old summaries stay comparable. */
         val growthMb: Double?
             get() = if (startMb != null && endMb != null) endMb - startMb else null
+
+        /** Last-window median minus first-window median: a spike at either end does not dominate. */
+        val medianGrowthMb: Double?
+            get() = if (firstWindowMedianMb != null && lastWindowMedianMb != null) {
+                lastWindowMedianMb - firstWindowMedianMb
+            } else {
+                null
+            }
     }
 
     /** Our processes, largest first; [total] sums each reading and leaves out this test app. */
@@ -129,10 +147,38 @@ class BenchAccumulator {
         val threadCores: Map<String, List<Pair<Int, Double>>> = emptyMap(),
         val ourMemory: OurMemory? = null,
         val systemMemory: SystemMemory? = null,
+        /** Closed 2 s intervals, in order; empty when the run has fewer than two samples. */
+        val intervals: List<Interval> = emptyList(),
+        /** Wall clock of the first `T` record, ms; 0 when the sampler did not write it. */
+        val firstWallMs: Long = 0L,
+        /** False when the sampler wrote no `A` records (runs before 1.2.0). */
+        val hasCpuset: Boolean = false,
     ) {
         fun process(name: String): Usage? = processes.firstOrNull { it.name == name }
 
         fun placement(name: String): Placement? = placements.firstOrNull { it.name == name }
+    }
+
+    /**
+     * One closed sampler interval. Percents are of one core, like `top`. Cpuset is the
+     * group at the sample that closed the interval (`/top-app` means that process was in front).
+     * A switch can therefore appear up to one sample (~2 s) earlier than the real change.
+     */
+    class Interval(
+        val startSec: Double,
+        val endSec: Double,
+        val tbmPct: Double,
+        val renderPct: Double,
+        val mainPct: Double,
+        val gpuPct: Double?,
+        val tbmCpuset: String?,
+        val benchCpuset: String?,
+        val dclCpuset: String?,
+    ) {
+        val durationSec: Double get() = (endSec - startSec).coerceAtLeast(0.0)
+        val tbmInFront: Boolean get() = tbmCpuset == TOP_APP
+        val benchInFront: Boolean get() = benchCpuset == TOP_APP
+        val dclInFront: Boolean get() = dclCpuset == TOP_APP
     }
 
     class Live(
@@ -179,6 +225,15 @@ class BenchAccumulator {
 
     private val procTicks = HashMap<Int, Long>()
     private val procNames = HashMap<Int, String>()
+    /**
+     * Pid used for cpuset, main thread and clock share of our processes.
+     * A second live process with the same name does not erase the other pid's ticks.
+     */
+    private val livePidByName = HashMap<String, Int>()
+    /** Live pid of each of our names at the start of the current sample. */
+    private val livePidAtSampleStart = HashMap<String, Int>()
+    private val pidsSeenThisSample = HashSet<Int>()
+    private var hasCpuset = false
     private val procTotal = HashMap<String, Long>()
     private val procInterval = HashMap<String, Long>()
     private val procMax = HashMap<String, Double>()
@@ -202,8 +257,13 @@ class BenchAccumulator {
     private val placementByPid = HashMap<Int, Pair<String, String>>()
     private val allowedByName = HashMap<String, String>()
     private val cpusetTicks = HashMap<String, HashMap<String, Long>>()
+    private val cpusetClockMs = HashMap<String, HashMap<String, Long>>()
     private val threadCoreTicks = HashMap<Int, HashMap<Int, Long>>()
     private val procCoreTicks = HashMap<String, HashMap<Int, Long>>()
+    private val intervals = ArrayList<Interval>()
+    private var lastGpuPct: Int? = null
+    private var firstWallMs = 0L
+    private var curWallMs = 0L
 
     private val freqSum = HashMap<Int, Long>()
     private val freqCount = HashMap<Int, Int>()
@@ -232,6 +292,8 @@ class BenchAccumulator {
 
     /** One map pid → memory per reading, in the order of time. */
     private val memoryReadings = ArrayList<LinkedHashMap<Int, ProcessMemory>>()
+    /** Uptime of each memory reading, same index as [memoryReadings]; 0 before the first sample. */
+    private val memoryUptimeMs = ArrayList<Long>()
     private var memoryReadingOpen = false
     private var memoryHasGpu = true
     private var lastOurMemoryKb = 0L
@@ -246,7 +308,10 @@ class BenchAccumulator {
                 val zone = parts.getOrNull(1)?.toIntOrNull() ?: return
                 zoneNames[zone] = parts.drop(2).joinToString(" ").ifBlank { "zone$zone" }
             }
-            "T" -> startSample(parts.getOrNull(1)?.toLongOrNull() ?: return)
+            "T" -> startSample(
+                parts.getOrNull(1)?.toLongOrNull() ?: return,
+                parts.getOrNull(2)?.toLongOrNull() ?: 0L,
+            )
             "C" -> cpu(parts)
             "CC" -> core(parts)
             "A" -> placement(parts)
@@ -269,6 +334,7 @@ class BenchAccumulator {
                 gpuPctSum += pct
                 gpuPctCount += 1
                 if (pct > gpuPctMax) gpuPctMax = pct
+                lastGpuPct = pct
             }
             "GF" -> {
                 val khz = parts.getOrNull(1)?.toLongOrNull() ?: return
@@ -301,12 +367,19 @@ class BenchAccumulator {
         }
     }
 
-    private fun startSample(uptime: Long) {
+    private fun startSample(uptime: Long, wallMs: Long) {
         closeInterval()
         closeMemoryReading()
-        if (firstUptime < 0) firstUptime = uptime
+        if (firstUptime < 0) {
+            firstUptime = uptime
+            firstWallMs = wallMs
+        }
         curUptime = uptime
+        curWallMs = wallMs
         samples += 1
+        livePidAtSampleStart.clear()
+        livePidAtSampleStart.putAll(livePidByName)
+        pidsSeenThisSample.clear()
     }
 
     private fun cpu(parts: List<String>) {
@@ -333,6 +406,7 @@ class BenchAccumulator {
         val pid = parts.getOrNull(1)?.toIntOrNull() ?: return
         val cpus = parts.getOrNull(2) ?: return
         val cpuset = parts.drop(3).joinToString(" ").ifBlank { "/" }
+        hasCpuset = true
         placementByPid[pid] = cpus to cpuset
         procNames[pid]?.let { allowedByName[it] = cpus }
     }
@@ -374,6 +448,7 @@ class BenchAccumulator {
         if (gpu < 0) memoryHasGpu = false
         if (!memoryReadingOpen) {
             memoryReadings += LinkedHashMap()
+            memoryUptimeMs += if (curUptime >= 0) curUptime else if (prevUptime >= 0) prevUptime else 0L
             memoryReadingOpen = true
         }
         val kb = (if (pss < 0) rss else pss) + swap + gpu.coerceAtLeast(0)
@@ -408,7 +483,7 @@ class BenchAccumulator {
         }
         if (procNames[pid] != null && procNames[pid] != name) placementByPid.remove(pid)
         procTicks[pid] = ticks
-        procNames[pid] = name
+        rememberProcess(pid, name)
         placementByPid[pid]?.let { (cpus, cpuset) ->
             allowedByName[name] = cpus
             if (delta > 0) cpusetTicks.getOrPut(name) { HashMap() }.merge(cpuset, delta, Long::plus)
@@ -566,6 +641,8 @@ class BenchAccumulator {
                 val pct = pct(ticks, seconds)
                 if (pct > (threadMax[tid] ?: 0.0)) threadMax[tid] = pct
             }
+            recordInterval(seconds)
+            recordCpusetClock(curUptime - prevUptime)
         }
         procInterval.clear()
         threadInterval.clear()
@@ -608,6 +685,15 @@ class BenchAccumulator {
         val readings = memoryReadings.map { reading -> reading.values.filter { belongs(it.name) } }
         val sums = readings.map { processes -> if (processes.isEmpty()) null else mb(processes.sumOf { it.kb }) }
         val running = sums.filterNotNull()
+        val times = memoryUptimeMs.map { uptime ->
+            if (firstUptime < 0 || uptime <= 0L) 0.0 else (uptime - firstUptime) / 1000.0
+        }
+        val peakIndex = running.indices.maxByOrNull { running[it] }
+        val peakAt = peakIndex?.let { index ->
+            val readingIndex = sums.withIndex().filter { it.value != null }.getOrNull(index)?.index
+            readingIndex?.let { times.getOrNull(it) }
+        }
+        val duration = times.lastOrNull() ?: 0.0
         return Memory(
             name = name,
             avgMb = if (running.isEmpty()) 0.0 else running.average(),
@@ -617,7 +703,37 @@ class BenchAccumulator {
             startKinds = kindsOf(readings.first()),
             endKinds = kindsOf(readings.last()),
             isRss = readings.any { processes -> processes.any { it.isRss } },
+            firstWindowMedianMb = windowMedian(sums, times, duration, first = true),
+            lastWindowMedianMb = windowMedian(sums, times, duration, first = false),
+            peakAtSec = peakAt,
         )
+    }
+
+    /**
+     * Median of readings in the first or last two minutes. A run shorter than four minutes
+     * uses the first or second half so the two windows do not overlap.
+     */
+    private fun windowMedian(
+        sums: List<Double?>,
+        times: List<Double>,
+        durationSec: Double,
+        first: Boolean,
+    ): Double? {
+        val window = if (durationSec >= 240.0) 120.0 else durationSec / 2.0
+        val values = sums.mapIndexedNotNull { index, mb ->
+            val t = times.getOrNull(index) ?: return@mapIndexedNotNull null
+            if (mb == null) return@mapIndexedNotNull null
+            val inWindow = if (first) t <= window + 1e-6 else t >= durationSec - window - 1e-6
+            if (inWindow) mb else null
+        }
+        return median(values)
+    }
+
+    private fun median(values: List<Double>): Double? {
+        if (values.isEmpty()) return null
+        val sorted = values.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2.0
     }
 
     private fun kindsOf(processes: List<ProcessMemory>): Map<MemoryKind, Double> {
@@ -698,12 +814,13 @@ class BenchAccumulator {
             val busy = if (dt > 0) (100.0 * (dt - (last[1] - first[1])) / dt).coerceIn(0.0, 100.0) else 0.0
             Core(cpu, busy, coreMax[cpu] ?: 0.0)
         }
-        val placements = (allowedByName.keys + procCoreTicks.keys).distinct().map { name ->
+        val placements = (allowedByName.keys + procCoreTicks.keys + cpusetClockMs.keys).distinct().map { name ->
             Placement(
                 name = name,
                 allowedCpus = allowedByName[name] ?: "?",
                 cpusets = shares(cpusetTicks[name].orEmpty()),
                 cores = shares(procCoreTicks[name].orEmpty()),
+                cpusetsByClock = shares(cpusetClockMs[name].orEmpty()),
             )
         }
         return Snapshot(
@@ -733,12 +850,96 @@ class BenchAccumulator {
             }.filterValues { it.isNotEmpty() },
             ourMemory = ourMemory(),
             systemMemory = systemMemory(),
+            intervals = intervals.toList(),
+            firstWallMs = firstWallMs,
+            hasCpuset = hasCpuset,
         )
+    }
+
+    /**
+     * Remember [pid] under [name]. Another live pid with the same name stays in
+     * [procNames] so its later samples still count as a delta, not as a fresh start.
+     * For our processes the live pid follows a restart, and returns to the earlier
+     * process if that pid writes `P` again in the same sample.
+     */
+    private fun rememberProcess(pid: Int, name: String) {
+        val oldName = procNames[pid]
+        if (oldName != null && oldName != name && livePidByName[oldName] == pid) {
+            livePidByName.remove(oldName)
+        }
+        procNames[pid] = name
+        pidsSeenThisSample += pid
+        if (!OurApps.isOurs(name)) return
+        val started = livePidAtSampleStart[name]
+        if (started == pid || started == null || started !in pidsSeenThisSample) {
+            livePidByName[name] = pid
+        }
+    }
+
+    private fun recordInterval(seconds: Double) {
+        val startSec = if (firstUptime < 0) 0.0 else (prevUptime - firstUptime) / 1000.0
+        val endSec = startSec + seconds
+        intervals += Interval(
+            startSec = startSec,
+            endSec = endSec,
+            tbmPct = pct(procInterval[TBM_APP] ?: 0L, seconds),
+            renderPct = threadPct(TBM_APP, RENDER_THREAD, seconds),
+            mainPct = mainPct(TBM_APP, seconds),
+            gpuPct = lastGpuPct?.toDouble(),
+            tbmCpuset = cpusetOf(TBM_APP),
+            benchCpuset = cpusetOf(OurApps.BENCH),
+            dclCpuset = cpusetOf(OurApps.DCL_LAUNCHER),
+        )
+    }
+
+    private fun recordCpusetClock(dtMs: Long) {
+        if (dtMs <= 0) return
+        livePidByName.forEach { (name, pid) ->
+            if (!OurApps.isOurs(name)) return@forEach
+            val placement = placementByPid[pid] ?: procNames.entries.firstNotNullOfOrNull { (other, otherName) ->
+                if (otherName == name) placementByPid[other] else null
+            } ?: return@forEach
+            cpusetClockMs.getOrPut(name) { HashMap() }.merge(placement.second, dtMs, Long::plus)
+        }
+    }
+
+    private fun cpusetOf(name: String): String? {
+        val pid = livePidByName[name]
+        pid?.let { placementByPid[it]?.second }?.let { return it }
+        procNames.forEach { (other, otherName) ->
+            if (otherName == name) placementByPid[other]?.second?.let { return it }
+        }
+        return null
+    }
+
+    private fun threadPct(owner: String, threadName: String, seconds: Double): Double {
+        var ticks = 0L
+        threadInterval.forEach { (tid, value) ->
+            if (threadOwner[tid] == owner && threadLastName[tid] == threadName) ticks += value
+        }
+        return pct(ticks, seconds)
+    }
+
+    /** Main thread tid equals the process pid; `comm` is the truncated package name. */
+    private fun mainPct(owner: String, seconds: Double): Double {
+        val live = livePidByName[owner]
+        val liveTicks = live?.let { threadInterval[it] } ?: 0L
+        if (liveTicks > 0L) return pct(liveTicks, seconds)
+        procNames.forEach { (pid, name) ->
+            if (name == owner) {
+                val ticks = threadInterval[pid] ?: 0L
+                if (ticks > 0L) return pct(ticks, seconds)
+            }
+        }
+        return 0.0
     }
 
     companion object {
         const val CAMD_APP = "vad.dashing.camd"
         const val CAMD_GRAB = "camd_grab"
+        const val TBM_APP = "vad.dashing.tbox"
+        const val RENDER_THREAD = "RenderThread"
+        const val TOP_APP = "/top-app"
 
         /** Order of the values in the sampler's `UK` record. */
         private val SAMPLER_KINDS =
