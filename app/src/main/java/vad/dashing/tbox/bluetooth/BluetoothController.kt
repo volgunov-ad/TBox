@@ -272,27 +272,21 @@ object BluetoothController {
             )
         }
         refresh()
-        val listedConnected = deviceListedConnected(device)
-        val profilesAlreadyDown = phoneProfilesDown(device)
         if (BluetoothProfileLink.alreadyDisconnected(
                 headsetState = profileState(headsetClientProxy, device),
                 a2dpState = profileState(a2dpSinkProxy, device),
-                deviceListedConnected = listedConnected,
             )
         ) {
             return AutomationActionResult.ok(ruEn("Уже отключено: ${labelOf(device)}", "Already disconnected: ${labelOf(device)}"))
         }
         headsetClientProxy?.let { invokeDeviceMethod(it, "disconnect", device) }
         a2dpSinkProxy?.let { invokeDeviceMethod(it, "disconnect", device) }
-        val aclOnly = profilesAlreadyDown && listedConnected
-        if (aclOnly) {
-            invokeHiddenDisconnect(device)
-        }
         val ok = waitUntil(LINK_WAIT_MS) {
             refresh()
-            phoneProfilesKnown(device) &&
-                phoneProfilesDown(device) &&
-                (!aclOnly || !deviceListedConnected(device))
+            BluetoothProfileLink.disconnectSettled(
+                headsetState = profileState(headsetClientProxy, device),
+                a2dpState = profileState(a2dpSinkProxy, device),
+            )
         }
         return if (ok) {
             AutomationActionResult.ok(ruEn("Отключено: ${labelOf(device)}", "Disconnected: ${labelOf(device)}"))
@@ -467,29 +461,6 @@ object BluetoothController {
             headsetState = profileState(headsetClientProxy, device),
             a2dpState = profileState(a2dpSinkProxy, device),
         )
-
-    private fun phoneProfilesDown(device: BluetoothDevice): Boolean =
-        BluetoothProfileLink.profilesDown(
-            headsetState = profileState(headsetClientProxy, device),
-            a2dpState = profileState(a2dpSinkProxy, device),
-        )
-
-    @SuppressLint("MissingPermission")
-    private fun deviceListedConnected(device: BluetoothDevice): Boolean {
-        val address = BluetoothDeviceAddress.normalize(device.address) ?: return isDeviceConnected(device)
-        if (isDeviceConnected(device)) return true
-        if (aclConnected.keys.any { BluetoothDeviceAddress.matches(it, address) }) return true
-        if (_snapshot.value.connected.any { BluetoothDeviceAddress.matches(it.address, address) }) return true
-        return headsetConnectedDevices().any { BluetoothDeviceAddress.matches(it.address, address) }
-    }
-
-    private fun invokeHiddenDisconnect(device: BluetoothDevice): Boolean? =
-        runCatching {
-            val method = device.javaClass.getMethod("disconnect")
-            val result = method.invoke(device)
-            if (method.returnType == Void.TYPE) true else result == true
-        }.onFailure { e -> Log.w(TAG, "device disconnect failed", e) }
-            .getOrNull()
 
     private suspend fun waitUntil(timeoutMs: Long, predicate: () -> Boolean): Boolean =
         BluetoothWait.until(

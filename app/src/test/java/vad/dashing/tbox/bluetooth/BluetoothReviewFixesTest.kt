@@ -76,21 +76,41 @@ class BluetoothReviewFixesTest {
             BluetoothProfileLink.alreadyDisconnected(
                 headsetState = BluetoothProfileLink.STATE_UNKNOWN,
                 a2dpState = BluetoothProfileLink.STATE_UNKNOWN,
-                deviceListedConnected = true,
-            ),
-        )
-        assertFalse(
-            BluetoothProfileLink.alreadyDisconnected(
-                headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
-                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
-                deviceListedConnected = true,
             ),
         )
         assertTrue(
             BluetoothProfileLink.alreadyDisconnected(
                 headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
                 a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
-                deviceListedConnected = false,
+            ),
+        )
+    }
+
+    @Test
+    fun disconnectRepeat_sameProfileStateDoesNotFailWhenAclRemains() {
+        val down = BluetoothProfileLink.STATE_DISCONNECTED
+        assertTrue(BluetoothProfileLink.disconnectSettled(down, down))
+        assertTrue(BluetoothProfileLink.alreadyDisconnected(down, down))
+        assertEquals(
+            BluetoothProfileLink.disconnectSettled(down, down),
+            BluetoothProfileLink.alreadyDisconnected(down, down),
+        )
+        assertFalse(
+            BluetoothProfileLink.disconnectSettled(
+                BluetoothProfileLink.STATE_CONNECTED,
+                down,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                BluetoothProfileLink.STATE_UNKNOWN,
+                down,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.disconnectSettled(
+                BluetoothProfileLink.STATE_DISCONNECTING,
+                down,
             ),
         )
     }

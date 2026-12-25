@@ -54,9 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import vad.dashing.tbox.BuildConfig
 import vad.dashing.tbox.R
@@ -132,12 +130,10 @@ fun DashboardRoadMatchMapWidgetItem(
     mapkitApiKey: String = "",
 ) {
     val live by RoadMatchOverlayRepository.state.collectAsStateWithLifecycle()
-    val speedKmh by remember {
-        GeoDisplayRepository.state.map { it.speedKmh }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = 0f)
-    val nearbyForMap by remember {
-        SpeedCamRepository.state.map { it.nearbyForMap }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val geoDisplay by GeoDisplayRepository.state.collectAsStateWithLifecycle()
+    val speedKmh = geoDisplay.speedKmh
+    val speedCamState by SpeedCamRepository.state.collectAsStateWithLifecycle()
+    val nearbyForMap = speedCamState.nearbyForMap
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(R.string.data_title_road_match_map_widget)
     val title = titleOverride.trim().ifBlank { defaultTitle }

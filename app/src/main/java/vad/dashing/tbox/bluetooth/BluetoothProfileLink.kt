@@ -33,12 +33,14 @@ object BluetoothProfileLink {
             a2dpState == STATE_DISCONNECTED
 
     /**
-     * «Already disconnected» is allowed only when both phone profiles are
-     * known to be down and the device is not otherwise listed as connected.
+     * Disconnect success, including a repeat call, is both phone profiles
+     * known and down. ACL or [android.bluetooth.BluetoothDevice.isConnected]
+     * may stay up because of Monitor's RFCOMM link; that listing is not a
+     * failed disconnect and must not change the result of a repeat.
      */
-    fun alreadyDisconnected(
-        headsetState: Int,
-        a2dpState: Int,
-        deviceListedConnected: Boolean,
-    ): Boolean = profilesDown(headsetState, a2dpState) && !deviceListedConnected
+    fun disconnectSettled(headsetState: Int, a2dpState: Int): Boolean =
+        profilesDown(headsetState, a2dpState)
+
+    fun alreadyDisconnected(headsetState: Int, a2dpState: Int): Boolean =
+        disconnectSettled(headsetState, a2dpState)
 }

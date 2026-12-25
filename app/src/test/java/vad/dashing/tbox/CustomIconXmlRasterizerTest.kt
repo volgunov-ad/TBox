@@ -139,10 +139,74 @@ class CustomIconXmlRasterizerTest {
     }
 
     @Test
+    fun unsizedLayerListUsesLargestLayerAndInsets() {
+        val sizedLayer = rasterize(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:width="48dp" android:height="48dp">
+                    <shape android:shape="oval">
+                        <solid android:color="#FFFF0000"/>
+                    </shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        assertEquals(512, sizedLayer.width)
+        assertEquals(255, Color.alpha(sizedLayer.getPixel(256, 256)))
+        assertEquals(255, Color.alpha(sizedLayer.getPixel(256, 40)))
+        assertEquals(255, Color.alpha(sizedLayer.getPixel(40, 256)))
+        assertEquals(0, Color.alpha(sizedLayer.getPixel(8, 8)))
+        sizedLayer.recycle()
+
+        val insetLayer = rasterize(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:left="12dp" android:top="12dp" android:right="12dp" android:bottom="12dp">
+                    <shape android:shape="rectangle">
+                        <solid android:color="#FF00FF00"/>
+                        <size android:width="24dp" android:height="24dp"/>
+                    </shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        assertEquals(512, insetLayer.width)
+        assertEquals(0, Color.alpha(insetLayer.getPixel(20, 20)))
+        assertEquals(255, Color.alpha(insetLayer.getPixel(256, 256)))
+        insetLayer.recycle()
+
+        val unsizedInset = rasterize(
+            """
+            <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item android:left="12dp" android:top="12dp" android:right="12dp" android:bottom="12dp">
+                    <shape android:shape="rectangle">
+                        <solid android:color="#FF00FF00"/>
+                    </shape>
+                </item>
+            </layer-list>
+            """.trimIndent(),
+        )
+        var opaque = 0
+        for (y in 0 until unsizedInset.height step 16) {
+            for (x in 0 until unsizedInset.width step 16) {
+                if (Color.alpha(unsizedInset.getPixel(x, y)) > 0) opaque++
+            }
+        }
+        assertTrue("unsized inset layer was empty", opaque > 0)
+        unsizedInset.recycle()
+    }
+
+    @Test
     fun layerItemWidthDoesNotStretchToFullIcon() {
         val bitmap = rasterize(
             """
             <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+                <item>
+                    <shape android:shape="rectangle">
+                        <solid android:color="#00000000"/>
+                        <size android:width="24dp" android:height="24dp"/>
+                    </shape>
+                </item>
                 <item android:width="6dp" android:height="6dp">
                     <shape android:shape="rectangle">
                         <solid android:color="#FF00FF00"/>
