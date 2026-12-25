@@ -767,7 +767,7 @@
 | Отключиться от текущей Wi-Fi-сети | `wifi_disconnect` | значения по умолчанию; радио остаётся включённым |
 | Bluetooth радио | `bluetooth_set_enabled` | `boolValue`: включить/выключить |
 | Подключить Bluetooth-устройство | `bluetooth_connect` | `stringValue`: MAC сопряжённого устройства. Успех только когда связь реально появилась |
-| Отключить Bluetooth-устройство | `bluetooth_disconnect` | `stringValue`: MAC. Отключает только выбранное устройство; ГУ или телефон могут сразу подключиться снова |
+| Отключить Bluetooth-устройство | `bluetooth_disconnect` | `stringValue`: MAC. Отключает только выбранное устройство. Успех, когда оба профиля disconnected и связи нет либо её держит прямая связь Monitor с этим адресом. Ошибка «связь осталась» останавливает сценарий. ГУ или телефон могут сразу подключиться снова |
 | Синхронизировать контакты | `contacts_sync` | без параметров. localhost ADB, как `adb_shell`. A10: `startDownload(1)`; A9: `setAutoSyncPhoneBook(true)`. Контакты в штатном хранилище Bluetooth, не в ContactsContract. Класс `dangerous` |
 | Wi‑Fi модем: данные | `wifi_modem_set_data` | `boolValue`: включить/выключить mobile data; нужен источник модема Wi‑Fi HTTP |
 | Wi‑Fi модем: перезагрузка | `wifi_modem_reboot` | значения по умолчанию; нужен источник модема Wi‑Fi HTTP |

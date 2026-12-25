@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -130,10 +131,14 @@ fun DashboardRoadMatchMapWidgetItem(
     mapkitApiKey: String = "",
 ) {
     val live by RoadMatchOverlayRepository.state.collectAsStateWithLifecycle()
-    val geoDisplay by GeoDisplayRepository.state.collectAsStateWithLifecycle()
-    val speedKmh = geoDisplay.speedKmh
-    val speedCamState by SpeedCamRepository.state.collectAsStateWithLifecycle()
-    val nearbyForMap = speedCamState.nearbyForMap
+    val geoDisplayState = GeoDisplayRepository.state.collectAsStateWithLifecycle()
+    val speedKmh by remember {
+        derivedStateOf { geoDisplayState.value.speedKmh }
+    }
+    val speedCamState = SpeedCamRepository.state.collectAsStateWithLifecycle()
+    val nearbyForMap by remember {
+        derivedStateOf { speedCamState.value.nearbyForMap }
+    }
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(R.string.data_title_road_match_map_widget)
     val title = titleOverride.trim().ifBlank { defaultTitle }

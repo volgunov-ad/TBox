@@ -10,6 +10,10 @@ package vad.dashing.tbox.bluetooth
  * [android.bluetooth.BluetoothProfile] state. Unknown is not disconnected.
  * AOSP getConnectionState returns 0 when the proxy is not attached; that 0
  * must not be treated as disconnected.
+ *
+ * Attachment is not read from the hidden `mService` field. A disconnected
+ * reading is trusted only when the profile listener is attached and the
+ * public connected-device list or adapter profile state agrees.
  */
 object BluetoothProfileLink {
     const val STATE_UNKNOWN = -1
@@ -60,50 +64,28 @@ object BluetoothProfileLink {
     )
 
     /**
-     * True when this proxy class has no service slot we can inspect, or the
-     * slot is attached. False when the slot exists and is null.
+     * Confirms a proxy reading without hidden fields.
+     * A non-disconnected state means the service answered.
+     * A disconnected reading is trusted when the listener is attached and
+     * either the proxy still lists a connected device, or the adapter says
+     * that profile is disconnected. An empty list while the adapter says the
+     * profile is up is treated as a detached service.
      */
-    fun profileServiceAttached(proxy: Any?): Boolean {
-        if (proxy == null) return false
-        val slot = serviceSlot(proxy) ?: return true
-        return slot.attached
-    }
-
-    private data class ServiceSlot(val attached: Boolean)
-
-    private fun serviceSlot(proxy: Any): ServiceSlot? {
-        readService(proxy, "getService")?.let { return ServiceSlot(it.present) }
-        fieldValue(proxy, "mService")?.let { return ServiceSlot(it.present) }
-        val connector = fieldValue(proxy, "mProfileConnector") ?: return null
-        if (!connector.present) return ServiceSlot(false)
-        val service = connector.value ?: return ServiceSlot(false)
-        readService(service, "getService")?.let { return ServiceSlot(it.present) }
-        return ServiceSlot(true)
-    }
-
-    private fun readService(target: Any, method: String): FieldRead? {
-        val found = runCatching { target.javaClass.getMethod(method) }.getOrNull() ?: return null
-        return runCatching {
-            val value = found.invoke(target)
-            FieldRead(present = value != null, value = value)
-        }.getOrDefault(FieldRead(present = false, value = null))
-    }
-
-    private data class FieldRead(val present: Boolean, val value: Any?)
-
-    private fun fieldValue(target: Any, name: String): FieldRead? {
-        var type: Class<*>? = target.javaClass
-        while (type != null) {
-            val field = runCatching { type!!.getDeclaredField(name) }.getOrNull()
-            if (field != null) {
-                return runCatching {
-                    field.isAccessible = true
-                    val value = field.get(target)
-                    FieldRead(present = value != null, value = value)
-                }.getOrDefault(FieldRead(present = false, value = null))
-            }
-            type = type.superclass
+    fun confirmedProfileState(
+        rawState: Int?,
+        connectedDeviceCount: Int?,
+        adapterProfileState: Int?,
+        serviceListenerAttached: Boolean,
+    ): Int {
+        if (!serviceListenerAttached) return STATE_UNKNOWN
+        if (rawState == null || !isKnownState(rawState)) return STATE_UNKNOWN
+        if (rawState != STATE_DISCONNECTED) return rawState
+        if (connectedDeviceCount == null || adapterProfileState == null) return STATE_UNKNOWN
+        if (connectedDeviceCount > 0) return STATE_DISCONNECTED
+        return if (adapterProfileState == STATE_DISCONNECTED) {
+            STATE_DISCONNECTED
+        } else {
+            STATE_UNKNOWN
         }
-        return null
     }
 }

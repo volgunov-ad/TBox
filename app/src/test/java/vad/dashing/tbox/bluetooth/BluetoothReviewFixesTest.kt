@@ -137,19 +137,51 @@ class BluetoothReviewFixesTest {
                 monitorDirectLinkOnly = false,
             ),
         )
-        assertFalse(BluetoothProfileLink.profileServiceAttached(null))
-        assertFalse(BluetoothProfileLink.profileServiceAttached(DetachedProfileProxy()))
-        assertTrue(BluetoothProfileLink.profileServiceAttached(AttachedProfileProxy()))
-    }
-
-    private class DetachedProfileProxy {
-        @Suppress("unused")
-        private val mService: Any? = null
-    }
-
-    private class AttachedProfileProxy {
-        @Suppress("unused")
-        private val mService: Any = Any()
+        assertEquals(
+            BluetoothProfileLink.STATE_UNKNOWN,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_CONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_UNKNOWN,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_DISCONNECTED,
+                serviceListenerAttached = false,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_DISCONNECTED,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_DISCONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_DISCONNECTED,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 1,
+                adapterProfileState = BluetoothProfileLink.STATE_CONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_CONNECTED,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_CONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_DISCONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
     }
 
     @Test

@@ -65,6 +65,12 @@ object BluetoothController {
     @Volatile
     private var a2dpSinkProxy: Any? = null
 
+    @Volatile
+    private var headsetClientAttached = false
+
+    @Volatile
+    private var a2dpSinkAttached = false
+
     private val aclConnected = LinkedHashMap<String, BluetoothBondedDevice>()
 
     @Volatile
@@ -222,13 +228,15 @@ object BluetoothController {
             ?: return AutomationActionResult.failure(
                 ruEn("Профиль Headset Client недоступен", "Headset Client profile is unavailable"),
             )
-        if (BluetoothProfileLink.headsetConnected(profileState(proxy, device))) {
+        if (BluetoothProfileLink.headsetConnected(profileState(proxy, BLUETOOTH_PROFILE_HEADSET_CLIENT, headsetClientAttached, device))) {
             return AutomationActionResult.ok(ruEn("Уже подключено: ${labelOf(device)}", "Already connected: ${labelOf(device)}"))
         }
         invokeDeviceMethod(proxy, "connect", device)
         val ok = waitUntil(LINK_WAIT_MS) {
             refresh()
-            BluetoothProfileLink.headsetConnected(profileState(proxy, device))
+            BluetoothProfileLink.headsetConnected(
+                profileState(proxy, BLUETOOTH_PROFILE_HEADSET_CLIENT, headsetClientAttached, device),
+            )
         }
         return if (ok) {
             AutomationActionResult.ok(ruEn("Подключено: ${labelOf(device)}", "Connected: ${labelOf(device)}"))
@@ -297,8 +305,13 @@ object BluetoothController {
 
     private fun disconnectSettled(device: BluetoothDevice): Boolean =
         BluetoothProfileLink.disconnectSettled(
-            headsetState = profileState(headsetClientProxy, device),
-            a2dpState = profileState(a2dpSinkProxy, device),
+            headsetState = profileState(
+                headsetClientProxy,
+                BLUETOOTH_PROFILE_HEADSET_CLIENT,
+                headsetClientAttached,
+                device,
+            ),
+            a2dpState = profileState(a2dpSinkProxy, PROFILE_A2DP_SINK, a2dpSinkAttached, device),
             linkRemains = linkRemains(device),
             monitorDirectLinkOnly = monitorDirectLinkOnly(device),
         )
@@ -403,16 +416,28 @@ object BluetoothController {
         val listener = object : BluetoothProfile.ServiceListener {
             override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
                 when (profile) {
-                    BLUETOOTH_PROFILE_HEADSET_CLIENT -> headsetClientProxy = proxy
-                    PROFILE_A2DP_SINK -> a2dpSinkProxy = proxy
+                    BLUETOOTH_PROFILE_HEADSET_CLIENT -> {
+                        headsetClientProxy = proxy
+                        headsetClientAttached = proxy != null
+                    }
+                    PROFILE_A2DP_SINK -> {
+                        a2dpSinkProxy = proxy
+                        a2dpSinkAttached = proxy != null
+                    }
                 }
                 refresh()
             }
 
             override fun onServiceDisconnected(profile: Int) {
                 when (profile) {
-                    BLUETOOTH_PROFILE_HEADSET_CLIENT -> headsetClientProxy = null
-                    PROFILE_A2DP_SINK -> a2dpSinkProxy = null
+                    BLUETOOTH_PROFILE_HEADSET_CLIENT -> {
+                        headsetClientProxy = null
+                        headsetClientAttached = false
+                    }
+                    PROFILE_A2DP_SINK -> {
+                        a2dpSinkProxy = null
+                        a2dpSinkAttached = false
+                    }
                 }
                 refresh()
             }
@@ -466,26 +491,41 @@ object BluetoothController {
         return runCatching { device.name }.getOrNull().orEmpty().ifBlank { address }
     }
 
-    private fun profileState(proxy: Any?, device: BluetoothDevice): Int {
-        if (proxy == null) return BluetoothProfileLink.STATE_UNKNOWN
-        if (!BluetoothProfileLink.profileServiceAttached(proxy)) {
-            return BluetoothProfileLink.STATE_UNKNOWN
-        }
-        return runCatching {
+    @SuppressLint("MissingPermission")
+    private fun profileState(
+        proxy: Any?,
+        profile: Int,
+        listenerAttached: Boolean,
+        device: BluetoothDevice,
+    ): Int {
+        if (proxy == null || !listenerAttached) return BluetoothProfileLink.STATE_UNKNOWN
+        val raw = runCatching {
             val method = proxy.javaClass.getMethod("getConnectionState", BluetoothDevice::class.java)
-            val raw = method.invoke(proxy, device) as? Int
-            if (raw != null && BluetoothProfileLink.isKnownState(raw)) {
-                raw
-            } else {
-                BluetoothProfileLink.STATE_UNKNOWN
-            }
-        }.getOrDefault(BluetoothProfileLink.STATE_UNKNOWN)
+            method.invoke(proxy, device) as? Int
+        }.getOrNull()
+        val connectedCount = (proxy as? BluetoothProfile)?.let { bound ->
+            runCatching { bound.connectedDevices.size }.getOrNull()
+        }
+        val adapterState = runCatching {
+            adapterOrNull()?.getProfileConnectionState(profile)
+        }.getOrNull()
+        return BluetoothProfileLink.confirmedProfileState(
+            rawState = raw,
+            connectedDeviceCount = connectedCount,
+            adapterProfileState = adapterState,
+            serviceListenerAttached = listenerAttached,
+        )
     }
 
     private fun phoneProfilesKnown(device: BluetoothDevice): Boolean =
         BluetoothProfileLink.profilesKnown(
-            headsetState = profileState(headsetClientProxy, device),
-            a2dpState = profileState(a2dpSinkProxy, device),
+            headsetState = profileState(
+                headsetClientProxy,
+                BLUETOOTH_PROFILE_HEADSET_CLIENT,
+                headsetClientAttached,
+                device,
+            ),
+            a2dpState = profileState(a2dpSinkProxy, PROFILE_A2DP_SINK, a2dpSinkAttached, device),
         )
 
     private suspend fun waitUntil(timeoutMs: Long, predicate: () -> Boolean): Boolean =
