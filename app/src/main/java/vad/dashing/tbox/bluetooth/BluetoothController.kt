@@ -28,6 +28,7 @@ import vad.dashing.tbox.automation.AutomationActionResult
 import vad.dashing.tbox.obd.Elm327BluetoothPower
 import vad.dashing.tbox.obd.ObdRepository
 import vad.dashing.tbox.phone.PhoneCallStateRepository
+import vad.dashing.tbox.phoneble.PhoneDirectRepository
 import vad.dashing.tbox.ruEn
 
 /**
@@ -272,30 +273,52 @@ object BluetoothController {
             )
         }
         refresh()
-        if (BluetoothProfileLink.alreadyDisconnected(
-                headsetState = profileState(headsetClientProxy, device),
-                a2dpState = profileState(a2dpSinkProxy, device),
-            )
-        ) {
+        if (disconnectSettled(device)) {
             return AutomationActionResult.ok(ruEn("Уже отключено: ${labelOf(device)}", "Already disconnected: ${labelOf(device)}"))
         }
         headsetClientProxy?.let { invokeDeviceMethod(it, "disconnect", device) }
         a2dpSinkProxy?.let { invokeDeviceMethod(it, "disconnect", device) }
         val ok = waitUntil(LINK_WAIT_MS) {
             refresh()
-            BluetoothProfileLink.disconnectSettled(
-                headsetState = profileState(headsetClientProxy, device),
-                a2dpState = profileState(a2dpSinkProxy, device),
-            )
+            disconnectSettled(device)
         }
         return if (ok) {
             AutomationActionResult.ok(ruEn("Отключено: ${labelOf(device)}", "Disconnected: ${labelOf(device)}"))
+        } else if (nonMonitorLinkRemains(device)) {
+            AutomationActionResult.failure(
+                ruEn("Связь с ${labelOf(device)} осталась", "Link to ${labelOf(device)} remains"),
+            )
         } else {
             AutomationActionResult.failure(
                 ruEn("Таймаут отключения ${labelOf(device)}", "Disconnect of ${labelOf(device)} timed out"),
             )
         }
     }
+
+    private fun disconnectSettled(device: BluetoothDevice): Boolean =
+        BluetoothProfileLink.disconnectSettled(
+            headsetState = profileState(headsetClientProxy, device),
+            a2dpState = profileState(a2dpSinkProxy, device),
+            linkRemains = linkRemains(device),
+            monitorDirectLinkOnly = monitorDirectLinkOnly(device),
+        )
+
+    @SuppressLint("MissingPermission")
+    private fun linkRemains(device: BluetoothDevice): Boolean {
+        val address = BluetoothDeviceAddress.normalize(device.address) ?: return isDeviceConnected(device)
+        if (isDeviceConnected(device)) return true
+        if (aclConnected.keys.any { BluetoothDeviceAddress.matches(it, address) }) return true
+        if (_snapshot.value.connected.any { BluetoothDeviceAddress.matches(it.address, address) }) return true
+        return headsetConnectedDevices().any { BluetoothDeviceAddress.matches(it.address, address) }
+    }
+
+    private fun monitorDirectLinkOnly(device: BluetoothDevice): Boolean {
+        val address = BluetoothDeviceAddress.normalize(device.address) ?: return false
+        return PhoneDirectRepository.server?.isLinkedTo(address) == true
+    }
+
+    private fun nonMonitorLinkRemains(device: BluetoothDevice): Boolean =
+        linkRemains(device) && !monitorDirectLinkOnly(device)
 
     private fun isSelectedElm327(address: String): Boolean =
         BluetoothDeviceAddress.matches(elm327Address(), address)
@@ -445,6 +468,9 @@ object BluetoothController {
 
     private fun profileState(proxy: Any?, device: BluetoothDevice): Int {
         if (proxy == null) return BluetoothProfileLink.STATE_UNKNOWN
+        if (!BluetoothProfileLink.profileServiceAttached(proxy)) {
+            return BluetoothProfileLink.STATE_UNKNOWN
+        }
         return runCatching {
             val method = proxy.javaClass.getMethod("getConnectionState", BluetoothDevice::class.java)
             val raw = method.invoke(proxy, device) as? Int

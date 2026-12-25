@@ -76,43 +76,80 @@ class BluetoothReviewFixesTest {
             BluetoothProfileLink.alreadyDisconnected(
                 headsetState = BluetoothProfileLink.STATE_UNKNOWN,
                 a2dpState = BluetoothProfileLink.STATE_UNKNOWN,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
             ),
         )
         assertTrue(
             BluetoothProfileLink.alreadyDisconnected(
                 headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
                 a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
             ),
         )
     }
 
     @Test
-    fun disconnectRepeat_sameProfileStateDoesNotFailWhenAclRemains() {
+    fun disconnectRepeat_sameRuleWhenMonitorLinkRemainsAndFailsWhenOtherLinkRemains() {
         val down = BluetoothProfileLink.STATE_DISCONNECTED
-        assertTrue(BluetoothProfileLink.disconnectSettled(down, down))
-        assertTrue(BluetoothProfileLink.alreadyDisconnected(down, down))
+        assertTrue(
+            BluetoothProfileLink.disconnectSettled(
+                down,
+                down,
+                linkRemains = true,
+                monitorDirectLinkOnly = true,
+            ),
+        )
         assertEquals(
-            BluetoothProfileLink.disconnectSettled(down, down),
-            BluetoothProfileLink.alreadyDisconnected(down, down),
+            BluetoothProfileLink.disconnectSettled(down, down, linkRemains = true, monitorDirectLinkOnly = true),
+            BluetoothProfileLink.alreadyDisconnected(down, down, linkRemains = true, monitorDirectLinkOnly = true),
+        )
+        assertFalse(
+            BluetoothProfileLink.disconnectSettled(
+                down,
+                down,
+                linkRemains = true,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                down,
+                down,
+                linkRemains = true,
+                monitorDirectLinkOnly = false,
+            ),
         )
         assertFalse(
             BluetoothProfileLink.disconnectSettled(
                 BluetoothProfileLink.STATE_CONNECTED,
                 down,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
             ),
         )
         assertFalse(
             BluetoothProfileLink.alreadyDisconnected(
                 BluetoothProfileLink.STATE_UNKNOWN,
                 down,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
             ),
         )
-        assertFalse(
-            BluetoothProfileLink.disconnectSettled(
-                BluetoothProfileLink.STATE_DISCONNECTING,
-                down,
-            ),
-        )
+        assertFalse(BluetoothProfileLink.profileServiceAttached(null))
+        assertFalse(BluetoothProfileLink.profileServiceAttached(DetachedProfileProxy()))
+        assertTrue(BluetoothProfileLink.profileServiceAttached(AttachedProfileProxy()))
+    }
+
+    private class DetachedProfileProxy {
+        @Suppress("unused")
+        private val mService: Any? = null
+    }
+
+    private class AttachedProfileProxy {
+        @Suppress("unused")
+        private val mService: Any = Any()
     }
 
     @Test
