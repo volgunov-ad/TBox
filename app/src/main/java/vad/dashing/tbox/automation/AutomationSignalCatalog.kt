@@ -1000,7 +1000,8 @@ object AutomationSignalCatalog {
             ruEn("Wi-Fi: подключение к сети", "Wi-Fi: network connection"),
             appOnly,
             binaryStates,
-            typicalRange = ruEn("on — supplicant COMPLETED или живой networkId, даже если SSID скрыт; ", "on — supplicant COMPLETED or a live networkId, even if the SSID is hidden; ") +
+            typicalRange = ruEn("on — только когда supplicant COMPLETED, даже если SSID скрыт; ", "on — only when the supplicant is COMPLETED, even if the SSID is hidden; ") +
+                ruEn("живой networkId во время подключения ещё не считается связью. ", "a live networkId during association is not yet a connection. ") +
                 ruEn("off — нет ассоциации или радио выключено (явный off, не «нет значения»).", "off — no association or the radio is off (an explicit off, not “no value”)."),
         ),
         state(

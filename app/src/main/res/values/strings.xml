@@ -2914,7 +2914,7 @@
     <string name="widget_desc_rear_fog">Состояние заднего противотуманного фонаря.</string>
     <string name="widget_desc_headlight_mode_cycle">Режим фар: AUTO / PARK / LOW / OFF.</string>
     <string name="widget_desc_avh">Состояние Auto Hold (AVH).</string>
-    <string name="widget_desc_wifi_toggle">Клиентский Wi-Fi головного устройства: выключен, включён без сети или подключён с уровнем сигнала. Включение может погасить точку доступа ГУ.</string>
+    <string name="widget_desc_wifi_toggle">Клиентский Wi-Fi головного устройства: выключен, включён без сети или подключён с уровнем сигнала. Включение может погасить точку доступа ГУ. Выключение обрывает ADB по сети.</string>
     <string name="widget_desc_bluetooth_toggle">Bluetooth головного устройства: выключен, включён без подключения или подключено хотя бы одно устройство.</string>
     <string name="widget_desc_hdc">Состояние HDC (помощь при спуске).</string>
     <string name="widget_desc_esp_off">Состояние отключения ESP.</string>
@@ -3008,7 +3008,8 @@
     <string name="widget_actions_rear_fog">На главной или плавающей панели: одиночное нажатие — включить или выключить задний ПТФ.</string>
     <string name="widget_actions_headlight_mode_cycle">Одиночное нажатие — следующий режим AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">На главной или плавающей панели: одиночное нажатие — включить или выключить Auto Hold (AVH).</string>
-    <string name="widget_actions_wifi_toggle">Одиночное нажатие — включить или выключить Wi-Fi. Пока идёт переключение, повторные нажатия не выполняются.</string>
+    <string name="widget_actions_wifi_toggle">Одиночное нажатие включает Wi-Fi. Чтобы выключить, нажмите ещё раз в течение 4 секунд. После выключения Wi-Fi оборвётся ADB по сети. Пока идёт переключение, повторные нажатия не выполняются.</string>
+    <string name="wifi_toggle_off_confirm">Нажмите ещё раз, чтобы выключить Wi-Fi. ADB по сети оборвётся.</string>
     <string name="widget_actions_bluetooth_toggle">Одиночное нажатие — включить или выключить Bluetooth. Пока идёт переключение, повторные нажатия не выполняются.</string>
     <string name="widget_actions_hdc">На главной или плавающей панели: одиночное нажатие — включить или выключить помощь при спуске (HDC).</string>
     <string name="widget_actions_esp_off">На главной или плавающей панели: одиночное нажатие — включить или выключить отключение ESP.</string>
@@ -3228,7 +3229,7 @@
     <string name="themes_target_ui_icons">Иконки виджетов и меню</string>
     <string name="settings_ui_icons_open">Настроить иконки виджетов и меню</string>
     <string name="ui_icons_settings_title">Иконки виджетов и меню</string>
-    <string name="ui_icons_settings_description">Здесь можно заменить встроенные иконки. Для каждой иконки указано, где и в каком состоянии она отображается. Можно выбрать PNG, WebP, JPEG или XML (vector, shape, layer-list) с цветами #RRGGBB / #AARRGGBB, не более 512×512 пикселей и 512 КиБ. XML при сохранении превращается в PNG. Числа вида .3 принимаются; tint и autoMirrored из экспорта Android Studio игнорируются. Опция «Не менять цвета» отключает подмену цвета и позволяет задать отдельные картинки для светлой и тёмной темы.</string>
+    <string name="ui_icons_settings_description">Здесь можно заменить встроенные иконки. Для каждой иконки указано, где и в каком состоянии она отображается. Можно выбрать PNG, WebP, JPEG или XML (vector, shape, layer-list) с цветами #RRGGBB / #AARRGGBB, не более 512×512 пикселей и 512 КиБ. XML при сохранении превращается в PNG. Числа вида .3 принимаются. android:tint с hex-цветом и autoMirrored игнорируются; tint=\"?attr/…\" и другие ссылки @/? отклоняются. Опция «Не менять цвета» отключает подмену цвета и позволяет задать отдельные картинки для светлой и тёмной темы.</string>
     <string name="ui_icons_search">Поиск по названию</string>
     <string name="ui_icons_navigation_description">Иконка «%1$s» в левом меню приложения.</string>
     <string name="ui_icons_main_screen_description">Угловая кнопка «%1$s» на главном экране.</string>

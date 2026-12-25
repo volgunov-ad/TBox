@@ -4,7 +4,7 @@
 
 Исследование взаимозаменяемости A9/A10, таблицы CAN MCU и ограничения переноса этих карт на поток TBox: [HEAD_UNITS_CAN_COMPATIBILITY_RU.md](HEAD_UNITS_CAN_COMPATIBILITY_RU.md). Полная взаимозаменяемость конкретных экземпляров пока не подтверждена.
 
-OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md); OEM DTC: [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md). Прямой USB GNSS и компаньон ESP32: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md). Снимок USB Host 25.12.2026 (преобразователь UART UM980 на шине не виден) — §13.
+OEM питание/жгут TBOX↔IHU: [OEM_TBOX_HU_WIRING_DASHING_RU.md](OEM_TBOX_HU_WIRING_DASHING_RU.md); топология CAN автомобиля: [VEHICLE_CAN_TOPOLOGY_DASHING_RU.md](VEHICLE_CAN_TOPOLOGY_DASHING_RU.md); OEM DTC: [OEM_DTC_DASHING_RU.md](OEM_DTC_DASHING_RU.md). Прямой USB GNSS и компаньон ESP32: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md). Снимок USB Host 25.12.2026 (преобразователь UART UM980 на шине не виден) — §13. Сокет датчика A9 `uds-sensor` — §14.
 
 ## 1. Профили устройств
 
@@ -635,3 +635,13 @@ Neoway — не UM980 и не UART‑преобразователь. `/dev/ttyUS
 Список «USB‑устройства ГУ» (`HuUsbDeviceCatalog.readDevices`) показывает все устройства `UsbManager`. Кандидаты USB GNSS (`UsbGnssDeviceScanner.listCandidates`) нуждаются в bulk IN и либо в CDC data, либо в известном UART VID; Espressif и сетевой CDC/RNDIS исключаются. Neoway попал бы в список USB ГУ, но в кандидаты USB GNSS не проходит: у него ECM.
 
 Путь компаньона `EspUsbSerialSession` ищет только Espressif. На A10 в момент проверки Espressif был, на A9 — нет. Подробности источника USB и компаньона: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md).
+
+## 14. Сокет `uds-sensor` на Android 9
+
+A9 Mengbo отдаёт гироскоп и акселерометр через abstract `LocalSocket` с именем `uds-sensor` (`A9UdsSensorBackend`, поток `a9-uds-sensor`). На Android 9 / API 28 у этого сокета два свойства, без которых нельзя ни ждать данные, ни остановить поток.
+
+**Тайм-аут чтения.** Если у `LocalSocket` задан `soTimeout` (в Monitor 1.2.62 это было 5 с), истечение ожидания на API 28 приходит как `IOException` с текстом «Try again» / `EAGAIN`, а не как `java.net.SocketTimeoutException`. Java-сокет и учебный fake в тестах по-прежнему могут бросить `SocketTimeoutException`. Тихий датчик — пауза: поток остаётся на том же сокете и читает дальше. Обрыв — любой другой `IOException` или конец потока (`n <= 0`). С 1.2.63 `soTimeout` не ставится: чтение блокирующее, без опроса каждые 5 мс. Пауза молчащего датчика связь не рвёт.
+
+**Пробуждение при закрытии.** `LocalSocket.close()` закрывает дескриптор, но не будит поток, который уже стоит в `recvmsg`. Поэтому `close()` сначала вызывает `shutdownInput()`, и только потом `close()`. Остановка датчика снимает блокирующее чтение; без `shutdownInput` поток мог остаться в чтении после `stop()`.
+
+Команда `$SET,CLOCK,7` по-прежнему уходит после первого кадра. Переподключение после обрыва — через 2 с. Замеры CPU этого потока 23–24.12.2026: [HU_PERF_TESTS_RU.md](HU_PERF_TESTS_RU.md) §5.

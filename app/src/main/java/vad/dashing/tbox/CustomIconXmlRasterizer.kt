@@ -16,6 +16,8 @@ import kotlin.math.roundToInt
  * Does not inflate framework drawables from XML.
  */
 internal object CustomIconXmlRasterizer {
+    /** Android shape/layer-list without `<size>` is treated as a 24 dp icon. */
+    internal const val DEFAULT_SHAPE_EDGE_DP = 24f
 
     fun rasterize(drawable: CustomIconXml.Drawable, maxEdgePx: Int): Bitmap? {
         val safeMax = maxEdgePx.coerceAtLeast(1)
@@ -39,8 +41,7 @@ internal object CustomIconXmlRasterizer {
     }
 
     internal fun rasterSize(drawable: CustomIconXml.Drawable, maxEdgePx: Int): Pair<Int, Int> {
-        val srcW = drawable.widthPx?.takeIf { it > 0f } ?: defaultEdge(drawable).first
-        val srcH = drawable.heightPx?.takeIf { it > 0f } ?: defaultEdge(drawable).second
+        val (srcW, srcH) = sourceSize(drawable)
         val maxDim = max(srcW, srcH).coerceAtLeast(1f)
         val scale = if (maxDim > maxEdgePx) maxEdgePx / maxDim else maxEdgePx / maxDim
         val width = (srcW * scale).roundToInt().coerceIn(1, maxEdgePx)
@@ -50,15 +51,75 @@ internal object CustomIconXmlRasterizer {
 
     private fun defaultEdge(drawable: CustomIconXml.Drawable): Pair<Float, Float> = when (drawable) {
         is CustomIconXml.Drawable.Vector -> drawable.viewportWidth to drawable.viewportHeight
-        is CustomIconXml.Drawable.Shape,
-        is CustomIconXml.Drawable.LayerList,
-        -> 512f to 512f
+        is CustomIconXml.Drawable.Shape -> DEFAULT_SHAPE_EDGE_DP to DEFAULT_SHAPE_EDGE_DP
+        is CustomIconXml.Drawable.LayerList -> layerListFallbackEdge(drawable)
     }
 
     private fun sourceSize(drawable: CustomIconXml.Drawable): Pair<Float, Float> {
-        val srcW = drawable.widthPx?.takeIf { it > 0f } ?: defaultEdge(drawable).first
-        val srcH = drawable.heightPx?.takeIf { it > 0f } ?: defaultEdge(drawable).second
+        val intrinsic = intrinsicSize(drawable)
+        val fallback = defaultEdge(drawable)
+        // Layer-list width stored by the parser is the first child's size, not
+        // LayerDrawable.getIntrinsicWidth. Always size the canvas from the layers.
+        val explicitW = if (drawable is CustomIconXml.Drawable.LayerList) {
+            null
+        } else {
+            drawable.widthPx?.takeIf { it > 0f }
+        }
+        val explicitH = if (drawable is CustomIconXml.Drawable.LayerList) {
+            null
+        } else {
+            drawable.heightPx?.takeIf { it > 0f }
+        }
+        val srcW = explicitW ?: intrinsic.first?.takeIf { it > 0f } ?: fallback.first
+        val srcH = explicitH ?: intrinsic.second?.takeIf { it > 0f } ?: fallback.second
         return srcW to srcH
+    }
+
+    /**
+     * Intrinsic size in the same units as [CustomIconXml] dimensions.
+     * Null means Android would report -1: the child has no size of its own.
+     */
+    private fun intrinsicSize(drawable: CustomIconXml.Drawable): Pair<Float?, Float?> = when (drawable) {
+        is CustomIconXml.Drawable.Vector ->
+            (drawable.widthPx?.takeIf { it > 0f } ?: drawable.viewportWidth) to
+                (drawable.heightPx?.takeIf { it > 0f } ?: drawable.viewportHeight)
+        is CustomIconXml.Drawable.Shape ->
+            drawable.widthPx?.takeIf { it > 0f } to drawable.heightPx?.takeIf { it > 0f }
+        is CustomIconXml.Drawable.LayerList -> layerListIntrinsic(drawable)
+    }
+
+    /** Same rule as `LayerDrawable.getIntrinsicWidth` / `getIntrinsicHeight` on API 28. */
+    private fun layerListIntrinsic(list: CustomIconXml.Drawable.LayerList): Pair<Float?, Float?> {
+        var width = -1f
+        var height = -1f
+        for (item in list.items) {
+            val child = intrinsicSize(item.drawable)
+            val childW = item.widthPx?.takeIf { it > 0f } ?: child.first
+            val childH = item.heightPx?.takeIf { it > 0f } ?: child.second
+            if (childW != null && childW >= 0f) {
+                val w = childW + item.leftPx + item.rightPx
+                if (w > width) width = w
+            }
+            if (childH != null && childH >= 0f) {
+                val h = childH + item.topPx + item.bottomPx
+                if (h > height) height = h
+            }
+        }
+        return (width.takeIf { it >= 0f }) to (height.takeIf { it >= 0f })
+    }
+
+    /**
+     * When no layer has an intrinsic size, keep enough canvas for the insets
+     * plus a 24 dp child so a previously visible icon is not clipped away.
+     */
+    private fun layerListFallbackEdge(list: CustomIconXml.Drawable.LayerList): Pair<Float, Float> {
+        var width = DEFAULT_SHAPE_EDGE_DP
+        var height = DEFAULT_SHAPE_EDGE_DP
+        for (item in list.items) {
+            width = max(width, item.leftPx + item.rightPx + DEFAULT_SHAPE_EDGE_DP)
+            height = max(height, item.topPx + item.bottomPx + DEFAULT_SHAPE_EDGE_DP)
+        }
+        return width to height
     }
 
     /** Scale from the drawable's source units to the rasterized bitmap. */
@@ -89,13 +150,24 @@ internal object CustomIconXmlRasterizer {
                         dest.right - item.rightPx * scale,
                         dest.bottom - item.bottomPx * scale,
                     )
-                    if (inset.width() > 0f && inset.height() > 0f) {
-                        if (!drawDrawable(canvas, item.drawable, inset, scale)) return false
+                    val layerDest = layerItemDest(item, inset, scale)
+                    if (layerDest.width() > 0f && layerDest.height() > 0f) {
+                        if (!drawDrawable(canvas, item.drawable, layerDest, scale)) return false
                     }
                 }
                 true
             }
         }
+    }
+
+    private fun layerItemDest(
+        item: CustomIconXml.LayerItem,
+        inset: RectF,
+        scale: Float,
+    ): RectF {
+        val width = item.widthPx?.takeIf { it > 0f }?.times(scale) ?: inset.width()
+        val height = item.heightPx?.takeIf { it > 0f }?.times(scale) ?: inset.height()
+        return RectF(inset.left, inset.top, inset.left + width, inset.top + height)
     }
 
     private fun drawVector(canvas: Canvas, vector: CustomIconXml.Drawable.Vector, dest: RectF): Boolean {

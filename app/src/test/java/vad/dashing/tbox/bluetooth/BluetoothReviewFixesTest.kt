@@ -65,6 +65,159 @@ class BluetoothReviewFixesTest {
                 a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
             ),
         )
+        assertFalse(
+            BluetoothProfileLink.profilesDown(
+                headsetState = BluetoothProfileLink.STATE_UNKNOWN,
+                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+            ),
+        )
+        assertFalse(BluetoothProfileLink.profilesKnown(BluetoothProfileLink.STATE_UNKNOWN, BluetoothProfileLink.STATE_DISCONNECTED))
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = BluetoothProfileLink.STATE_UNKNOWN,
+                a2dpState = BluetoothProfileLink.STATE_UNKNOWN,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertTrue(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = BluetoothProfileLink.STATE_DISCONNECTED,
+                a2dpState = BluetoothProfileLink.STATE_DISCONNECTED,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+    }
+
+    @Test
+    fun disconnectRepeat_sameRuleWhenMonitorLinkRemainsAndFailsWhenOtherLinkRemains() {
+        val down = BluetoothProfileLink.STATE_DISCONNECTED
+        assertTrue(
+            BluetoothProfileLink.disconnectSettled(
+                down,
+                down,
+                linkRemains = true,
+                monitorDirectLinkOnly = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.disconnectSettled(down, down, linkRemains = true, monitorDirectLinkOnly = true),
+            BluetoothProfileLink.alreadyDisconnected(down, down, linkRemains = true, monitorDirectLinkOnly = true),
+        )
+        assertFalse(
+            BluetoothProfileLink.disconnectSettled(
+                down,
+                down,
+                linkRemains = true,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                down,
+                down,
+                linkRemains = true,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.disconnectSettled(
+                BluetoothProfileLink.STATE_CONNECTED,
+                down,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                BluetoothProfileLink.STATE_UNKNOWN,
+                down,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_UNKNOWN,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_CONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_UNKNOWN,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_DISCONNECTED,
+                serviceListenerAttached = false,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_DISCONNECTED,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_DISCONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_DISCONNECTED,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_DISCONNECTED,
+                connectedDeviceCount = 1,
+                adapterProfileState = BluetoothProfileLink.STATE_CONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+        assertEquals(
+            BluetoothProfileLink.STATE_CONNECTED,
+            BluetoothProfileLink.confirmedProfileState(
+                rawState = BluetoothProfileLink.STATE_CONNECTED,
+                connectedDeviceCount = 0,
+                adapterProfileState = BluetoothProfileLink.STATE_DISCONNECTED,
+                serviceListenerAttached = true,
+            ),
+        )
+    }
+
+    @Test
+    fun disconnectAlreadyDown_otherDeviceConnectingDoesNotLookLikeMissingService() {
+        val down = BluetoothProfileLink.STATE_DISCONNECTED
+        val headset = BluetoothProfileLink.confirmedProfileState(
+            rawState = down,
+            connectedDeviceCount = 0,
+            adapterProfileState = BluetoothProfileLink.STATE_CONNECTING,
+            serviceListenerAttached = true,
+        )
+        val a2dp = BluetoothProfileLink.confirmedProfileState(
+            rawState = down,
+            connectedDeviceCount = 0,
+            adapterProfileState = BluetoothProfileLink.STATE_CONNECTING,
+            serviceListenerAttached = true,
+        )
+        assertEquals(down, headset)
+        assertEquals(down, a2dp)
+        assertTrue(BluetoothProfileLink.profilesKnown(headset, a2dp))
+        assertTrue(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = headset,
+                a2dpState = a2dp,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = headset,
+                a2dpState = a2dp,
+                linkRemains = true,
+                monitorDirectLinkOnly = false,
+            ),
+        )
     }
 
     @Test
@@ -74,6 +227,9 @@ class BluetoothReviewFixesTest {
         assertTrue(on.isNotBlank())
         assertTrue(level0.isNotBlank())
         assertFalse(on == level0)
+        assertFalse(on.contains("M12,19.1"))
+        assertTrue(level0.contains("M12,19.1"))
+        assertTrue(level0.contains("android:fillColor=\"#FFFFFFFF\""))
     }
 
     private fun drawableFile(name: String): File {

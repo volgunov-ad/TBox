@@ -52,7 +52,7 @@ HEADER_ALIGNMENT = Alignment(
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CATALOG_KT = (
     REPO_ROOT
-    / "app"
+    / "monitor-can"
     / "src"
     / "main"
     / "java"
@@ -70,7 +70,9 @@ LINE_RE = re.compile(
 SNAPSHOT_RE = re.compile(r"^snapshot key=(\S+) value=(\S+)")
 TBOX_ID_RE = re.compile(r"\bid=0x([0-9A-Fa-f]+)\b")
 TBOX_DATA_RE = re.compile(r"\bdata=([0-9A-Fa-f]{2}(?: [0-9A-Fa-f]{2})*)")
-CONST_VAL_RE = re.compile(r"const val (\w+)\s*=\s*(-?\d+)")
+CONST_VAL_RE = re.compile(
+    r"(?:const val|@JvmField\s+val)\s+(\w+)\s*=\s*(-?\d+)"
+)
 OBJECT_BODY_RE = re.compile(
     r"object (MbCanKnownVehiclePropertyId|MbCanKnownAudioPropertyId)\s*\{",
     re.M,
@@ -196,11 +198,12 @@ def _brace_body(text: str, open_brace_index: int) -> str:
 
 def load_catalog_from_kotlin(path: Path) -> CatalogIndex:
     """
-    Parse ``MbCanKnownVehiclePropertyId`` / ``MbCanKnownAudioPropertyId`` const ints.
+    Parse ``MbCanKnownVehiclePropertyId`` / ``MbCanKnownAudioPropertyId`` int fields.
 
-    Mirrors ``DeepDiagnosticsCatalog.reflectIntFieldNames``: all public ``const val``
-    ints, alphabetical name order, first-wins on id collisions (value enums stay in
-    the map but property names usually win alphabetically, e.g. DOOR_AUTO_LOCK=1).
+    Mirrors ``DeepDiagnosticsCatalog.reflectIntFieldNames``: public ``const val`` and
+    ``@JvmField val`` ints, alphabetical name order, first-wins on id collisions
+    (value enums stay in the map but property names usually win alphabetically,
+    e.g. DOOR_AUTO_LOCK=1).
     """
     text = path.read_text(encoding="utf-8")
     by_id_names: dict[int, list[str]] = defaultdict(list)

@@ -12,6 +12,7 @@ object BenchCompare {
     private val TID_RENAMED = Regex(""" \(tid \d+, имя менялось\)$""")
     private val TID_SUFFIX = Regex(""" \(tid \d+\)$""")
     private val TRAILING_NUMBER = Regex("""\d+$""")
+    private val THREAD_NUMBER = Regex("""^Thread-\d+$""")
 
     class Summary(
         val info: Map<String, String>,
@@ -96,7 +97,15 @@ object BenchCompare {
             val label = if (stem.isEmpty()) "имя менялось" else "$stem*$RENAMED_MARK"
             return if (owner == base) label else "$owner/$label"
         }
-        return key.replace(TID_SUFFIX, "")
+        return stripStableThreadNumber(key.replace(TID_SUFFIX, ""))
+    }
+
+    /** Drop a trailing `Thread-N` index so a constant `Thread-5` matches across runs. */
+    private fun stripStableThreadNumber(key: String): String {
+        val owner = key.substringBefore('/')
+        val name = key.substringAfter('/', missingDelimiterValue = key)
+        val stripped = THREAD_NUMBER.replace(name, "Thread*")
+        return if (owner == key) stripped else "$owner/$stripped"
     }
 
     /** Sum rows that share a stable name; used when writing `summary.tsv`. */

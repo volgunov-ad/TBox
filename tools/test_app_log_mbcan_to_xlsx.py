@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 TOOL = ROOT / "app_log_mbcan_to_xlsx.py"
 CATALOG = (
     ROOT.parent
-    / "app"
+    / "monitor-can"
     / "src"
     / "main"
     / "java"
@@ -47,7 +47,11 @@ class CatalogLoadTest(unittest.TestCase):
         self.assertIn("EPS", self.catalog.name_for(25) or "")
 
     def test_a9_undecoded_ids_are_unknown(self) -> None:
-        for item_id in (95, 80, 119, 100, 231, 182):
+        self.assertTrue(self.catalog.is_known(95))
+        self.assertEqual(self.catalog.name_for(95), "ACC_TIME_GAP_SET")
+        self.assertTrue(self.catalog.is_known(80))
+        self.assertEqual(self.catalog.name_for(80), "LDW_SWITCH")
+        for item_id in (119, 100, 231, 182):
             self.assertFalse(
                 self.catalog.is_known(item_id),
                 f"expected item {item_id} to be absent from catalog",
@@ -86,11 +90,11 @@ class ParseHelpersTest(unittest.TestCase):
     def test_candiag_mbcan(self) -> None:
         line = (
             "[20:19:38] DEBUG: CANDIAG_MBCAN. mbcan dt=eMBCAN_CFG_VEHICLE "
-            "modular=2 rev=0 item=95 value=1"
+            "modular=2 rev=0 item=119 value=1"
         )
         events = self.m.parse_line(line, self.catalog, include_trip_fuel=True)
         self.assertEqual(len(events), 1)
-        self.assertEqual(events[0].item_id, 95)
+        self.assertEqual(events[0].item_id, 119)
         self.assertEqual(events[0].data_type, "eMBCAN_CFG_VEHICLE")
         self.assertIs(events[0].known, False)
 
@@ -145,8 +149,8 @@ class ParseHelpersTest(unittest.TestCase):
 
     def test_summary_marks_unknown(self) -> None:
         lines = [
-            "[20:00:00] DEBUG: MBCAN_TMP. cfgVehiclePush modular=2 rev=0 item=95 value=1",
-            "[20:00:01] DEBUG: MBCAN_TMP. cfgVehiclePush modular=2 rev=0 item=80 value=2",
+            "[20:00:00] DEBUG: MBCAN_TMP. cfgVehiclePush modular=2 rev=0 item=119 value=1",
+            "[20:00:01] DEBUG: MBCAN_TMP. cfgVehiclePush modular=2 rev=0 item=100 value=2",
             "[20:00:02] DEBUG: CANDIAG_MBCAN. mbcan dt=eMBCAN_CFG_VEHICLE "
             "modular=2 rev=0 item=145 value=0",
         ]
@@ -155,8 +159,8 @@ class ParseHelpersTest(unittest.TestCase):
             events.extend(self.m.parse_line(line, self.catalog, True))
         summary = self.m.build_items_summary(events)
         by_id = {r["item_or_property_id"]: r for r in summary}
-        self.assertIs(by_id[95]["known"], False)
-        self.assertIs(by_id[80]["known"], False)
+        self.assertIs(by_id[119]["known"], False)
+        self.assertIs(by_id[100]["known"], False)
         self.assertIs(by_id[145]["known"], True)
 
 
@@ -171,7 +175,7 @@ class EndToEndSmokeTest(unittest.TestCase):
             "# tbox app journal log\n"
             "[20:18:50] DEBUG: MBCAN_TMP. cfgVehiclePush modular=2 rev=0 item=119 value=1\n"
             "[20:19:38] DEBUG: CANDIAG_MBCAN. mbcan dt=eMBCAN_CFG_VEHICLE "
-            "modular=2 rev=0 item=95 value=1\n"
+            "modular=2 rev=0 item=100 value=1\n"
             "[20:19:39] DEBUG: CANDIAG_MBCAN. mbcan dt=eMBCAN_CFG_VEHICLE "
             "modular=2 rev=0 item=145 value=0\n"
             "[20:18:49] DEBUG: MBCAN_TMP. push_coalesced["
@@ -190,7 +194,7 @@ class EndToEndSmokeTest(unittest.TestCase):
                 r["item_or_property_id"] for r in summary if r["known"] is False
             }
             self.assertIn(119, unknown_ids)
-            self.assertIn(95, unknown_ids)
+            self.assertIn(100, unknown_ids)
             self.assertNotIn(145, unknown_ids)
 
 
