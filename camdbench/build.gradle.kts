@@ -16,7 +16,7 @@ android {
         applicationId = "vad.dashing.camdbench"
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
+        versionCode = 13
 
         versionName = "1.6.0"
         ndk {
