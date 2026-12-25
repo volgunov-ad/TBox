@@ -296,6 +296,8 @@ class BenchAccumulatorTest {
         assertEquals(182.0, tbox.maxMb, 1e-9)
         assertEquals((120.0 + 170.0 + 182.0) / 3, tbox.avgMb, 1e-9)
         assertEquals(62.0, tbox.growthMb!!, 1e-9)
+        assertTrue(tbox.medianGrowthMb != null)
+        assertTrue(tbox.peakAtSec != null)
         assertFalse(tbox.isRss)
     }
 

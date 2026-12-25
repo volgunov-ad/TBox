@@ -18,6 +18,9 @@ class BenchRun(
     val notes: List<String> = emptyList(),
     val usbUnlock: List<String> = emptyList(),
     val identity: BenchIdentity = BenchIdentity.missing(),
+    val focus: List<BenchSidecar.Focus> = emptyList(),
+    val frames: List<BenchSidecar.Frames> = emptyList(),
+    val marks: List<BenchSidecar.Mark> = emptyList(),
 )
 
 /**
@@ -96,6 +99,11 @@ object BenchReport {
             warn.forEach { appendLine("ВНИМАНИЕ: $it") }
         }
 
+        phasesAndMinutes(s)
+        foregroundSection(run, s)
+        marksSection(run, s)
+        framesSection(run)
+
         appendLine()
         appendLine("== Процессор целиком ==")
         appendLine("Занято в среднем: ${fmt(s.cpuBusyPct)} % всех ядер (≈ ${fmt(s.cpuBusyPct * s.cores / 100, 2)} ядра), пик за выборку ${fmt(s.cpuBusyMaxPct)} %")
@@ -135,8 +143,19 @@ object BenchReport {
             val placement = s.placement(process.name) ?: return@forEach
             appendLine("${OurApps.label(process.name)}: ${fmt(process.avgPct)} % ядра")
             appendLine("  разрешённые ядра: ${placement.allowedCpus}")
-            if (placement.cpusets.isNotEmpty()) {
-                appendLine("  группа (cpuset): " + placement.cpusets.joinToString(", ") { (name, share) -> "$name ${percent(share)}" })
+            if (placement.cpusets.isNotEmpty() || placement.cpusetsByClock.isNotEmpty()) {
+                if (placement.cpusets.isNotEmpty()) {
+                    appendLine(
+                        "  группа (cpuset) по времени процессора: " +
+                            placement.cpusets.joinToString(", ") { (name, share) -> "$name ${percent(share)}" },
+                    )
+                }
+                if (placement.cpusetsByClock.isNotEmpty()) {
+                    appendLine(
+                        "  группа (cpuset) по часам: " +
+                            placement.cpusetsByClock.joinToString(", ") { (name, share) -> "$name ${percent(share)}" },
+                    )
+                }
             }
             if (placement.cores.isNotEmpty()) appendLine("  по ядрам: ${coreShares(placement.cores, limit = 8)}")
         }
@@ -283,11 +302,27 @@ object BenchReport {
             appendLine("нет данных")
             return
         }
-        appendLine(String.format(Locale.US, "%8s %8s %8s %8s %8s  %s", "сред.", "пик", "начало", "конец", "рост", "процесс"))
+        appendLine(
+            String.format(
+                Locale.US, "%8s %8s %8s %8s %8s %8s  %s",
+                "сред.", "пик", "начало", "конец", "рост", "пик с", "процесс",
+            ),
+        )
         memory.processes.forEach { memoryRow(it, OurApps.label(it.name) + if (it.isRss) " — RSS" else "") }
         val hasBench = memory.processes.any { it.name == OurApps.BENCH }
         memoryRow(memory.total, if (hasBench) "всего без этого теста" else "всего")
         appendLine("(PSS, подкачка и графика, как TOTAL в dumpsys meminfo; чтений за замер ${memory.readings})")
+        appendLine("(рост — медиана последних двух минут минус медиана первых двух; начало и конец — отдельные чтения)")
+        memory.processes.filter { it.peakAtSec != null }.forEach { process ->
+            appendLine(
+                "пик ${OurApps.label(process.name)}: ${fmt(process.maxMb)} МБ на ${fmt(process.peakAtSec!!, 0)} с" +
+                    (process.firstWindowMedianMb?.let { first ->
+                        process.lastWindowMedianMb?.let { last ->
+                            ", медианы окон ${fmt(first)} → ${fmt(last)} МБ"
+                        }
+                    } ?: ""),
+            )
+        }
         if (!memory.hasGpu) appendLine("(графика вне PSS не учтена: драйвер GPU её не отдаёт)")
 
         appendLine()
@@ -308,14 +343,139 @@ object BenchReport {
     }
 
     private fun StringBuilder.memoryRow(memory: BenchAccumulator.Memory, label: String) {
+        val growth = memory.medianGrowthMb ?: memory.growthMb
         appendLine(
             String.format(
-                Locale.US, "%8s %8s %8s %8s %8s  %s",
+                Locale.US, "%8s %8s %8s %8s %8s %8s  %s",
                 fmt(memory.avgMb), fmt(memory.maxMb), memory.startMb?.let { fmt(it) } ?: "—", memory.endMb?.let { fmt(it) } ?: "—",
                 // Rounded first: a stable process must not show a minus zero.
-                memory.growthMb?.let { signed(Math.round(it * 10.0) / 10.0) } ?: "—", label,
+                growth?.let { signed(Math.round(it * 10.0) / 10.0) } ?: "—",
+                memory.peakAtSec?.let { fmt(it, 0) } ?: "—",
+                label,
             ),
         )
+    }
+
+    private fun StringBuilder.phasesAndMinutes(s: BenchAccumulator.Snapshot) {
+        val phases = BenchInsights.phases(s.intervals)
+        val minutes = BenchInsights.minutes(s.intervals)
+        if (phases.isEmpty() && minutes.isEmpty()) return
+        appendLine()
+        appendLine("== Фазы отрисовки ==")
+        if (phases.isEmpty()) {
+            appendLine("нет потока RenderThread TBM — фазы не выделены")
+        } else {
+            appendLine("Дорогая фаза: RenderThread от ${fmt(BenchInsights.EXPENSIVE_RENDER_PCT, 0)} % ядра; дешёвая — ниже ${fmt(BenchInsights.CHEAP_RENDER_PCT, 0)} %. Короче ${fmt(BenchInsights.MIN_PHASE_SEC, 0)} с сливаются с соседней.")
+            appendLine(String.format(Locale.US, "%7s %7s %8s %8s %8s %8s %8s %8s  %s", "с", "до", "длит.", "TBM", "Render", "main", "GPU", "TBM впер.", "фаза"))
+            phases.forEach { phase ->
+                appendLine(
+                    String.format(
+                        Locale.US, "%7.0f %7.0f %8.0f %8.1f %8.1f %8.1f %8s %7.0f%%  %s",
+                        phase.startSec, phase.endSec, phase.durationSec,
+                        phase.tbmPct, phase.renderPct, phase.mainPct,
+                        phase.gpuPct?.let { fmt(it) } ?: "—",
+                        phase.tbmFrontShare * 100, phase.kind.label,
+                    ),
+                )
+            }
+        }
+        if (minutes.isNotEmpty()) {
+            appendLine()
+            appendLine("== По минутам ==")
+            appendLine(String.format(Locale.US, "%6s %8s %8s %8s %8s %8s %8s", "мин", "TBM", "Render", "main", "GPU", "TBM впер.", "тест впер."))
+            minutes.forEach { minute ->
+                appendLine(
+                    String.format(
+                        Locale.US, "%6d %8.1f %8.1f %8.1f %8s %7.0f%% %7.0f%%",
+                        minute.index, minute.tbmPct, minute.renderPct, minute.mainPct,
+                        minute.gpuPct?.let { fmt(it) } ?: "—",
+                        minute.tbmFrontShare * 100, minute.benchFrontShare * 100,
+                    ),
+                )
+            }
+        }
+        val all = BenchInsights.totals(s.intervals, skipBenchFront = false)
+        val without = BenchInsights.totals(s.intervals, skipBenchFront = true)
+        val benchRanges = BenchInsights.benchFrontRanges(s.intervals)
+        appendLine()
+        appendLine("== Экран этого теста ==")
+        if (benchRanges.isEmpty()) {
+            appendLine("экран «Нагрузка ГУ» не был впереди (группа /top-app)")
+        } else {
+            appendLine("экран «Нагрузка ГУ» был впереди:")
+            benchRanges.forEach { (from, to) ->
+                appendLine("  ${fmt(from, 0)}–${fmt(to, 0)} с (${fmt(to - from, 0)} с)")
+            }
+        }
+        if (all != null) {
+            appendLine("итог за весь замер: TBM ${fmt(all.tbmPct)} %, RenderThread ${fmt(all.renderPct)} %, main ${fmt(all.mainPct)} % ядра" +
+                (all.gpuPct?.let { ", GPU ${fmt(it)} %" } ?: ""))
+        }
+        if (without != null && benchRanges.isNotEmpty()) {
+            appendLine(
+                "итог без отрезков, когда экран этого теста был впереди (${fmt(without.seconds, 0)} с): " +
+                    "TBM ${fmt(without.tbmPct)} %, RenderThread ${fmt(without.renderPct)} %, main ${fmt(without.mainPct)} % ядра" +
+                    (without.gpuPct?.let { ", GPU ${fmt(it)} %" } ?: ""),
+            )
+        }
+    }
+
+    private fun StringBuilder.foregroundSection(run: BenchRun, s: BenchAccumulator.Snapshot) {
+        appendLine()
+        appendLine("== Передний план ==")
+        val focusSwitches = BenchSidecar.focusSwitches(run.focus)
+        if (focusSwitches.isNotEmpty()) {
+            appendLine("какая программа была впереди (dumpsys, раз в 2 с):")
+            focusSwitches.forEach { sample ->
+                appendLine("  ${wallOffset(run, s, sample.wallMs)}  ${sample.component}")
+            }
+        } else {
+            appendLine("журнал окон не записан — ниже смена по группе /top-app из raw.txt")
+        }
+        val switches = BenchInsights.switches(s.intervals)
+        if (switches.isEmpty()) {
+            appendLine("смен групп TBM / этот тест / DCL нет")
+            return
+        }
+        appendLine("смены групп: время, TBM, этот тест, DCL")
+        switches.forEach { change ->
+            appendLine("  ${fmt(change.atSec, 0)} с  TBM ${change.tbm}, тест ${change.bench}, DCL ${change.dcl}")
+        }
+    }
+
+    private fun StringBuilder.marksSection(run: BenchRun, s: BenchAccumulator.Snapshot) {
+        if (run.marks.isEmpty()) return
+        appendLine()
+        appendLine("== Метки ==")
+        run.marks.forEach { mark ->
+            val at = if (s.firstWallMs > 0L) (mark.wallMs - s.firstWallMs) / 1000.0 else mark.elapsedSec
+            appendLine("  ${fmt(at, 0)} с  ${mark.label}")
+        }
+    }
+
+    private fun StringBuilder.framesSection(run: BenchRun) {
+        val deltas = BenchSidecar.frameDeltas(run.frames)
+        if (run.frames.isEmpty()) return
+        appendLine()
+        appendLine("== Кадры окон (dumpsys gfxinfo) ==")
+        if (deltas.isEmpty()) {
+            appendLine("чтений меньше двух — прирост кадров не посчитать")
+            run.frames.forEach {
+                appendLine("  ${it.packageName}: кадров ${it.total}, медленных ${it.janky}")
+            }
+            return
+        }
+        deltas.forEach { delta ->
+            appendLine(
+                "${delta.packageName}: кадров ${delta.frames} за ${fmt(delta.seconds, 0)} с " +
+                    "(${fmt(delta.fps)} кадр/с), медленных ${delta.janky}",
+            )
+        }
+    }
+
+    private fun wallOffset(run: BenchRun, s: BenchAccumulator.Snapshot, wallMs: Long): String {
+        if (s.firstWallMs > 0L) return "${fmt((wallMs - s.firstWallMs) / 1000.0, 0)} с"
+        return run.startedAt
     }
 
     /** One record per line, tab-separated: `<kind>\t<key>\t<values…>`. */
@@ -366,6 +526,8 @@ object BenchReport {
             row("metric", "our_mem_avg_mb", fmt(memory.total.avgMb))
             row("metric", "our_mem_max_mb", fmt(memory.total.maxMb))
             memory.total.growthMb?.let { row("metric", "our_mem_growth_mb", fmt(Math.round(it * 10.0) / 10.0)) }
+            memory.total.medianGrowthMb?.let { row("metric", "our_mem_growth_median_mb", fmt(Math.round(it * 10.0) / 10.0)) }
+            memory.total.peakAtSec?.let { row("metric", "our_mem_peak_at_s", fmt(it, 0)) }
             memory.processes.forEach { process ->
                 row(
                     "mem", process.name, fmt(process.avgMb), fmt(process.maxMb),

@@ -46,10 +46,12 @@ class BenchService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        BenchOverlay.show(this)
         worker = Thread({
             try {
                 BenchSession(applicationContext, seconds).run()
             } finally {
+                BenchOverlay.hide(this)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
