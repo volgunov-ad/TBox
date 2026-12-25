@@ -36,7 +36,6 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         val nonce = UUID.randomUUID().toString().take(8)
         val startedWall = System.currentTimeMillis()
         val startedAt = stamp(startedWall, "yyyy-MM-dd HH:mm:ss")
-        BenchMarks.reset(startedWall)
         val camdVersion = CamdProbe.camdVersion(context)
         val camdVersionName = CamdProbe.camdVersionName(context)
         val tbmVersionName = CamdProbe.tbmVersionName(context)
@@ -93,8 +92,6 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         val folder = BenchLogs.recorderFolder(prefs)
         val logcat = runCatching { File(BenchScripts.LOGCAT).readText() }.getOrDefault("")
         val grabLog = CamdProbe.grabLogSince(grabLogOffset)
-        val marksFile = File(context.filesDir, BenchScripts.MARKS_NAME)
-        BenchMarks.write(marksFile)
         val run = BenchRun(
             startedAt = startedAt,
             camdVersion = camdVersion,
@@ -107,9 +104,6 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
             recorderFolder = folder,
             usbUnlock = BenchLogs.parseUsbUnlock(logcat),
             identity = CamdProbe.identity(context),
-            focus = BenchSidecar.parseFocus(runCatching { File(BenchScripts.FOCUS).readText() }.getOrDefault("")),
-            frames = BenchSidecar.parseFrames(runCatching { File(BenchScripts.GFXINFO).readText() }.getOrDefault("")),
-            marks = BenchMarks.snapshot(),
         )
 
         val camdOn = BenchReport.camdInvolved(run, snapshot)
@@ -131,11 +125,6 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         File(out, "logcat.txt").writeText(logcat)
         if (grabLog.isNotEmpty()) {
             File(out, BenchPaths.GRAB_LOG).writeText(grabLog)
-        }
-        runCatching { File(BenchScripts.FOCUS).copyTo(File(out, "foreground.txt"), overwrite = true) }
-        runCatching { File(BenchScripts.GFXINFO).copyTo(File(out, "gfxinfo.txt"), overwrite = true) }
-        if (marksFile.isFile && marksFile.length() > 0L) {
-            marksFile.copyTo(File(out, BenchScripts.MARKS_NAME), overwrite = true)
         }
 
         val camd = snapshot.process(BenchAccumulator.CAMD_APP)?.avgPct ?: 0.0

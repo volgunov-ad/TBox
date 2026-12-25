@@ -1,6 +1,7 @@
 package vad.dashing.camdbench
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,6 +40,92 @@ class BenchInsightsTest {
         assertEquals(BenchInsights.DrawKind.CHEAP, phases[2].kind)
         assertEquals(24.0, phases[1].renderPct, 1.5)
         assertTrue(phases[1].tbmFrontShare > 0.9)
+    }
+
+    @Test
+    fun alternatingShortStepsBecomeOnePhaseOfTheRightKind() {
+        val cheap = (0 until 20).map { interval(it * 2.0, 7.0) }
+        val alternating = (0 until 30).flatMap { step ->
+            val render = if (step % 2 == 0) 25.0 else 13.5
+            (0 until 5).map { sample -> interval(40.0 + step * 10.0 + sample * 2.0, render) }
+        }
+        val phases = BenchInsights.phases(cheap + alternating)
+        assertTrue(phases.size >= 2)
+        assertEquals(BenchInsights.DrawKind.CHEAP, phases.first().kind)
+        val later = phases.last()
+        assertEquals(BenchInsights.DrawKind.EXPENSIVE, later.kind)
+        assertTrue(later.renderPct >= BenchInsights.EXPENSIVE_RENDER_PCT)
+        assertTrue(phases.none { it.kind == BenchInsights.DrawKind.CHEAP && it.renderPct >= BenchInsights.CHEAP_RENDER_PCT })
+    }
+
+    @Test
+    fun restartedTbmUsesTheNewPid() {
+        val acc = BenchAccumulator()
+        val lines = ArrayList<String>()
+        lines += listOf("K 100", "N 8", "T 0 0", "C 0 0")
+        lines += listOf("P 100 0 vad.dashing.tbox", "H 100 100 0 ad.dashing.tbox", "A 100 0-7 /foreground")
+        var ticks = 0L
+        var cpu = 0L
+        var idle = 0L
+        for (sample in 1..2) {
+            ticks += 20
+            cpu += 1600
+            idle += 1200
+            lines += listOf(
+                "T ${sample * 2000} 0", "C $cpu $idle",
+                "P 100 $ticks vad.dashing.tbox", "H 100 100 $ticks ad.dashing.tbox",
+            )
+        }
+        var newTicks = 0L
+        for (sample in 3..10) {
+            newTicks += 20
+            cpu += 1600
+            idle += 1200
+            lines += listOf(
+                "T ${sample * 2000} 0", "C $cpu $idle",
+                "P 200 $newTicks vad.dashing.tbox", "H 200 200 $newTicks ad.dashing.tbox",
+                "A 200 0-7 /top-app",
+            )
+        }
+        lines += "E"
+        lines.forEach(acc::feed)
+        val snapshot = acc.snapshot()
+        // The interval that closes as the new pid appears still belongs to the previous sample.
+        val after = snapshot.intervals.filter { it.startSec >= 6.0 }
+        assertTrue(after.isNotEmpty())
+        after.forEach { interval ->
+            assertEquals("/top-app", interval.tbmCpuset)
+            assertEquals(10.0, interval.mainPct, 1e-9)
+        }
+        val placement = snapshot.placement("vad.dashing.tbox")!!
+        val clockTop = placement.cpusetsByClock.first { it.first == "/top-app" }.second
+        val clockFg = placement.cpusetsByClock.firstOrNull { it.first == "/foreground" }?.second ?: 0.0
+        assertTrue("top $clockTop fg $clockFg", clockTop > 0.6 && clockFg < 0.4)
+    }
+
+    @Test
+    fun missingCpusetRecordsAreReportedAsNoData() {
+        val acc = BenchAccumulator()
+        listOf(
+            "K 100", "N 8",
+            "T 0 0", "C 0 0",
+            "P 10 0 vad.dashing.tbox", "H 10 11 0 RenderThread",
+            "T 2000 0", "C 1600 1200",
+            "P 10 40 vad.dashing.tbox", "H 10 11 20 RenderThread",
+            "E",
+        ).forEach(acc::feed)
+        val snapshot = acc.snapshot()
+        assertFalse(snapshot.hasCpuset)
+        val text = BenchReport.text(
+            BenchRun(
+                startedAt = "t", camdVersion = "нет", grabVersion = "?",
+                statusStart = "", statusEnd = "", grabCopy = emptyList(),
+                recorderSegments = emptyList(), segmentFps = emptyList(), recorderFolder = null,
+            ),
+            snapshot,
+        )
+        assertTrue(text, text.contains("нет данных о группах cpuset"))
+        assertFalse(text, text.contains("не был впереди"))
     }
 
     @Test

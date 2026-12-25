@@ -18,9 +18,6 @@ class BenchRun(
     val notes: List<String> = emptyList(),
     val usbUnlock: List<String> = emptyList(),
     val identity: BenchIdentity = BenchIdentity.missing(),
-    val focus: List<BenchSidecar.Focus> = emptyList(),
-    val frames: List<BenchSidecar.Frames> = emptyList(),
-    val marks: List<BenchSidecar.Mark> = emptyList(),
 )
 
 /**
@@ -100,9 +97,7 @@ object BenchReport {
         }
 
         phasesAndMinutes(s)
-        foregroundSection(run, s)
-        marksSection(run, s)
-        framesSection(run)
+        foregroundSection(s)
 
         appendLine()
         appendLine("== Процессор целиком ==")
@@ -365,7 +360,7 @@ object BenchReport {
         if (phases.isEmpty()) {
             appendLine("нет потока RenderThread TBM — фазы не выделены")
         } else {
-            appendLine("Дорогая фаза: RenderThread от ${fmt(BenchInsights.EXPENSIVE_RENDER_PCT, 0)} % ядра; дешёвая — ниже ${fmt(BenchInsights.CHEAP_RENDER_PCT, 0)} %. Короче ${fmt(BenchInsights.MIN_PHASE_SEC, 0)} с сливаются с соседней.")
+            appendLine("Дорогая фаза: RenderThread от ${fmt(BenchInsights.EXPENSIVE_RENDER_PCT, 0)} % ядра; дешёвая — ниже ${fmt(BenchInsights.CHEAP_RENDER_PCT, 0)} %. Соседние отрезки короче ${fmt(BenchInsights.MIN_PHASE_SEC, 0)} с сначала сливаются между собой, тип фазы — по среднему RenderThread.")
             appendLine(String.format(Locale.US, "%7s %7s %8s %8s %8s %8s %8s %8s  %s", "с", "до", "длит.", "TBM", "Render", "main", "GPU", "TBM впер.", "фаза"))
             phases.forEach { phase ->
                 appendLine(
@@ -399,7 +394,9 @@ object BenchReport {
         val benchRanges = BenchInsights.benchFrontRanges(s.intervals)
         appendLine()
         appendLine("== Экран этого теста ==")
-        if (benchRanges.isEmpty()) {
+        if (!s.hasCpuset) {
+            appendLine("нет данных о группах cpuset (замер версией до 1.2.0)")
+        } else if (benchRanges.isEmpty()) {
             appendLine("экран «Нагрузка ГУ» не был впереди (группа /top-app)")
         } else {
             appendLine("экран «Нагрузка ГУ» был впереди:")
@@ -420,62 +417,22 @@ object BenchReport {
         }
     }
 
-    private fun StringBuilder.foregroundSection(run: BenchRun, s: BenchAccumulator.Snapshot) {
+    private fun StringBuilder.foregroundSection(s: BenchAccumulator.Snapshot) {
         appendLine()
         appendLine("== Передний план ==")
-        val focusSwitches = BenchSidecar.focusSwitches(run.focus)
-        if (focusSwitches.isNotEmpty()) {
-            appendLine("какая программа была впереди (dumpsys, раз в 2 с):")
-            focusSwitches.forEach { sample ->
-                appendLine("  ${wallOffset(run, s, sample.wallMs)}  ${sample.component}")
-            }
-        } else {
-            appendLine("журнал окон не записан — ниже смена по группе /top-app из raw.txt")
+        if (!s.hasCpuset) {
+            appendLine("нет данных о группах cpuset (замер версией до 1.2.0)")
+            return
         }
         val switches = BenchInsights.switches(s.intervals)
         if (switches.isEmpty()) {
             appendLine("смен групп TBM / этот тест / DCL нет")
             return
         }
-        appendLine("смены групп: время, TBM, этот тест, DCL")
+        appendLine("смены групп по /top-app: время, TBM, этот тест, DCL")
         switches.forEach { change ->
             appendLine("  ${fmt(change.atSec, 0)} с  TBM ${change.tbm}, тест ${change.bench}, DCL ${change.dcl}")
         }
-    }
-
-    private fun StringBuilder.marksSection(run: BenchRun, s: BenchAccumulator.Snapshot) {
-        if (run.marks.isEmpty()) return
-        appendLine()
-        appendLine("== Метки ==")
-        run.marks.forEach { mark ->
-            val at = if (s.firstWallMs > 0L) (mark.wallMs - s.firstWallMs) / 1000.0 else mark.elapsedSec
-            appendLine("  ${fmt(at, 0)} с  ${mark.label}")
-        }
-    }
-
-    private fun StringBuilder.framesSection(run: BenchRun) {
-        val deltas = BenchSidecar.frameDeltas(run.frames)
-        if (run.frames.isEmpty()) return
-        appendLine()
-        appendLine("== Кадры окон (dumpsys gfxinfo) ==")
-        if (deltas.isEmpty()) {
-            appendLine("чтений меньше двух — прирост кадров не посчитать")
-            run.frames.forEach {
-                appendLine("  ${it.packageName}: кадров ${it.total}, медленных ${it.janky}")
-            }
-            return
-        }
-        deltas.forEach { delta ->
-            appendLine(
-                "${delta.packageName}: кадров ${delta.frames} за ${fmt(delta.seconds, 0)} с " +
-                    "(${fmt(delta.fps)} кадр/с), медленных ${delta.janky}",
-            )
-        }
-    }
-
-    private fun wallOffset(run: BenchRun, s: BenchAccumulator.Snapshot, wallMs: Long): String {
-        if (s.firstWallMs > 0L) return "${fmt((wallMs - s.firstWallMs) / 1000.0, 0)} с"
-        return run.startedAt
     }
 
     /** One record per line, tab-separated: `<kind>\t<key>\t<values…>`. */

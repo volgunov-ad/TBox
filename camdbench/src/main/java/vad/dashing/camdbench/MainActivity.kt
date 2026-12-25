@@ -248,12 +248,7 @@ private fun StatusBlock(ui: BenchUi) {
             }
             val memoryNow = if (ui.ourMemoryMb > 0.0) " · память наших и DCL ${BenchReport.fmt(ui.ourMemoryMb, 0)} МБ" else ""
             Text("Сейчас: процессор ${BenchReport.fmt(ui.cpuBusyPct)} % всех ядер$memoryNow$camdNow")
-            Text("Экран можно свернуть — замер идёт в фоне. Метку можно нажать здесь или на маленькой кнопке поверх.", color = Color(0xFF777777))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Метка", "Листаю", "Снег").forEach { label ->
-                    OutlinedButton(onClick = { BenchMarks.add(label) }) { Text(label) }
-                }
-            }
+            Text("Экран можно свернуть — замер идёт в фоне.", color = Color(0xFF777777))
         }
         BenchPhase.DONE -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(ui.resultHeadline, fontWeight = FontWeight.SemiBold)

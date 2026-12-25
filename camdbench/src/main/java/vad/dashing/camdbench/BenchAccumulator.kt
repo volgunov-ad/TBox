@@ -151,6 +151,8 @@ class BenchAccumulator {
         val intervals: List<Interval> = emptyList(),
         /** Wall clock of the first `T` record, ms; 0 when the sampler did not write it. */
         val firstWallMs: Long = 0L,
+        /** False when the sampler wrote no `A` records (runs before 1.2.0). */
+        val hasCpuset: Boolean = false,
     ) {
         fun process(name: String): Usage? = processes.firstOrNull { it.name == name }
 
@@ -159,7 +161,8 @@ class BenchAccumulator {
 
     /**
      * One closed sampler interval. Percents are of one core, like `top`. Cpuset is the
-     * group at the sample that opened the interval (`/top-app` means that process was in front).
+     * group at the sample that closed the interval (`/top-app` means that process was in front).
+     * A switch can therefore appear up to one sample (~2 s) earlier than the real change.
      */
     class Interval(
         val startSec: Double,
@@ -222,6 +225,9 @@ class BenchAccumulator {
 
     private val procTicks = HashMap<Int, Long>()
     private val procNames = HashMap<Int, String>()
+    /** Current pid of each watched name; a restarted process replaces the dead pid. */
+    private val livePidByName = HashMap<String, Int>()
+    private var hasCpuset = false
     private val procTotal = HashMap<String, Long>()
     private val procInterval = HashMap<String, Long>()
     private val procMax = HashMap<String, Double>()
@@ -391,6 +397,7 @@ class BenchAccumulator {
         val pid = parts.getOrNull(1)?.toIntOrNull() ?: return
         val cpus = parts.getOrNull(2) ?: return
         val cpuset = parts.drop(3).joinToString(" ").ifBlank { "/" }
+        hasCpuset = true
         placementByPid[pid] = cpus to cpuset
         procNames[pid]?.let { allowedByName[it] = cpus }
     }
@@ -467,7 +474,7 @@ class BenchAccumulator {
         }
         if (procNames[pid] != null && procNames[pid] != name) placementByPid.remove(pid)
         procTicks[pid] = ticks
-        procNames[pid] = name
+        rememberProcess(pid, name)
         placementByPid[pid]?.let { (cpus, cpuset) ->
             allowedByName[name] = cpus
             if (delta > 0) cpusetTicks.getOrPut(name) { HashMap() }.merge(cpuset, delta, Long::plus)
@@ -836,7 +843,26 @@ class BenchAccumulator {
             systemMemory = systemMemory(),
             intervals = intervals.toList(),
             firstWallMs = firstWallMs,
+            hasCpuset = hasCpuset,
         )
+    }
+
+    /**
+     * Bind [name] to [pid]. A later pid with the same name retires the previous one so
+     * cpuset, main-thread load and clock share follow the process that is running now.
+     */
+    private fun rememberProcess(pid: Int, name: String) {
+        val previousPid = livePidByName[name]
+        if (previousPid != null && previousPid != pid) {
+            procNames.remove(previousPid)
+            placementByPid.remove(previousPid)
+        }
+        val oldName = procNames[pid]
+        if (oldName != null && oldName != name && livePidByName[oldName] == pid) {
+            livePidByName.remove(oldName)
+        }
+        procNames[pid] = name
+        livePidByName[name] = pid
     }
 
     private fun recordInterval(seconds: Double) {
@@ -857,15 +883,15 @@ class BenchAccumulator {
 
     private fun recordCpusetClock(dtMs: Long) {
         if (dtMs <= 0) return
-        placementByPid.forEach { (pid, placement) ->
-            val name = procNames[pid] ?: return@forEach
+        livePidByName.forEach { (name, pid) ->
             if (!OurApps.isOurs(name)) return@forEach
+            val placement = placementByPid[pid] ?: return@forEach
             cpusetClockMs.getOrPut(name) { HashMap() }.merge(placement.second, dtMs, Long::plus)
         }
     }
 
     private fun cpusetOf(name: String): String? {
-        val pid = procNames.entries.firstOrNull { it.value == name }?.key ?: return null
+        val pid = livePidByName[name] ?: return null
         return placementByPid[pid]?.second
     }
 
@@ -879,7 +905,7 @@ class BenchAccumulator {
 
     /** Main thread tid equals the process pid; `comm` is the truncated package name. */
     private fun mainPct(owner: String, seconds: Double): Double {
-        val pid = procNames.entries.firstOrNull { it.value == owner }?.key ?: return 0.0
+        val pid = livePidByName[owner] ?: return 0.0
         return pct(threadInterval[pid] ?: 0L, seconds)
     }
 

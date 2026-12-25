@@ -66,14 +66,15 @@ object BenchInsights {
         if (intervals.all { it.renderPct == 0.0 && it.tbmPct == 0.0 }) return emptyList()
         val labels = smoothKinds(intervals)
         val ranges = mergeShort(intervals, labels)
-        return ranges.map { (from, to, kind) ->
+        return ranges.map { (from, to) ->
             val slice = intervals.subList(from, to)
+            val renderPct = weighted(slice) { it.renderPct }
             Phase(
                 startSec = slice.first().startSec,
                 endSec = slice.last().endSec,
-                kind = kind,
+                kind = kindOf(renderPct),
                 tbmPct = weighted(slice) { it.tbmPct },
-                renderPct = weighted(slice) { it.renderPct },
+                renderPct = renderPct,
                 mainPct = weighted(slice) { it.mainPct },
                 gpuPct = gpuAvg(slice),
                 tbmFrontShare = share(slice) { it.tbmInFront },
@@ -154,52 +155,96 @@ object BenchInsights {
         else -> DrawKind.MID
     }
 
+    /**
+     * Short runs first join each other, then a leftover shorter than [MIN_PHASE_SEC]
+     * joins a neighbour. The phase kind is decided later from the merged average, so a
+     * stretch of alternating steps is not painted with the first short label.
+     */
     private fun mergeShort(
         intervals: List<BenchAccumulator.Interval>,
         labels: List<DrawKind>,
-    ): List<Triple<Int, Int, DrawKind>> {
-        var runs = ArrayList<Triple<Int, Int, DrawKind>>()
+    ): List<Pair<Int, Int>> {
+        var runs = ArrayList<Pair<Int, Int>>()
         var start = 0
         for (i in 1..labels.size) {
             if (i == labels.size || labels[i] != labels[start]) {
-                runs += Triple(start, i, labels[start])
+                runs += start to i
                 start = i
             }
         }
+        runs = joinAdjacentShort(intervals, runs)
         var changed = true
         while (changed && runs.size > 1) {
             changed = false
-            val next = ArrayList<Triple<Int, Int, DrawKind>>()
+            val next = ArrayList<Pair<Int, Int>>()
             var i = 0
             while (i < runs.size) {
-                val (from, to, kind) = runs[i]
-                val duration = intervals[to - 1].endSec - intervals[from].startSec
-                if (duration < MIN_PHASE_SEC) {
+                val (from, to) = runs[i]
+                if (durationOf(intervals, from, to) < MIN_PHASE_SEC) {
                     if (next.isNotEmpty()) {
                         val prev = next.removeAt(next.lastIndex)
-                        next += Triple(prev.first, to, prev.third)
+                        next += prev.first to to
                     } else if (i + 1 < runs.size) {
                         val following = runs[i + 1]
-                        runs[i + 1] = Triple(from, following.second, following.third)
+                        runs[i + 1] = from to following.second
                     } else {
-                        next += Triple(from, to, kind)
+                        next += from to to
                     }
                     changed = true
                     i += 1
                     continue
                 }
-                if (next.isNotEmpty() && next.last().third == kind) {
-                    val prev = next.removeAt(next.lastIndex)
-                    next += Triple(prev.first, to, kind)
-                } else {
-                    next += Triple(from, to, kind)
-                }
+                next += from to to
                 i += 1
             }
             runs = next
         }
-        return runs
+        return joinSameKind(intervals, runs)
     }
+
+    private fun joinAdjacentShort(
+        intervals: List<BenchAccumulator.Interval>,
+        runs: List<Pair<Int, Int>>,
+    ): ArrayList<Pair<Int, Int>> {
+        val joined = ArrayList<Pair<Int, Int>>()
+        runs.forEach { run ->
+            val short = durationOf(intervals, run.first, run.second) < MIN_PHASE_SEC
+            val prevShort = joined.isNotEmpty() &&
+                durationOf(intervals, joined.last().first, joined.last().second) < MIN_PHASE_SEC
+            if (short && prevShort) {
+                val prev = joined.removeAt(joined.lastIndex)
+                joined += prev.first to run.second
+            } else {
+                joined += run
+            }
+        }
+        return joined
+    }
+
+    private fun joinSameKind(
+        intervals: List<BenchAccumulator.Interval>,
+        runs: List<Pair<Int, Int>>,
+    ): List<Pair<Int, Int>> {
+        val joined = ArrayList<Pair<Int, Int>>()
+        runs.forEach { run ->
+            if (joined.isEmpty()) {
+                joined += run
+                return@forEach
+            }
+            val prev = joined.last()
+            val prevKind = kindOf(weighted(intervals.subList(prev.first, prev.second)) { it.renderPct })
+            val kind = kindOf(weighted(intervals.subList(run.first, run.second)) { it.renderPct })
+            if (prevKind == kind) {
+                joined[joined.lastIndex] = prev.first to run.second
+            } else {
+                joined += run
+            }
+        }
+        return joined
+    }
+
+    private fun durationOf(intervals: List<BenchAccumulator.Interval>, from: Int, to: Int): Double =
+        intervals[to - 1].endSec - intervals[from].startSec
 
     private fun weighted(slice: List<BenchAccumulator.Interval>, value: (BenchAccumulator.Interval) -> Double): Double {
         val seconds = slice.sumOf { it.durationSec }

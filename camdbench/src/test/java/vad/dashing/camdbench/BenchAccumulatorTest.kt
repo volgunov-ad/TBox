@@ -296,8 +296,11 @@ class BenchAccumulatorTest {
         assertEquals(182.0, tbox.maxMb, 1e-9)
         assertEquals((120.0 + 170.0 + 182.0) / 3, tbox.avgMb, 1e-9)
         assertEquals(62.0, tbox.growthMb!!, 1e-9)
-        assertTrue(tbox.medianGrowthMb != null)
-        assertTrue(tbox.peakAtSec != null)
+        // 20 s run: windows are the two halves. Readings 120 @0 s, 170 @10 s, 182 @20 s.
+        assertEquals(145.0, tbox.firstWindowMedianMb!!, 1e-9)
+        assertEquals(176.0, tbox.lastWindowMedianMb!!, 1e-9)
+        assertEquals(31.0, tbox.medianGrowthMb!!, 1e-9)
+        assertEquals(20.0, tbox.peakAtSec!!, 1e-9)
         assertFalse(tbox.isRss)
     }
 

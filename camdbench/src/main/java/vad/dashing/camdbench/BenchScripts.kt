@@ -15,9 +15,6 @@ object BenchScripts {
     const val LOGCAT = "$WORK/logcat.txt"
     const val LOGCAT_PID = "$WORK/logcat.pid"
     const val LOGCAT_STOP = "$WORK/logcat.stop"
-    const val FOCUS = "$WORK/foreground.txt"
-    const val GFXINFO = "$WORK/gfxinfo.txt"
-    const val MARKS_NAME = "marks.txt"
     const val CAMD_PREFS = "$WORK/camd_prefs.xml"
     const val DONE = "$WORK/done"
     const val ARM = "$WORK/arm"
@@ -52,8 +49,7 @@ object BenchScripts {
         "mkdir -p $WORK",
         "chmod 777 $WORK",
         "ps -A | grep camdbench_sampler | grep -v grep | while read user pid rest; do kill \$pid; done",
-        "rm -f $RAW $LOGCAT $LOGCAT_PID $LOGCAT_STOP $DONE $CAMD_PREFS $FOCUS $GFXINFO",
-        "appops set vad.dashing.camdbench SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1",
+        "rm -f $RAW $LOGCAT $LOGCAT_PID $LOGCAT_STOP $DONE $CAMD_PREFS",
         "cp $SAMPLER_STAGED $SAMPLER",
         "chmod 755 $SAMPLER",
         "cp $RUN_STAGED $RUN",
@@ -75,34 +71,6 @@ object BenchScripts {
         "NONCE=\$1",
         "cp $CAMD_PREFS_SOURCE $CAMD_PREFS 2>/dev/null",
         "chmod 644 $CAMD_PREFS 2>/dev/null",
-        "dumpsys gfxinfo vad.dashing.tbox reset >/dev/null 2>&1",
-        "dumpsys gfxinfo ras.dashing.tbox.launcher reset >/dev/null 2>&1",
-        "dumpsys gfxinfo com.wt.launcher3 reset >/dev/null 2>&1",
-        ": >> $FOCUS",
-        ": >> $GFXINFO",
-        "chmod 644 $FOCUS $GFXINFO",
-        // Focused app every 2 s and gfxinfo every 10 s: dumpsys is cheaper than a TBM log
-        // and does not need a Monitor change. Failures write '?' and the run continues.
-        "(",
-        "  GFX_TICK=0",
-        "  while [ ! -f $LOGCAT_STOP ]; do",
-        "    WALL=\$((\$(date +%s) * 1000))",
-        "    FOCUS_LINE=\$(dumpsys window 2>/dev/null | grep -m 1 mCurrentFocus)",
-        "    COMP=\$(echo \"\$FOCUS_LINE\" | sed -n 's/.* \\([A-Za-z0-9._]*\\/[^ }]*\\).*/\\1/p')",
-        "    [ -n \"\$COMP\" ] || COMP='?'",
-        "    echo \"F \$WALL \$COMP\" >> $FOCUS",
-        "    if [ \$GFX_TICK -eq 0 ]; then",
-        "      for PKG in vad.dashing.tbox ras.dashing.tbox.launcher com.wt.launcher3; do",
-        "        DUMP=\$(dumpsys gfxinfo \$PKG 2>/dev/null)",
-        "        TOTAL=\$(echo \"\$DUMP\" | sed -n 's/.*Total frames rendered: *\\([0-9][0-9]*\\).*/\\1/p' | head -n 1)",
-        "        JANKY=\$(echo \"\$DUMP\" | sed -n 's/.*Janky frames: *\\([0-9][0-9]*\\).*/\\1/p' | head -n 1)",
-        "        [ -n \"\$TOTAL\" ] && echo \"G \$WALL \$PKG \$TOTAL \${JANKY:-0}\" >> $GFXINFO",
-        "      done",
-        "    fi",
-        "    GFX_TICK=\$(( (GFX_TICK + 1) % 5 ))",
-        "    sleep 2",
-        "  done",
-        ") &",
         // logcat readers get dropped by logd ("read: unexpected EOF!"), so restart them;
         // the final dump backfills the gap, duplicates are removed when parsing.
         "(",
@@ -119,7 +87,7 @@ object BenchScripts {
         "sleep 2",
         "kill \$(cat $LOGCAT_PID) 2>/dev/null",
         "logcat $LOGCAT_FILTER -d >> $LOGCAT 2>&1",
-        "chmod 644 $RAW $LOGCAT $FOCUS $GFXINFO",
+        "chmod 644 $RAW $LOGCAT",
         "echo \$NONCE > $DONE",
         "chmod 644 $DONE",
     ).joinToString("\n") + "\n"
