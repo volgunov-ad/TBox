@@ -3008,7 +3008,7 @@
     <string name="widget_actions_rear_fog">На главной или плавающей панели: одиночное нажатие — включить или выключить задний ПТФ.</string>
     <string name="widget_actions_headlight_mode_cycle">Одиночное нажатие — следующий режим AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">На главной или плавающей панели: одиночное нажатие — включить или выключить Auto Hold (AVH).</string>
-    <string name="widget_actions_wifi_toggle">Одиночное нажатие включает Wi-Fi. Чтобы выключить, нажмите ещё раз в течение 4 секунд: иначе оборвётся ADB по сети. Пока идёт переключение, повторные нажатия не выполняются.</string>
+    <string name="widget_actions_wifi_toggle">Одиночное нажатие включает Wi-Fi. Чтобы выключить, нажмите ещё раз в течение 4 секунд. После выключения Wi-Fi оборвётся ADB по сети. Пока идёт переключение, повторные нажатия не выполняются.</string>
     <string name="wifi_toggle_off_confirm">Нажмите ещё раз, чтобы выключить Wi-Fi. ADB по сети оборвётся.</string>
     <string name="widget_actions_bluetooth_toggle">Одиночное нажатие — включить или выключить Bluetooth. Пока идёт переключение, повторные нажатия не выполняются.</string>
     <string name="widget_actions_hdc">На главной или плавающей панели: одиночное нажатие — включить или выключить помощь при спуске (HDC).</string>

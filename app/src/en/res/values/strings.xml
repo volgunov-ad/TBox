@@ -2992,7 +2992,7 @@
     <string name="widget_actions_rear_fog">On a home or floating panel: single tap — turn the rear fog light on or off.</string>
     <string name="widget_actions_headlight_mode_cycle">Single tap — next mode AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">On a home or floating panel: single tap — turn Auto Hold (AVH) on or off.</string>
-    <string name="widget_actions_wifi_toggle">Single tap turns Wi-Fi on. To turn it off, tap again within 4 seconds: otherwise network ADB drops. Repeat taps are ignored while the radio is switching.</string>
+    <string name="widget_actions_wifi_toggle">Single tap turns Wi-Fi on. To turn it off, tap again within 4 seconds. After Wi-Fi is off, network ADB drops. Repeat taps are ignored while the radio is switching.</string>
     <string name="wifi_toggle_off_confirm">Tap again to turn Wi-Fi off. Network ADB will drop.</string>
     <string name="widget_actions_bluetooth_toggle">Single tap — turn Bluetooth on or off. Repeat taps are ignored while the radio is switching.</string>
     <string name="widget_actions_hdc">On a home or floating panel: single tap — turn hill descent control (HDC) on or off.</string>
