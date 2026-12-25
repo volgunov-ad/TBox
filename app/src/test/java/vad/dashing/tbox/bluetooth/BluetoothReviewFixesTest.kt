@@ -185,6 +185,42 @@ class BluetoothReviewFixesTest {
     }
 
     @Test
+    fun disconnectAlreadyDown_otherDeviceConnectingDoesNotLookLikeMissingService() {
+        val down = BluetoothProfileLink.STATE_DISCONNECTED
+        val headset = BluetoothProfileLink.confirmedProfileState(
+            rawState = down,
+            connectedDeviceCount = 0,
+            adapterProfileState = BluetoothProfileLink.STATE_CONNECTING,
+            serviceListenerAttached = true,
+        )
+        val a2dp = BluetoothProfileLink.confirmedProfileState(
+            rawState = down,
+            connectedDeviceCount = 0,
+            adapterProfileState = BluetoothProfileLink.STATE_CONNECTING,
+            serviceListenerAttached = true,
+        )
+        assertEquals(down, headset)
+        assertEquals(down, a2dp)
+        assertTrue(BluetoothProfileLink.profilesKnown(headset, a2dp))
+        assertTrue(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = headset,
+                a2dpState = a2dp,
+                linkRemains = false,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+        assertFalse(
+            BluetoothProfileLink.alreadyDisconnected(
+                headsetState = headset,
+                a2dpState = a2dp,
+                linkRemains = true,
+                monitorDirectLinkOnly = false,
+            ),
+        )
+    }
+
+    @Test
     fun wifiOnAndLevel0Icons_areNotIdentical() {
         val on = drawableFile("ic_widget_wifi_on.xml").readText()
         val level0 = drawableFile("ic_widget_wifi_level_0.xml").readText()

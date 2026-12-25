@@ -67,9 +67,9 @@ object BluetoothProfileLink {
      * Confirms a proxy reading without hidden fields.
      * A non-disconnected state means the service answered.
      * A disconnected reading is trusted when the listener is attached and
-     * either the proxy still lists a connected device, or the adapter says
-     * that profile is disconnected. An empty list while the adapter says the
-     * profile is up is treated as a detached service.
+     * the connected-device list was read. An empty list is unknown only when
+     * the adapter reports that profile connected. Adapter connecting is shared
+     * with other devices and does not make this device unknown.
      */
     fun confirmedProfileState(
         rawState: Int?,
@@ -82,10 +82,10 @@ object BluetoothProfileLink {
         if (rawState != STATE_DISCONNECTED) return rawState
         if (connectedDeviceCount == null || adapterProfileState == null) return STATE_UNKNOWN
         if (connectedDeviceCount > 0) return STATE_DISCONNECTED
-        return if (adapterProfileState == STATE_DISCONNECTED) {
-            STATE_DISCONNECTED
-        } else {
+        return if (adapterProfileState == STATE_CONNECTED) {
             STATE_UNKNOWN
+        } else {
+            STATE_DISCONNECTED
         }
     }
 }
