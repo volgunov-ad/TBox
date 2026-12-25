@@ -104,6 +104,52 @@ class BenchInsightsTest {
     }
 
     @Test
+    fun shortLivedSameNamePidDoesNotInflateTheLiveProcess() {
+        val acc = BenchAccumulator()
+        val lines = ArrayList<String>()
+        lines += listOf("K 100", "N 8", "T 0 0", "C 0 0")
+        lines += listOf(
+            "P 100 1000 vad.dashing.tbox", "H 100 100 400 ad.dashing.tbox", "A 100 0-7 /top-app",
+            "P 1 5000 init",
+        )
+        var tbmTicks = 1000L
+        var initTicks = 5000L
+        var cpu = 0L
+        var idle = 0L
+        for (sample in 1..6) {
+            tbmTicks += 80
+            initTicks += 2
+            cpu += 1600
+            idle += 1200
+            lines += listOf(
+                "T ${sample * 2000} 0", "C $cpu $idle",
+                "P 100 $tbmTicks vad.dashing.tbox", "H 100 100 ${400 + sample * 20} ad.dashing.tbox",
+                "P 1 $initTicks init",
+            )
+            if (sample == 3) {
+                // Same sample: a short-lived child still named like TBM, and a second init.
+                lines += listOf(
+                    "P 200 12 vad.dashing.tbox", "H 200 200 12 ad.dashing.tbox",
+                    "P 9 3 init",
+                )
+            }
+        }
+        lines += "E"
+        lines.forEach(acc::feed)
+        val snapshot = acc.snapshot()
+        val tbm = snapshot.process("vad.dashing.tbox")!!
+        // 80 ticks every 2 s = 40 %, plus the child's 12 ticks once.
+        assertEquals(41.0, tbm.avgPct, 1e-9)
+        assertTrue("tbm max ${tbm.maxPct}", tbm.maxPct < 50.0)
+        snapshot.intervals.forEach { interval ->
+            assertEquals("/top-app", interval.tbmCpuset)
+            assertTrue("tbm interval ${interval.tbmPct}", interval.tbmPct < 50.0)
+        }
+        val init = snapshot.process("init")!!
+        assertTrue("init avg ${init.avgPct} max ${init.maxPct}", init.avgPct < 5.0 && init.maxPct < 10.0)
+    }
+
+    @Test
     fun missingCpusetRecordsAreReportedAsNoData() {
         val acc = BenchAccumulator()
         listOf(

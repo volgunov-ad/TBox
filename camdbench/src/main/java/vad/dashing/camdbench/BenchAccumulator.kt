@@ -225,8 +225,14 @@ class BenchAccumulator {
 
     private val procTicks = HashMap<Int, Long>()
     private val procNames = HashMap<Int, String>()
-    /** Current pid of each watched name; a restarted process replaces the dead pid. */
+    /**
+     * Pid used for cpuset, main thread and clock share of our processes.
+     * A second live process with the same name does not erase the other pid's ticks.
+     */
     private val livePidByName = HashMap<String, Int>()
+    /** Live pid of each of our names at the start of the current sample. */
+    private val livePidAtSampleStart = HashMap<String, Int>()
+    private val pidsSeenThisSample = HashSet<Int>()
     private var hasCpuset = false
     private val procTotal = HashMap<String, Long>()
     private val procInterval = HashMap<String, Long>()
@@ -371,6 +377,9 @@ class BenchAccumulator {
         curUptime = uptime
         curWallMs = wallMs
         samples += 1
+        livePidAtSampleStart.clear()
+        livePidAtSampleStart.putAll(livePidByName)
+        pidsSeenThisSample.clear()
     }
 
     private fun cpu(parts: List<String>) {
@@ -848,21 +857,23 @@ class BenchAccumulator {
     }
 
     /**
-     * Bind [name] to [pid]. A later pid with the same name retires the previous one so
-     * cpuset, main-thread load and clock share follow the process that is running now.
+     * Remember [pid] under [name]. Another live pid with the same name stays in
+     * [procNames] so its later samples still count as a delta, not as a fresh start.
+     * For our processes the live pid follows a restart, and returns to the earlier
+     * process if that pid writes `P` again in the same sample.
      */
     private fun rememberProcess(pid: Int, name: String) {
-        val previousPid = livePidByName[name]
-        if (previousPid != null && previousPid != pid) {
-            procNames.remove(previousPid)
-            placementByPid.remove(previousPid)
-        }
         val oldName = procNames[pid]
         if (oldName != null && oldName != name && livePidByName[oldName] == pid) {
             livePidByName.remove(oldName)
         }
         procNames[pid] = name
-        livePidByName[name] = pid
+        pidsSeenThisSample += pid
+        if (!OurApps.isOurs(name)) return
+        val started = livePidAtSampleStart[name]
+        if (started == pid || started == null || started !in pidsSeenThisSample) {
+            livePidByName[name] = pid
+        }
     }
 
     private fun recordInterval(seconds: Double) {
@@ -885,14 +896,20 @@ class BenchAccumulator {
         if (dtMs <= 0) return
         livePidByName.forEach { (name, pid) ->
             if (!OurApps.isOurs(name)) return@forEach
-            val placement = placementByPid[pid] ?: return@forEach
+            val placement = placementByPid[pid] ?: procNames.entries.firstNotNullOfOrNull { (other, otherName) ->
+                if (otherName == name) placementByPid[other] else null
+            } ?: return@forEach
             cpusetClockMs.getOrPut(name) { HashMap() }.merge(placement.second, dtMs, Long::plus)
         }
     }
 
     private fun cpusetOf(name: String): String? {
-        val pid = livePidByName[name] ?: return null
-        return placementByPid[pid]?.second
+        val pid = livePidByName[name]
+        pid?.let { placementByPid[it]?.second }?.let { return it }
+        procNames.forEach { (other, otherName) ->
+            if (otherName == name) placementByPid[other]?.second?.let { return it }
+        }
+        return null
     }
 
     private fun threadPct(owner: String, threadName: String, seconds: Double): Double {
@@ -905,8 +922,16 @@ class BenchAccumulator {
 
     /** Main thread tid equals the process pid; `comm` is the truncated package name. */
     private fun mainPct(owner: String, seconds: Double): Double {
-        val pid = livePidByName[owner] ?: return 0.0
-        return pct(threadInterval[pid] ?: 0L, seconds)
+        val live = livePidByName[owner]
+        val liveTicks = live?.let { threadInterval[it] } ?: 0L
+        if (liveTicks > 0L) return pct(liveTicks, seconds)
+        procNames.forEach { (pid, name) ->
+            if (name == owner) {
+                val ticks = threadInterval[pid] ?: 0L
+                if (ticks > 0L) return pct(ticks, seconds)
+            }
+        }
+        return 0.0
     }
 
     companion object {
