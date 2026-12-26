@@ -67,6 +67,9 @@ PM_GRANTABLE: frozenset[str] = frozenset(
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.WRITE_SECURE_SETTINGS",
         "android.permission.READ_LOGS",
+        # signature|privileged|development: pm grant works (DCL_WINDOW_HELPER_RU.md).
+        "android.permission.MANAGE_ACTIVITY_STACKS",
+        "android.permission.ACTIVITY_EMBEDDING",
     },
 )
 
@@ -76,9 +79,10 @@ NOT_ADB_GRANTABLE: frozenset[str] = frozenset(
         "android.permission.BLUETOOTH_PRIVILEGED",
         "android.permission.INSTALL_PACKAGES",
         "android.permission.DELETE_PACKAGES",
+        # GET_APP_OPS_STATS stays denied: dcl_install grants it from a root script,
+        # and this environment cannot show that `adb shell pm grant` without root works.
         "android.permission.GET_APP_OPS_STATS",
         "android.permission.DUMP",
-        "android.permission.MANAGE_ACTIVITY_STACKS",
         "android.permission.STATUS_BAR",
         "android.permission.WRITE_MEDIA_STORAGE",
         "android.permission.INTERACT_ACROSS_USERS",

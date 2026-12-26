@@ -1628,6 +1628,7 @@ class AppStoreManagerApp:
             grants = fill_grant_permissions_from_apk(release_apps, self.selected_id)
             self._set_text(self.grant_permissions_text, format_grant_permissions_text(grants))
             self._loaded_snapshot = self._form_snapshot()
+            self._pending_publish = True
             self.reload()
             self._show_status(
                 f"grantPermissions: {len(grants)} пункт(ов) из APK · {self.selected_id}",

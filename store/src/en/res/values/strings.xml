@@ -130,12 +130,13 @@
     <string name="store_quiet_install_failed_title">Quiet install failed</string>
     <string name="store_install_with_system">Install with the system installer</string>
     <string name="store_grant_permissions">Grant all permissions</string>
-    <string name="store_grant_permissions_hint">Grants only the catalog card list through head-unit debugging. Signature and privileged permissions cannot be granted this way. The app must already be installed.</string>
+    <string name="store_grant_permissions_hint">Grants only the catalog card list through head-unit debugging. Items newer than this head unit API are skipped. Development permissions such as window management can be granted; signature and privileged ones cannot. The app must already be installed.</string>
     <string name="store_grant_permissions_running">Granting permissions…</string>
     <string name="store_grant_permissions_done">Permissions granted: %1$d</string>
     <string name="store_grant_permissions_partial">Granted %1$d, failed: %2$d. You can grant the rest in the app settings.</string>
     <string name="store_grant_permissions_error_adb">Head-unit debugging is not available right now. Install does not depend on this.</string>
     <string name="store_grant_permissions_error_not_installed">Install the app first</string>
     <string name="store_grant_permissions_error_timeout">Granting permissions did not finish in time. Please try again</string>
+    <string name="store_grant_permissions_error_cancelled">Permission grant was cancelled</string>
     <string name="store_grant_permissions_error_generic">Could not grant permissions. Please try again</string>
 </resources>

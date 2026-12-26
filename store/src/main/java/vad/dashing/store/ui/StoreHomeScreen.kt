@@ -297,6 +297,7 @@ fun StoreHomeScreen(
                     grantAdbAvailable = grantAdbAvailable,
                     grantState = grantState,
                     onGrantPermissions = { viewModel.grantPreparedPermissions(selectedRow) },
+                    onCancelGrant = { viewModel.cancelGrant() },
                     onDismissGrantResult = { viewModel.dismissGrantResult() },
                     onSelectFlavor = { viewModel.setAppApkFlavor(selectedRow.entry.id, it) },
                     onDownload = { target -> startDownload(selectedRow, target) },
@@ -1656,6 +1657,7 @@ private fun AppDetail(
     grantAdbAvailable: Boolean,
     grantState: StoreGrantState,
     onGrantPermissions: () -> Unit,
+    onCancelGrant: () -> Unit,
     onDismissGrantResult: () -> Unit,
     onSelectFlavor: (String) -> Unit,
     onDownload: (DownloadTarget) -> Unit,
@@ -1747,6 +1749,7 @@ private fun AppDetail(
                     grantState = grantState,
                     compileBusy = compileBusy,
                     onGrantPermissions = onGrantPermissions,
+                    onCancelGrant = onCancelGrant,
                     onDismissGrantResult = onDismissGrantResult,
                 )
             }
@@ -1992,6 +1995,7 @@ private fun DetailActions(
     grantState: StoreGrantState,
     compileBusy: Boolean,
     onGrantPermissions: () -> Unit,
+    onCancelGrant: () -> Unit,
     onDismissGrantResult: () -> Unit,
 ) {
     val id = row.entry.id
@@ -2177,60 +2181,65 @@ private fun DetailActions(
         }
     }
 
+    val grantHere = when (grantState) {
+        is StoreGrantState.Running -> grantState.appId == id
+        is StoreGrantState.Done -> grantState.appId == id
+        is StoreGrantState.Partial -> grantState.appId == id
+        is StoreGrantState.Failed -> grantState.appId == id
+        StoreGrantState.Idle -> false
+    }
+    if (grantHere) {
+        when (grantState) {
+            is StoreGrantState.Running -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Text(
+                        stringResource(R.string.store_grant_permissions_running),
+                        style = MaterialTheme.typography.tboxBody,
+                    )
+                }
+                SecondaryButton(
+                    text = stringResource(R.string.store_cancel),
+                    onClick = onCancelGrant,
+                )
+            }
+            is StoreGrantState.Done -> MessageBanner(
+                kind = MessageKind.SUCCESS,
+                text = stringResource(R.string.store_grant_permissions_done, grantState.granted),
+                actionLabel = stringResource(R.string.store_close),
+                onAction = onDismissGrantResult,
+            )
+            is StoreGrantState.Partial -> MessageBanner(
+                kind = MessageKind.ERROR,
+                text = stringResource(
+                    R.string.store_grant_permissions_partial,
+                    grantState.granted,
+                    grantState.failed,
+                ),
+                actionLabel = stringResource(R.string.store_close),
+                onAction = onDismissGrantResult,
+            )
+            is StoreGrantState.Failed -> MessageBanner(
+                kind = MessageKind.ERROR,
+                text = grantErrorText(grantState.message),
+                actionLabel = stringResource(R.string.store_close),
+                onAction = onDismissGrantResult,
+            )
+            StoreGrantState.Idle -> Unit
+        }
+    }
     val showGrant = StoreGrantPermissions.shouldShowButton(
         isHeadUnit = isHeadUnit,
         phoneDistribution = phoneOnly,
         installed = row.installed != null,
         grantPermissions = row.entry.grantPermissions,
         adbQuietlyAvailable = grantAdbAvailable,
+        sdkInt = android.os.Build.VERSION.SDK_INT,
     )
     if (showGrant) {
-        val grantHere = when (grantState) {
-            is StoreGrantState.Running -> grantState.appId == id
-            is StoreGrantState.Done -> grantState.appId == id
-            is StoreGrantState.Partial -> grantState.appId == id
-            is StoreGrantState.Failed -> grantState.appId == id
-            StoreGrantState.Idle -> false
-        }
-        if (grantHere) {
-            when (grantState) {
-                is StoreGrantState.Running -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                        Text(
-                            stringResource(R.string.store_grant_permissions_running),
-                            style = MaterialTheme.typography.tboxBody,
-                        )
-                    }
-                }
-                is StoreGrantState.Done -> MessageBanner(
-                    kind = MessageKind.SUCCESS,
-                    text = stringResource(R.string.store_grant_permissions_done, grantState.granted),
-                    actionLabel = stringResource(R.string.store_close),
-                    onAction = onDismissGrantResult,
-                )
-                is StoreGrantState.Partial -> MessageBanner(
-                    kind = MessageKind.ERROR,
-                    text = stringResource(
-                        R.string.store_grant_permissions_partial,
-                        grantState.granted,
-                        grantState.failed,
-                    ),
-                    actionLabel = stringResource(R.string.store_close),
-                    onAction = onDismissGrantResult,
-                )
-                is StoreGrantState.Failed -> MessageBanner(
-                    kind = MessageKind.ERROR,
-                    text = grantErrorText(grantState.message),
-                    actionLabel = stringResource(R.string.store_close),
-                    onAction = onDismissGrantResult,
-                )
-                StoreGrantState.Idle -> Unit
-            }
-        }
         SecondaryButton(
             text = stringResource(R.string.store_grant_permissions),
             onClick = onGrantPermissions,
@@ -2250,6 +2259,7 @@ private fun grantErrorText(message: String): String = when (message) {
     StoreGrantErrors.ADB_UNAVAILABLE -> stringResource(R.string.store_grant_permissions_error_adb)
     StoreGrantErrors.NOT_INSTALLED -> stringResource(R.string.store_grant_permissions_error_not_installed)
     StoreGrantErrors.TIMEOUT -> stringResource(R.string.store_grant_permissions_error_timeout)
+    StoreGrantErrors.CANCELLED -> stringResource(R.string.store_grant_permissions_error_cancelled)
     else -> stringResource(R.string.store_grant_permissions_error_generic)
 }
 

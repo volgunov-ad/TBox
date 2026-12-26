@@ -34,9 +34,10 @@ object StoreGrantPermissions {
         "android.permission.BLUETOOTH_PRIVILEGED",
         "android.permission.INSTALL_PACKAGES",
         "android.permission.DELETE_PACKAGES",
+        // GET_APP_OPS_STATS stays denied: only a root script is documented, not
+        // `adb shell pm grant` without root.
         "android.permission.GET_APP_OPS_STATS",
         "android.permission.DUMP",
-        "android.permission.MANAGE_ACTIVITY_STACKS",
         "android.permission.STATUS_BAR",
         "android.permission.WRITE_MEDIA_STORAGE",
         "android.permission.INTERACT_ACROSS_USERS",
@@ -66,12 +67,19 @@ object StoreGrantPermissions {
         }
     }
 
-    fun grantable(entries: List<StoreGrantPermission>): List<StoreGrantPermission> =
-        entries.mapNotNull { normalize(it) }
+    fun grantable(
+        entries: List<StoreGrantPermission>,
+        sdkInt: Int,
+    ): List<StoreGrantPermission> =
+        entries.mapNotNull { normalize(it) }.filter { availableOnSdk(it, sdkInt) }
 
-    fun commands(packageName: String, entries: List<StoreGrantPermission>): List<String> {
+    fun commands(
+        packageName: String,
+        entries: List<StoreGrantPermission>,
+        sdkInt: Int,
+    ): List<String> {
         if (!PACKAGE_RE.matches(packageName)) return emptyList()
-        return grantable(entries).map { item ->
+        return grantable(entries, sdkInt).map { item ->
             if (item.isAppOps) {
                 "appops set $packageName ${item.name} allow"
             } else {
@@ -86,10 +94,32 @@ object StoreGrantPermissions {
         installed: Boolean,
         grantPermissions: List<StoreGrantPermission>,
         adbQuietlyAvailable: Boolean,
+        sdkInt: Int,
     ): Boolean {
         if (!isHeadUnit || phoneDistribution || !installed || !adbQuietlyAvailable) return false
-        return grantable(grantPermissions).isNotEmpty()
+        return grantable(grantPermissions, sdkInt).isNotEmpty()
     }
+
+    /** Skip catalog items that do not exist on this API level. Not a grant failure. */
+    internal fun availableOnSdk(item: StoreGrantPermission, sdkInt: Int): Boolean {
+        val minSdk = MIN_SDK[item.name] ?: return true
+        return sdkInt >= minSdk
+    }
+
+    private val MIN_SDK = mapOf(
+        "android.permission.ACCESS_BACKGROUND_LOCATION" to 29,
+        "android.permission.ACTIVITY_RECOGNITION" to 29,
+        "android.permission.BLUETOOTH_CONNECT" to 31,
+        "android.permission.BLUETOOTH_SCAN" to 31,
+        "android.permission.BLUETOOTH_ADVERTISE" to 31,
+        "android.permission.POST_NOTIFICATIONS" to 33,
+        "android.permission.NEARBY_WIFI_DEVICES" to 33,
+        "android.permission.READ_MEDIA_AUDIO" to 33,
+        "android.permission.READ_MEDIA_VIDEO" to 33,
+        "android.permission.READ_MEDIA_IMAGES" to 33,
+        "android.permission.MANAGE_EXTERNAL_STORAGE" to 30,
+        "MANAGE_EXTERNAL_STORAGE" to 30,
+    )
 
     private fun normalize(raw: Any?): StoreGrantPermission? {
         when (raw) {

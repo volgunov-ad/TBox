@@ -234,24 +234,31 @@ class AppStoreCatalogTest(unittest.TestCase):
                 "android.permission.RECEIVE_BOOT_COMPLETED",
                 "android.permission.GET_APP_OPS_STATS",
                 "android.permission.BLUETOOTH_PRIVILEGED",
+                "android.permission.MANAGE_ACTIVITY_STACKS",
+                "android.permission.ACTIVITY_EMBEDDING",
             ],
         )
         self.assertEqual(
             [
                 {"kind": "pm", "name": "android.permission.READ_EXTERNAL_STORAGE"},
                 {"kind": "appops", "name": "SYSTEM_ALERT_WINDOW"},
+                {"kind": "pm", "name": "android.permission.MANAGE_ACTIVITY_STACKS"},
+                {"kind": "pm", "name": "android.permission.ACTIVITY_EMBEDDING"},
             ],
             classified,
         )
         parsed = parse_grant_permissions_text(
             "pm android.permission.ACCESS_FINE_LOCATION\n"
             "appops WRITE_SETTINGS\n"
-            "android.permission.BLUETOOTH_PRIVILEGED\n",
+            "android.permission.BLUETOOTH_PRIVILEGED\n"
+            "pm android.permission.MANAGE_ACTIVITY_STACKS\n"
+            "pm android.permission.GET_APP_OPS_STATS\n",
         )
         self.assertEqual(
             [
                 {"kind": "pm", "name": "android.permission.ACCESS_FINE_LOCATION"},
                 {"kind": "appops", "name": "WRITE_SETTINGS"},
+                {"kind": "pm", "name": "android.permission.MANAGE_ACTIVITY_STACKS"},
             ],
             parsed,
         )

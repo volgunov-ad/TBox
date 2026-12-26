@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicBoolean
 import vad.dashing.store.DownloadTarget
 import vad.dashing.store.HuKind
 import vad.dashing.store.StoreAppRow
@@ -85,6 +86,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private var installJob: Job? = null
     private var grantJob: Job? = null
     private var grantAdbJob: Job? = null
+    private val grantCancelled = AtomicBoolean(false)
 
     private val _hideInstallProgress = MutableStateFlow(false)
     val hideInstallProgress: StateFlow<Boolean> = _hideInstallProgress.asStateFlow()
@@ -207,24 +209,26 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                 installed = installed,
                 grantPermissions = row.entry.grantPermissions,
                 adbQuietlyAvailable = _grantAdbAvailable.value,
+                sdkInt = android.os.Build.VERSION.SDK_INT,
             )
         ) {
             return
         }
+        grantCancelled.set(false)
         grantJob = viewModelScope.launch {
             _grantState.value = StoreGrantState.Running(row.entry.id)
+            val deadlineMs = System.currentTimeMillis() + StorePermissionGranter.GRANT_TIMEOUT_MS
             val outcome = try {
-                withTimeout(StorePermissionGranter.GRANT_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) {
-                        granter.grant(
-                            packageName = row.entry.packageName,
-                            entries = row.entry.grantPermissions,
-                            installed = installed,
-                        )
-                    }
+                withContext(Dispatchers.IO) {
+                    granter.grant(
+                        packageName = row.entry.packageName,
+                        entries = row.entry.grantPermissions,
+                        installed = installed,
+                        sdkInt = android.os.Build.VERSION.SDK_INT,
+                        cancelled = { grantCancelled.get() },
+                        deadlineMs = deadlineMs,
+                    )
                 }
-            } catch (_: TimeoutCancellationException) {
-                StoreGrantState.Failed(row.entry.id, StoreGrantErrors.TIMEOUT)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -239,6 +243,11 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshGrantAdbAvailability()
         }
+    }
+
+    fun cancelGrant() {
+        if (_grantState.value !is StoreGrantState.Running) return
+        grantCancelled.set(true)
     }
 
     fun dismissGrantResult() {
