@@ -64,20 +64,21 @@ class StoreAppCompiler(context: Context) {
         if (compilingPackage != packageName) set(packageName, state)
     }
 
-    suspend fun compile(packageName: String) {
-        if (compilingPackage != null) return
+    suspend fun compile(packageName: String): CompileState {
+        if (compilingPackage != null) return CompileState.Compiling
         val size = withContext(Dispatchers.IO) { apkBytes(packageName) }
         if (size == null) {
             set(packageName, CompileState.Unknown)
-            return
+            return CompileState.Unknown
         }
         if (size > DexoptCodec.SPEED_MAX_APK_BYTES) {
             set(packageName, CompileState.Failed(CompileErrors.TOO_LARGE))
-            return
+            return CompileState.Failed(CompileErrors.TOO_LARGE)
         }
         compilingPackage = packageName
         set(packageName, CompileState.Compiling)
         var enabledTcp = false
+        var outcome: CompileState = CompileState.Unknown
         try {
             val result = withContext(Dispatchers.IO) {
                 try {
@@ -93,14 +94,17 @@ class StoreAppCompiler(context: Context) {
                 pollUntilCompiled(packageName)
             }
             set(packageName, result)
+            outcome = result
         } catch (error: CancellationException) {
             set(packageName, CompileState.Unknown)
             throw error
         } catch (error: AdbConnectException) {
-            set(packageName, CompileState.Failed(CompileErrors.ADB_CONNECT))
+            outcome = CompileState.Failed(CompileErrors.ADB_CONNECT)
+            set(packageName, outcome)
         } catch (error: Exception) {
             Log.w(TAG, "compile failed for $packageName: ${error.message}", error)
-            set(packageName, CompileState.Failed(CompileErrors.GENERIC))
+            outcome = CompileState.Failed(CompileErrors.GENERIC)
+            set(packageName, outcome)
         } finally {
             compilingPackage = null
             if (enabledTcp) {
@@ -109,6 +113,7 @@ class StoreAppCompiler(context: Context) {
                 }
             }
         }
+        return outcome
     }
 
     private suspend fun pollUntilCompiled(packageName: String): CompileState {
@@ -148,7 +153,7 @@ class StoreAppCompiler(context: Context) {
     }.getOrNull()
 
     private fun openShell(): StoreAdbShell =
-        StoreAdbShell.open(File(app.filesDir, "adb"), CLIENT_NAME)
+        StoreAdbShell.open(File(app.filesDir, "adb"), StoreAdbAvailability.CLIENT_NAME)
 
     private fun readOdexFilter(packageName: String): String? {
         val info = applicationInfo(packageName) ?: return null
@@ -204,7 +209,6 @@ class StoreAppCompiler(context: Context) {
         const val TAG = "StoreAppCompiler"
         const val PREFS = "store_dexopt"
         const val KEY_ADB_AUTHORIZED = "adb_authorized"
-        const val CLIENT_NAME = "dashing-store"
         const val ODEX_HEADER_READ_BYTES = 512 * 1024
 
         /** `speed` takes ~6 s for DCL on A9 and ~130 s for TBox Monitor on A10. */

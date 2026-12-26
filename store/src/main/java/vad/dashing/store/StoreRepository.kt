@@ -34,7 +34,9 @@ import vad.dashing.store.disk.CloudSource
 import vad.dashing.store.disk.StoreCloudFacade
 import vad.dashing.store.disk.UpdateChannel
 import vad.dashing.store.disk.isReleaseNewer
+import vad.dashing.store.dexopt.StoreAdbAvailability
 import vad.dashing.store.install.ApkInstaller
+import vad.dashing.store.install.StoreAdbPmInstaller
 import vad.dashing.store.install.ApkSigner
 import vad.dashing.store.install.ApkUninstaller
 import vad.dashing.store.install.ApkVerifier
@@ -145,6 +147,33 @@ sealed interface StoreActionState {
         val apkSigner: ApkSigner? = null,
     ) : StoreActionState
 
+    /** Checking the existing localhost ADB session after Install. */
+    data class CheckingAdb(val appId: String) : StoreActionState
+
+    /** ADB is available: wait for compile-after-install yes / no. */
+    data class AskCompileAfterInstall(
+        val appId: String,
+        val apkFile: File,
+        val release: AppReleaseInfo,
+        val entry: StoreCatalogEntry,
+        val apkSigner: ApkSigner? = null,
+    ) : StoreActionState
+
+    data class QuietInstalling(val appId: String) : StoreActionState
+
+    data class CompilingAfterInstall(
+        val appId: String,
+        val packageName: String,
+    ) : StoreActionState
+
+    /** Quiet install finished; Store shows its own Open / Done. */
+    data class InstalledAfterCompile(
+        val appId: String,
+        val packageName: String,
+        val compiled: Boolean,
+        val compileError: String? = null,
+    ) : StoreActionState
+
     /** APK saved to public Downloads (phone apps, or any app to install elsewhere). */
     data class SavedToDownloads(
         val appId: String,
@@ -159,8 +188,14 @@ sealed interface StoreActionState {
         get() = when (this) {
             is Downloading -> appId
             is Verifying -> appId
+            is CheckingAdb -> appId
+            is QuietInstalling -> appId
+            is CompilingAfterInstall -> appId
             else -> null
         }
+
+    val blocksOpen: Boolean
+        get() = this is QuietInstalling || this is CompilingAfterInstall
 }
 
 /** Manual card-file (`downloads`) download; separate from the APK install flow. */
@@ -230,6 +265,7 @@ object StoreErrors {
     const val APP_INFO_EMPTY = "app_info_empty"
     /** Fallback when no more specific key fits — never show raw exception text. */
     const val GENERIC = "generic_failure"
+    const val QUIET_INSTALL_FAILED = "quiet_install_failed"
 }
 
 class StoreRepository(
@@ -267,6 +303,7 @@ class StoreRepository(
     val hu: HuKind get() = huKind
 
     @Volatile private var lastRows: List<StoreAppRow> = emptyList()
+    @Volatile private var lastPrepared: StoreActionState.ReadyToInstall? = null
     @Volatile private var downloadInProgress = false
     @Volatile private var cardFileDownloadInProgress = false
 
@@ -477,13 +514,15 @@ class StoreRepository(
                     entry = row.entry,
                 )
             } else {
-                _actionState.value = StoreActionState.ReadyToInstall(
+                val ready = StoreActionState.ReadyToInstall(
                     appId = appId,
                     apkFile = destination,
                     release = withSize,
                     entry = row.entry,
                     apkSigner = apkSigner,
                 )
+                lastPrepared = ready
+                _actionState.value = ready
             }
         } catch (error: CancellationException) {
             withContext(NonCancellable + Dispatchers.IO) {
@@ -580,7 +619,10 @@ class StoreRepository(
     /** Clears one-shot results (errors, "saved to Downloads"); keeps a prepared install. */
     fun dismissActionResult() {
         val state = _actionState.value
-        if (state is StoreActionState.Error || state is StoreActionState.SavedToDownloads) {
+        if (state is StoreActionState.Error ||
+            state is StoreActionState.SavedToDownloads ||
+            state is StoreActionState.InstalledAfterCompile
+        ) {
             _actionState.value = StoreActionState.Idle
         }
         val card = _cardFileActionState.value
@@ -589,28 +631,69 @@ class StoreRepository(
         }
     }
 
-    fun installPreparedApk() {
-        val state = _actionState.value as? StoreActionState.ReadyToInstall ?: return
-        if (state.entry.isPhoneDistribution) {
-            _actionState.value = StoreActionState.Error(
-                state.appId,
-                StoreErrors.PHONE_APK_NOT_FOR_HU,
+    fun preparedInstall(): StoreActionState.ReadyToInstall? {
+        val ready = _actionState.value as? StoreActionState.ReadyToInstall
+        if (ready != null) return ready
+        val asking = _actionState.value as? StoreActionState.AskCompileAfterInstall
+        if (asking != null) {
+            return StoreActionState.ReadyToInstall(
+                appId = asking.appId,
+                apkFile = asking.apkFile,
+                release = asking.release,
+                entry = asking.entry,
+                apkSigner = asking.apkSigner,
             )
-            return
         }
-        if (!state.apkFile.isFile) {
-            _actionState.value = StoreActionState.Error(state.appId, StoreErrors.APK_MISSING)
-            return
+        val checking = _actionState.value as? StoreActionState.CheckingAdb ?: return lastPrepared
+        return lastPrepared?.takeIf { it.appId == checking.appId }
+    }
+
+    fun markCheckingAdb() {
+        val state = preparedInstall() ?: return
+        _actionState.value = StoreActionState.CheckingAdb(state.appId)
+    }
+
+    fun restoreReadyToInstall() {
+        val checking = _actionState.value as? StoreActionState.CheckingAdb ?: return
+        val prepared = lastPrepared ?: return
+        if (prepared.appId == checking.appId) {
+            _actionState.value = prepared
         }
-        // Main thread: reuse the signer read during verification (reading it verifies the whole APK).
-        // The installed package may have changed since then.
-        val installed = ApkVerifier.installedSigner(context, state.entry.packageName)
-        if (installed != null && state.apkSigner?.sharesLineageWith(installed) == false) {
-            _actionState.value = StoreActionState.Error(state.appId, StoreErrors.CERT_CONFLICTS_INSTALLED)
-            return
-        }
+    }
+
+    fun promptCompileAfterInstall() {
+        val state = preparedInstall() ?: lastPrepared ?: return
+        lastPrepared = state
+        _actionState.value = StoreActionState.AskCompileAfterInstall(
+            appId = state.appId,
+            apkFile = state.apkFile,
+            release = state.release,
+            entry = state.entry,
+            apkSigner = state.apkSigner,
+        )
+    }
+
+    fun dismissCompilePrompt() {
+        val asking = _actionState.value as? StoreActionState.AskCompileAfterInstall ?: return
+        _actionState.value = StoreActionState.ReadyToInstall(
+            appId = asking.appId,
+            apkFile = asking.apkFile,
+            release = asking.release,
+            entry = asking.entry,
+            apkSigner = asking.apkSigner,
+        )
+    }
+
+    fun checkAdbAvailable(): Boolean =
+        StoreAdbAvailability.check(File(context.filesDir, "adb"))
+
+    fun installPreparedApk() {
+        val state = preparedInstall() ?: return
+        lastPrepared = state
+        if (!validatePrepared(state)) return
         try {
             ApkInstaller.install(context, state.apkFile)
+            _actionState.value = state
         } catch (error: ActivityNotFoundException) {
             _actionState.value = StoreActionState.Error(state.appId, StoreErrors.NO_ACTIVITY)
         } catch (error: Exception) {
@@ -619,6 +702,71 @@ class StoreRepository(
                 errorText(error, StoreErrorContext.INSTALL),
             )
         }
+    }
+
+    fun beginQuietInstall(): StoreActionState.ReadyToInstall? {
+        val state = preparedInstall() ?: return null
+        lastPrepared = state
+        if (!validatePrepared(state)) return null
+        _actionState.value = StoreActionState.QuietInstalling(state.appId)
+        return state
+    }
+
+    fun runQuietInstall(apkFile: File) {
+        StoreAdbPmInstaller.install(context, apkFile)
+    }
+
+    fun markCompilingAfterInstall(appId: String, packageName: String) {
+        _actionState.value = StoreActionState.CompilingAfterInstall(appId, packageName)
+    }
+
+    fun markInstalledAfterCompile(
+        appId: String,
+        packageName: String,
+        compiled: Boolean,
+        compileError: String? = null,
+    ) {
+        lastPrepared?.apkFile?.delete()
+        lastPrepared = null
+        refreshInstalledStatuses()
+        _actionState.value = StoreActionState.InstalledAfterCompile(
+            appId = appId,
+            packageName = packageName,
+            compiled = compiled,
+            compileError = compileError,
+        )
+    }
+
+    fun failQuietInstall(appId: String, message: String = StoreErrors.QUIET_INSTALL_FAILED) {
+        _actionState.value = StoreActionState.Error(appId, message)
+    }
+
+    fun dismissInstalledResult() {
+        if (_actionState.value is StoreActionState.InstalledAfterCompile) {
+            _actionState.value = StoreActionState.Idle
+        }
+    }
+
+    private fun validatePrepared(state: StoreActionState.ReadyToInstall): Boolean {
+        if (state.entry.isPhoneDistribution) {
+            _actionState.value = StoreActionState.Error(
+                state.appId,
+                StoreErrors.PHONE_APK_NOT_FOR_HU,
+            )
+            return false
+        }
+        if (!state.apkFile.isFile) {
+            _actionState.value = StoreActionState.Error(state.appId, StoreErrors.APK_MISSING)
+            return false
+        }
+        // Main thread: reuse the signer read during verification (reading it verifies the whole APK).
+        // The installed package may have changed since then.
+        val installed = ApkVerifier.installedSigner(context, state.entry.packageName)
+        if (installed != null && state.apkSigner?.sharesLineageWith(installed) == false) {
+            _actionState.value = StoreActionState.Error(state.appId, StoreErrors.CERT_CONFLICTS_INSTALLED)
+            return false
+        }
+        return true
     }
 
     /**
@@ -726,11 +874,21 @@ class StoreRepository(
         }
         lastRows = updated
         _listState.value = ready.copy(rows = updated)
-        val prepared = _actionState.value as? StoreActionState.ReadyToInstall ?: return
+        val action = _actionState.value
+        if (action is StoreActionState.QuietInstalling ||
+            action is StoreActionState.CompilingAfterInstall ||
+            action is StoreActionState.InstalledAfterCompile ||
+            action is StoreActionState.CheckingAdb ||
+            action is StoreActionState.AskCompileAfterInstall
+        ) {
+            return
+        }
+        val prepared = action as? StoreActionState.ReadyToInstall ?: return
         val installed = updated.firstOrNull { it.entry.id == prepared.appId }?.installed ?: return
         if (installed.versionCode >= prepared.release.versionCode) {
             // Installed from the system dialog: the cached APK is no longer needed.
             prepared.apkFile.delete()
+            lastPrepared = null
             _actionState.value = StoreActionState.Idle
         }
     }

@@ -113,4 +113,17 @@
     <string name="store_compile_error_timeout">Compilation did not finish in 10 minutes. Try again</string>
     <string name="store_compile_error">Could not compile. Please try again</string>
     <string name="store_compile_error_generic">Could not compile. Please try again</string>
+    <string name="store_compile_after_install_title">Compile right after install?</string>
+    <string name="store_compile_after_install_message">The store will install the app itself, without the system Done / Open screen, then compile the code. Compiling takes from a few seconds to 2–3 minutes. The app cannot be opened until compiling finishes.</string>
+    <string name="store_compile_after_install_yes">Yes</string>
+    <string name="store_compile_after_install_no">No, install without compiling</string>
+    <string name="store_quiet_installing">Installing…</string>
+    <string name="store_quiet_compiling">Compiling… The app cannot be opened until this finishes.</string>
+    <string name="store_installed_compiled_title">Installed and compiled</string>
+    <string name="store_installed_compiled_message">The app is installed and compiled. You can open it now.</string>
+    <string name="store_installed_not_compiled_title">Installed</string>
+    <string name="store_installed_not_compiled_message">The app is installed, but compiling did not finish. You can open it or compile later with Compile.</string>
+    <string name="store_done">Done</string>
+    <string name="store_error_quiet_install_failed">Could not install the app through head-unit debugging. Try again</string>
+    <string name="store_checking_adb">Checking debugging…</string>
 </resources>

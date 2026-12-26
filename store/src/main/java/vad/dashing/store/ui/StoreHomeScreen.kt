@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -417,11 +418,129 @@ fun StoreHomeScreen(
                 },
             )
         }
+
+        val asking = actionState as? StoreActionState.AskCompileAfterInstall
+        if (asking != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissCompilePrompt() },
+                title = { Text(stringResource(R.string.store_compile_after_install_title)) },
+                text = {
+                    Text(
+                        stringResource(R.string.store_compile_after_install_message),
+                        style = MaterialTheme.typography.tboxBody,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { viewModel.answerCompilePrompt(true) },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(R.string.store_compile_after_install_yes),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.answerCompilePrompt(false) },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(R.string.store_compile_after_install_no),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+            )
+        }
+
+        val quietBusy = actionState is StoreActionState.QuietInstalling ||
+            actionState is StoreActionState.CompilingAfterInstall ||
+            actionState is StoreActionState.CheckingAdb
+        if (quietBusy) {
+            val message = when (actionState) {
+                is StoreActionState.CheckingAdb -> stringResource(R.string.store_checking_adb)
+                is StoreActionState.QuietInstalling -> stringResource(R.string.store_quiet_installing)
+                else -> stringResource(R.string.store_quiet_compiling)
+            }
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(stringResource(R.string.store_install)) },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
+                        Text(message, style = MaterialTheme.typography.tboxBody)
+                    }
+                },
+                confirmButton = {},
+            )
+        }
+
+        val installed = actionState as? StoreActionState.InstalledAfterCompile
+        if (installed != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissInstalledResult() },
+                title = {
+                    Text(
+                        stringResource(
+                            if (installed.compiled) {
+                                R.string.store_installed_compiled_title
+                            } else {
+                                R.string.store_installed_not_compiled_title
+                            },
+                        ),
+                    )
+                },
+                text = {
+                    Text(
+                        stringResource(
+                            if (installed.compiled) {
+                                R.string.store_installed_compiled_message
+                            } else {
+                                R.string.store_installed_not_compiled_message
+                            },
+                        ),
+                        style = MaterialTheme.typography.tboxBody,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissInstalledResult()
+                            if (!viewModel.openApp(installed.packageName)) {
+                                viewModel.reportError(installed.appId, OPEN_FAILED)
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.store_open), style = MaterialTheme.typography.tboxButton)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.dismissInstalledResult() },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.store_done), style = MaterialTheme.typography.tboxButton)
+                    }
+                },
+            )
+        }
     }
 }
 
 /** UI-only error key: launch intent missing or refused. */
 private const val OPEN_FAILED = "open_failed"
+
+private fun StoreActionState.readyToInstallAppId(): String? = when (this) {
+    is StoreActionState.ReadyToInstall -> appId
+    is StoreActionState.AskCompileAfterInstall -> appId
+    else -> null
+}
 
 // region Top bar and filters
 
@@ -704,7 +823,7 @@ private fun SelfUpdateBanner(
     onInstall: () -> Unit,
 ) {
     val version = row.remote?.versionName.orEmpty()
-    val ready = (actionState as? StoreActionState.ReadyToInstall)?.appId == row.entry.id
+    val ready = actionState.readyToInstallAppId() == row.entry.id
     val busy = actionState.activeAppId == row.entry.id
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -907,6 +1026,7 @@ private fun knownErrorText(message: String): String? = when (message) {
     StoreErrors.APP_INFO_PARSE -> stringResource(R.string.store_error_app_info_parse)
     StoreErrors.APP_INFO_EMPTY -> stringResource(R.string.store_error_app_info_empty)
     StoreErrors.GENERIC -> stringResource(R.string.store_error_generic)
+    StoreErrors.QUIET_INSTALL_FAILED -> stringResource(R.string.store_error_quiet_install_failed)
     OPEN_FAILED -> stringResource(R.string.store_error_open_failed)
     else -> null
 }
@@ -940,12 +1060,18 @@ private fun CatalogScreen(
             listStateLazy.scrollToItem(1)
         }
     }
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val columns = catalogColumnCount(maxWidth.value.toInt())
+        val catalogMaxWidth = if (columns == 2) {
+            StoreDimens.CatalogTwoColumnMaxWidth
+        } else {
+            StoreDimens.ContentMaxWidth
+        }
         LazyColumn(
             state = listStateLazy,
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = StoreDimens.ContentMaxWidth),
+                .widthIn(max = catalogMaxWidth),
             contentPadding = PaddingValues(StoreDimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1035,21 +1161,52 @@ private fun CatalogScreen(
                             }
                         }
                     } else {
-                        items(catalogView.pageRows, key = { it.entry.id }) { row ->
-                            AppStoreCard(
-                                row = row,
-                                icon = icons[row.entry.id],
-                                actionState = actionState,
-                                isSelf = row.entry.packageName == storePackageName,
-                                isHeadUnit = isHeadUnit,
-                                sectionTitles = catalogView.chips
-                                    .filter { it.id != null && it.id in row.entry.sections }
-                                    .map { it.title },
-                                onClick = { onSelect(row.entry.id) },
-                                onDownload = { target -> onDownload(row, target) },
-                                onInstall = onInstall,
-                                onOpen = { onOpen(row) },
-                            )
+                        val cardRows = catalogView.pageRows.chunked(columns)
+                        items(cardRows, key = { chunk -> chunk.joinToString("|") { it.entry.id } }) { chunk ->
+                            if (columns == 1) {
+                                val row = chunk.first()
+                                AppStoreCard(
+                                    row = row,
+                                    icon = icons[row.entry.id],
+                                    actionState = actionState,
+                                    isSelf = row.entry.packageName == storePackageName,
+                                    isHeadUnit = isHeadUnit,
+                                    sectionTitles = catalogView.chips
+                                        .filter { it.id != null && it.id in row.entry.sections }
+                                        .map { it.title },
+                                    onClick = { onSelect(row.entry.id) },
+                                    onDownload = { target -> onDownload(row, target) },
+                                    onInstall = onInstall,
+                                    onOpen = { onOpen(row) },
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    chunk.forEach { row ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            AppStoreCard(
+                                                row = row,
+                                                icon = icons[row.entry.id],
+                                                actionState = actionState,
+                                                isSelf = row.entry.packageName == storePackageName,
+                                                isHeadUnit = isHeadUnit,
+                                                sectionTitles = catalogView.chips
+                                                    .filter { it.id != null && it.id in row.entry.sections }
+                                                    .map { it.title },
+                                                onClick = { onSelect(row.entry.id) },
+                                                onDownload = { target -> onDownload(row, target) },
+                                                onInstall = onInstall,
+                                                onOpen = { onOpen(row) },
+                                            )
+                                        }
+                                    }
+                                    if (chunk.size < columns) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                         if (catalogView.pageCount > 1) {
                             item(key = "pager") {
@@ -1153,7 +1310,10 @@ private fun AppStoreCard(
     val id = row.entry.id
     val busyHere = actionState.activeAppId == id
     val busyElsewhere = actionState.activeAppId != null && !busyHere
-    val readyHere = (actionState as? StoreActionState.ReadyToInstall)?.appId == id
+    val readyHere = actionState.readyToInstallAppId() == id
+    val openBlocked =
+        (actionState as? StoreActionState.QuietInstalling)?.appId == id ||
+            (actionState as? StoreActionState.CompilingAfterInstall)?.appId == id
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -1227,7 +1387,9 @@ private fun AppStoreCard(
                             enabled = !busyElsewhere,
                             compact = true,
                         )
-                        CardAction.OPEN -> TonalButton(stringResource(R.string.store_open), onOpen)
+                        CardAction.OPEN -> if (!openBlocked) {
+                            TonalButton(stringResource(R.string.store_open), onOpen)
+                        }
                         null -> Unit
                     }
                 }
@@ -1728,7 +1890,12 @@ private fun DetailActions(
     val phoneOnly = row.entry.isPhoneDistribution
     val busyHere = actionState.activeAppId == id
     val busyElsewhere = (actionState.activeAppId != null && !busyHere) || cardFileBusy
-    val ready = (actionState as? StoreActionState.ReadyToInstall)?.takeIf { it.appId == id }
+    val ready = actionState.readyToInstallAppId() == id
+    val openBlocked = actionState.blocksOpen &&
+        (
+            (actionState as? StoreActionState.QuietInstalling)?.appId == id ||
+                (actionState as? StoreActionState.CompilingAfterInstall)?.appId == id
+            )
 
     if (row.hasLanguageChoice) {
         LabeledSegments(
@@ -1795,8 +1962,17 @@ private fun DetailActions(
             }
             return
         }
-        ready != null -> {
+        ready -> {
             MessageBanner(kind = MessageKind.SUCCESS, text = stringResource(R.string.store_ready_to_install))
+        }
+        actionState is StoreActionState.CheckingAdb && actionState.appId == id -> {
+            Text(stringResource(R.string.store_checking_adb), style = MaterialTheme.typography.tboxBody)
+        }
+        actionState is StoreActionState.QuietInstalling && actionState.appId == id -> {
+            Text(stringResource(R.string.store_quiet_installing), style = MaterialTheme.typography.tboxBody)
+        }
+        actionState is StoreActionState.CompilingAfterInstall && actionState.appId == id -> {
+            Text(stringResource(R.string.store_quiet_compiling), style = MaterialTheme.typography.tboxBody)
         }
         actionState is StoreActionState.SavedToDownloads && actionState.appId == id -> {
             MessageBanner(
@@ -1810,7 +1986,7 @@ private fun DetailActions(
         }
     }
 
-    if (ready != null && !phoneOnly) {
+    if (ready && !phoneOnly) {
         if (!canInstall && isHeadUnit) {
             MessageBanner(
                 kind = MessageKind.ERROR,
@@ -1829,7 +2005,7 @@ private fun DetailActions(
     val remote = row.remote
     val canDownload = remote != null && !busyElsewhere
     val installLabel: String? = when {
-        phoneOnly || remote == null || row.unsupportedOnHu || ready != null -> null
+        phoneOnly || remote == null || row.unsupportedOnHu || ready -> null
         row.installed == null ->
             if (isHeadUnit) stringResource(R.string.store_get) else stringResource(R.string.store_install_here)
         row.updateAvailable -> when {
@@ -1874,7 +2050,7 @@ private fun DetailActions(
         }
     }
 
-    if (!phoneOnly && row.installed != null && !isSelf) {
+    if (!phoneOnly && row.installed != null && !isSelf && !openBlocked) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton(
                 text = stringResource(R.string.store_open),

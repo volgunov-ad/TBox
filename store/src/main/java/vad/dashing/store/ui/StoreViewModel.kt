@@ -5,19 +5,26 @@ import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vad.dashing.store.DownloadTarget
 import vad.dashing.store.HuKind
 import vad.dashing.store.StoreAppRow
 import vad.dashing.store.StoreIconLoader
 import vad.dashing.store.StoreListState
 import vad.dashing.store.StoreRepository
+import vad.dashing.store.dexopt.CompileState
 import vad.dashing.store.dexopt.StoreAppCompiler
+import vad.dashing.store.install.CompilePromptAnswer
+import vad.dashing.store.install.CompilePromptDecision
+import vad.dashing.store.install.InstallTapDecision
+import vad.dashing.store.install.StoreInstallPolicy
 import vad.dashing.store.disk.ApkLanguage
 import vad.dashing.store.disk.CloudSource
 import vad.dashing.store.disk.UpdateChannel
@@ -58,6 +65,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private var iconsJob: Job? = null
     private val changelogJobs = mutableMapOf<String, Job>()
     private var compileJob: Job? = null
+    private var installJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -195,7 +203,61 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun install() {
-        repository.installPreparedApk()
+        if (installJob?.isActive == true) return
+        installJob = viewModelScope.launch {
+            if (repository.preparedInstall() == null) return@launch
+            repository.markCheckingAdb()
+            val available = withContext(Dispatchers.IO) { repository.checkAdbAvailable() }
+            when (StoreInstallPolicy.onInstallTap(available)) {
+                InstallTapDecision.SYSTEM_INSTALL -> {
+                    repository.restoreReadyToInstall()
+                    repository.installPreparedApk()
+                }
+                InstallTapDecision.ASK_COMPILE_AFTER_INSTALL -> repository.promptCompileAfterInstall()
+            }
+        }
+    }
+
+    fun answerCompilePrompt(compileAfterInstall: Boolean) {
+        if (installJob?.isActive == true) return
+        val answer = if (compileAfterInstall) CompilePromptAnswer.YES else CompilePromptAnswer.NO
+        when (StoreInstallPolicy.onCompilePrompt(answer)) {
+            CompilePromptDecision.SYSTEM_INSTALL -> repository.installPreparedApk()
+            CompilePromptDecision.QUIET_INSTALL_THEN_COMPILE -> quietInstallThenCompile()
+        }
+    }
+
+    fun dismissCompilePrompt() {
+        repository.dismissCompilePrompt()
+    }
+
+    fun dismissInstalledResult() {
+        repository.dismissInstalledResult()
+    }
+
+    private fun quietInstallThenCompile() {
+        installJob = viewModelScope.launch {
+            val prepared = repository.beginQuietInstall() ?: return@launch
+            try {
+                withContext(Dispatchers.IO) { repository.runQuietInstall(prepared.apkFile) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                repository.failQuietInstall(prepared.appId)
+                return@launch
+            }
+            val packageName = prepared.entry.packageName
+            repository.markCompilingAfterInstall(prepared.appId, packageName)
+            val compileState = compiler.compile(packageName)
+            val compiled = compileState is CompileState.Compiled
+            val compileError = (compileState as? CompileState.Failed)?.message
+            repository.markInstalledAfterCompile(
+                appId = prepared.appId,
+                packageName = packageName,
+                compiled = compiled,
+                compileError = compileError,
+            )
+        }
     }
 
     fun openApp(packageName: String): Boolean = repository.openInstalledApp(packageName)
