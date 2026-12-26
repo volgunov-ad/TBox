@@ -497,7 +497,12 @@ class AutomationEvaluator(
                         ]
                             as? AutomationSignalValue.State
                         )?.value ?: return false
-                    AutomationSignalStateEncoding.stateMatches(condition.signal, actual, condition.expectedState)
+                    val equal = AutomationSignalStateEncoding.stateMatches(
+                        condition.signal,
+                        actual,
+                        condition.expectedState,
+                    )
+                    if (condition.negate) !equal else equal
                 }
 
                 is AutomationCondition.TriggeredBy -> context.triggerId in condition.triggerIds

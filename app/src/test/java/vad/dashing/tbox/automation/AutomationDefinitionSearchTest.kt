@@ -188,6 +188,31 @@ class AutomationDefinitionSearchTest {
         ElmMetricCatalog.resetForTests()
     }
 
+    @Test
+    fun stateConditionNotEquals_matchesNeRavno() {
+        val rule = AutomationDefinition(
+            name = "Правило без сравнения в имени",
+            description = "",
+            triggers = listOf(
+                AutomationTrigger.SystemEvent(
+                    id = "1",
+                    event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                ),
+            ),
+            conditions = listOf(
+                AutomationCondition.State(
+                    signal = AutomationSignalId.GEAR_MODE,
+                    source = AutomationSignalSource.HEAD_UNIT,
+                    expectedState = "P",
+                    negate = true,
+                ),
+            ),
+            actions = listOf(AutomationAction.Delay(1L)),
+        )
+        assertTrue(AutomationDefinitionSearch.matches("не равно", rule))
+        assertTrue(AutomationDefinitionSearch.searchKeywords(rule).any { it.contains("не равно") })
+    }
+
     private fun namedRule(
         name: String = "Обогрев руля",
         description: String = "Утром в холод",

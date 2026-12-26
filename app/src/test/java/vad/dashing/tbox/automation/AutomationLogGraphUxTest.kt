@@ -83,6 +83,19 @@ class AutomationLogGraphUxTest {
     }
 
     @Test
+    fun displayFormat_stateConditionUsesEqualsAndNotEquals() {
+        val equals = AutomationCondition.State(
+            signal = AutomationSignalId.GEAR_MODE,
+            source = AutomationSignalSource.HEAD_UNIT,
+            expectedState = "P",
+            negate = false,
+        )
+        val notEquals = equals.copy(negate = true)
+        assertTrue(AutomationDisplayFormat.conditionSummary(equals).contains(" = "))
+        assertTrue(AutomationDisplayFormat.conditionSummary(notEquals).contains(" ≠ "))
+    }
+
+    @Test
     fun displayFormat_elmJetourUdsUsesLocalizedPidName_notRawId() {
         ElmMetricCatalog.resetForTests()
         val udsId = "uds:7E0:220108"

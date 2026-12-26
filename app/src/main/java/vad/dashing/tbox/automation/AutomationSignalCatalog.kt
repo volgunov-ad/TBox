@@ -993,7 +993,8 @@ object AutomationSignalCatalog {
             appOnly,
             binaryStates,
             typicalRange = ruEn("Только клиентский Wi-Fi ГУ (wlan0). on — радио включено, off — выключено. ", "HU client Wi-Fi only (wlan0). on — the radio is on, off — it is off. ") +
-                ruEn("Точка доступа ГУ (SoftAP) не учитывается.", "The HU hotspot (SoftAP) is not counted."),
+                ruEn("Точка доступа ГУ (SoftAP) не учитывается. ", "The HU hotspot (SoftAP) is not counted. ") +
+                ruEn("Нет Wi-Fi или сбой чтения радио — значения нет. Сбой connectionInfo радио не скрывает.", "Missing Wi-Fi or a failed radio read means no value. A failed connectionInfo read does not hide the radio state."),
         ),
         state(
             AutomationSignalId.WIFI_ASSOCIATED,
@@ -1009,6 +1010,7 @@ object AutomationSignalCatalog {
             ruEn("Wi-Fi: точка доступа", "Wi-Fi: hotspot"),
             appOnly,
             typicalRange = ruEn("SSID текущей сети или none, если радио выключено или ассоциации нет. ", "SSID of the current network, or none if the radio is off or there is no association. ") +
+                ruEn("Нет Wi-Fi, сбой чтения или скрытый SSID при связи — значения нет, не none. ", "Missing Wi-Fi, a failed read, or a hidden SSID while connected means no value, not none. ") +
                 ruEn("Выбор из сохранённых сетей ГУ.", "Chosen from the saved networks on the HU."),
         ),
         state(
@@ -1016,7 +1018,8 @@ object AutomationSignalCatalog {
             "Bluetooth",
             appOnly,
             binaryStates,
-            typicalRange = ruEn("on — радио Bluetooth включено, off — выключено.", "on — the Bluetooth radio is on, off — it is off."),
+            typicalRange = ruEn("on — радио Bluetooth включено, off — выключено. ", "on — the Bluetooth radio is on, off — it is off. ") +
+                ruEn("Нет адаптера или сбой чтения радио — значения нет. Сбой списка устройств радио не скрывает.", "A missing adapter or a failed radio read means no value. A failed device-list read does not hide the radio state."),
         ),
         state(
             AutomationSignalId.BLUETOOTH_CONNECTED,
@@ -1031,7 +1034,9 @@ object AutomationSignalCatalog {
             ruEn("Bluetooth: устройство", "Bluetooth: device"),
             appOnly,
             typicalRange = ruEn("Список адресов подключённых устройств через запятую, либо none. ", "Comma-separated addresses of connected devices, or none. ") +
-                ruEn("Сравнение по вхождению: «равно X» — X среди подключённых.", "Membership match: “equals X” means X is among the connected devices."),
+                ruEn("Сравнение по вхождению: «равно X» — X среди подключённых; ", "Membership match: “equals X” means X is among the connected devices; ") +
+                ruEn("«не равно X» — X среди подключённых нет. ", "“is not X” means X is not among the connected devices. ") +
+                ruEn("Нет адаптера или сбой чтения списка — значения нет, не none.", "A missing adapter or a failed list read means no value, not none."),
         ),
         state(
             AutomationSignalId.HU_INTERNET_STATUS,

@@ -93,22 +93,22 @@ internal object AutomationSignalReads {
                     }
                 }
                 AutomationSignalId.WIFI_ENABLED -> wifiSnapshotFlow().map { snap ->
-                    AutomationSignalValue.State(snap.radioState())
+                    wifiEnabledAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.WIFI_ASSOCIATED -> wifiSnapshotFlow().map { snap ->
-                    AutomationSignalValue.State(snap.associatedState())
+                    wifiAssociatedAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.WIFI_SSID -> wifiSnapshotFlow().map { snap ->
-                    AutomationSignalValue.State(snap.ssidState())
+                    wifiSsidAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.BLUETOOTH_ENABLED -> bluetoothSnapshotFlow().map { snap ->
-                    AutomationSignalValue.State(snap.enabledState())
+                    bluetoothEnabledAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.BLUETOOTH_CONNECTED -> bluetoothSnapshotFlow().map { snap ->
-                    AutomationSignalValue.State(snap.connectedState())
+                    bluetoothConnectedAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.BLUETOOTH_DEVICE -> bluetoothSnapshotFlow().map { snap ->
-                    AutomationSignalValue.State(snap.connectedAddressesState())
+                    bluetoothDeviceAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.HU_INTERNET_STATUS ->
                     TboxRepository.huInternetStatus.map { status ->

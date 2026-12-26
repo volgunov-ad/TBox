@@ -323,6 +323,7 @@
   "signal": "gear_mode",
   "source": "head_unit",
   "expectedState": "P",
+  "negate": false,
   "holdMillis": 0,
   "startupBehavior": "initialize_only"
 }
@@ -331,6 +332,12 @@
 `holdMillis` и `startupBehavior` имеют тот же смысл, что у числового порога. Используй только
 сигналы и значения из каталога состояний. Для `wifi_ssid`, `bluetooth_device` и `foreground_app` допустимы
 динамические строки, указанные пользователем.
+
+`negate`: `false` — текущее состояние равно `expectedState`; `true` — не равно. Нет поля —
+как `false`. Для `bluetooth_device` равенство — вхождение адреса в список подключённых;
+`negate: true` — этого адреса среди подключённых нет.
+Недоступный сигнал не выполняет триггер. `negate: true` при недоступном значении тоже ложь.
+Обёртка группы `not` вокруг равенства при недоступном сигнале даёт истину — это не то же самое, что `negate: true`.
 
 ### Геозона
 
@@ -436,9 +443,18 @@
   "type": "state",
   "signal": "gear_mode",
   "source": "head_unit",
-  "expectedState": "P"
+  "expectedState": "P",
+  "negate": false
 }
 ```
+
+`negate`: `false` — состояние равно `expectedState`; `true` — не равно. Нет поля —
+как `false` (старые правила не меняются). Недоступный сигнал условие не выполняет
+и при `negate: true` (результат ложь). Обёртка `{"type":"not","condition":{…равенство…}}`
+при недоступном сигнале даёт истину: `not` инвертирует ложь. Это не то же самое, что
+`negate: true`. Для `bluetooth_device` равенство — вхождение адреса; `negate: true` —
+этого устройства среди подключённых нет. Нет адаптера Bluetooth / Wi-Fi или сбой чтения
+списка — `Unavailable`, не `none`. Выключенное радио по-прежнему `none` / `off`.
 
 ### Какой триггер сработал
 
@@ -607,7 +623,8 @@
     "type": "state",
     "signal": "gear_mode",
     "source": "head_unit",
-    "expectedState": "P"
+    "expectedState": "P",
+    "negate": false
   },
   "thenActions": [
     {"type":"delay","durationMillis":1000}
@@ -943,7 +960,9 @@ TCP :5555 включают только если порт ещё не слуша
 ### Сигналы состояния
 
 В `expectedState` используй ровно одно значение из таблицы. Сравнение без учёта регистра,
-но предпочтительны показанные значения.
+но предпочтительны показанные значения. У триггера `state_equals` и условия `state`
+поле `negate` выбирает «равно» (`false`) или «не равно» (`true`); отсутствие поля —
+равенство.
 
 | `signal` | Источники | Разрешённые значения |
 |---|---|---|
@@ -997,10 +1016,10 @@ TCP :5555 включают только если порт ещё не слуша
 | `audio_volume_speed_mode` | `head_unit` | `off`, `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_radar_alarm_volume` | `head_unit` | `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_eq_mode` | `head_unit` | `pop`, `rock`, `jazz`, `classic`, `voice`, `custom`; только A9/mbCAN |
-| `wifi_ssid` | `app` | точный SSID или `none` |
-| `bluetooth_enabled` | `app` | `off`, `on` |
-| `bluetooth_connected` | `app` | `off`, `on` — хотя бы одно подключённое устройство |
-| `bluetooth_device` | `app` | адреса подключённых устройств через запятую или `none`; сравнение по вхождению |
+| `wifi_ssid` | `app` | точный SSID или `none`. Нет Wi-Fi, сбой чтения или скрытый SSID при связи — значения нет, не `none`. Выключенное радио — `none`. Сбой `connectionInfo` не делает `wifi_enabled` недоступным |
+| `bluetooth_enabled` | `app` | `off`, `on`. Нет адаптера или сбой чтения радио — значения нет. Сбой списка устройств радио не скрывает |
+| `bluetooth_connected` | `app` | `off`, `on` — хотя бы одно подключённое устройство. Нет адаптера или сбой чтения списка — значения нет |
+| `bluetooth_device` | `app` | адреса подключённых устройств через запятую или `none`; сравнение по вхождению. `negate: true` у триггера `state_equals` и условия `state` — адрес не среди подключённых. Нет адаптера или сбой чтения списка — значения нет, не `none`. Выключенное радио — `none` |
 | `hu_internet_status` | `app` | `unknown`, `checking`, `online`, `offline` (см. вкладку «Модем»; offline после 2 fail подряд) |
 | `wifi_modem_link_status` | `app` | `idle`, `ok`, `auth_failed`, `unreachable`, `error` (HTTP к Wi‑Fi модему; idle без поллера / источник TBox) |
 | `modem_net_type` | `app` | `none`, `2g`, `3g`, `4g` |
@@ -1378,6 +1397,7 @@ Legacy `"value": 2` (A9 on) тоже валиден и на A10 перекоди
           "signal": "foreground_app",
           "source": "app",
           "expectedState": "com.mengbo.avm",
+          "negate": false,
           "holdMillis": 0,
           "startupBehavior": "initialize_only"
         }

@@ -219,6 +219,71 @@ class AutomationCodecTest {
     }
 
     @Test
+    fun stateConditionNegate_roundTrips() {
+        val original = AutomationCondition.State(
+            signal = AutomationSignalId.BLUETOOTH_DEVICE,
+            source = AutomationSignalSource.APP,
+            expectedState = "AA:BB:CC:DD:EE:01",
+            negate = true,
+        )
+        val encoded = AutomationCodec.encode(
+            AutomationDocument(
+                automations = listOf(
+                    AutomationDefinition(
+                        id = "a",
+                        name = "bt",
+                        enabled = true,
+                        triggers = listOf(
+                            AutomationTrigger.SystemEvent(
+                                id = "1",
+                                event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                            ),
+                        ),
+                        conditions = listOf(original),
+                        actions = listOf(AutomationAction.Delay(1_000L)),
+                    ),
+                ),
+            ),
+        )
+        val decoded = AutomationCodec.decode(encoded).getOrThrow()
+            .automations.single().conditions.single()
+        assertEquals(original, decoded)
+    }
+
+    @Test
+    fun stateConditionMissingNegate_defaultsToEquals() {
+        val json = """
+            {
+              "formatVersion":1,
+              "automations":[{
+                "id":"a",
+                "name":"gear",
+                "description":"",
+                "enabled":false,
+                "triggers":[{
+                  "type":"system_event",
+                  "id":"1",
+                  "event":"background_service_started"
+                }],
+                "conditions":[{
+                  "type":"state",
+                  "signal":"${AutomationSignalId.GEAR_MODE.storageKey}",
+                  "source":"${AutomationSignalSource.HEAD_UNIT.storageKey}",
+                  "expectedState":"P"
+                }],
+                "actions":[{"type":"delay","durationMillis":1000}],
+                "runMode":"single",
+                "maxRuns":1
+              }]
+            }
+        """.trimIndent()
+        val condition = AutomationCodec.decode(json).getOrThrow()
+            .automations.single().conditions.single() as AutomationCondition.State
+        assertFalse(condition.negate)
+        assertEquals("P", condition.expectedState)
+    }
+
+    @Test
     fun roadSettlementTrigger_importedFireIfMatchingBecomesInitializeOnly() {
         val json = """
             {
