@@ -27,6 +27,11 @@ from appstore_sync import (  # noqa: E402
     resolve_channel_apps_dir,
     save_manager_settings,
 )
+from grant_permissions import (  # noqa: E402
+    classify_manifest_permissions,
+    parse_grant_permissions,
+    parse_grant_permissions_text,
+)
 from appstore_catalog import (  # noqa: E402
     AppMeta,
     CertPinMismatchError,
@@ -35,6 +40,7 @@ from appstore_catalog import (  # noqa: E402
     add_download_files,
     add_section,
     build_catalog,
+    fill_grant_permissions_from_apk,
     copy_channel_apks,
     copy_channel_changelogs,
     delete_app,
@@ -217,6 +223,81 @@ class AppStoreCatalogTest(unittest.TestCase):
         self.assertEqual(DCL_CODE, info.versionCode)
         self.assertEqual(DCL_NAME, info.versionName)
         self.assertTrue(info.source in ("aapt", "axml"))
+        self.assertIn("android.permission.READ_EXTERNAL_STORAGE", info.usesPermissions)
+        self.assertIn("android.permission.WRITE_EXTERNAL_STORAGE", info.usesPermissions)
+
+    def test_grant_permissions_classify_and_catalog_round_trip(self) -> None:
+        classified = classify_manifest_permissions(
+            [
+                "android.permission.READ_EXTERNAL_STORAGE",
+                "android.permission.SYSTEM_ALERT_WINDOW",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.GET_APP_OPS_STATS",
+                "android.permission.BLUETOOTH_PRIVILEGED",
+                "android.permission.MANAGE_ACTIVITY_STACKS",
+                "android.permission.ACTIVITY_EMBEDDING",
+            ],
+        )
+        self.assertEqual(
+            [
+                {"kind": "pm", "name": "android.permission.READ_EXTERNAL_STORAGE"},
+                {"kind": "appops", "name": "SYSTEM_ALERT_WINDOW"},
+                {"kind": "pm", "name": "android.permission.MANAGE_ACTIVITY_STACKS"},
+                {"kind": "pm", "name": "android.permission.ACTIVITY_EMBEDDING"},
+            ],
+            classified,
+        )
+        parsed = parse_grant_permissions_text(
+            "pm android.permission.ACCESS_FINE_LOCATION\n"
+            "appops WRITE_SETTINGS\n"
+            "android.permission.BLUETOOTH_PRIVILEGED\n"
+            "pm android.permission.MANAGE_ACTIVITY_STACKS\n"
+            "pm android.permission.GET_APP_OPS_STATS\n",
+        )
+        self.assertEqual(
+            [
+                {"kind": "pm", "name": "android.permission.ACCESS_FINE_LOCATION"},
+                {"kind": "appops", "name": "WRITE_SETTINGS"},
+                {"kind": "pm", "name": "android.permission.MANAGE_ACTIVITY_STACKS"},
+            ],
+            parsed,
+        )
+        self.assertEqual(
+            classified,
+            parse_grant_permissions(classified),
+        )
+
+    def test_set_apk_fills_grant_permissions_when_empty(self) -> None:
+        if not DCL_APK.is_file():
+            self.skipTest("DclInstall.apk missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            apps = Path(tmp) / "apps"
+            apps.mkdir()
+            upsert_meta(
+                apps,
+                AppMeta(
+                    id="dclinstall",
+                    packageName="vad.dashing.dclinstall",
+                    title="DCL Install",
+                    hu=["a9"],
+                ),
+            )
+            set_apk(apps, "dclinstall", DCL_APK)
+            meta = load_meta_map(apps)["dclinstall"]
+            names = {(item["kind"], item["name"]) for item in meta.grantPermissions}
+            self.assertIn(("pm", "android.permission.READ_EXTERNAL_STORAGE"), names)
+            self.assertIn(("pm", "android.permission.WRITE_EXTERNAL_STORAGE"), names)
+            self.assertNotIn(("pm", "android.permission.GET_APP_OPS_STATS"), names)
+            catalog = build_catalog(apps)
+            self.assertEqual(meta.grantPermissions, catalog["apps"][0]["grantPermissions"])
+            kept = [{"kind": "pm", "name": "android.permission.CAMERA"}]
+            meta.grantPermissions = kept
+            upsert_meta(apps, meta)
+            set_apk(apps, "dclinstall", DCL_APK, allow_cert_change=True)
+            self.assertEqual(kept, load_meta_map(apps)["dclinstall"].grantPermissions)
+            filled = fill_grant_permissions_from_apk(apps, "dclinstall")
+            filled_names = {(item["kind"], item["name"]) for item in filled}
+            self.assertIn(("pm", "android.permission.READ_EXTERNAL_STORAGE"), filled_names)
 
     def test_set_apk_reads_version_from_apk(self) -> None:
         if not DCL_APK.is_file():

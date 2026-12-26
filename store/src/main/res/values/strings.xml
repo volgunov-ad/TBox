@@ -129,4 +129,14 @@
     <string name="store_continue_in_background">Продолжить в фоне</string>
     <string name="store_quiet_install_failed_title">Тихая установка не удалась</string>
     <string name="store_install_with_system">Установить системным установщиком</string>
+    <string name="store_grant_permissions">Выдать все разрешения</string>
+    <string name="store_grant_permissions_hint">Выдаёт только список из карточки каталога через отладку ГУ. Пункты новее API этой ГУ пропускаются. Development-разрешения вроде управления окнами выдаются; signature и privileged — нет. Приложение уже должно быть установлено.</string>
+    <string name="store_grant_permissions_running">Выдача разрешений…</string>
+    <string name="store_grant_permissions_done">Выдано разрешений: %1$d</string>
+    <string name="store_grant_permissions_partial">Выдано %1$d, не удалось: %2$d. Остальное можно выдать в настройках приложения.</string>
+    <string name="store_grant_permissions_error_adb">Отладка ГУ сейчас недоступна. Установка от этого не зависит.</string>
+    <string name="store_grant_permissions_error_not_installed">Сначала установите приложение</string>
+    <string name="store_grant_permissions_error_timeout">Выдача разрешений не завершилась вовремя. Попробуйте ещё раз</string>
+    <string name="store_grant_permissions_error_cancelled">Выдача разрешений отменена</string>
+    <string name="store_grant_permissions_error_generic">Не удалось выдать разрешения. Попробуйте ещё раз</string>
 </resources>

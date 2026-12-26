@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from grant_permissions import parse_grant_permissions
+
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 SECTION_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 META_NAME = "catalog.meta.json"
@@ -101,6 +103,8 @@ class AppMeta:
     downloadFiles: list[DownloadFile] = field(default_factory=list)
     # hu (default) | phone — phone: QR + Downloads on HU, never install on HU.
     installMode: str = "hu"
+    # Prepared ADB grant list for Store «Выдать все разрешения». Empty = no button.
+    grantPermissions: list[dict[str, str]] = field(default_factory=list)
 
     def to_meta_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -131,6 +135,9 @@ class AppMeta:
         mode = (self.installMode or "hu").strip().lower()
         if mode and mode not in ("hu", "head-unit", "head_unit", "default", ""):
             data["installMode"] = mode
+        grants = parse_grant_permissions(self.grantPermissions)
+        if grants:
+            data["grantPermissions"] = grants
         return data
 
     def to_catalog_entry(
@@ -173,6 +180,9 @@ class AppMeta:
                 "folder": folder,
                 "files": [f.to_dict() for f in publish_files],
             }
+        grants = parse_grant_permissions(self.grantPermissions)
+        if grants:
+            entry["grantPermissions"] = grants
         return entry
 
 
@@ -603,6 +613,7 @@ def _meta_from_dict(raw: dict[str, Any], fallback_id: str) -> AppMeta:
         installMode=str(
             raw.get("installMode") or raw.get("distribution") or "hu",
         ).strip().lower() or "hu",
+        grantPermissions=parse_grant_permissions(raw.get("grantPermissions")),
     )
 
 
@@ -1622,6 +1633,7 @@ def set_apk(
     when provided; APK + version.json go to apps_dir (release or dev).
     """
     from apk_manifest import ApkInfo, extract_apk_icon, read_apk_info
+    from grant_permissions import classify_manifest_permissions
 
     app_id = validate_app_id(app_id)
     apk_source = apk_source.expanduser().resolve()
@@ -1728,6 +1740,11 @@ def set_apk(
         if icon_path is not None:
             meta.icon = f"yandex-disk:/apps/{app_id}/{icon_path.name}"
 
+    # Fill the prepared grant list from the APK only when the card has none yet.
+    # A curated list is kept across APK replacements; the manager can refill it.
+    if info is not None and not parse_grant_permissions(meta.grantPermissions):
+        meta.grantPermissions = classify_manifest_permissions(list(info.usesPermissions))
+
     metas[app_id] = meta
     save_meta_map(meta_dir, metas)
 
@@ -1738,6 +1755,33 @@ def set_apk(
         refresh_published_catalogs(meta_dir)
     return release
 
+
+def fill_grant_permissions_from_apk(
+    apps_dir: Path,
+    app_id: str,
+    apk_path: Path | None = None,
+) -> list[dict[str, str]]:
+    """Replace the card grant list with ADB-grantable permissions from an APK."""
+    from apk_manifest import read_apk_info
+    from grant_permissions import classify_manifest_permissions
+
+    app_id = validate_app_id(app_id)
+    folder = apps_dir / app_id
+    apk = apk_path
+    if apk is None:
+        apks = list_apks(folder)
+        if not apks:
+            raise FileNotFoundError(f"Нет APK в {folder}")
+        apk = apks[0]
+    info = read_apk_info(apk)
+    grants = classify_manifest_permissions(list(info.usesPermissions))
+    metas = load_meta_map(apps_dir)
+    meta = metas.get(app_id) or AppMeta(id=app_id, packageName=info.packageName, title=app_id)
+    meta.grantPermissions = grants
+    metas[app_id] = meta
+    save_meta_map(apps_dir, metas)
+    refresh_published_catalogs(apps_dir)
+    return grants
 
 
 def set_icon(apps_dir: Path, app_id: str, icon_source: Path) -> Path:

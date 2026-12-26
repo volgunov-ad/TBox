@@ -2,6 +2,8 @@ package vad.dashing.store.catalog
 
 import org.json.JSONArray
 import org.json.JSONObject
+import vad.dashing.store.grant.StoreGrantPermission
+import vad.dashing.store.grant.StoreGrantPermissions
 
 /**
  * Where the APK is meant to be installed.
@@ -104,6 +106,11 @@ data class StoreCatalogEntry(
     val changelogRuUrl: String = "",
     /** Optional override; default file is `apps/<id>/changelog.en.txt`. */
     val changelogEnUrl: String = "",
+    /**
+     * Prepared ADB grant list (`grantPermissions`). Empty = Store hides
+     * «Выдать все разрешения». Old catalogs omit the field.
+     */
+    val grantPermissions: List<StoreGrantPermission> = emptyList(),
 ) {
     val isPhoneDistribution: Boolean get() = installMode == StoreInstallMode.PHONE
 
@@ -234,6 +241,9 @@ data class StoreCatalog(
                             changelogEnUrl = item.optString("changelogEn")
                                 .ifBlank { item.optString("changelog_en") }
                                 .trim(),
+                            grantPermissions = StoreGrantPermissions.parse(
+                                item.opt("grantPermissions"),
+                            ),
                         ),
                     )
                 }
