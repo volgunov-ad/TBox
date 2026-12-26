@@ -461,6 +461,7 @@ class StoreRepository(
      */
     suspend fun downloadAndVerify(appId: String, target: DownloadTarget = DownloadTarget.INSTALL) {
         if (downloadInProgress || cardFileDownloadInProgress) return
+        if (quietInstallInProgress()) return
         val row = lastRows.firstOrNull { it.entry.id == appId } ?: return
         val release = row.remote ?: return
         val effectiveTarget = if (row.entry.isPhoneDistribution) DownloadTarget.DOWNLOADS else target
@@ -716,6 +717,15 @@ class StoreRepository(
             entry = asking.entry,
             apkSigner = asking.apkSigner,
         )
+    }
+
+    fun quietInstallInProgress(): Boolean = when (_actionState.value) {
+        is StoreActionState.CheckingAdb,
+        is StoreActionState.AskCompileAfterInstall,
+        is StoreActionState.QuietInstalling,
+        is StoreActionState.CompilingAfterInstall,
+        -> true
+        else -> false
     }
 
     fun isAdbQuietlyAvailable(): Boolean = StoreAdbAvailability.isQuietlyAvailable(context)

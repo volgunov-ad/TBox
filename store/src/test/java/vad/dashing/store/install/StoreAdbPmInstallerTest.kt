@@ -18,6 +18,10 @@ class StoreAdbPmInstallerTest {
             "cp '/sdcard/a.apk' '/data/local/tmp/dashing-store-install.apk' && chmod 644 '/data/local/tmp/dashing-store-install.apk'",
             StoreAdbPmInstaller.copyToTmpCommand("/sdcard/a.apk"),
         )
+        assertEquals(
+            "rm -f '/data/local/tmp/dashing-store-install.apk'",
+            StoreAdbPmInstaller.removeTmpApkCommand(),
+        )
     }
 
     @Test

@@ -174,6 +174,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun download(appId: String, target: DownloadTarget = DownloadTarget.INSTALL) {
+        if (repository.quietInstallInProgress()) return
         val previous = downloadJob
         val previousFile = cardFileJob
         downloadJob = viewModelScope.launch {

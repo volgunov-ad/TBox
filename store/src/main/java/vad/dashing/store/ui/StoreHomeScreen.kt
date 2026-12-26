@@ -2041,12 +2041,15 @@ private fun DetailActions(
         }
         actionState is StoreActionState.CheckingAdb && actionState.appId == id -> {
             Text(stringResource(R.string.store_checking_adb), style = MaterialTheme.typography.tboxBody)
+            return
         }
         actionState is StoreActionState.QuietInstalling && actionState.appId == id -> {
             Text(stringResource(R.string.store_quiet_installing), style = MaterialTheme.typography.tboxBody)
+            return
         }
         actionState is StoreActionState.CompilingAfterInstall && actionState.appId == id -> {
             Text(stringResource(R.string.store_quiet_compiling), style = MaterialTheme.typography.tboxBody)
+            return
         }
         actionState is StoreActionState.SavedToDownloads && actionState.appId == id -> {
             MessageBanner(
@@ -2077,7 +2080,7 @@ private fun DetailActions(
     }
 
     val remote = row.remote
-    val canDownload = remote != null && !busyElsewhere
+    val canDownload = remote != null && !busyElsewhere && !busyHere
     val installLabel: String? = when {
         phoneOnly || remote == null || row.unsupportedOnHu || ready -> null
         row.installed == null ->

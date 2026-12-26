@@ -25,6 +25,8 @@ object StoreAdbPmInstaller {
     fun copyToTmpCommand(stagedPath: String): String =
         "cp ${shellQuote(stagedPath)} ${shellQuote(TMP_APK)} && chmod 644 ${shellQuote(TMP_APK)}"
 
+    fun removeTmpApkCommand(): String = "rm -f ${shellQuote(TMP_APK)}"
+
     fun isSuccess(result: AdbShellResult): Boolean {
         val text = "${result.stdout}\n${result.stderr}"
         if (text.contains("Failure", ignoreCase = true)) return false
@@ -61,15 +63,20 @@ object StoreAdbPmInstaller {
                 readTimeoutMs = INSTALL_TIMEOUT_MS.toInt(),
                 maxIdleMs = INSTALL_TIMEOUT_MS,
             ).use { shell ->
-                val copied = shell.execute(copyToTmpCommand(staged.absolutePath))
-                if (copied.exitCode != null && copied.exitCode != 0) {
-                    throw IOException(shellDetail(copied).ifBlank { "copy to /data/local/tmp failed" })
+                try {
+                    runCatching { shell.execute(removeTmpApkCommand()) }
+                    val copied = shell.execute(copyToTmpCommand(staged.absolutePath))
+                    staged.delete()
+                    if (copied.exitCode != null && copied.exitCode != 0) {
+                        throw IOException(shellDetail(copied).ifBlank { "copy to /data/local/tmp failed" })
+                    }
+                    val result = shell.execute(installCommand(TMP_APK))
+                    if (!isSuccess(result)) {
+                        throw IOException(shellDetail(result).ifBlank { "pm install failed" })
+                    }
+                } finally {
+                    runCatching { shell.execute(removeTmpApkCommand()) }
                 }
-                val result = shell.execute(installCommand(TMP_APK))
-                if (!isSuccess(result)) {
-                    throw IOException(shellDetail(result).ifBlank { "pm install failed" })
-                }
-                runCatching { shell.execute("rm -f ${shellQuote(TMP_APK)}") }
             }
         } catch (error: Exception) {
             Log.w(TAG, "quiet install failed: ${error.message}", error)
