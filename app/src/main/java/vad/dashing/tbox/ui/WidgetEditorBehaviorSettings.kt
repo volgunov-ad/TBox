@@ -190,6 +190,14 @@ internal fun TileBehaviorSettings(
                                 MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
                                 stringResource(R.string.widget_music_album_art_side_right),
                             ),
+                            MusicAlbumArtSideDropdownEntry(
+                                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+                                stringResource(R.string.widget_music_album_art_side_top),
+                            ),
+                            MusicAlbumArtSideDropdownEntry(
+                                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+                                stringResource(R.string.widget_music_album_art_side_bottom),
+                            ),
                         )
                         val selectedAlbumArtSide = albumArtSideEntries.firstOrNull {
                             it.side == MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(

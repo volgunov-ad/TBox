@@ -90,20 +90,23 @@ data class FloatingDashboardWidgetConfig(
     val mediaShowLikeButton: Boolean = false,
     /**
      * [MUSIC_WIDGET_DATA_KEY] / [MUSIC_SQUARE_WIDGET_DATA_KEY]: show album art when enabled.
-     * Standard widget uses a side column; square uses an equal cell in the top row.
+     * Standard widget uses a side column or a top/bottom row; square uses an equal cell in the top row.
      * Default off.
      */
     val mediaShowAlbumArt: Boolean = false,
     /**
-     * Width of the album-art column as percent of the tile (full music widget when [mediaShowAlbumArt]).
+     * Album-art size as percent of the tile (full music widget when [mediaShowAlbumArt]).
+     * Left/right: column width. Top/bottom: row height.
      * Clamped to [MusicWidgetAlbumArtDisplay.MIN_ALBUM_ART_COLUMN_WIDTH_PERCENT]..
      * [MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_COLUMN_WIDTH_PERCENT].
      */
     val mediaAlbumArtColumnWidthPercent: Int =
         MusicWidgetAlbumArtDisplay.DEFAULT_ALBUM_ART_COLUMN_WIDTH_PERCENT,
     /**
-     * Album-art column side for full music widget when [mediaShowAlbumArt]:
-     * [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT] or [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT].
+     * Album-art placement for the full music widget when [mediaShowAlbumArt]:
+     * [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT], [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT],
+     * [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP], or [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM].
+     * Missing or unknown values stay left.
      */
     val mediaAlbumArtSide: Int = MusicWidgetAlbumArtDisplay.DEFAULT_ALBUM_ART_SIDE,
     /**
@@ -119,6 +122,8 @@ data class FloatingDashboardWidgetConfig(
     val mediaShowTrackInfo: Boolean = true,
     /**
      * Full music widgets only: playback controls height as percent of tile height.
+     * Full music widget with album art on top or bottom: percent of the remaining title-and-controls row.
+     * Buttons stay at least 24 dp. If the row cannot fit the text lines and that floor, text shrinks or drops first.
      * `null` — type default ([MusicWidgetControlsDisplay.DEFAULT_STANDARD_CONTROLS_HEIGHT_PERCENT]
      * or [MusicWidgetControlsDisplay.DEFAULT_COVER_CONTROLS_HEIGHT_PERCENT]).
      * Clamped to [MusicWidgetControlsDisplay.MIN_CONTROLS_HEIGHT_PERCENT]..

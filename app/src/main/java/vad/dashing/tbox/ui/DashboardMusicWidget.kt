@@ -494,18 +494,20 @@ fun DashboardMusicWidgetItem(
         textColor = textColor,
         backgroundColor = backgroundColor
     ) { availableHeight, _ ->
-        val showAlbumArtColumn =
+        val showAlbumArtLayout =
             !squareLayout && !buttonsOnly && !coverOverlay && widgetConfig.mediaShowAlbumArt
         val showSquareAlbumArt = squareLayout && widgetConfig.mediaShowAlbumArt
-        val albumArtColumnPercent = remember(widgetConfig.mediaAlbumArtColumnWidthPercent) {
+        val albumArtSizePercent = remember(widgetConfig.mediaAlbumArtColumnWidthPercent) {
             MusicWidgetAlbumArtDisplay.normalizeAlbumArtColumnWidthPercent(
                 widgetConfig.mediaAlbumArtColumnWidthPercent
             )
         }
-        val albumArtOnRight = remember(widgetConfig.mediaAlbumArtSide) {
-            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(widgetConfig.mediaAlbumArtSide) ==
-                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
+        val albumArtSide = remember(widgetConfig.mediaAlbumArtSide) {
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(widgetConfig.mediaAlbumArtSide)
         }
+        val albumArtStacked = MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(albumArtSide)
+        val albumArtOnRight = albumArtSide == MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
+        val albumArtOnBottom = albumArtSide == MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM
         val albumArt = selectedPlayerState?.albumArt
         val controlsHeightPercent = remember(
             widget.dataKey,
@@ -579,80 +581,119 @@ fun DashboardMusicWidgetItem(
                     playbackProgress = playbackProgress,
                     context = context,
                 )
-            } else if (showAlbumArtColumn) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val coverModifier = Modifier
-                        .fillMaxHeight()
-                        .weight(albumArtColumnPercent / 100f)
-                        .then(
-                            if (albumArtOnRight) {
-                                Modifier.padding(start = 6.dp)
-                            } else {
-                                Modifier.padding(end = 6.dp)
+            } else if (showAlbumArtLayout) {
+                val albumArtLayoutPadding =
+                    MusicWidgetAlbumArtDisplay.ALBUM_ART_LAYOUT_PADDING_DP.dp
+                val cover: @Composable (Modifier) -> Unit = { coverModifier ->
+                    MusicWidgetAlbumArtCover(
+                        albumArt = albumArt,
+                        enableInnerInteractions = enableInnerInteractions,
+                        onLongClick = onLongClick,
+                        onOpenPlayer = {
+                            if (enableInnerInteractions) {
+                                openSelectedPlayer(context, selectedPackage, widgetConfig, settingsViewModel)
                             }
-                        )
-                    val mainModifier = Modifier
-                        .fillMaxHeight()
-                        .weight((100 - albumArtColumnPercent) / 100f)
-                    val cover: @Composable () -> Unit = {
-                        MusicWidgetAlbumArtCover(
-                            albumArt = albumArt,
-                            enableInnerInteractions = enableInnerInteractions,
-                            onLongClick = onLongClick,
-                            onOpenPlayer = {
-                                if (enableInnerInteractions) {
-                                    openSelectedPlayer(context, selectedPackage, widgetConfig, settingsViewModel)
+                        },
+                        modifier = coverModifier
+                    )
+                }
+                val main: @Composable (Modifier, Dp, Boolean) -> Unit =
+                    { mainModifier, mainAvailableHeight, reserveStackedTextRows ->
+                    MusicWidgetMainColumn(
+                        modifier = mainModifier,
+                        title = title,
+                        buttonsOnly = buttonsOnly,
+                        musicHeaderLabel = musicHeaderLabel,
+                        selectedPackage = selectedPackage,
+                        carouselPackages = carouselPackages,
+                        availableHeight = mainAvailableHeight,
+                        controlsHeightPercent = controlsHeightPercent,
+                        reserveStackedTextRows = reserveStackedTextRows,
+                        resolvedTextColor = resolvedTextColor,
+                        launcherIconRevision = launcherIconRevision,
+                        iconLookup = iconLookup,
+                        themeActivating = themeActivating,
+                        showPlayerHeaderIcon = widgetConfig.mediaShowPlayerHeaderIcon,
+                        enableInnerInteractions = enableInnerInteractions,
+                        onLongClick = onLongClick,
+                        mediaStateNotificationAccessGranted = playerAccessGranted,
+                        line2Text = line2Text,
+                        line3Text = line3Text,
+                        controlsVertical = controlsVertical,
+                        playPauseIcon = playPauseIcon,
+                        canSendPlay = canSendPlay,
+                        canSendSkip = canSendSkip,
+                        showLikeButton = showLikeButton,
+                        isLiked = isLiked,
+                        canSendLike = canSendLike,
+                        selectedPlayers = selectedPlayers,
+                        keepPlayerForeground = widgetConfig.mediaKeepPlayerForeground,
+                        widgetConfig = widgetConfig,
+                        settingsViewModel = settingsViewModel,
+                        playbackProgress = playbackProgress,
+                        context = context
+                    )
+                }
+                if (albumArtStacked) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(albumArtLayoutPadding),
+                    ) {
+                        val coverModifier = Modifier
+                            .fillMaxWidth()
+                            .weight(albumArtSizePercent / 100f)
+                            .then(
+                                if (albumArtOnBottom) {
+                                    Modifier.padding(top = albumArtLayoutPadding)
+                                } else {
+                                    Modifier.padding(bottom = albumArtLayoutPadding)
                                 }
-                            },
-                            modifier = coverModifier
-                        )
+                            )
+                        val mainModifier = Modifier
+                            .fillMaxWidth()
+                            .weight((100 - albumArtSizePercent) / 100f)
+                        val stackedMainHeight = MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                            tileHeightDp = availableHeight.value,
+                            albumArtSide = albumArtSide,
+                            albumArtSizePercent = albumArtSizePercent,
+                            showAlbumArt = true,
+                        ).dp
+                        if (albumArtOnBottom) {
+                            main(mainModifier, stackedMainHeight, true)
+                            cover(coverModifier)
+                        } else {
+                            cover(coverModifier)
+                            main(mainModifier, stackedMainHeight, true)
+                        }
                     }
-                    val main: @Composable () -> Unit = {
-                        MusicWidgetMainColumn(
-                            modifier = mainModifier,
-                            title = title,
-                            buttonsOnly = buttonsOnly,
-                            musicHeaderLabel = musicHeaderLabel,
-                            selectedPackage = selectedPackage,
-                            carouselPackages = carouselPackages,
-                            availableHeight = availableHeight,
-                            controlsHeightPercent = controlsHeightPercent,
-                            resolvedTextColor = resolvedTextColor,
-                            launcherIconRevision = launcherIconRevision,
-                            iconLookup = iconLookup,
-                            themeActivating = themeActivating,
-                            showPlayerHeaderIcon = widgetConfig.mediaShowPlayerHeaderIcon,
-                            enableInnerInteractions = enableInnerInteractions,
-                            onLongClick = onLongClick,
-                            mediaStateNotificationAccessGranted = playerAccessGranted,
-                            line2Text = line2Text,
-                            line3Text = line3Text,
-                            controlsVertical = controlsVertical,
-                            playPauseIcon = playPauseIcon,
-                            canSendPlay = canSendPlay,
-                            canSendSkip = canSendSkip,
-                            showLikeButton = showLikeButton,
-                            isLiked = isLiked,
-                            canSendLike = canSendLike,
-                            selectedPlayers = selectedPlayers,
-                            keepPlayerForeground = widgetConfig.mediaKeepPlayerForeground,
-                            widgetConfig = widgetConfig,
-                            settingsViewModel = settingsViewModel,
-                            playbackProgress = playbackProgress,
-                            context = context
-                        )
-                    }
-                    if (albumArtOnRight) {
-                        main()
-                        cover()
-                    } else {
-                        cover()
-                        main()
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(albumArtLayoutPadding),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val coverModifier = Modifier
+                            .fillMaxHeight()
+                            .weight(albumArtSizePercent / 100f)
+                            .then(
+                                if (albumArtOnRight) {
+                                    Modifier.padding(start = albumArtLayoutPadding)
+                                } else {
+                                    Modifier.padding(end = albumArtLayoutPadding)
+                                }
+                            )
+                        val mainModifier = Modifier
+                            .fillMaxHeight()
+                            .weight((100 - albumArtSizePercent) / 100f)
+                        if (albumArtOnRight) {
+                            main(mainModifier, availableHeight, false)
+                            cover(coverModifier)
+                        } else {
+                            cover(coverModifier)
+                            main(mainModifier, availableHeight, false)
+                        }
                     }
                 }
             } else {
@@ -1112,6 +1153,7 @@ private fun MusicWidgetMainColumn(
     carouselPackages: List<String>,
     availableHeight: Dp,
     controlsHeightPercent: Int,
+    reserveStackedTextRows: Boolean = false,
     resolvedTextColor: Color,
     launcherIconRevision: Int,
     iconLookup: LauncherAppIconPaths.Lookup,
@@ -1136,16 +1178,42 @@ private fun MusicWidgetMainColumn(
     playbackProgress: Float,
     context: Context,
 ) {
+    val stackedLayout = if (reserveStackedTextRows) {
+        MusicWidgetAlbumArtDisplay.stackedMainLayoutDp(
+            mainRowHeightDp = availableHeight.value,
+            controlsHeightPercent = controlsHeightPercent,
+            showTitle = title,
+        )
+    } else {
+        null
+    }
+    val stackedTitleVisible = title && (stackedLayout == null || stackedLayout.titleDp > 0f)
+    val stackedTitleLineDp = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(availableHeight.value)
+    val stackedBodyLineDp = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(availableHeight.value)
     Column(modifier = modifier) {
-        if (title) {
+        if (stackedTitleVisible) {
             MusicWidgetPlayerHeader(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .then(
+                        if (stackedLayout != null) {
+                            Modifier.height(stackedLayout.titleDp.dp)
+                        } else {
+                            Modifier.weight(1f)
+                        }
+                    ),
                 musicHeaderLabel = musicHeaderLabel,
                 selectedPackage = selectedPackage,
                 carouselPackages = carouselPackages,
-                availableHeight = availableHeight,
+                availableHeight = if (stackedLayout != null) {
+                    MusicWidgetAlbumArtDisplay.stackedTextContainerHeightDp(
+                        mainRowHeightDp = availableHeight.value,
+                        rowHeightDp = stackedLayout.titleDp,
+                        lineHeightDp = stackedTitleLineDp,
+                    ).dp
+                } else {
+                    availableHeight
+                },
                 resolvedTextColor = resolvedTextColor,
                 launcherIconRevision = launcherIconRevision,
                 iconLookup = iconLookup,
@@ -1156,13 +1224,20 @@ private fun MusicWidgetMainColumn(
 
         if (!buttonsOnly) {
             val showIconBesideArtist = shouldShowMusicPlayerIconBesideArtist(
-                showTitle = title,
+                showTitle = stackedTitleVisible,
                 showPlayerHeaderIcon = showPlayerHeaderIcon,
             )
+            if (stackedLayout == null || stackedLayout.artistDp > 0f) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.5f)
+                    .then(
+                        if (stackedLayout != null) {
+                            Modifier.height(stackedLayout.artistDp.dp)
+                        } else {
+                            Modifier.weight(1.5f)
+                        }
+                    )
                     .combinedClickableWithSound(
                         enabled = enableInnerInteractions,
                         onClick = {},
@@ -1194,7 +1269,15 @@ private fun MusicWidgetMainColumn(
                         MaterialTheme.colorScheme.error
                     },
                     style = calculateResponsiveTextStyle(
-                        containerHeight = availableHeight,
+                        containerHeight = if (stackedLayout != null) {
+                            MusicWidgetAlbumArtDisplay.stackedTextContainerHeightDp(
+                                mainRowHeightDp = availableHeight.value,
+                                rowHeightDp = stackedLayout.artistDp,
+                                lineHeightDp = stackedBodyLineDp,
+                            ).dp
+                        } else {
+                            availableHeight
+                        },
                         textType = TextType.TITLE
                     ),
                     maxLines = 1,
@@ -1210,11 +1293,19 @@ private fun MusicWidgetMainColumn(
                     )
                 }
             }
+            }
 
+            if (stackedLayout == null || stackedLayout.trackDp > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.5f)
+                    .then(
+                        if (stackedLayout != null) {
+                            Modifier.height(stackedLayout.trackDp.dp)
+                        } else {
+                            Modifier.weight(1.5f)
+                        }
+                    )
                     .clip(RoundedCornerShape(8.dp))
                     .combinedClickableWithSound(
                         enabled = enableInnerInteractions,
@@ -1237,13 +1328,22 @@ private fun MusicWidgetMainColumn(
                     text = line3Text,
                     color = resolvedTextColor,
                     style = calculateResponsiveTextStyle(
-                        containerHeight = availableHeight,
+                        containerHeight = if (stackedLayout != null) {
+                            MusicWidgetAlbumArtDisplay.stackedTextContainerHeightDp(
+                                mainRowHeightDp = availableHeight.value,
+                                rowHeightDp = stackedLayout.trackDp,
+                                lineHeightDp = stackedBodyLineDp,
+                            ).dp
+                        } else {
+                            availableHeight
+                        },
                         textType = TextType.TITLE
                     ),
                     maxLines = if (mediaStateNotificationAccessGranted) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = LocalWidgetTextAlign.current
                 )
+            }
             }
         }
 
@@ -1253,6 +1353,8 @@ private fun MusicWidgetMainColumn(
                 .then(
                     if (buttonsOnly) {
                         Modifier.weight(if (!title) 1f else 2.2f)
+                    } else if (stackedLayout != null) {
+                        Modifier.height(stackedLayout.buttonsDp.dp)
                     } else {
                         Modifier.height(availableHeight * (controlsHeightPercent / 100f))
                     }
