@@ -18,7 +18,6 @@ import vad.dashing.tbox.SharedMediaControlService
 import vad.dashing.tbox.TboxRepository
 import vad.dashing.tbox.TripTelemetryRepository
 import vad.dashing.tbox.Wheels
-import vad.dashing.tbox.bluetooth.BluetoothRadioSnapshot
 import vad.dashing.tbox.esp.EspCompanionRepository
 import vad.dashing.tbox.location.GeoDisplayRepository
 import vad.dashing.tbox.location.LocIndicatorState
@@ -94,22 +93,22 @@ internal object AutomationSignalReads {
                     }
                 }
                 AutomationSignalId.WIFI_ENABLED -> wifiSnapshotFlow().map { snap ->
-                    wifiAutomationValue(snap, WifiStaSnapshot::radioState)
+                    wifiEnabledAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.WIFI_ASSOCIATED -> wifiSnapshotFlow().map { snap ->
-                    wifiAutomationValue(snap, WifiStaSnapshot::associatedState)
+                    wifiAssociatedAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.WIFI_SSID -> wifiSnapshotFlow().map { snap ->
-                    wifiAutomationValue(snap, WifiStaSnapshot::ssidState)
+                    wifiSsidAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.BLUETOOTH_ENABLED -> bluetoothSnapshotFlow().map { snap ->
-                    bluetoothAutomationValue(snap, BluetoothRadioSnapshot::enabledState)
+                    bluetoothEnabledAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.BLUETOOTH_CONNECTED -> bluetoothSnapshotFlow().map { snap ->
-                    bluetoothAutomationValue(snap, BluetoothRadioSnapshot::connectedState)
+                    bluetoothConnectedAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.BLUETOOTH_DEVICE -> bluetoothSnapshotFlow().map { snap ->
-                    bluetoothAutomationValue(snap, BluetoothRadioSnapshot::connectedAddressesState)
+                    bluetoothDeviceAutomationValue(snap)
                 }.distinctUntilChanged()
                 AutomationSignalId.HU_INTERNET_STATUS ->
                     TboxRepository.huInternetStatus.map { status ->

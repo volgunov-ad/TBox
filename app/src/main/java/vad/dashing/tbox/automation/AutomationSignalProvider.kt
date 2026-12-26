@@ -622,7 +622,9 @@ internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
                 radioEnabled = false,
                 associated = false,
                 ssid = null,
-                available = false,
+                radioAvailable = false,
+                connectionAvailable = false,
+                ssidAvailable = false,
             ),
         )
     return WifiStaController.snapshots(context)
@@ -631,25 +633,43 @@ internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
 internal fun bluetoothSnapshotFlow(): Flow<BluetoothRadioSnapshot> {
     val context = AppContextHolder.appContextOrNull
         ?: return flowOf(
-            BluetoothRadioSnapshot(enabled = false, connected = emptyList(), available = false),
+            BluetoothRadioSnapshot(
+                enabled = false,
+                connected = emptyList(),
+                radioAvailable = false,
+                devicesAvailable = false,
+            ),
         )
     BluetoothController.start(context)
     return BluetoothController.snapshot
 }
 
-internal fun wifiAutomationValue(
-    snapshot: WifiStaSnapshot,
-    state: (WifiStaSnapshot) -> String,
-): AutomationSignalValue =
-    if (!snapshot.available) AutomationSignalValue.Unavailable
-    else AutomationSignalValue.State(state(snapshot))
+internal fun wifiEnabledAutomationValue(snapshot: WifiStaSnapshot): AutomationSignalValue =
+    if (!snapshot.radioAvailable) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(snapshot.radioState())
 
-internal fun bluetoothAutomationValue(
-    snapshot: BluetoothRadioSnapshot,
-    state: (BluetoothRadioSnapshot) -> String,
-): AutomationSignalValue =
-    if (!snapshot.available) AutomationSignalValue.Unavailable
-    else AutomationSignalValue.State(state(snapshot))
+internal fun wifiAssociatedAutomationValue(snapshot: WifiStaSnapshot): AutomationSignalValue =
+    if (!snapshot.radioAvailable || !snapshot.connectionAvailable) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(snapshot.associatedState())
+
+internal fun wifiSsidAutomationValue(snapshot: WifiStaSnapshot): AutomationSignalValue =
+    if (!snapshot.radioAvailable || !snapshot.connectionAvailable || !snapshot.ssidAvailable) {
+        AutomationSignalValue.Unavailable
+    } else {
+        AutomationSignalValue.State(snapshot.ssidState())
+    }
+
+internal fun bluetoothEnabledAutomationValue(snapshot: BluetoothRadioSnapshot): AutomationSignalValue =
+    if (!snapshot.radioAvailable) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(snapshot.enabledState())
+
+internal fun bluetoothConnectedAutomationValue(snapshot: BluetoothRadioSnapshot): AutomationSignalValue =
+    if (!snapshot.radioAvailable || !snapshot.devicesAvailable) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(snapshot.connectedState())
+
+internal fun bluetoothDeviceAutomationValue(snapshot: BluetoothRadioSnapshot): AutomationSignalValue =
+    if (!snapshot.radioAvailable || !snapshot.devicesAvailable) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(snapshot.connectedAddressesState())
 
 internal fun geoDisplayFlow(): Flow<AutomationSignalValue> =
     GeoDisplayRepository.state

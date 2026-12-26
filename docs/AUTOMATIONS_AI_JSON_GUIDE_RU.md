@@ -1016,8 +1016,8 @@ TCP :5555 включают только если порт ещё не слуша
 | `audio_volume_speed_mode` | `head_unit` | `off`, `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_radar_alarm_volume` | `head_unit` | `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_eq_mode` | `head_unit` | `pop`, `rock`, `jazz`, `classic`, `voice`, `custom`; только A9/mbCAN |
-| `wifi_ssid` | `app` | точный SSID или `none`. Нет Wi-Fi или сбой чтения — значения нет, не `none`. Выключенное радио — `none` |
-| `bluetooth_enabled` | `app` | `off`, `on`. Нет адаптера или сбой чтения — значения нет |
+| `wifi_ssid` | `app` | точный SSID или `none`. Нет Wi-Fi, сбой чтения или скрытый SSID при связи — значения нет, не `none`. Выключенное радио — `none`. Сбой `connectionInfo` не делает `wifi_enabled` недоступным |
+| `bluetooth_enabled` | `app` | `off`, `on`. Нет адаптера или сбой чтения радио — значения нет. Сбой списка устройств радио не скрывает |
 | `bluetooth_connected` | `app` | `off`, `on` — хотя бы одно подключённое устройство. Нет адаптера или сбой чтения списка — значения нет |
 | `bluetooth_device` | `app` | адреса подключённых устройств через запятую или `none`; сравнение по вхождению. `negate: true` у триггера `state_equals` и условия `state` — адрес не среди подключённых. Нет адаптера или сбой чтения списка — значения нет, не `none`. Выключенное радио — `none` |
 | `hu_internet_status` | `app` | `unknown`, `checking`, `online`, `offline` (см. вкладку «Модем»; offline после 2 fail подряд) |

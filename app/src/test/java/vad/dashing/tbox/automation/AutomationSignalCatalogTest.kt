@@ -479,6 +479,7 @@ class AutomationSignalCatalogTest {
         assertTrue(enabled.valueHint().contains("wlan0"))
         assertTrue(associated.valueHint().contains(ruEn("явный off", "explicit off")))
         assertTrue(ssid.valueHint().contains("none"))
+        assertTrue(ssid.valueHint().contains(ruEn("скрытый SSID", "hidden SSID")))
         assertEquals(AutomationSignalSource.APP, AutomationSignalCatalog.preferredSource(enabled.id))
     }
 

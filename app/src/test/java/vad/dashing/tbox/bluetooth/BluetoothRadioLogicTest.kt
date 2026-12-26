@@ -7,7 +7,9 @@ import org.junit.Test
 import vad.dashing.tbox.automation.AutomationSignalId
 import vad.dashing.tbox.automation.AutomationSignalStateEncoding
 import vad.dashing.tbox.automation.AutomationSignalValue
-import vad.dashing.tbox.automation.bluetoothAutomationValue
+import vad.dashing.tbox.automation.bluetoothConnectedAutomationValue
+import vad.dashing.tbox.automation.bluetoothDeviceAutomationValue
+import vad.dashing.tbox.automation.bluetoothEnabledAutomationValue
 
 class BluetoothRadioLogicTest {
     private val phone = BluetoothBondedDevice("AA:BB:CC:DD:EE:01", "Phone")
@@ -77,18 +79,31 @@ class BluetoothRadioLogicTest {
         )
         assertEquals(
             AutomationSignalValue.Unavailable,
-            bluetoothAutomationValue(
-                BluetoothRadioSnapshot(enabled = false, connected = emptyList(), available = false),
-                BluetoothRadioSnapshot::connectedAddressesState,
+            bluetoothDeviceAutomationValue(
+                BluetoothRadioSnapshot(
+                    enabled = false,
+                    connected = emptyList(),
+                    radioAvailable = false,
+                    devicesAvailable = false,
+                ),
             ),
         )
         assertEquals(
             AutomationSignalValue.State(BluetoothDeviceAddress.NONE),
-            bluetoothAutomationValue(
+            bluetoothDeviceAutomationValue(
                 BluetoothRadioSnapshot(enabled = false, connected = emptyList()),
-                BluetoothRadioSnapshot::connectedAddressesState,
             ),
         )
+        val listFailed = BluetoothRadioSnapshot(
+            enabled = true,
+            connected = emptyList(),
+            devicesAvailable = false,
+        )
+        assertEquals(AutomationSignalValue.State("on"), bluetoothEnabledAutomationValue(listFailed))
+        assertEquals(AutomationSignalValue.Unavailable, bluetoothConnectedAutomationValue(listFailed))
+        assertEquals(AutomationSignalValue.Unavailable, bluetoothDeviceAutomationValue(listFailed))
+        assertTrue(listFailed.enabled)
+
         assertFalse(
             AutomationSignalStateEncoding.stateMatches(
                 AutomationSignalId.BLUETOOTH_DEVICE,

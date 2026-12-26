@@ -81,16 +81,41 @@ class WifiStaSsidTest {
         val off = WifiStaSnapshot(radioEnabled = false, associated = false, ssid = null)
         assertEquals(
             AutomationSignalValue.State(WifiStaSsid.NONE),
-            wifiAutomationValue(off, WifiStaSnapshot::ssidState),
+            wifiSsidAutomationValue(off),
         )
-        val failed = off.copy(available = false)
-        assertEquals(
-            AutomationSignalValue.Unavailable,
-            wifiAutomationValue(failed, WifiStaSnapshot::ssidState),
+        val radioFailed = off.copy(
+            radioAvailable = false,
+            connectionAvailable = false,
+            ssidAvailable = false,
         )
-        assertEquals(
-            AutomationSignalValue.Unavailable,
-            wifiAutomationValue(failed, WifiStaSnapshot::radioState),
+        assertEquals(AutomationSignalValue.Unavailable, wifiSsidAutomationValue(radioFailed))
+        assertEquals(AutomationSignalValue.Unavailable, wifiEnabledAutomationValue(radioFailed))
+        val connectionFailed = WifiStaSnapshot(
+            radioEnabled = true,
+            associated = false,
+            ssid = null,
+            connectionAvailable = false,
+            ssidAvailable = false,
         )
+        assertEquals(AutomationSignalValue.State("on"), wifiEnabledAutomationValue(connectionFailed))
+        assertEquals(AutomationSignalValue.Unavailable, wifiAssociatedAutomationValue(connectionFailed))
+        assertEquals(AutomationSignalValue.Unavailable, wifiSsidAutomationValue(connectionFailed))
+        val hiddenSsid = WifiStaSnapshot(
+            radioEnabled = true,
+            associated = true,
+            ssid = null,
+            ssidAvailable = false,
+        )
+        assertEquals(AutomationSignalValue.State("on"), wifiEnabledAutomationValue(hiddenSsid))
+        assertEquals(AutomationSignalValue.State("on"), wifiAssociatedAutomationValue(hiddenSsid))
+        assertEquals(AutomationSignalValue.Unavailable, wifiSsidAutomationValue(hiddenSsid))
+    }
+
+    @Test
+    fun unknownSsid_isDetectedWithOrWithoutQuotes() {
+        assertTrue(WifiStaSsid.isUnknownSsid("<unknown ssid>"))
+        assertTrue(WifiStaSsid.isUnknownSsid("\"<unknown ssid>\""))
+        assertFalse(WifiStaSsid.isUnknownSsid("home"))
+        assertFalse(WifiStaSsid.isUnknownSsid(null))
     }
 }
