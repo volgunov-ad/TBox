@@ -29,6 +29,12 @@ data class BluetoothBondedDevice(
 data class BluetoothRadioSnapshot(
     val enabled: Boolean,
     val connected: List<BluetoothBondedDevice>,
+    /**
+     * False when the adapter is missing or a bonded/connected list read failed.
+     * Radio off stays available: that is an explicit empty/`none` state.
+     * Widgets still read [enabled] / [connected]; automations treat unavailable as no value.
+     */
+    val available: Boolean = true,
 ) {
     fun enabledState(): String = if (enabled) "on" else "off"
 

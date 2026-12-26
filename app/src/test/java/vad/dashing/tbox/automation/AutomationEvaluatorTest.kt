@@ -326,6 +326,20 @@ class AutomationEvaluatorTest {
                 snapshot = mapOf(key to AutomationSignalValue.Unavailable),
             ),
         )
+        assertFalse(
+            AutomationEvaluator.evaluateCondition(
+                condition = notEquals,
+                context = context,
+                snapshot = emptyMap(),
+            ),
+        )
+        assertTrue(
+            AutomationEvaluator.evaluateCondition(
+                condition = AutomationCondition.Not(equals),
+                context = context,
+                snapshot = emptyMap(),
+            ),
+        )
     }
 
     @Test

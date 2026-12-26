@@ -75,4 +75,22 @@ class WifiStaSsidTest {
         assertEquals(4, linked.tileIconLevel())
         assertEquals(0, WifiStaSsid.clampSignalLevel(-2))
     }
+
+    @Test
+    fun automationValue_failedReadIsUnavailableRadioOffStaysNone() {
+        val off = WifiStaSnapshot(radioEnabled = false, associated = false, ssid = null)
+        assertEquals(
+            AutomationSignalValue.State(WifiStaSsid.NONE),
+            wifiAutomationValue(off, WifiStaSnapshot::ssidState),
+        )
+        val failed = off.copy(available = false)
+        assertEquals(
+            AutomationSignalValue.Unavailable,
+            wifiAutomationValue(failed, WifiStaSnapshot::ssidState),
+        )
+        assertEquals(
+            AutomationSignalValue.Unavailable,
+            wifiAutomationValue(failed, WifiStaSnapshot::radioState),
+        )
+    }
 }

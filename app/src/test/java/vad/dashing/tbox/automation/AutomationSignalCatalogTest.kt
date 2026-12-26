@@ -492,6 +492,7 @@ class AutomationSignalCatalogTest {
         assertTrue(device.stateOptions.isEmpty())
         assertEquals(AutomationSignalSource.APP, AutomationSignalCatalog.preferredSource(device.id))
         assertTrue(device.valueHint().contains("none"))
+        assertTrue(device.valueHint().contains(ruEn("не равно X", "is not X")))
     }
 
     @Test

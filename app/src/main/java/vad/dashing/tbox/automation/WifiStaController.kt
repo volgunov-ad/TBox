@@ -43,7 +43,7 @@ object WifiStaController {
     private const val SIGNAL_LEVELS = 5
 
     private val started = AtomicBoolean(false)
-    private val _snapshot = MutableStateFlow(radioOffSnapshot())
+    private val _snapshot = MutableStateFlow(unavailableSnapshot())
     val snapshotsFlow: StateFlow<WifiStaSnapshot> = _snapshot.asStateFlow()
 
     private val _toggling = MutableStateFlow(false)
@@ -57,7 +57,7 @@ object WifiStaController {
         val wifi = wifiManager(app)
         wifiRef = wifi
         if (wifi == null) {
-            _snapshot.value = radioOffSnapshot()
+            _snapshot.value = unavailableSnapshot()
             return
         }
         if (!started.compareAndSet(false, true)) {
@@ -81,13 +81,13 @@ object WifiStaController {
 
     fun snapshots(context: Context): Flow<WifiStaSnapshot> {
         start(context)
-        if (wifiManager(context) == null) return flowOf(radioOffSnapshot())
+        if (wifiManager(context) == null) return flowOf(unavailableSnapshot())
         return snapshotsFlow
     }
 
     fun snapshot(context: Context): WifiStaSnapshot {
         start(context)
-        val wifi = wifiManager(context) ?: return radioOffSnapshot()
+        val wifi = wifiManager(context) ?: return unavailableSnapshot()
         return readSnapshot(wifi)
     }
 
@@ -202,12 +202,22 @@ object WifiStaController {
     private fun radioOffSnapshot(): WifiStaSnapshot =
         WifiStaSnapshot(radioEnabled = false, associated = false, ssid = null)
 
+    private fun unavailableSnapshot(radioEnabled: Boolean = false): WifiStaSnapshot =
+        WifiStaSnapshot(
+            radioEnabled = radioEnabled,
+            associated = false,
+            ssid = null,
+            available = false,
+        )
+
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     private fun readSnapshot(wifi: WifiManager): WifiStaSnapshot {
-        val enabled = isRadioEnabled(wifi)
+        val enabled = isRadioEnabledOrNull(wifi) ?: return unavailableSnapshot()
         if (!enabled) return radioOffSnapshot()
-        val info = runCatching { wifi.connectionInfo }.getOrNull()
+        val info = runCatching { wifi.connectionInfo }.getOrElse {
+            return unavailableSnapshot(radioEnabled = true)
+        }
         val ssid = WifiStaSsid.normalize(info?.ssid)
         val completed = info?.supplicantState == SupplicantState.COMPLETED
         val associated = WifiStaSsid.isAssociated(
@@ -245,7 +255,11 @@ object WifiStaController {
 
     @Suppress("DEPRECATION")
     private fun isRadioEnabled(wifi: WifiManager): Boolean =
-        runCatching { wifi.isWifiEnabled }.getOrDefault(false)
+        isRadioEnabledOrNull(wifi) ?: false
+
+    @Suppress("DEPRECATION")
+    private fun isRadioEnabledOrNull(wifi: WifiManager): Boolean? =
+        runCatching { wifi.isWifiEnabled }.getOrNull()
 
     private fun isAirplaneModeOn(context: Context): Boolean =
         runCatching {

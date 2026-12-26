@@ -6,6 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import vad.dashing.tbox.automation.AutomationSignalId
 import vad.dashing.tbox.automation.AutomationSignalStateEncoding
+import vad.dashing.tbox.automation.AutomationSignalValue
+import vad.dashing.tbox.automation.bluetoothAutomationValue
 
 class BluetoothRadioLogicTest {
     private val phone = BluetoothBondedDevice("AA:BB:CC:DD:EE:01", "Phone")
@@ -71,6 +73,20 @@ class BluetoothRadioLogicTest {
                 AutomationSignalId.BLUETOOTH_DEVICE,
                 actual,
                 elm.address,
+            ),
+        )
+        assertEquals(
+            AutomationSignalValue.Unavailable,
+            bluetoothAutomationValue(
+                BluetoothRadioSnapshot(enabled = false, connected = emptyList(), available = false),
+                BluetoothRadioSnapshot::connectedAddressesState,
+            ),
+        )
+        assertEquals(
+            AutomationSignalValue.State(BluetoothDeviceAddress.NONE),
+            bluetoothAutomationValue(
+                BluetoothRadioSnapshot(enabled = false, connected = emptyList()),
+                BluetoothRadioSnapshot::connectedAddressesState,
             ),
         )
         assertFalse(

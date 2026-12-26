@@ -1009,6 +1009,7 @@ object AutomationSignalCatalog {
             ruEn("Wi-Fi: точка доступа", "Wi-Fi: hotspot"),
             appOnly,
             typicalRange = ruEn("SSID текущей сети или none, если радио выключено или ассоциации нет. ", "SSID of the current network, or none if the radio is off or there is no association. ") +
+                ruEn("Нет Wi-Fi или сбой чтения — значения нет, не none. ", "Missing Wi-Fi or a failed read means no value, not none. ") +
                 ruEn("Выбор из сохранённых сетей ГУ.", "Chosen from the saved networks on the HU."),
         ),
         state(
@@ -1031,7 +1032,9 @@ object AutomationSignalCatalog {
             ruEn("Bluetooth: устройство", "Bluetooth: device"),
             appOnly,
             typicalRange = ruEn("Список адресов подключённых устройств через запятую, либо none. ", "Comma-separated addresses of connected devices, or none. ") +
-                ruEn("Сравнение по вхождению: «равно X» — X среди подключённых.", "Membership match: “equals X” means X is among the connected devices."),
+                ruEn("Сравнение по вхождению: «равно X» — X среди подключённых; ", "Membership match: “equals X” means X is among the connected devices; ") +
+                ruEn("«не равно X» — X среди подключённых нет. ", "“is not X” means X is not among the connected devices. ") +
+                ruEn("Нет адаптера или сбой чтения списка — значения нет, не none.", "A missing adapter or a failed list read means no value, not none."),
         ),
         state(
             AutomationSignalId.HU_INTERNET_STATUS,

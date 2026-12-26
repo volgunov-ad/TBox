@@ -618,18 +618,38 @@ internal fun camdWindowOpenValue(cameraId: Int, status: CamdServiceStatus?): Aut
 internal fun wifiSnapshotFlow(): Flow<WifiStaSnapshot> {
     val context = AppContextHolder.appContextOrNull
         ?: return flowOf(
-            WifiStaSnapshot(radioEnabled = false, associated = false, ssid = null),
+            WifiStaSnapshot(
+                radioEnabled = false,
+                associated = false,
+                ssid = null,
+                available = false,
+            ),
         )
     return WifiStaController.snapshots(context)
 }
 
 internal fun bluetoothSnapshotFlow(): Flow<BluetoothRadioSnapshot> {
     val context = AppContextHolder.appContextOrNull
-    if (context != null) {
-        BluetoothController.start(context)
-    }
+        ?: return flowOf(
+            BluetoothRadioSnapshot(enabled = false, connected = emptyList(), available = false),
+        )
+    BluetoothController.start(context)
     return BluetoothController.snapshot
 }
+
+internal fun wifiAutomationValue(
+    snapshot: WifiStaSnapshot,
+    state: (WifiStaSnapshot) -> String,
+): AutomationSignalValue =
+    if (!snapshot.available) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(state(snapshot))
+
+internal fun bluetoothAutomationValue(
+    snapshot: BluetoothRadioSnapshot,
+    state: (BluetoothRadioSnapshot) -> String,
+): AutomationSignalValue =
+    if (!snapshot.available) AutomationSignalValue.Unavailable
+    else AutomationSignalValue.State(state(snapshot))
 
 internal fun geoDisplayFlow(): Flow<AutomationSignalValue> =
     GeoDisplayRepository.state

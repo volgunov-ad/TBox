@@ -50,7 +50,9 @@ object BluetoothController {
     private val commandMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val _snapshot = MutableStateFlow(BluetoothRadioSnapshot(enabled = false, connected = emptyList()))
+    private val _snapshot = MutableStateFlow(
+        BluetoothRadioSnapshot(enabled = false, connected = emptyList(), available = false),
+    )
     val snapshot: StateFlow<BluetoothRadioSnapshot> = _snapshot.asStateFlow()
 
     private val _toggling = MutableStateFlow(false)
@@ -343,19 +345,38 @@ object BluetoothController {
     @Synchronized
     fun refresh() {
         val adapter = adapterOrNull()
-        val enabled = adapter?.isEnabled == true
+        if (adapter == null) {
+            aclConnected.clear()
+            _snapshot.value = unavailableSnapshot()
+            return
+        }
+        val enabled = runCatching { adapter.isEnabled }.getOrElse {
+            aclConnected.clear()
+            _snapshot.value = unavailableSnapshot()
+            return
+        }
         if (!enabled) {
             aclConnected.clear()
             _snapshot.value = BluetoothRadioSnapshot(enabled = false, connected = emptyList())
             return
         }
-        val bonded = bondedOf(adapter)
-        val bondedConnected = bonded.filter { device ->
-            val raw = adapter.getRemoteDevice(device.address)
-            isDeviceConnected(raw)
+        val bondedRead = bondedOfOrNull(adapter)
+        val bonded = bondedRead.orEmpty()
+        var listReadFailed = bondedRead == null
+        val bondedConnected = ArrayList<BluetoothBondedDevice>(bonded.size)
+        for (device in bonded) {
+            val raw = runCatching { adapter.getRemoteDevice(device.address) }.getOrNull()
+            if (raw == null) {
+                listReadFailed = true
+                continue
+            }
+            if (isDeviceConnected(raw)) bondedConnected += device
         }
+        val headsetRead = headsetConnectedDevicesOrNull()
+        if (headsetRead == null) listReadFailed = true
+        val headsetConnected = headsetRead.orEmpty()
         val hfp = PhoneCallStateRepository.snapshot.value.hfpConnected
-        val hfpDevice = headsetConnectedDevices().firstOrNull()
+        val hfpDevice = headsetConnected.firstOrNull()
             ?: bondedConnected.firstOrNull()
         val merged = BluetoothRadioLogic.mergeConnected(
             radioEnabled = true,
@@ -369,12 +390,23 @@ object BluetoothController {
             val name = bonded.firstOrNull { BluetoothDeviceAddress.matches(it.address, elm) }?.name ?: elm
             merged += BluetoothBondedDevice(elm, name)
         }
-        _snapshot.value = BluetoothRadioSnapshot(enabled = true, connected = merged)
+        _snapshot.value = BluetoothRadioSnapshot(
+            enabled = true,
+            connected = merged,
+            available = !listReadFailed,
+        )
     }
 
+    private fun unavailableSnapshot(enabled: Boolean = false): BluetoothRadioSnapshot =
+        BluetoothRadioSnapshot(enabled = enabled, connected = emptyList(), available = false)
+
     @SuppressLint("MissingPermission")
-    private fun bondedOf(adapter: BluetoothAdapter): List<BluetoothBondedDevice> {
-        val bonded = runCatching { adapter.bondedDevices }.getOrNull().orEmpty()
+    private fun bondedOf(adapter: BluetoothAdapter): List<BluetoothBondedDevice> =
+        bondedOfOrNull(adapter).orEmpty()
+
+    @SuppressLint("MissingPermission")
+    private fun bondedOfOrNull(adapter: BluetoothAdapter): List<BluetoothBondedDevice>? {
+        val bonded = runCatching { adapter.bondedDevices }.getOrNull() ?: return null
         return bonded.mapNotNull { device ->
             val address = BluetoothDeviceAddress.normalize(device.address) ?: return@mapNotNull null
             val name = runCatching { device.name }.getOrNull().orEmpty().ifBlank { address }
@@ -394,9 +426,14 @@ object BluetoothController {
         }.getOrDefault(false)
 
     @SuppressLint("MissingPermission")
-    private fun headsetConnectedDevices(): List<BluetoothBondedDevice> {
+    private fun headsetConnectedDevices(): List<BluetoothBondedDevice> =
+        headsetConnectedDevicesOrNull().orEmpty()
+
+    @SuppressLint("MissingPermission")
+    private fun headsetConnectedDevicesOrNull(): List<BluetoothBondedDevice>? {
         val proxy = headsetClientProxy as? BluetoothProfile ?: return emptyList()
-        return runCatching { proxy.connectedDevices }.getOrNull().orEmpty().mapNotNull { device ->
+        val devices = runCatching { proxy.connectedDevices }.getOrNull() ?: return null
+        return devices.mapNotNull { device ->
             val address = BluetoothDeviceAddress.normalize(device.address) ?: return@mapNotNull null
             val name = runCatching { device.name }.getOrNull().orEmpty().ifBlank { address }
             BluetoothBondedDevice(address, name)

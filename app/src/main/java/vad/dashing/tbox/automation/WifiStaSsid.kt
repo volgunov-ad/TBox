@@ -56,6 +56,12 @@ data class WifiStaSnapshot(
     val associated: Boolean,
     val ssid: String?,
     val signalLevel: Int = 0,
+    /**
+     * False when Wi-Fi manager is missing or a radio/connection read failed.
+     * Radio off stays available: that is an explicit off/`none` state.
+     * Widgets still read [radioEnabled] / [associated]; automations treat unavailable as no value.
+     */
+    val available: Boolean = true,
 ) {
     fun radioState(): String = if (radioEnabled) "on" else "off"
 
