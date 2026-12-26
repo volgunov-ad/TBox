@@ -122,6 +122,7 @@ data class FloatingDashboardWidgetConfig(
     val mediaShowTrackInfo: Boolean = true,
     /**
      * Full music widgets only: playback controls height as percent of tile height.
+     * Full music widget with album art on top or bottom: percent of the remaining title-and-controls row.
      * `null` — type default ([MusicWidgetControlsDisplay.DEFAULT_STANDARD_CONTROLS_HEIGHT_PERCENT]
      * or [MusicWidgetControlsDisplay.DEFAULT_COVER_CONTROLS_HEIGHT_PERCENT]).
      * Clamped to [MusicWidgetControlsDisplay.MIN_CONTROLS_HEIGHT_PERCENT]..

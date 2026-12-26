@@ -595,7 +595,7 @@ fun DashboardMusicWidgetItem(
                         modifier = coverModifier
                     )
                 }
-                val main: @Composable (Modifier) -> Unit = { mainModifier ->
+                val main: @Composable (Modifier, Dp) -> Unit = { mainModifier, mainAvailableHeight ->
                     MusicWidgetMainColumn(
                         modifier = mainModifier,
                         title = title,
@@ -603,7 +603,7 @@ fun DashboardMusicWidgetItem(
                         musicHeaderLabel = musicHeaderLabel,
                         selectedPackage = selectedPackage,
                         carouselPackages = carouselPackages,
-                        availableHeight = availableHeight,
+                        availableHeight = mainAvailableHeight,
                         controlsHeightPercent = controlsHeightPercent,
                         resolvedTextColor = resolvedTextColor,
                         launcherIconRevision = launcherIconRevision,
@@ -649,12 +649,18 @@ fun DashboardMusicWidgetItem(
                         val mainModifier = Modifier
                             .fillMaxWidth()
                             .weight((100 - albumArtSizePercent) / 100f)
+                        val stackedMainHeight = MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                            tileHeightDp = availableHeight.value,
+                            albumArtSide = albumArtSide,
+                            albumArtSizePercent = albumArtSizePercent,
+                            showAlbumArt = true,
+                        ).dp
                         if (albumArtOnBottom) {
-                            main(mainModifier)
+                            main(mainModifier, stackedMainHeight)
                             cover(coverModifier)
                         } else {
                             cover(coverModifier)
-                            main(mainModifier)
+                            main(mainModifier, stackedMainHeight)
                         }
                     }
                 } else {
@@ -678,11 +684,11 @@ fun DashboardMusicWidgetItem(
                             .fillMaxHeight()
                             .weight((100 - albumArtSizePercent) / 100f)
                         if (albumArtOnRight) {
-                            main(mainModifier)
+                            main(mainModifier, availableHeight)
                             cover(coverModifier)
                         } else {
                             cover(coverModifier)
-                            main(mainModifier)
+                            main(mainModifier, availableHeight)
                         }
                     }
                 }

@@ -120,6 +120,90 @@ class MusicWidgetAlbumArtDisplayTest {
         )
         assertFalse(MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(99))
     }
+
+    @Test
+    fun stackedRowHeights_splitPaddedTileAt20_30_80() {
+        val tile = 200f
+        val content = 188f
+        assertEquals(content, MusicWidgetAlbumArtDisplay.stackedLayoutContentHeightDp(tile), 0.001f)
+
+        assertEquals(37.6f, MusicWidgetAlbumArtDisplay.stackedAlbumArtRowHeightDp(tile, 20), 0.001f)
+        assertEquals(150.4f, MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 20), 0.001f)
+
+        assertEquals(56.4f, MusicWidgetAlbumArtDisplay.stackedAlbumArtRowHeightDp(tile, 30), 0.001f)
+        assertEquals(131.6f, MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30), 0.001f)
+
+        assertEquals(150.4f, MusicWidgetAlbumArtDisplay.stackedAlbumArtRowHeightDp(tile, 80), 0.001f)
+        assertEquals(37.6f, MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 80), 0.001f)
+    }
+
+    @Test
+    fun mainColumnAvailableHeightDp_usesRemainingRowOnlyWhenStacked() {
+        val tile = 200f
+        assertEquals(
+            tile,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+                albumArtSizePercent = 30,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            tile,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
+                albumArtSizePercent = 80,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            tile,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+                albumArtSizePercent = 30,
+                showAlbumArt = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            131.6f,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+                albumArtSizePercent = 30,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            37.6f,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+                albumArtSizePercent = 80,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun stackedControlsHeight_isShareOfRemainingRow() {
+        val tile = 200f
+        val controlsPercent = 35
+        val stackedMain = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30)
+        val stackedButtons = stackedMain * (controlsPercent / 100f)
+        val tileButtons = tile * (controlsPercent / 100f)
+        assertEquals(46.06f, stackedButtons, 0.001f)
+        assertEquals(70f, tileButtons, 0.001f)
+        assertTrue(stackedButtons < tileButtons)
+        assertTrue(stackedMain - stackedButtons > 40f)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

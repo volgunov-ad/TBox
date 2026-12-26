@@ -15,8 +15,57 @@ object MusicWidgetAlbumArtDisplay {
     /** Max edge length for decoded MediaMetadata album art (px). */
     const val MAX_ALBUM_ART_EDGE_PX = 256
 
+    /** Outer padding of the full music widget album-art layout, in dp. */
+    const val ALBUM_ART_LAYOUT_PADDING_DP = 6f
+
     fun normalizeAlbumArtColumnWidthPercent(raw: Int): Int =
         raw.coerceIn(MIN_ALBUM_ART_COLUMN_WIDTH_PERCENT, MAX_ALBUM_ART_COLUMN_WIDTH_PERCENT)
+
+    /** Inner height of the padded album-art layout. */
+    fun stackedLayoutContentHeightDp(
+        tileHeightDp: Float,
+        paddingDp: Float = ALBUM_ART_LAYOUT_PADDING_DP,
+    ): Float = (tileHeightDp - paddingDp * 2f).coerceAtLeast(0f)
+
+    /** Cover row height for top/bottom, after layout padding. */
+    fun stackedAlbumArtRowHeightDp(
+        tileHeightDp: Float,
+        albumArtSizePercent: Int,
+        paddingDp: Float = ALBUM_ART_LAYOUT_PADDING_DP,
+    ): Float {
+        val percent = normalizeAlbumArtColumnWidthPercent(albumArtSizePercent)
+        return stackedLayoutContentHeightDp(tileHeightDp, paddingDp) * percent / 100f
+    }
+
+    /**
+     * Title-and-controls row height for top/bottom.
+     * Text size and button height use this row, not the whole tile.
+     */
+    fun stackedMainRowHeightDp(
+        tileHeightDp: Float,
+        albumArtSizePercent: Int,
+        paddingDp: Float = ALBUM_ART_LAYOUT_PADDING_DP,
+    ): Float {
+        val percent = normalizeAlbumArtColumnWidthPercent(albumArtSizePercent)
+        return stackedLayoutContentHeightDp(tileHeightDp, paddingDp) * (100 - percent) / 100f
+    }
+
+    /**
+     * Height passed into the title/controls column.
+     * Left/right keep the tile height. Top/bottom use the remaining row.
+     */
+    fun mainColumnAvailableHeightDp(
+        tileHeightDp: Float,
+        albumArtSide: Int,
+        albumArtSizePercent: Int,
+        showAlbumArt: Boolean,
+        paddingDp: Float = ALBUM_ART_LAYOUT_PADDING_DP,
+    ): Float {
+        if (!showAlbumArt || !isAlbumArtSideStacked(albumArtSide)) {
+            return tileHeightDp
+        }
+        return stackedMainRowHeightDp(tileHeightDp, albumArtSizePercent, paddingDp)
+    }
 
     /**
      * Known sides stay as stored. Missing or unknown values, including old
