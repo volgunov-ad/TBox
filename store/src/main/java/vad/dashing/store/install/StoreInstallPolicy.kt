@@ -1,5 +1,7 @@
 package vad.dashing.store.install
 
+import vad.dashing.store.dexopt.DexoptCodec
+
 /** What the Store does after the user taps Install. */
 enum class InstallTapDecision {
     /** Current system installer (Intent + FileProvider). */
@@ -21,16 +23,25 @@ enum class CompilePromptDecision {
 }
 
 /**
- * Install branching. ADB availability is decided by the existing Store localhost
- * session (`StoreAdbShell` on 127.0.0.1:5555), not by a new client.
+ * Install branching. ADB availability is the Store quiet check: port 5555 open
+ * and the Store key already authorized. No new ADB client.
  */
 object StoreInstallPolicy {
-    fun onInstallTap(adbAvailable: Boolean): InstallTapDecision =
-        if (adbAvailable) {
-            InstallTapDecision.ASK_COMPILE_AFTER_INSTALL
-        } else {
-            InstallTapDecision.SYSTEM_INSTALL
+    fun onInstallTap(
+        adbAvailable: Boolean,
+        isHeadUnit: Boolean,
+        isSelfUpdate: Boolean,
+        apkBytes: Long,
+        compileBusy: Boolean,
+    ): InstallTapDecision {
+        if (!adbAvailable || !isHeadUnit || isSelfUpdate || compileBusy) {
+            return InstallTapDecision.SYSTEM_INSTALL
         }
+        if (apkBytes > DexoptCodec.SPEED_MAX_APK_BYTES) {
+            return InstallTapDecision.SYSTEM_INSTALL
+        }
+        return InstallTapDecision.ASK_COMPILE_AFTER_INSTALL
+    }
 
     fun onCompilePrompt(answer: CompilePromptAnswer): CompilePromptDecision =
         if (answer == CompilePromptAnswer.YES) {

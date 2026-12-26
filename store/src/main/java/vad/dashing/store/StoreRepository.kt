@@ -161,6 +161,16 @@ sealed interface StoreActionState {
 
     data class QuietInstalling(val appId: String) : StoreActionState
 
+    /** Quiet `pm install` failed; APK is still prepared for the system installer. */
+    data class QuietInstallFailed(
+        val appId: String,
+        val apkFile: File,
+        val release: AppReleaseInfo,
+        val entry: StoreCatalogEntry,
+        val apkSigner: ApkSigner? = null,
+        val reason: String,
+    ) : StoreActionState
+
     data class CompilingAfterInstall(
         val appId: String,
         val packageName: String,
@@ -306,6 +316,10 @@ class StoreRepository(
     @Volatile private var lastPrepared: StoreActionState.ReadyToInstall? = null
     @Volatile private var downloadInProgress = false
     @Volatile private var cardFileDownloadInProgress = false
+
+    init {
+        StoreAdbPmInstaller.clearStaging(context)
+    }
 
     /** UI language of this Store APK (`ru` / `en` product flavor). */
     fun storeUiLang(): String =
@@ -625,6 +639,15 @@ class StoreRepository(
         ) {
             _actionState.value = StoreActionState.Idle
         }
+        if (state is StoreActionState.QuietInstallFailed) {
+            _actionState.value = StoreActionState.ReadyToInstall(
+                appId = state.appId,
+                apkFile = state.apkFile,
+                release = state.release,
+                entry = state.entry,
+                apkSigner = state.apkSigner,
+            )
+        }
         val card = _cardFileActionState.value
         if (card is CardFileActionState.Error || card is CardFileActionState.Saved) {
             _cardFileActionState.value = CardFileActionState.Idle
@@ -644,12 +667,23 @@ class StoreRepository(
                 apkSigner = asking.apkSigner,
             )
         }
+        val failed = _actionState.value as? StoreActionState.QuietInstallFailed
+        if (failed != null) {
+            return StoreActionState.ReadyToInstall(
+                appId = failed.appId,
+                apkFile = failed.apkFile,
+                release = failed.release,
+                entry = failed.entry,
+                apkSigner = failed.apkSigner,
+            )
+        }
         val checking = _actionState.value as? StoreActionState.CheckingAdb ?: return lastPrepared
         return lastPrepared?.takeIf { it.appId == checking.appId }
     }
 
     fun markCheckingAdb() {
         val state = preparedInstall() ?: return
+        lastPrepared = state
         _actionState.value = StoreActionState.CheckingAdb(state.appId)
     }
 
@@ -684,8 +718,12 @@ class StoreRepository(
         )
     }
 
-    fun checkAdbAvailable(): Boolean =
-        StoreAdbAvailability.check(File(context.filesDir, "adb"))
+    fun isAdbQuietlyAvailable(): Boolean = StoreAdbAvailability.isQuietlyAvailable(context)
+
+    fun apkBytes(file: File): Long = if (file.isFile) file.length() else 0L
+
+    fun installedVersionCode(packageName: String): Long? =
+        installedInfo(packageName)?.versionCode
 
     fun installPreparedApk() {
         val state = preparedInstall() ?: return
@@ -737,8 +775,21 @@ class StoreRepository(
         )
     }
 
-    fun failQuietInstall(appId: String, message: String = StoreErrors.QUIET_INSTALL_FAILED) {
-        _actionState.value = StoreActionState.Error(appId, message)
+    fun failQuietInstall(reason: String) {
+        val prepared = lastPrepared ?: preparedInstall()
+        if (prepared == null) {
+            _actionState.value = StoreActionState.Error(null, StoreErrors.QUIET_INSTALL_FAILED)
+            return
+        }
+        lastPrepared = prepared
+        _actionState.value = StoreActionState.QuietInstallFailed(
+            appId = prepared.appId,
+            apkFile = prepared.apkFile,
+            release = prepared.release,
+            entry = prepared.entry,
+            apkSigner = prepared.apkSigner,
+            reason = reason.ifBlank { StoreErrors.QUIET_INSTALL_FAILED },
+        )
     }
 
     fun dismissInstalledResult() {
@@ -879,7 +930,8 @@ class StoreRepository(
             action is StoreActionState.CompilingAfterInstall ||
             action is StoreActionState.InstalledAfterCompile ||
             action is StoreActionState.CheckingAdb ||
-            action is StoreActionState.AskCompileAfterInstall
+            action is StoreActionState.AskCompileAfterInstall ||
+            action is StoreActionState.QuietInstallFailed
         ) {
             return
         }

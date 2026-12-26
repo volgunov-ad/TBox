@@ -124,6 +124,9 @@
     <string name="store_installed_not_compiled_title">Installed</string>
     <string name="store_installed_not_compiled_message">The app is installed, but compiling did not finish. You can open it or compile later with Compile.</string>
     <string name="store_done">Done</string>
-    <string name="store_error_quiet_install_failed">Could not install the app through head-unit debugging. Try again</string>
+    <string name="store_error_quiet_install_failed">Could not install the app through head-unit debugging</string>
     <string name="store_checking_adb">Checking debugging…</string>
+    <string name="store_continue_in_background">Continue in background</string>
+    <string name="store_quiet_install_failed_title">Quiet install failed</string>
+    <string name="store_install_with_system">Install with the system installer</string>
 </resources>

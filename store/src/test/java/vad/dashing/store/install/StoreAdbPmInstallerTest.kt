@@ -14,6 +14,10 @@ class StoreAdbPmInstallerTest {
             "pm install -r '/sdcard/Android/data/vad.dashing.store/files/a b.apk'",
             command,
         )
+        assertEquals(
+            "cp '/sdcard/a.apk' '/data/local/tmp/dashing-store-install.apk' && chmod 644 '/data/local/tmp/dashing-store-install.apk'",
+            StoreAdbPmInstaller.copyToTmpCommand("/sdcard/a.apk"),
+        )
     }
 
     @Test

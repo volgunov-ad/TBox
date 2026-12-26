@@ -38,11 +38,17 @@ class StoreAdbShell private constructor(private val connection: AdbConnection) :
             keysDir: File,
             clientName: String,
             readTimeoutMs: Int = SESSION_TIMEOUT_MS,
+            maxIdleMs: Long = AdbConnection.DEFAULT_MAX_IDLE_MS,
         ): StoreAdbShell {
             val transport = AdbTcpTransport.connect(HOST, PORT, timeoutMs = CONNECT_TIMEOUT_MS)
             val connection = try {
                 transport.setReadTimeoutMs(readTimeoutMs.coerceAtLeast(1))
-                AdbConnection(transport, AdbAuthKeys.loadOrCreate(keysDir), clientName)
+                AdbConnection(
+                    transport,
+                    AdbAuthKeys.loadOrCreate(keysDir),
+                    clientName,
+                    maxIdleMs = maxIdleMs,
+                )
             } catch (e: Exception) {
                 runCatching { transport.close() }
                 throw e

@@ -124,6 +124,9 @@
     <string name="store_installed_not_compiled_title">Установлено</string>
     <string name="store_installed_not_compiled_message">Приложение установлено, но компиляция не завершилась. Можно открыть его или скомпилировать позже кнопкой «Компилировать».</string>
     <string name="store_done">Готово</string>
-    <string name="store_error_quiet_install_failed">Не удалось установить приложение через отладку ГУ. Попробуйте ещё раз</string>
+    <string name="store_error_quiet_install_failed">Не удалось установить приложение через отладку ГУ</string>
     <string name="store_checking_adb">Проверка отладки…</string>
+    <string name="store_continue_in_background">Продолжить в фоне</string>
+    <string name="store_quiet_install_failed_title">Тихая установка не удалась</string>
+    <string name="store_install_with_system">Установить системным установщиком</string>
 </resources>

@@ -90,7 +90,7 @@ class StoreAppCompiler(context: Context) {
                 } catch (error: IOException) {
                     throw AdbConnectException(error)
                 }
-                prefs.edit().putBoolean(KEY_ADB_AUTHORIZED, true).apply()
+                prefs.edit().putBoolean(StoreAdbAvailability.KEY_ADB_AUTHORIZED, true).apply()
                 pollUntilCompiled(packageName)
             }
             set(packageName, result)
@@ -143,7 +143,7 @@ class StoreAppCompiler(context: Context) {
 
     /** Quiet status reads only: never restart adbd or pop the debugging dialog on card open. */
     private fun canUseAdbQuietly(): Boolean =
-        prefs.getBoolean(KEY_ADB_AUTHORIZED, false) && StoreAdbShell.isPortOpen()
+        prefs.getBoolean(StoreAdbAvailability.KEY_ADB_AUTHORIZED, false) && StoreAdbShell.isPortOpen()
 
     private fun adbFilter(packageName: String): String? = runCatching {
         openShell().use { shell ->
@@ -207,8 +207,7 @@ class StoreAppCompiler(context: Context) {
 
     private companion object {
         const val TAG = "StoreAppCompiler"
-        const val PREFS = "store_dexopt"
-        const val KEY_ADB_AUTHORIZED = "adb_authorized"
+        const val PREFS = StoreAdbAvailability.PREFS
         const val ODEX_HEADER_READ_BYTES = 512 * 1024
 
         /** `speed` takes ~6 s for DCL on A9 and ~130 s for TBox Monitor on A10. */

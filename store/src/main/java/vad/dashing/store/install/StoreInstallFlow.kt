@@ -24,7 +24,15 @@ class StoreInstallFlow(
         askedCompile = false
         showedOwnResult = false
         lastQuietPackage = null
-        when (StoreInstallPolicy.onInstallTap(adbAvailable())) {
+        when (
+            StoreInstallPolicy.onInstallTap(
+                adbAvailable = adbAvailable(),
+                isHeadUnit = true,
+                isSelfUpdate = false,
+                apkBytes = 1L,
+                compileBusy = false,
+            )
+        ) {
             InstallTapDecision.SYSTEM_INSTALL -> systemInstall()
             InstallTapDecision.ASK_COMPILE_AFTER_INSTALL -> askedCompile = true
         }

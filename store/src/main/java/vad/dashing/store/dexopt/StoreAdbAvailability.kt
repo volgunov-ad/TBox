@@ -1,25 +1,27 @@
 package vad.dashing.store.dexopt
 
-import java.io.File
+import android.content.Context
 
 /**
- * Quiet check used on Install: the same localhost ADB path as «Компилировать»
- * (`StoreAdbShell` → 127.0.0.1:5555 via `:adbcore`). Does not restart adbd.
- * A closed TCP port means ADB is not available for the prompt.
+ * Quiet check used on Install. Same rule as card-open status reads:
+ * TCP 5555 is already open and the Store ADB key is already authorized.
+ * Does not restart adbd and does not open a session that would show
+ * «Разрешить отладку». The Compile button still asks for authorization.
  */
 object StoreAdbAvailability {
     const val CLIENT_NAME = "dashing-store"
-    private const val PROBE_COMMAND = "echo store-adb-ok"
+    const val PREFS = "store_dexopt"
+    const val KEY_ADB_AUTHORIZED = "adb_authorized"
+    const val CHECK_TIMEOUT_MS = 5_000L
 
-    fun check(keysDir: File): Boolean {
-        if (!StoreAdbShell.isPortOpen()) return false
-        return try {
-            StoreAdbShell.open(keysDir, CLIENT_NAME).use { shell ->
-                val result = shell.execute(PROBE_COMMAND)
-                result.stdout.contains("store-adb-ok")
-            }
-        } catch (_: Exception) {
-            false
-        }
+    fun isQuietlyAvailable(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return isQuietlyAvailable(
+            authorized = prefs.getBoolean(KEY_ADB_AUTHORIZED, false),
+            portOpen = StoreAdbShell.isPortOpen(),
+        )
     }
+
+    fun isQuietlyAvailable(authorized: Boolean, portOpen: Boolean): Boolean =
+        authorized && portOpen
 }

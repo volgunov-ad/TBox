@@ -138,6 +138,7 @@ fun StoreHomeScreen(
     val uiLang = if (BuildConfig.FLAVOR.equals("en", ignoreCase = true)) "en" else "ru"
     val appChangelogs by viewModel.appChangelogs.collectAsStateWithLifecycle()
     val compileStates by viewModel.compileStates.collectAsStateWithLifecycle()
+    val hideInstallProgress by viewModel.hideInstallProgress.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isHeadUnit = viewModel.isHeadUnit
     var canInstall by remember { mutableStateOf(viewModel.canInstallPackages()) }
@@ -458,14 +459,17 @@ fun StoreHomeScreen(
         val quietBusy = actionState is StoreActionState.QuietInstalling ||
             actionState is StoreActionState.CompilingAfterInstall ||
             actionState is StoreActionState.CheckingAdb
-        if (quietBusy) {
+        if (quietBusy && !hideInstallProgress) {
+            val checking = actionState is StoreActionState.CheckingAdb
             val message = when (actionState) {
                 is StoreActionState.CheckingAdb -> stringResource(R.string.store_checking_adb)
                 is StoreActionState.QuietInstalling -> stringResource(R.string.store_quiet_installing)
                 else -> stringResource(R.string.store_quiet_compiling)
             }
             AlertDialog(
-                onDismissRequest = {},
+                onDismissRequest = {
+                    if (checking) viewModel.cancelAdbCheck() else viewModel.continueInstallInBackground()
+                },
                 title = { Text(stringResource(R.string.store_install)) },
                 text = {
                     Row(
@@ -476,7 +480,58 @@ fun StoreHomeScreen(
                         Text(message, style = MaterialTheme.typography.tboxBody)
                     }
                 },
-                confirmButton = {},
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (checking) {
+                                viewModel.cancelAdbCheck()
+                            } else {
+                                viewModel.continueInstallInBackground()
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (checking) R.string.store_cancel else R.string.store_continue_in_background,
+                            ),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+            )
+        }
+
+        val quietFailed = actionState as? StoreActionState.QuietInstallFailed
+        if (quietFailed != null) {
+            val reasonText = knownErrorText(quietFailed.reason)
+                ?: quietFailed.reason.takeIf { it.isNotBlank() && it != StoreErrors.QUIET_INSTALL_FAILED }
+                ?: stringResource(R.string.store_error_quiet_install_failed)
+            AlertDialog(
+                onDismissRequest = { viewModel.installWithSystemInstaller() },
+                title = { Text(stringResource(R.string.store_quiet_install_failed_title)) },
+                text = {
+                    Text(reasonText, style = MaterialTheme.typography.tboxBody)
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { viewModel.installWithSystemInstaller() },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(R.string.store_install_with_system),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.dismissActionResult() },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.store_close), style = MaterialTheme.typography.tboxButton)
+                    }
+                },
             )
         }
 
@@ -496,16 +551,26 @@ fun StoreHomeScreen(
                     )
                 },
                 text = {
-                    Text(
-                        stringResource(
-                            if (installed.compiled) {
-                                R.string.store_installed_compiled_message
-                            } else {
-                                R.string.store_installed_not_compiled_message
-                            },
-                        ),
-                        style = MaterialTheme.typography.tboxBody,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(
+                                if (installed.compiled) {
+                                    R.string.store_installed_compiled_message
+                                } else {
+                                    R.string.store_installed_not_compiled_message
+                                },
+                            ),
+                            style = MaterialTheme.typography.tboxBody,
+                        )
+                        val compileError = installed.compileError
+                        if (!installed.compiled && !compileError.isNullOrBlank()) {
+                            Text(
+                                compileErrorText(compileError),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 },
                 confirmButton = {
                     TextButton(
@@ -536,9 +601,18 @@ fun StoreHomeScreen(
 /** UI-only error key: launch intent missing or refused. */
 private const val OPEN_FAILED = "open_failed"
 
+@Composable
+private fun compileErrorText(message: String): String = when (message) {
+    CompileErrors.ADB_CONNECT -> stringResource(R.string.store_compile_error_adb)
+    CompileErrors.TIMEOUT -> stringResource(R.string.store_compile_error_timeout)
+    CompileErrors.TOO_LARGE -> stringResource(R.string.store_compile_too_large)
+    else -> stringResource(R.string.store_compile_error_generic)
+}
+
 private fun StoreActionState.readyToInstallAppId(): String? = when (this) {
     is StoreActionState.ReadyToInstall -> appId
     is StoreActionState.AskCompileAfterInstall -> appId
+    is StoreActionState.QuietInstallFailed -> appId
     else -> null
 }
 
