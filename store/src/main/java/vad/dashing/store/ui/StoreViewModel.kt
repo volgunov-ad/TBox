@@ -31,6 +31,10 @@ import vad.dashing.store.install.CompilePromptDecision
 import vad.dashing.store.install.InstallTapDecision
 import vad.dashing.store.install.StoreAdbPmInstaller
 import vad.dashing.store.install.StoreInstallPolicy
+import vad.dashing.store.grant.StoreGrantErrors
+import vad.dashing.store.grant.StoreGrantPermissions
+import vad.dashing.store.grant.StoreGrantState
+import vad.dashing.store.grant.StorePermissionGranter
 import vad.dashing.store.disk.ApkLanguage
 import vad.dashing.store.disk.CloudSource
 import vad.dashing.store.disk.UpdateChannel
@@ -39,6 +43,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = StoreRepository(application)
     private val iconLoader = StoreIconLoader(application, repository.cloud())
     private val compiler = StoreAppCompiler(application)
+    private val granter = StorePermissionGranter(application)
 
     val listState = repository.listState
     val actionState = repository.actionState
@@ -49,6 +54,12 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     val appChangelogs = repository.appChangelogs
     val hu = repository.hu
     val compileStates = compiler.states
+
+    private val _grantAdbAvailable = MutableStateFlow(false)
+    val grantAdbAvailable: StateFlow<Boolean> = _grantAdbAvailable.asStateFlow()
+
+    private val _grantState = MutableStateFlow<StoreGrantState>(StoreGrantState.Idle)
+    val grantState: StateFlow<StoreGrantState> = _grantState.asStateFlow()
 
     /** Not a head unit (phone, tablet, emulator): Downloads is the main action. */
     val isHeadUnit: Boolean get() = hu != HuKind.UNKNOWN
@@ -72,6 +83,8 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private val changelogJobs = mutableMapOf<String, Job>()
     private var compileJob: Job? = null
     private var installJob: Job? = null
+    private var grantJob: Job? = null
+    private var grantAdbJob: Job? = null
 
     private val _hideInstallProgress = MutableStateFlow(false)
     val hideInstallProgress: StateFlow<Boolean> = _hideInstallProgress.asStateFlow()
@@ -171,6 +184,66 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     fun compile(packageName: String) {
         if (!isHeadUnit || compileJob?.isActive == true) return
         compileJob = viewModelScope.launch { compiler.compile(packageName) }
+    }
+
+    /**
+     * Quiet ADB check for the grant button: same rule as the install-compile prompt.
+     * Timeout or a missing authorization hides the button; install is not blocked.
+     */
+    fun refreshGrantAdbAvailability() {
+        grantAdbJob?.cancel()
+        grantAdbJob = viewModelScope.launch {
+            val available = checkAdbForInstallPrompt()
+            _grantAdbAvailable.value = available
+        }
+    }
+
+    fun grantPreparedPermissions(row: StoreAppRow) {
+        if (!isHeadUnit || grantJob?.isActive == true) return
+        val installed = row.installed != null
+        if (!StoreGrantPermissions.shouldShowButton(
+                isHeadUnit = isHeadUnit,
+                phoneDistribution = row.entry.isPhoneDistribution,
+                installed = installed,
+                grantPermissions = row.entry.grantPermissions,
+                adbQuietlyAvailable = _grantAdbAvailable.value,
+            )
+        ) {
+            return
+        }
+        grantJob = viewModelScope.launch {
+            _grantState.value = StoreGrantState.Running(row.entry.id)
+            val outcome = try {
+                withTimeout(StorePermissionGranter.GRANT_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) {
+                        granter.grant(
+                            packageName = row.entry.packageName,
+                            entries = row.entry.grantPermissions,
+                            installed = installed,
+                        )
+                    }
+                }
+            } catch (_: TimeoutCancellationException) {
+                StoreGrantState.Failed(row.entry.id, StoreGrantErrors.TIMEOUT)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                StoreGrantState.Failed(row.entry.id, StoreGrantErrors.GENERIC)
+            }
+            _grantState.value = when (outcome) {
+                is StoreGrantState.Done -> outcome.copy(appId = row.entry.id)
+                is StoreGrantState.Partial -> outcome.copy(appId = row.entry.id)
+                is StoreGrantState.Failed -> outcome.copy(appId = row.entry.id)
+                is StoreGrantState.Running -> StoreGrantState.Running(row.entry.id)
+                StoreGrantState.Idle -> StoreGrantState.Idle
+            }
+            refreshGrantAdbAvailability()
+        }
+    }
+
+    fun dismissGrantResult() {
+        if (_grantState.value is StoreGrantState.Running) return
+        _grantState.value = StoreGrantState.Idle
     }
 
     fun download(appId: String, target: DownloadTarget = DownloadTarget.INSTALL) {

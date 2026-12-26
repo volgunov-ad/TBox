@@ -32,6 +32,7 @@ class ApkInfo:
     targetSdkVersion: int | None = None
     signingCertSha256: str = ""  # lowercase hex, no colons
     source: str = ""  # "aapt" | "axml"
+    usesPermissions: tuple[str, ...] = ()
 
     def summary(self) -> str:
         parts = [
@@ -62,7 +63,26 @@ def read_apk_info(apk_path: Path | str) -> ApkInfo:
     if info is None:
         info = _read_via_axml(path)
     info.signingCertSha256 = read_signing_cert_sha256(path) or ""
+    if not info.usesPermissions:
+        info.usesPermissions = tuple(read_apk_permissions(path))
     return info
+
+
+def read_apk_permissions(apk_path: Path | str) -> list[str]:
+    """uses-permission names from aapt dump badging, else binary AndroidManifest.xml."""
+    path = Path(apk_path).expanduser().resolve()
+    aapt = _find_build_tool("aapt")
+    if aapt is not None:
+        try:
+            names = _permissions_via_aapt(aapt, path)
+            if names:
+                return names
+        except Exception:
+            pass
+    try:
+        return _permissions_via_axml(path)
+    except Exception:
+        return []
 
 
 def read_signing_cert_sha256(apk_path: Path | str) -> str | None:
@@ -329,6 +349,20 @@ def _read_via_aapt(aapt: Path, apk: Path) -> ApkInfo:
                     return None
         return None
 
+    permissions: list[str] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        match = re.match(
+            r"uses-permission(?:-sdk-\d+)?:\s*name=(?:'([^']*)'|\"([^\"]*)\")",
+            line,
+        )
+        if not match:
+            continue
+        name = (match.group(1) or match.group(2) or "").strip()
+        if name and name not in seen:
+            seen.add(name)
+            permissions.append(name)
+
     return ApkInfo(
         packageName=package,
         versionCode=int(version_code_raw),
@@ -337,7 +371,51 @@ def _read_via_aapt(aapt: Path, apk: Path) -> ApkInfo:
         minSdkVersion=sdk("sdkVersion:"),
         targetSdkVersion=sdk("targetSdkVersion:"),
         source="aapt",
+        usesPermissions=tuple(permissions),
     )
+
+
+def _permissions_via_aapt(aapt: Path, apk: Path) -> list[str]:
+    proc = subprocess.run(
+        [str(aapt), "dump", "badging", str(apk)],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "aapt dump badging failed")
+    names: list[str] = []
+    seen: set[str] = set()
+    for line in proc.stdout.splitlines():
+        match = re.match(
+            r"uses-permission(?:-sdk-\d+)?:\s*name=(?:'([^']*)'|\"([^\"]*)\")",
+            line,
+        )
+        if not match:
+            continue
+        name = (match.group(1) or match.group(2) or "").strip()
+        if name and name not in seen:
+            seen.add(name)
+            names.append(name)
+    return names
+
+
+def _permissions_via_axml(apk: Path) -> list[str]:
+    with zipfile.ZipFile(apk) as archive:
+        data = archive.read("AndroidManifest.xml")
+    parsed = _parse_axml(data)
+    raw = parsed.get("usesPermissions") or []
+    names: list[str] = []
+    seen: set[str] = set()
+    if isinstance(raw, list):
+        for item in raw:
+            name = str(item).strip()
+            if name and name not in seen:
+                seen.add(name)
+                names.append(name)
+    return names
 
 
 # --- Binary AndroidManifest.xml (AXML) ---------------------------------------
@@ -377,6 +455,11 @@ def _read_via_axml(apk: Path) -> ApkInfo:
         minSdkVersion=_as_optional_int(parsed.get("minSdkVersion")),
         targetSdkVersion=_as_optional_int(parsed.get("targetSdkVersion")),
         source="axml",
+        usesPermissions=tuple(
+            str(item).strip()
+            for item in (parsed.get("usesPermissions") or [])
+            if str(item).strip()
+        ),
     )
 
 
@@ -540,6 +623,12 @@ def _handle_start_element(
             out["minSdkVersion"] = attrs["minSdkVersion"]
         if "targetSdkVersion" in attrs and "targetSdkVersion" not in out:
             out["targetSdkVersion"] = attrs["targetSdkVersion"]
+    elif tag in ("uses-permission", "uses-permission-sdk-23"):
+        name = attrs.get("name")
+        if isinstance(name, str) and name.strip():
+            bucket = out.setdefault("usesPermissions", [])
+            if isinstance(bucket, list) and name.strip() not in bucket:
+                bucket.append(name.strip())
     elif tag == "application":
         if "label" in attrs and "label" not in out:
             label = attrs["label"]

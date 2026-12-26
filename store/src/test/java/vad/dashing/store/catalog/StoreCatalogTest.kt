@@ -84,6 +84,47 @@ class StoreCatalogTest {
         assertEquals("Vendor", nav.publisher)
 
         assertTrue(catalog.apps.any { it.id == "sketchy" })
+        assertTrue(mqtt.grantPermissions.isEmpty())
+    }
+
+    @Test
+    fun parse_grantPermissions_keepsPreparedList() {
+        val json = """
+            {
+              "schemaVersion": 1,
+              "apps": [
+                {
+                  "id": "monitor",
+                  "packageName": "vad.dashing.tbox",
+                  "title": "TBox Monitor",
+                  "grantPermissions": [
+                    {"kind": "pm", "name": "android.permission.ACCESS_FINE_LOCATION"},
+                    {"kind": "appops", "name": "SYSTEM_ALERT_WINDOW"},
+                    "android.permission.WRITE_SECURE_SETTINGS",
+                    {"kind": "pm", "name": "android.permission.BLUETOOTH_PRIVILEGED"},
+                    {"kind": "pm", "name": "not a permission"}
+                  ]
+                },
+                {
+                  "id": "plain",
+                  "packageName": "vad.dashing.mqtt",
+                  "title": "MQTT"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val catalog = StoreCatalog.parse(json)
+        val monitor = catalog.apps.first { it.id == "monitor" }
+        assertEquals(
+            listOf(
+                "pm:android.permission.ACCESS_FINE_LOCATION",
+                "appops:SYSTEM_ALERT_WINDOW",
+                "pm:android.permission.WRITE_SECURE_SETTINGS",
+            ),
+            monitor.grantPermissions.map { "${it.kind}:${it.name}" },
+        )
+        assertTrue(catalog.apps.first { it.id == "plain" }.grantPermissions.isEmpty())
     }
 
     @Test

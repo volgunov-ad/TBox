@@ -65,6 +65,7 @@ from appstore_catalog import (  # noqa: E402
     detect_flavor_from_filename,
     files_dir,
     find_changelog_file,
+    fill_grant_permissions_from_apk,
     find_icon_file,
     hu_from_label,
     hu_label,
@@ -89,6 +90,10 @@ from appstore_catalog import (  # noqa: E402
     write_dual_catalogs,
     write_changelog,
     META_NAME,
+)
+from grant_permissions import (  # noqa: E402
+    format_grant_permissions_text,
+    parse_grant_permissions_text,
 )
 from appstore_sync import (  # noqa: E402
     ApplyReport,
@@ -317,6 +322,31 @@ class AppStoreManagerApp:
         self.summary_en_text = ScrolledText(summary_en_box, height=4, wrap="word", state=DISABLED)
         self.summary_en_text.pack(fill=BOTH, expand=True)
 
+        grant_box = ttk.LabelFrame(
+            form,
+            text="Разрешения для кнопки «Выдать все разрешения» (grantPermissions)",
+            padding=4,
+        )
+        grant_box.pack(fill=BOTH, expand=True, pady=(2, 2))
+        ttk.Label(
+            grant_box,
+            text=(
+                "По одной строке: pm <permission> или appops <OP>. "
+                "Пустой список — кнопки в Store нет. "
+                "«Заменить APK» заполняет список из манифеста, только если он ещё пуст. "
+                "Signature/privileged сюда не попадают."
+            ),
+            wraplength=720,
+            foreground="#666",
+        ).pack(fill=X)
+        self.grant_permissions_text = ScrolledText(grant_box, height=5, wrap="word", state=DISABLED)
+        self.grant_permissions_text.pack(fill=BOTH, expand=True)
+        self._write_button(
+            grant_box,
+            text="Заполнить из APK",
+            command=self.fill_grant_permissions,
+        ).pack(anchor="w", pady=(4, 0))
+
         btns = ttk.Frame(form)
         btns.pack(fill=X, pady=10)
         self._write_button(btns, text="Сохранить (Ctrl+S)", command=self.save_meta).pack(side=LEFT)
@@ -523,7 +553,7 @@ class AppStoreManagerApp:
                 widget.configure(state="readonly" if enabled else DISABLED)
             else:
                 widget.configure(state=state)
-        widgets = [self.summary_text, self.summary_en_text]
+        widgets = [self.summary_text, self.summary_en_text, self.grant_permissions_text]
         for channel_map in self.changelog_texts.values():
             widgets.extend(channel_map.values())
         for widget in widgets:
@@ -558,6 +588,7 @@ class AppStoreManagerApp:
             tuple(var.get() for var in self.fields.values()),
             self.summary_text.get("1.0", "end-1c"),
             self.summary_en_text.get("1.0", "end-1c"),
+            self.grant_permissions_text.get("1.0", "end-1c"),
             tuple(
                 self._get_changelog_text(channel, lang)
                 for channel in ("release", "dev")
@@ -1094,6 +1125,7 @@ class AppStoreManagerApp:
         self.fields["titleEn"].set(m.titleEn)
         self._set_text(self.summary_text, m.summary)
         self._set_text(self.summary_en_text, m.summaryEn)
+        self._set_text(self.grant_permissions_text, format_grant_permissions_text(m.grantPermissions))
         self.fields["publisher"].set(m.publisher)
         self.fields["hu"].set(hu_label(m.hu))
         self.fields["installMode"].set(install_mode_label(m.installMode))
@@ -1149,6 +1181,9 @@ class AppStoreManagerApp:
         # Cert pin stays on meta (union from APKs); edited only via APK upload.
         meta.sections = sections
         meta.downloadsFolder = self.fields["downloadsFolder"].get().strip()
+        meta.grantPermissions = parse_grant_permissions_text(
+            self.grant_permissions_text.get("1.0", "end-1c"),
+        )
         return meta
 
     def _selected_folder(self) -> Path | None:
@@ -1579,6 +1614,23 @@ class AppStoreManagerApp:
             self._show_status(
                 f"APK {channel} [{release.flavor}]: {release.apkFileName} — "
                 f"{info.summary()} [{info.source}] · {self.status.get()}",
+            )
+        except Exception as exc:
+            messagebox.showerror("Ошибка", str(exc))
+
+    def fill_grant_permissions(self) -> None:
+        if self._refuse_if_readonly():
+            return
+        if not self.selected_id or not self._confirm_discard():
+            return
+        try:
+            release_apps = self._current_apps_dir()
+            grants = fill_grant_permissions_from_apk(release_apps, self.selected_id)
+            self._set_text(self.grant_permissions_text, format_grant_permissions_text(grants))
+            self._loaded_snapshot = self._form_snapshot()
+            self.reload()
+            self._show_status(
+                f"grantPermissions: {len(grants)} пункт(ов) из APK · {self.selected_id}",
             )
         except Exception as exc:
             messagebox.showerror("Ошибка", str(exc))
