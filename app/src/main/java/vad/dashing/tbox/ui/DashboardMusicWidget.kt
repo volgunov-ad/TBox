@@ -494,18 +494,20 @@ fun DashboardMusicWidgetItem(
         textColor = textColor,
         backgroundColor = backgroundColor
     ) { availableHeight, _ ->
-        val showAlbumArtColumn =
+        val showAlbumArtLayout =
             !squareLayout && !buttonsOnly && !coverOverlay && widgetConfig.mediaShowAlbumArt
         val showSquareAlbumArt = squareLayout && widgetConfig.mediaShowAlbumArt
-        val albumArtColumnPercent = remember(widgetConfig.mediaAlbumArtColumnWidthPercent) {
+        val albumArtSizePercent = remember(widgetConfig.mediaAlbumArtColumnWidthPercent) {
             MusicWidgetAlbumArtDisplay.normalizeAlbumArtColumnWidthPercent(
                 widgetConfig.mediaAlbumArtColumnWidthPercent
             )
         }
-        val albumArtOnRight = remember(widgetConfig.mediaAlbumArtSide) {
-            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(widgetConfig.mediaAlbumArtSide) ==
-                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
+        val albumArtSide = remember(widgetConfig.mediaAlbumArtSide) {
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(widgetConfig.mediaAlbumArtSide)
         }
+        val albumArtStacked = MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(albumArtSide)
+        val albumArtOnRight = albumArtSide == MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
+        val albumArtOnBottom = albumArtSide == MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM
         val albumArt = selectedPlayerState?.albumArt
         val controlsHeightPercent = remember(
             widget.dataKey,
@@ -579,80 +581,109 @@ fun DashboardMusicWidgetItem(
                     playbackProgress = playbackProgress,
                     context = context,
                 )
-            } else if (showAlbumArtColumn) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val coverModifier = Modifier
-                        .fillMaxHeight()
-                        .weight(albumArtColumnPercent / 100f)
-                        .then(
-                            if (albumArtOnRight) {
-                                Modifier.padding(start = 6.dp)
-                            } else {
-                                Modifier.padding(end = 6.dp)
+            } else if (showAlbumArtLayout) {
+                val cover: @Composable (Modifier) -> Unit = { coverModifier ->
+                    MusicWidgetAlbumArtCover(
+                        albumArt = albumArt,
+                        enableInnerInteractions = enableInnerInteractions,
+                        onLongClick = onLongClick,
+                        onOpenPlayer = {
+                            if (enableInnerInteractions) {
+                                openSelectedPlayer(context, selectedPackage, widgetConfig, settingsViewModel)
                             }
-                        )
-                    val mainModifier = Modifier
-                        .fillMaxHeight()
-                        .weight((100 - albumArtColumnPercent) / 100f)
-                    val cover: @Composable () -> Unit = {
-                        MusicWidgetAlbumArtCover(
-                            albumArt = albumArt,
-                            enableInnerInteractions = enableInnerInteractions,
-                            onLongClick = onLongClick,
-                            onOpenPlayer = {
-                                if (enableInnerInteractions) {
-                                    openSelectedPlayer(context, selectedPackage, widgetConfig, settingsViewModel)
+                        },
+                        modifier = coverModifier
+                    )
+                }
+                val main: @Composable (Modifier) -> Unit = { mainModifier ->
+                    MusicWidgetMainColumn(
+                        modifier = mainModifier,
+                        title = title,
+                        buttonsOnly = buttonsOnly,
+                        musicHeaderLabel = musicHeaderLabel,
+                        selectedPackage = selectedPackage,
+                        carouselPackages = carouselPackages,
+                        availableHeight = availableHeight,
+                        controlsHeightPercent = controlsHeightPercent,
+                        resolvedTextColor = resolvedTextColor,
+                        launcherIconRevision = launcherIconRevision,
+                        iconLookup = iconLookup,
+                        themeActivating = themeActivating,
+                        showPlayerHeaderIcon = widgetConfig.mediaShowPlayerHeaderIcon,
+                        enableInnerInteractions = enableInnerInteractions,
+                        onLongClick = onLongClick,
+                        mediaStateNotificationAccessGranted = playerAccessGranted,
+                        line2Text = line2Text,
+                        line3Text = line3Text,
+                        controlsVertical = controlsVertical,
+                        playPauseIcon = playPauseIcon,
+                        canSendPlay = canSendPlay,
+                        canSendSkip = canSendSkip,
+                        showLikeButton = showLikeButton,
+                        isLiked = isLiked,
+                        canSendLike = canSendLike,
+                        selectedPlayers = selectedPlayers,
+                        keepPlayerForeground = widgetConfig.mediaKeepPlayerForeground,
+                        widgetConfig = widgetConfig,
+                        settingsViewModel = settingsViewModel,
+                        playbackProgress = playbackProgress,
+                        context = context
+                    )
+                }
+                if (albumArtStacked) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                    ) {
+                        val coverModifier = Modifier
+                            .fillMaxWidth()
+                            .weight(albumArtSizePercent / 100f)
+                            .then(
+                                if (albumArtOnBottom) {
+                                    Modifier.padding(top = 6.dp)
+                                } else {
+                                    Modifier.padding(bottom = 6.dp)
                                 }
-                            },
-                            modifier = coverModifier
-                        )
+                            )
+                        val mainModifier = Modifier
+                            .fillMaxWidth()
+                            .weight((100 - albumArtSizePercent) / 100f)
+                        if (albumArtOnBottom) {
+                            main(mainModifier)
+                            cover(coverModifier)
+                        } else {
+                            cover(coverModifier)
+                            main(mainModifier)
+                        }
                     }
-                    val main: @Composable () -> Unit = {
-                        MusicWidgetMainColumn(
-                            modifier = mainModifier,
-                            title = title,
-                            buttonsOnly = buttonsOnly,
-                            musicHeaderLabel = musicHeaderLabel,
-                            selectedPackage = selectedPackage,
-                            carouselPackages = carouselPackages,
-                            availableHeight = availableHeight,
-                            controlsHeightPercent = controlsHeightPercent,
-                            resolvedTextColor = resolvedTextColor,
-                            launcherIconRevision = launcherIconRevision,
-                            iconLookup = iconLookup,
-                            themeActivating = themeActivating,
-                            showPlayerHeaderIcon = widgetConfig.mediaShowPlayerHeaderIcon,
-                            enableInnerInteractions = enableInnerInteractions,
-                            onLongClick = onLongClick,
-                            mediaStateNotificationAccessGranted = playerAccessGranted,
-                            line2Text = line2Text,
-                            line3Text = line3Text,
-                            controlsVertical = controlsVertical,
-                            playPauseIcon = playPauseIcon,
-                            canSendPlay = canSendPlay,
-                            canSendSkip = canSendSkip,
-                            showLikeButton = showLikeButton,
-                            isLiked = isLiked,
-                            canSendLike = canSendLike,
-                            selectedPlayers = selectedPlayers,
-                            keepPlayerForeground = widgetConfig.mediaKeepPlayerForeground,
-                            widgetConfig = widgetConfig,
-                            settingsViewModel = settingsViewModel,
-                            playbackProgress = playbackProgress,
-                            context = context
-                        )
-                    }
-                    if (albumArtOnRight) {
-                        main()
-                        cover()
-                    } else {
-                        cover()
-                        main()
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val coverModifier = Modifier
+                            .fillMaxHeight()
+                            .weight(albumArtSizePercent / 100f)
+                            .then(
+                                if (albumArtOnRight) {
+                                    Modifier.padding(start = 6.dp)
+                                } else {
+                                    Modifier.padding(end = 6.dp)
+                                }
+                            )
+                        val mainModifier = Modifier
+                            .fillMaxHeight()
+                            .weight((100 - albumArtSizePercent) / 100f)
+                        if (albumArtOnRight) {
+                            main(mainModifier)
+                            cover(coverModifier)
+                        } else {
+                            cover(coverModifier)
+                            main(mainModifier)
+                        }
                     }
                 }
             } else {

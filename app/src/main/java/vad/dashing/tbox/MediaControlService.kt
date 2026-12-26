@@ -61,7 +61,7 @@ fun supportsMusicAlbumArtToggle(dataKey: String): Boolean {
     return dataKey == MUSIC_WIDGET_DATA_KEY || dataKey == MUSIC_SQUARE_WIDGET_DATA_KEY
 }
 
-/** Album-art column width / side (standard music widget only). */
+/** Album-art size / side (standard music widget only). */
 fun supportsMusicAlbumArtLayoutSettings(dataKey: String): Boolean {
     return dataKey == MUSIC_WIDGET_DATA_KEY
 }

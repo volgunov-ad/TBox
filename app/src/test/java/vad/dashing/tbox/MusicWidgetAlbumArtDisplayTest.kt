@@ -61,10 +61,16 @@ class MusicWidgetAlbumArtDisplayTest {
     }
 
     @Test
-    fun normalizeAlbumArtSide_mapsUnknownToLeft() {
+    fun normalizeAlbumArtSide_keepsKnownSidesAndMapsUnknownToLeft() {
         assertEquals(
             MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
             MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(-1),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT
+            ),
         )
         assertEquals(
             MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
@@ -72,6 +78,47 @@ class MusicWidgetAlbumArtDisplayTest {
                 MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
             ),
         )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP
+            ),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM
+            ),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(99),
+        )
+    }
+
+    @Test
+    fun isAlbumArtSideStacked_onlyTopAndBottom() {
+        assertFalse(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT
+            ),
+        )
+        assertFalse(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
+            ),
+        )
+        assertTrue(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP
+            ),
+        )
+        assertTrue(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM
+            ),
+        )
+        assertFalse(MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(99))
     }
 }
 
@@ -104,6 +151,28 @@ class WidgetConfigCodecAlbumArtTest {
         assertEquals(MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT, cfg.mediaAlbumArtSide)
         assertFalse(cfg.mediaShowPlayerHeaderIcon)
         assertEquals(40, cfg.mediaControlsHeightPercent)
+    }
+
+    @Test
+    fun roundTrip_albumArtTopAndBottomSides() {
+        for (side in listOf(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+        )) {
+            val original = listOf(
+                FloatingDashboardWidgetConfig(
+                    dataKey = MUSIC_WIDGET_DATA_KEY,
+                    mediaPlayers = listOf("ru.yandex.music"),
+                    mediaShowAlbumArt = true,
+                    mediaAlbumArtColumnWidthPercent = 45,
+                    mediaAlbumArtSide = side,
+                ),
+            )
+            val parsed = parseWidgetConfigsFromString(serializeWidgetConfigs(original)).single()
+            assertTrue(parsed.mediaShowAlbumArt)
+            assertEquals(45, parsed.mediaAlbumArtColumnWidthPercent)
+            assertEquals(side, parsed.mediaAlbumArtSide)
+        }
     }
 
     @Test
@@ -254,6 +323,61 @@ class WidgetConfigCodecAlbumArtTest {
         )
         val obj = JSONArray(json).getJSONObject(0)
         assertFalse(obj.has("mediaControlsHeightPercent"))
+    }
+
+    @Test
+    fun decode_missingAlbumArtSide_staysLeft() {
+        val json = JSONArray()
+            .put(
+                JSONObject()
+                    .put("dataKey", MUSIC_WIDGET_DATA_KEY)
+                    .put("mediaShowAlbumArt", true)
+                    .put("mediaAlbumArtColumnWidthPercent", 40),
+            )
+            .toString()
+        val cfg = parseWidgetConfigsFromString(json).single()
+        assertTrue(cfg.mediaShowAlbumArt)
+        assertEquals(40, cfg.mediaAlbumArtColumnWidthPercent)
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            cfg.mediaAlbumArtSide,
+        )
+    }
+
+    @Test
+    fun decode_legacyLeftAndRightSides_unchanged() {
+        for (side in listOf(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
+        )) {
+            val json = JSONArray()
+                .put(
+                    JSONObject()
+                        .put("dataKey", MUSIC_WIDGET_DATA_KEY)
+                        .put("mediaShowAlbumArt", true)
+                        .put("mediaAlbumArtSide", side),
+                )
+                .toString()
+            val cfg = parseWidgetConfigsFromString(json).single()
+            assertEquals(side, cfg.mediaAlbumArtSide)
+        }
+    }
+
+    @Test
+    fun decode_unknownAlbumArtSide_mapsToLeft() {
+        val json = JSONArray()
+            .put(
+                JSONObject()
+                    .put("dataKey", MUSIC_WIDGET_DATA_KEY)
+                    .put("mediaShowAlbumArt", true)
+                    .put("mediaAlbumArtSide", 99),
+            )
+            .toString()
+        val cfg = parseWidgetConfigsFromString(json).single()
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            cfg.mediaAlbumArtSide,
+        )
     }
 
     @Test
