@@ -875,6 +875,8 @@ sealed interface AutomationCondition {
         val signal: AutomationSignalId,
         val source: AutomationSignalSource,
         val expectedState: String,
+        /** When true, the condition matches any state other than [expectedState]. */
+        val negate: Boolean = false,
         /** Paired BLE relay id for [AutomationSignalId.ESP_BLE_RELAY_0]/[AutomationSignalId.ESP_BLE_RELAY_1]. */
         val relayId: String = "",
         /** 0-based mask bit. 0 is the X1 coil (shown as channel 1). */

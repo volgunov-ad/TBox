@@ -109,8 +109,10 @@ object AutomationDisplayFormat {
             "${signalLabel(condition.signal)}$elm ${comparisonLabel(condition.comparison)} " +
                 formatNumber(condition.expectedValue)
         }
-        is AutomationCondition.State ->
-            "${signalLabel(condition.signal)} = ${stateValueLabel(condition.signal, condition.expectedState)}"
+        is AutomationCondition.State -> {
+            val op = if (condition.negate) "≠" else "="
+            "${signalLabel(condition.signal)} $op ${stateValueLabel(condition.signal, condition.expectedState)}"
+        }
         is AutomationCondition.TriggeredBy ->
             ruEn(
                 "Сработал триггер: ${condition.triggerIds.sorted().joinToString(", ")}",

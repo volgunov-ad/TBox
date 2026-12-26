@@ -586,6 +586,16 @@ private fun StateConditionFields(
     val isBluetoothDevice = condition.signal == AutomationSignalId.BLUETOOTH_DEVICE
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AutomationDropdown(
+            label = ruEn("Сравнение", "Match"),
+            value = condition.negate,
+            options = listOf(false, true),
+            optionLabel = { negated ->
+                if (negated) ruEn("не равно", "is not") else ruEn("равно", "equals")
+            },
+            onValueChange = { onChange(condition.copy(negate = it)) },
+            modifier = Modifier.weight(1f),
+        )
+        AutomationDropdown(
             label = ruEn("Источник", "Source"),
             value = AutomationSignalCatalog.resolveSource(condition.signal, condition.source),
             options = AutomationSignalCatalog.sourcesForUi(descriptor.id),

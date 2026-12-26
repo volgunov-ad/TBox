@@ -430,6 +430,7 @@ object AutomationCodec {
                 .put("signal", condition.signal.storageKey)
                 .put("source", condition.source.storageKey)
                 .put("expectedState", condition.expectedState)
+                .put("negate", condition.negate)
                 .apply { putBleRelayTarget(condition.signal, condition.relayId, condition.relayChannel) }
 
             is AutomationCondition.TriggeredBy -> JSONObject()
@@ -506,6 +507,7 @@ object AutomationCodec {
                         signal = signal,
                         source = source,
                         expectedState = expectedState,
+                        negate = json.optBooleanOrDefault("negate", false),
                         relayId = json.optString("relayId", ""),
                         relayChannel = json.optInt("relayChannel", 0),
                     ),
