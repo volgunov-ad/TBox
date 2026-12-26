@@ -91,6 +91,7 @@ object AutomationDefinitionSearch {
                 add(condition.source.storageKey.replace('_', ' '))
                 add(AutomationDisplayFormat.stateValueLabel(condition.signal, condition.expectedState))
                 add(condition.expectedState)
+                if (condition.negate) add("не равно")
             }
             is AutomationCondition.TriggeredBy -> Unit
             is AutomationCondition.All -> condition.conditions.forEach { addCondition(it) }
