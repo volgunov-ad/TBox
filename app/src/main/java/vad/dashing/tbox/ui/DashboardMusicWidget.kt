@@ -582,6 +582,8 @@ fun DashboardMusicWidgetItem(
                     context = context,
                 )
             } else if (showAlbumArtLayout) {
+                val albumArtLayoutPadding =
+                    MusicWidgetAlbumArtDisplay.ALBUM_ART_LAYOUT_PADDING_DP.dp
                 val cover: @Composable (Modifier) -> Unit = { coverModifier ->
                     MusicWidgetAlbumArtCover(
                         albumArt = albumArt,
@@ -595,7 +597,8 @@ fun DashboardMusicWidgetItem(
                         modifier = coverModifier
                     )
                 }
-                val main: @Composable (Modifier, Dp) -> Unit = { mainModifier, mainAvailableHeight ->
+                val main: @Composable (Modifier, Dp, Boolean) -> Unit =
+                    { mainModifier, mainAvailableHeight, reserveStackedTextRows ->
                     MusicWidgetMainColumn(
                         modifier = mainModifier,
                         title = title,
@@ -605,6 +608,7 @@ fun DashboardMusicWidgetItem(
                         carouselPackages = carouselPackages,
                         availableHeight = mainAvailableHeight,
                         controlsHeightPercent = controlsHeightPercent,
+                        reserveStackedTextRows = reserveStackedTextRows,
                         resolvedTextColor = resolvedTextColor,
                         launcherIconRevision = launcherIconRevision,
                         iconLookup = iconLookup,
@@ -634,16 +638,16 @@ fun DashboardMusicWidgetItem(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(6.dp),
+                            .padding(albumArtLayoutPadding),
                     ) {
                         val coverModifier = Modifier
                             .fillMaxWidth()
                             .weight(albumArtSizePercent / 100f)
                             .then(
                                 if (albumArtOnBottom) {
-                                    Modifier.padding(top = 6.dp)
+                                    Modifier.padding(top = albumArtLayoutPadding)
                                 } else {
-                                    Modifier.padding(bottom = 6.dp)
+                                    Modifier.padding(bottom = albumArtLayoutPadding)
                                 }
                             )
                         val mainModifier = Modifier
@@ -656,18 +660,18 @@ fun DashboardMusicWidgetItem(
                             showAlbumArt = true,
                         ).dp
                         if (albumArtOnBottom) {
-                            main(mainModifier, stackedMainHeight)
+                            main(mainModifier, stackedMainHeight, true)
                             cover(coverModifier)
                         } else {
                             cover(coverModifier)
-                            main(mainModifier, stackedMainHeight)
+                            main(mainModifier, stackedMainHeight, true)
                         }
                     }
                 } else {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(6.dp),
+                            .padding(albumArtLayoutPadding),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val coverModifier = Modifier
@@ -675,20 +679,20 @@ fun DashboardMusicWidgetItem(
                             .weight(albumArtSizePercent / 100f)
                             .then(
                                 if (albumArtOnRight) {
-                                    Modifier.padding(start = 6.dp)
+                                    Modifier.padding(start = albumArtLayoutPadding)
                                 } else {
-                                    Modifier.padding(end = 6.dp)
+                                    Modifier.padding(end = albumArtLayoutPadding)
                                 }
                             )
                         val mainModifier = Modifier
                             .fillMaxHeight()
                             .weight((100 - albumArtSizePercent) / 100f)
                         if (albumArtOnRight) {
-                            main(mainModifier, availableHeight)
+                            main(mainModifier, availableHeight, false)
                             cover(coverModifier)
                         } else {
                             cover(coverModifier)
-                            main(mainModifier, availableHeight)
+                            main(mainModifier, availableHeight, false)
                         }
                     }
                 }
@@ -1149,6 +1153,7 @@ private fun MusicWidgetMainColumn(
     carouselPackages: List<String>,
     availableHeight: Dp,
     controlsHeightPercent: Int,
+    reserveStackedTextRows: Boolean = false,
     resolvedTextColor: Color,
     launcherIconRevision: Int,
     iconLookup: LauncherAppIconPaths.Lookup,
@@ -1173,12 +1178,36 @@ private fun MusicWidgetMainColumn(
     playbackProgress: Float,
     context: Context,
 ) {
+    val stackedTextRows = if (reserveStackedTextRows) {
+        MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+            mainRowHeightDp = availableHeight.value,
+            controlsHeightPercent = controlsHeightPercent,
+            showTitle = title,
+        )
+    } else {
+        null
+    }
+    val stackedButtonsHeightDp = if (reserveStackedTextRows) {
+        MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(
+            mainRowHeightDp = availableHeight.value,
+            controlsHeightPercent = controlsHeightPercent,
+            showTitle = title,
+        )
+    } else {
+        null
+    }
     Column(modifier = modifier) {
         if (title) {
             MusicWidgetPlayerHeader(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .then(
+                        if (stackedTextRows != null) {
+                            Modifier.height(stackedTextRows.titleDp.dp)
+                        } else {
+                            Modifier.weight(1f)
+                        }
+                    ),
                 musicHeaderLabel = musicHeaderLabel,
                 selectedPackage = selectedPackage,
                 carouselPackages = carouselPackages,
@@ -1199,7 +1228,13 @@ private fun MusicWidgetMainColumn(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.5f)
+                    .then(
+                        if (stackedTextRows != null) {
+                            Modifier.height(stackedTextRows.artistDp.dp)
+                        } else {
+                            Modifier.weight(1.5f)
+                        }
+                    )
                     .combinedClickableWithSound(
                         enabled = enableInnerInteractions,
                         onClick = {},
@@ -1251,7 +1286,13 @@ private fun MusicWidgetMainColumn(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.5f)
+                    .then(
+                        if (stackedTextRows != null) {
+                            Modifier.height(stackedTextRows.trackDp.dp)
+                        } else {
+                            Modifier.weight(1.5f)
+                        }
+                    )
                     .clip(RoundedCornerShape(8.dp))
                     .combinedClickableWithSound(
                         enabled = enableInnerInteractions,
@@ -1290,6 +1331,8 @@ private fun MusicWidgetMainColumn(
                 .then(
                     if (buttonsOnly) {
                         Modifier.weight(if (!title) 1f else 2.2f)
+                    } else if (stackedButtonsHeightDp != null) {
+                        Modifier.height(stackedButtonsHeightDp.dp)
                     } else {
                         Modifier.height(availableHeight * (controlsHeightPercent / 100f))
                     }

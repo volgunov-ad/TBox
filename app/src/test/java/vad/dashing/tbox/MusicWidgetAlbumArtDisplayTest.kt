@@ -197,12 +197,76 @@ class MusicWidgetAlbumArtDisplayTest {
         val tile = 200f
         val controlsPercent = 35
         val stackedMain = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30)
-        val stackedButtons = stackedMain * (controlsPercent / 100f)
+        val stackedButtons = MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(
+            stackedMain,
+            controlsPercent,
+            showTitle = false,
+        )
         val tileButtons = tile * (controlsPercent / 100f)
         assertEquals(46.06f, stackedButtons, 0.001f)
         assertEquals(70f, tileButtons, 0.001f)
         assertTrue(stackedButtons < tileButtons)
         assertTrue(stackedMain - stackedButtons > 40f)
+    }
+
+    @Test
+    fun stackedTextRows_keepOneLineAt30And80WithTitle() {
+        val tile = 200f
+        val controlsPercent = 35
+
+        val main30 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30)
+        val title30 = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(main30)
+        val body30 = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main30)
+        val rows30 = MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+            main30,
+            controlsPercent,
+            showTitle = true,
+        )
+        assertEquals(27.04f, title30, 0.001f)
+        assertEquals(36.4f, body30, 0.001f)
+        assertTrue(rows30.titleDp + 0.001f >= title30)
+        assertTrue(rows30.artistDp + 0.001f >= body30)
+        assertTrue(rows30.trackDp + 0.001f >= body30)
+        assertTrue(
+            MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(
+                main30,
+                controlsPercent,
+                showTitle = true,
+            ) < main30 * (controlsPercent / 100f),
+        )
+
+        val main80 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 80)
+        val title80 = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(main80)
+        val body80 = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main80)
+        val rows80 = MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+            main80,
+            controlsPercent,
+            showTitle = true,
+        )
+        assertEquals(8.32f, title80, 0.001f)
+        assertEquals(13f, body80, 0.001f)
+        assertTrue(rows80.titleDp + 0.001f >= title80)
+        assertTrue(rows80.artistDp + 0.001f >= body80)
+        assertTrue(rows80.trackDp + 0.001f >= body80)
+    }
+
+    @Test
+    fun stackedTextRows_withoutTitleKeepShareWhenLinesFit() {
+        val main30 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(200f, 30)
+        val rows = MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+            main30,
+            35,
+            showTitle = false,
+        )
+        val body = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main30)
+        assertEquals(0f, rows.titleDp, 0.001f)
+        assertTrue(rows.artistDp + 0.001f >= body)
+        assertTrue(rows.trackDp + 0.001f >= body)
+        assertEquals(
+            main30 * 0.35f,
+            MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(main30, 35, showTitle = false),
+            0.001f,
+        )
     }
 }
 

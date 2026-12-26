@@ -603,7 +603,7 @@
     <string name="widget_music_album_art_column_width_title">Album art size, %</string>
     <string name="widget_music_album_art_column_width_desc">Share of widget width (left/right) or height (top/bottom) used for album art</string>
     <string name="widget_music_controls_height_title">Controls height, %</string>
-    <string name="widget_music_controls_height_desc">Share of tile height; with album art on top or bottom, share of the title-and-controls row</string>
+    <string name="widget_music_controls_height_desc">Share of tile height; with album art on top or bottom, share of the title-and-controls row, and the buttons shrink if the text rows need more height</string>
     <string name="widget_music_album_art_side_title">Album art position</string>
     <string name="widget_music_album_art_side_left">Left</string>
     <string name="widget_music_album_art_side_right">Right</string>

@@ -18,6 +18,18 @@ object MusicWidgetAlbumArtDisplay {
     /** Outer padding of the full music widget album-art layout, in dp. */
     const val ALBUM_ART_LAYOUT_PADDING_DP = 6f
 
+    /** Progress bar under the playback buttons, in dp. */
+    const val MUSIC_PROGRESS_BAR_HEIGHT_DP = 3f
+
+    /** Header title uses UNIT size scaled by this factor. */
+    const val STACKED_TITLE_TEXT_SCALE = 0.8f
+
+    /** Widget text line height is font size times this factor. */
+    const val STACKED_TEXT_LINE_HEIGHT_FACTOR = 1.3f
+
+    private val titleSizesSp = floatArrayOf(8f, 10f, 12f, 16f, 20f, 24f, 28f, 32f)
+    private val unitSizesSp = floatArrayOf(6f, 8f, 10f, 14f, 18f, 22f, 26f, 30f)
+
     fun normalizeAlbumArtColumnWidthPercent(raw: Int): Int =
         raw.coerceIn(MIN_ALBUM_ART_COLUMN_WIDTH_PERCENT, MAX_ALBUM_ART_COLUMN_WIDTH_PERCENT)
 
@@ -65,6 +77,101 @@ object MusicWidgetAlbumArtDisplay {
             return tileHeightDp
         }
         return stackedMainRowHeightDp(tileHeightDp, albumArtSizePercent, paddingDp)
+    }
+
+    private fun steppedFontSp(containerHeightDp: Float, sizes: FloatArray): Float = when {
+        containerHeightDp < 20f -> sizes[0]
+        containerHeightDp < 40f -> sizes[1]
+        containerHeightDp < 60f -> sizes[2]
+        containerHeightDp < 80f -> sizes[3]
+        containerHeightDp < 100f -> sizes[4]
+        containerHeightDp < 120f -> sizes[5]
+        containerHeightDp < 150f -> sizes[6]
+        else -> sizes[7]
+    }
+
+    /** One header line for top/bottom, matching the player title style. */
+    fun stackedTitleLineHeightDp(mainRowHeightDp: Float): Float {
+        val unitSp = steppedFontSp(mainRowHeightDp, unitSizesSp) * STACKED_TITLE_TEXT_SCALE
+        return unitSp * STACKED_TEXT_LINE_HEIGHT_FACTOR
+    }
+
+    /** One artist or track line for top/bottom. */
+    fun stackedBodyLineHeightDp(mainRowHeightDp: Float): Float {
+        return steppedFontSp(mainRowHeightDp, titleSizesSp) * STACKED_TEXT_LINE_HEIGHT_FACTOR
+    }
+
+    fun stackedReservedTextHeightDp(
+        mainRowHeightDp: Float,
+        showTitle: Boolean,
+    ): Float {
+        val body = stackedBodyLineHeightDp(mainRowHeightDp)
+        val title = if (showTitle) stackedTitleLineHeightDp(mainRowHeightDp) else 0f
+        return title + body + body
+    }
+
+    /**
+     * Button height for top/bottom. Starts from the percent of the remaining
+     * row, then shrinks so title, artist, and track keep one line each.
+     */
+    fun stackedControlsHeightDp(
+        mainRowHeightDp: Float,
+        controlsHeightPercent: Int,
+        showTitle: Boolean,
+    ): Float {
+        val requested = mainRowHeightDp * (controlsHeightPercent / 100f)
+        val reserved = stackedReservedTextHeightDp(mainRowHeightDp, showTitle) +
+            MUSIC_PROGRESS_BAR_HEIGHT_DP
+        val maxButtons = (mainRowHeightDp - reserved).coerceAtLeast(0f)
+        return requested.coerceAtMost(maxButtons)
+    }
+
+    data class StackedTextRowHeightsDp(
+        val titleDp: Float,
+        val artistDp: Float,
+        val trackDp: Float,
+    )
+
+    /**
+     * Text row heights for top/bottom after buttons and the progress bar.
+     * Each visible row gets at least one line; leftover space follows the
+     * same 1 : 1.5 : 1.5 weights as the left/right column.
+     */
+    fun stackedTextRowHeightsDp(
+        mainRowHeightDp: Float,
+        controlsHeightPercent: Int,
+        showTitle: Boolean,
+    ): StackedTextRowHeightsDp {
+        val buttons = stackedControlsHeightDp(
+            mainRowHeightDp,
+            controlsHeightPercent,
+            showTitle,
+        )
+        val textBudget = (
+            mainRowHeightDp - buttons - MUSIC_PROGRESS_BAR_HEIGHT_DP
+            ).coerceAtLeast(0f)
+        val titleMin = if (showTitle) stackedTitleLineHeightDp(mainRowHeightDp) else 0f
+        val bodyMin = stackedBodyLineHeightDp(mainRowHeightDp)
+        val minSum = titleMin + bodyMin + bodyMin
+        if (minSum <= 0f || textBudget <= 0f) {
+            return StackedTextRowHeightsDp(0f, 0f, 0f)
+        }
+        if (textBudget < minSum) {
+            val scale = textBudget / minSum
+            return StackedTextRowHeightsDp(
+                titleDp = titleMin * scale,
+                artistDp = bodyMin * scale,
+                trackDp = bodyMin * scale,
+            )
+        }
+        val extra = textBudget - minSum
+        val titleWeight = if (showTitle) 1f else 0f
+        val weightSum = titleWeight + 1.5f + 1.5f
+        return StackedTextRowHeightsDp(
+            titleDp = titleMin + extra * (titleWeight / weightSum),
+            artistDp = bodyMin + extra * (1.5f / weightSum),
+            trackDp = bodyMin + extra * (1.5f / weightSum),
+        )
     }
 
     /**
