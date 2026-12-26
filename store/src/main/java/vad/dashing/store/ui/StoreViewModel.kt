@@ -2,22 +2,35 @@ package vad.dashing.store.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import vad.dashing.store.DownloadTarget
 import vad.dashing.store.HuKind
 import vad.dashing.store.StoreAppRow
 import vad.dashing.store.StoreIconLoader
 import vad.dashing.store.StoreListState
 import vad.dashing.store.StoreRepository
+import vad.dashing.store.StoreActionState
+import vad.dashing.store.dexopt.CompileState
+import vad.dashing.store.dexopt.StoreAdbAvailability
 import vad.dashing.store.dexopt.StoreAppCompiler
+import vad.dashing.store.install.CompilePromptAnswer
+import vad.dashing.store.install.CompilePromptDecision
+import vad.dashing.store.install.InstallTapDecision
+import vad.dashing.store.install.StoreAdbPmInstaller
+import vad.dashing.store.install.StoreInstallPolicy
 import vad.dashing.store.disk.ApkLanguage
 import vad.dashing.store.disk.CloudSource
 import vad.dashing.store.disk.UpdateChannel
@@ -58,6 +71,10 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     private var iconsJob: Job? = null
     private val changelogJobs = mutableMapOf<String, Job>()
     private var compileJob: Job? = null
+    private var installJob: Job? = null
+
+    private val _hideInstallProgress = MutableStateFlow(false)
+    val hideInstallProgress: StateFlow<Boolean> = _hideInstallProgress.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -157,6 +174,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun download(appId: String, target: DownloadTarget = DownloadTarget.INSTALL) {
+        if (repository.quietInstallInProgress()) return
         val previous = downloadJob
         val previousFile = cardFileJob
         downloadJob = viewModelScope.launch {
@@ -195,7 +213,129 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun install() {
+        if (installJob?.isActive == true) return
+        installJob = viewModelScope.launch {
+            val prepared = repository.preparedInstall() ?: return@launch
+            _hideInstallProgress.value = false
+            if (!isHeadUnit || compiler.isCompiling) {
+                repository.installPreparedApk()
+                return@launch
+            }
+            repository.markCheckingAdb()
+            val available = checkAdbForInstallPrompt()
+            val decision = StoreInstallPolicy.onInstallTap(
+                adbAvailable = available,
+                isHeadUnit = isHeadUnit,
+                isSelfUpdate = prepared.entry.packageName == getApplication<Application>().packageName,
+                apkBytes = repository.apkBytes(prepared.apkFile),
+                compileBusy = compiler.isCompiling,
+            )
+            when (decision) {
+                InstallTapDecision.SYSTEM_INSTALL -> {
+                    repository.restoreReadyToInstall()
+                    repository.installPreparedApk()
+                }
+                InstallTapDecision.ASK_COMPILE_AFTER_INSTALL -> repository.promptCompileAfterInstall()
+            }
+        }
+    }
+
+    fun cancelAdbCheck() {
+        if (repository.actionState.value !is StoreActionState.CheckingAdb) return
+        installJob?.cancel(CancellationException("ADB check canceled"))
+        installJob = viewModelScope.launch {
+            repository.restoreReadyToInstall()
+            repository.installPreparedApk()
+        }
+    }
+
+    fun continueInstallInBackground() {
+        _hideInstallProgress.value = true
+    }
+
+    fun installWithSystemInstaller() {
         repository.installPreparedApk()
+    }
+
+    /**
+     * Install prompt only: existing quiet check (authorized key + port 5555).
+     * Does not open an ADB session, so «Разрешить отладку» is not shown.
+     * Timeout or a missing authorization means ADB is unavailable.
+     */
+    private suspend fun checkAdbForInstallPrompt(): Boolean =
+        try {
+            withTimeout(StoreAdbAvailability.CHECK_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) { repository.isAdbQuietlyAvailable() }
+            }
+        } catch (_: TimeoutCancellationException) {
+            false
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
+
+    fun answerCompilePrompt(compileAfterInstall: Boolean) {
+        if (installJob?.isActive == true) return
+        val answer = if (compileAfterInstall) CompilePromptAnswer.YES else CompilePromptAnswer.NO
+        when (StoreInstallPolicy.onCompilePrompt(answer)) {
+            CompilePromptDecision.SYSTEM_INSTALL -> repository.installPreparedApk()
+            CompilePromptDecision.QUIET_INSTALL_THEN_COMPILE -> quietInstallThenCompile()
+        }
+    }
+
+    fun dismissCompilePrompt() {
+        repository.dismissCompilePrompt()
+    }
+
+    fun dismissInstalledResult() {
+        repository.dismissInstalledResult()
+    }
+
+    private fun quietInstallThenCompile() {
+        installJob = viewModelScope.launch {
+            val prepared = repository.beginQuietInstall() ?: return@launch
+            _hideInstallProgress.value = false
+            try {
+                withTimeout(StoreAdbPmInstaller.INSTALL_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) { repository.runQuietInstall(prepared.apkFile) }
+                }
+            } catch (error: TimeoutCancellationException) {
+                Log.w(TAG, "quiet install timed out", error)
+                val installed = repository.installedVersionCode(prepared.entry.packageName)
+                if (installed == null || installed < prepared.release.versionCode) {
+                    repository.failQuietInstall("pm install timed out")
+                    return@launch
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "quiet install failed: ${error.message}", error)
+                val installed = repository.installedVersionCode(prepared.entry.packageName)
+                if (installed != null && installed >= prepared.release.versionCode) {
+                    Log.w(TAG, "package already at ${prepared.release.versionCode}; continuing to compile")
+                } else {
+                    repository.failQuietInstall(error.message ?: "")
+                    return@launch
+                }
+            }
+            val packageName = prepared.entry.packageName
+            repository.markCompilingAfterInstall(prepared.appId, packageName)
+            val compileState = compiler.compile(packageName)
+            val compiled = compileState is CompileState.Compiled
+            val compileError = (compileState as? CompileState.Failed)?.message
+            repository.markInstalledAfterCompile(
+                appId = prepared.appId,
+                packageName = packageName,
+                compiled = compiled,
+                compileError = compileError,
+            )
+            _hideInstallProgress.value = false
+        }
+    }
+
+    private companion object {
+        const val TAG = "StoreViewModel"
     }
 
     fun openApp(packageName: String): Boolean = repository.openInstalledApp(packageName)

@@ -70,7 +70,7 @@ AppStore share. MQTT, camd, voice, DCLInstall, утилиты A10 — тольк
 - voice, dataresize, usbaudio, fwunlock, winpatch в витрине;
 - тихие фоновые проверки обновлений;
 - свёртка OTA-вкладки Monitor в «открыть магазин»;
-- root-`pm install` / авто-dexopt как в DCLInstall (MVP — Intent + подсказка про compile).
+- root-`pm install` / авто-dexopt как в DCLInstall. С 0.2.11 тихая установка без root: `pm install` в той же localhost ADB-сессии, что у кнопки «Компилировать», и только если пользователь согласился компилировать сразу.
 
 ---
 
@@ -85,7 +85,9 @@ AppStore share. MQTT, camd, voice, DCLInstall, утилиты A10 — тольк
          ├─ download (YandexDiskClient / public API)
          ├─ verify (sha256, packageName, signingCertSha256?)
          ├─ install (Intent + FileProvider; REQUEST_INSTALL_PACKAGES)
-         └─ optional: dexopt speed (фаза 2 / root)
+         │    если localhost ADB магазина доступен — вопрос про compile;
+         │    «да» → pm install в той же ADB-сессии, затем speed, свой результат
+         └─ optional: dexopt speed (кнопка на карточке; с 0.2.11 ещё по вопросу при установке)
 
 Mail.ru Cloud ── https://cloud.mail.ru/public/o49B/3BR5ZvGXA
                зеркало 1:1 (weblink `o49B/3BR5ZvGXA`; listing API
@@ -290,7 +292,8 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 3. Настройки: канал release/dev (APK/changelog; карточки всегда с release);
    источник Яндекс / Mail.ru / авто.
 4. Пустое состояние / ошибка сети с понятным текстом (A10: намёк на файрвол).
-5. **«Скачать APK в Загрузки»** у каждого приложения (с 0.1.2): тот же
+5. Список карточек: две колонки, когда ширина панели каталога ≥ 1100 dp (полноэкран ГУ 1920 dp и окно лаунчера A10 1327 dp); иначе одна колонка. Содержимое карточки то же.
+6. **«Скачать APK в Загрузки»** у каждого приложения (с 0.1.2): тот же
    download + verify, затем копия в публичные Загрузки (MediaStore на Q+;
    на ≤ P — каталог как у Monitor `…/Download` + `WRITE_EXTERNAL_STORAGE`;
    стоковые «Загрузки» Android 9 показывают файлы папки напрямую, `MediaScanner`
@@ -308,9 +311,9 @@ Per-app `version.json`: `schemaVersion`, `releases[]` с
 |------|----------------|
 | Unknown sources | `REQUEST_INSTALL_PACKAGES` + проверка `canRequestPackageInstalls` |
 | Open (установленное) | Если установлен и жив DCL (`ras.dashing.tbox.launcher`) — Binder `launchApp(mode=app_area)` через `content://ras.dashing.tbox.launcher.api` (`StoreDclAppLauncher`, как Monitor `DclAppLaunchHelper`); иначе / при Unavailable / crash / `forbidden` — обычный `startActivity` по launch-intent. DCL должен принимать callingPackage `vad.dashing.store` (см. [DCL_LAUNCHER_API_FOR_VENDOR_RU.md](DCL_LAUNCHER_API_FOR_VENDOR_RU.md)) |
-| Install API | Intent + FileProvider (как Monitor OTA) |
+| Install API | По умолчанию Intent + FileProvider (как Monitor OTA). С 0.2.11: после «Установить» тихая проверка ADB — порт `127.0.0.1:5555` открыт и ключ магазина уже разрешён (`adb_authorized`, как при чтении статуса компиляции). TCP не поднимается и сессия ADB не открывается, поэтому диалог «Разрешить отладку» на «Установить» не показывается; кнопка «Компилировать» по-прежнему может его запросить. Если ключ ещё не разрешён или проверка не уложилась в 5 с — системный установщик. Есть «Отменить». Вопрос не задаётся не на ГУ, при самообновлении Store, пока идёт ручная компиляция и для APK > 250 МБ. «Да»: staging в `Android/data/.../store-adb-install/`, shell копирует APK в `/data/local/tmp`, копия staging удаляется сразу после `cp`, `pm install -r` без `su`, затем `rm -f` временного APK в той же сессии (и перед `cp`, и в `finally`); затем `cmd package compile -m speed -f`; свой «Открыть»/«Готово» после компиляции. Окно можно свернуть в фон; на карточке того же приложения «Получить» / «Обновить» и скачивание в Загрузки в это время недоступны. Сбой `pm` показывает причину и предлагает системный установщик. «Нет» — системный установщик. Автокомпиляции без вопроса нет (решение 23.11.2026) |
 | Подпись | Жёсткий отказ, если текущий signer (`apkContentsSigners`) ∉ `signingCertSha256` (override только у публикатора / `allow_cert_change` в менеджере). Сертификат читает только PackageManager с проверкой подписи; на API 28–29 (ГУ) `getPackageArchiveInfo` собирает сертификаты лишь с флагом `GET_SIGNATURES` — без него `signingInfo == null` и до 0.1.4 падало каждое приложение с pin. Для установки на это устройство — отказ сразу после скачивания, если package уже стоит с несвязанным ключом (ключ, сменённый через rotation v3, конфликтом не считается). Сообщения локализованы (не сырой английский IOException) |
-| Dexopt | С 0.1.2 — блок «Компиляция» в карточке установленного приложения (только на ГУ). Статус при открытии карточки читается из `compiler-filter` в заголовке `oat/<isa>/base.odex` (без ADB); если файл не читается — через `dumpsys package <pkg>`, но только когда ADB по сети уже открыт и ключ магазина уже разрешён (без перезапуска adbd и диалога отладки). Кнопка «Компилировать» — `cmd package compile -m speed -f` фоново (команда из `AppDexoptCodec` Monitor) через свой ADB на 127.0.0.1:5555 (`:adbcore`); если TCP был выключен, магазин включает его на время компиляции и опроса (до 10 мин) и выключает обратно. APK > 250 МБ не компилируются. Автозапуска после установки нет (решение 23.11.2026) |
+| Dexopt | С 0.1.2 — блок «Компиляция» в карточке установленного приложения (только на ГУ). Статус при открытии карточки читается из `compiler-filter` в заголовке `oat/<isa>/base.odex` (без ADB); если файл не читается — через `dumpsys package <pkg>`, но только когда ADB по сети уже открыт и ключ магазина уже разрешён (без перезапуска adbd и диалога отладки). Кнопка «Компилировать» — `cmd package compile -m speed -f` фоново (команда из `AppDexoptCodec` Monitor) через свой ADB на 127.0.0.1:5555 (`:adbcore`); если TCP был выключен, магазин включает его на время компиляции и опроса (до 10 мин) и выключает обратно. APK > 250 МБ не компилируются. Автозапуска после каждой установки без вопроса нет (решение 23.11.2026). С 0.2.11 при доступном ADB магазин спрашивает и по «Да» компилирует сразу после тихой установки, до своего «Открыть» |
 | A10 firewall | Магазин должен быть в whitelist / чиниться runtime iptables; иначе каталог не скачается. Документировать зависимость от Monitor/`fwunlock` |
 | `/data` | Перед закачкой проверить свободное место (критично на стоковом A10 ~2 GiB) |
 | Root | Не требовать для MVP |
