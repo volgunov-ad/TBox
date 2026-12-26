@@ -210,44 +210,47 @@ class MusicWidgetAlbumArtDisplayTest {
     }
 
     @Test
-    fun stackedTextRows_keepOneLineAt30And80WithTitle() {
+    fun stackedTextRows_keepOneLineAt30WithTitle() {
         val tile = 200f
         val controlsPercent = 35
-
         val main30 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30)
         val title30 = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(main30)
         val body30 = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main30)
-        val rows30 = MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+        val layout30 = MusicWidgetAlbumArtDisplay.stackedMainLayoutDp(
             main30,
             controlsPercent,
             showTitle = true,
         )
         assertEquals(27.04f, title30, 0.001f)
         assertEquals(36.4f, body30, 0.001f)
-        assertTrue(rows30.titleDp + 0.001f >= title30)
-        assertTrue(rows30.artistDp + 0.001f >= body30)
-        assertTrue(rows30.trackDp + 0.001f >= body30)
+        assertEquals(28.76f, layout30.buttonsDp, 0.001f)
+        assertTrue(layout30.titleDp + 0.001f >= title30)
+        assertTrue(layout30.artistDp + 0.001f >= body30)
+        assertTrue(layout30.trackDp + 0.001f >= body30)
         assertTrue(
-            MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(
-                main30,
-                controlsPercent,
-                showTitle = true,
-            ) < main30 * (controlsPercent / 100f),
+            layout30.buttonsDp >= MusicWidgetAlbumArtDisplay.STACKED_MIN_CONTROLS_HEIGHT_DP,
         )
+    }
 
+    @Test
+    fun stackedButtons_stayTappableAt80WithTitle() {
+        val tile = 200f
+        val controlsPercent = 35
         val main80 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 80)
-        val title80 = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(main80)
-        val body80 = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main80)
-        val rows80 = MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+        val layout80 = MusicWidgetAlbumArtDisplay.stackedMainLayoutDp(
             main80,
             controlsPercent,
             showTitle = true,
         )
-        assertEquals(8.32f, title80, 0.001f)
-        assertEquals(13f, body80, 0.001f)
-        assertTrue(rows80.titleDp + 0.001f >= title80)
-        assertTrue(rows80.artistDp + 0.001f >= body80)
-        assertTrue(rows80.trackDp + 0.001f >= body80)
+        assertEquals(37.6f, main80, 0.001f)
+        assertEquals(24f, layout80.buttonsDp, 0.001f)
+        assertTrue(
+            layout80.buttonsDp >= MusicWidgetAlbumArtDisplay.STACKED_MIN_CONTROLS_HEIGHT_DP,
+        )
+        assertEquals(0f, layout80.titleDp, 0.001f)
+        assertEquals(0f, layout80.artistDp, 0.001f)
+        assertEquals(10.6f, layout80.trackDp, 0.001f)
+        assertTrue(layout80.buttonsDp > main80 * (controlsPercent / 100f))
     }
 
     @Test

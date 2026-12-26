@@ -605,7 +605,7 @@
     <string name="widget_music_album_art_column_width_title">Размер обложки, %</string>
     <string name="widget_music_album_art_column_width_desc">Доля ширины (слева/справа) или высоты (сверху/снизу) виджета для обложки</string>
     <string name="widget_music_controls_height_title">Высота кнопок, %</string>
-    <string name="widget_music_controls_height_desc">Доля высоты плитки; при обложке сверху или снизу — доля ряда с заголовком и кнопками, кнопки уменьшаются, если строкам не хватает высоты</string>
+    <string name="widget_music_controls_height_desc">Доля высоты плитки; при обложке сверху или снизу — доля ряда с заголовком и кнопками. Кнопки не ниже 24 dp; если места мало, сначала уменьшается или скрывается текст</string>
     <string name="widget_music_album_art_side_title">Положение обложки</string>
     <string name="widget_music_album_art_side_left">Слева</string>
     <string name="widget_music_album_art_side_right">Справа</string>

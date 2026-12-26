@@ -1178,8 +1178,8 @@ private fun MusicWidgetMainColumn(
     playbackProgress: Float,
     context: Context,
 ) {
-    val stackedTextRows = if (reserveStackedTextRows) {
-        MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+    val stackedLayout = if (reserveStackedTextRows) {
+        MusicWidgetAlbumArtDisplay.stackedMainLayoutDp(
             mainRowHeightDp = availableHeight.value,
             controlsHeightPercent = controlsHeightPercent,
             showTitle = title,
@@ -1187,23 +1187,17 @@ private fun MusicWidgetMainColumn(
     } else {
         null
     }
-    val stackedButtonsHeightDp = if (reserveStackedTextRows) {
-        MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(
-            mainRowHeightDp = availableHeight.value,
-            controlsHeightPercent = controlsHeightPercent,
-            showTitle = title,
-        )
-    } else {
-        null
-    }
+    val stackedTitleVisible = title && (stackedLayout == null || stackedLayout.titleDp > 0f)
+    val stackedTitleLineDp = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(availableHeight.value)
+    val stackedBodyLineDp = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(availableHeight.value)
     Column(modifier = modifier) {
-        if (title) {
+        if (stackedTitleVisible) {
             MusicWidgetPlayerHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (stackedTextRows != null) {
-                            Modifier.height(stackedTextRows.titleDp.dp)
+                        if (stackedLayout != null) {
+                            Modifier.height(stackedLayout.titleDp.dp)
                         } else {
                             Modifier.weight(1f)
                         }
@@ -1211,7 +1205,15 @@ private fun MusicWidgetMainColumn(
                 musicHeaderLabel = musicHeaderLabel,
                 selectedPackage = selectedPackage,
                 carouselPackages = carouselPackages,
-                availableHeight = availableHeight,
+                availableHeight = if (stackedLayout != null) {
+                    MusicWidgetAlbumArtDisplay.stackedTextContainerHeightDp(
+                        mainRowHeightDp = availableHeight.value,
+                        rowHeightDp = stackedLayout.titleDp,
+                        lineHeightDp = stackedTitleLineDp,
+                    ).dp
+                } else {
+                    availableHeight
+                },
                 resolvedTextColor = resolvedTextColor,
                 launcherIconRevision = launcherIconRevision,
                 iconLookup = iconLookup,
@@ -1222,15 +1224,16 @@ private fun MusicWidgetMainColumn(
 
         if (!buttonsOnly) {
             val showIconBesideArtist = shouldShowMusicPlayerIconBesideArtist(
-                showTitle = title,
+                showTitle = stackedTitleVisible,
                 showPlayerHeaderIcon = showPlayerHeaderIcon,
             )
+            if (stackedLayout == null || stackedLayout.artistDp > 0f) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (stackedTextRows != null) {
-                            Modifier.height(stackedTextRows.artistDp.dp)
+                        if (stackedLayout != null) {
+                            Modifier.height(stackedLayout.artistDp.dp)
                         } else {
                             Modifier.weight(1.5f)
                         }
@@ -1266,7 +1269,15 @@ private fun MusicWidgetMainColumn(
                         MaterialTheme.colorScheme.error
                     },
                     style = calculateResponsiveTextStyle(
-                        containerHeight = availableHeight,
+                        containerHeight = if (stackedLayout != null) {
+                            MusicWidgetAlbumArtDisplay.stackedTextContainerHeightDp(
+                                mainRowHeightDp = availableHeight.value,
+                                rowHeightDp = stackedLayout.artistDp,
+                                lineHeightDp = stackedBodyLineDp,
+                            ).dp
+                        } else {
+                            availableHeight
+                        },
                         textType = TextType.TITLE
                     ),
                     maxLines = 1,
@@ -1282,13 +1293,15 @@ private fun MusicWidgetMainColumn(
                     )
                 }
             }
+            }
 
+            if (stackedLayout == null || stackedLayout.trackDp > 0f) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (stackedTextRows != null) {
-                            Modifier.height(stackedTextRows.trackDp.dp)
+                        if (stackedLayout != null) {
+                            Modifier.height(stackedLayout.trackDp.dp)
                         } else {
                             Modifier.weight(1.5f)
                         }
@@ -1315,13 +1328,22 @@ private fun MusicWidgetMainColumn(
                     text = line3Text,
                     color = resolvedTextColor,
                     style = calculateResponsiveTextStyle(
-                        containerHeight = availableHeight,
+                        containerHeight = if (stackedLayout != null) {
+                            MusicWidgetAlbumArtDisplay.stackedTextContainerHeightDp(
+                                mainRowHeightDp = availableHeight.value,
+                                rowHeightDp = stackedLayout.trackDp,
+                                lineHeightDp = stackedBodyLineDp,
+                            ).dp
+                        } else {
+                            availableHeight
+                        },
                         textType = TextType.TITLE
                     ),
                     maxLines = if (mediaStateNotificationAccessGranted) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = LocalWidgetTextAlign.current
                 )
+            }
             }
         }
 
@@ -1331,8 +1353,8 @@ private fun MusicWidgetMainColumn(
                 .then(
                     if (buttonsOnly) {
                         Modifier.weight(if (!title) 1f else 2.2f)
-                    } else if (stackedButtonsHeightDp != null) {
-                        Modifier.height(stackedButtonsHeightDp.dp)
+                    } else if (stackedLayout != null) {
+                        Modifier.height(stackedLayout.buttonsDp.dp)
                     } else {
                         Modifier.height(availableHeight * (controlsHeightPercent / 100f))
                     }
