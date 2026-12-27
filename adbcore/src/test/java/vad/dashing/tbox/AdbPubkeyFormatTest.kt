@@ -9,6 +9,8 @@ import org.junit.Test
 import vad.dashing.tbox.adb.AdbAuthKeys
 import java.math.BigInteger
 import java.nio.file.Files
+import java.security.MessageDigest
+import java.security.Signature
 import java.util.Base64
 
 class AdbPubkeyFormatTest {
@@ -38,14 +40,18 @@ class AdbPubkeyFormatTest {
 
         assertEquals(2048, modulus.bitLength())
 
-        val n0inv = BigInteger(1, out.copyOfRange(4, 8).reversed().toByteArray())
+        val n0inv = littleEndianUnsigned(out.copyOfRange(4, 8))
         val n0 = modulus.mod(two32)
         assertEquals(two32.subtract(BigInteger.ONE), n0.multiply(n0inv).mod(two32))
 
-        assertEquals(modulus, BigInteger(1, out.copyOfRange(8, 264)))
-        assertEquals(BigInteger.valueOf(2).pow(4096).mod(modulus), BigInteger(1, out.copyOfRange(264, 520)))
+        assertEquals(modulus, littleEndianUnsigned(out.copyOfRange(8, 264)))
+        assertEquals(
+            BigInteger.valueOf(2).pow(4096).mod(modulus),
+            littleEndianUnsigned(out.copyOfRange(264, 520)),
+        )
 
-        assertArrayEquals(byteArrayOf(0, 1, 0, 1), out.copyOfRange(520, 524))
+        assertArrayEquals(byteArrayOf(1, 0, 1, 0), out.copyOfRange(520, 524))
+        assertEquals(exponent, littleEndianUnsigned(out.copyOfRange(520, 524)))
     }
 
     @Test
@@ -63,11 +69,32 @@ class AdbPubkeyFormatTest {
     }
 
     @Test
-    fun signToken_sha1Rsa() {
-        val token = ByteArray(20) { it.toByte() }
+    fun signToken_rsaSha1DigestInfoWithoutHashingToken() {
+        val token = ByteArray(AdbAuthKeys.TOKEN_SIZE_BYTES) { it.toByte() }
         val signature = AdbAuthKeys.signToken(keyPair.private, token)
         assertTrue(AdbAuthKeys.verifyTokenSignature(keyPair.public, token, signature))
-        assertFalse(AdbAuthKeys.verifyTokenSignature(keyPair.public, ByteArray(20) { (it + 1).toByte() }, signature))
+        assertFalse(
+            AdbAuthKeys.verifyTokenSignature(
+                keyPair.public,
+                ByteArray(AdbAuthKeys.TOKEN_SIZE_BYTES) { (it + 1).toByte() },
+                signature,
+            ),
+        )
+        assertTrue(adbdStyleVerify(token, signature))
+        assertFalse(sha1WithRsaVerify(token, signature))
+        assertFalse(adbdStyleVerify(MessageDigest.getInstance("SHA-1").digest(token), signature))
+    }
+
+    @Test
+    fun signToken_rejectsHashedTokenSignature() {
+        val token = ByteArray(AdbAuthKeys.TOKEN_SIZE_BYTES) { it.toByte() }
+        val hashedSignature = Signature.getInstance("SHA1withRSA").run {
+            initSign(keyPair.private)
+            update(token)
+            sign()
+        }
+        assertFalse(AdbAuthKeys.verifyTokenSignature(keyPair.public, token, hashedSignature))
+        assertFalse(adbdStyleVerify(token, hashedSignature))
     }
 
     @Test
@@ -95,5 +122,29 @@ class AdbPubkeyFormatTest {
         )
         val third = AdbAuthKeys.loadOrCreate(dir)
         assertTrue(third.private.encoded.isNotEmpty())
+    }
+
+    private fun littleEndianUnsigned(bytes: ByteArray): BigInteger =
+        BigInteger(1, bytes.reversedArray())
+
+    private fun adbdStyleVerify(token: ByteArray, signatureBytes: ByteArray): Boolean {
+        val digestInfo = SHA1_DIGEST_INFO_PREFIX + token
+        val signature = Signature.getInstance("NONEwithRSA")
+        signature.initVerify(keyPair.public)
+        signature.update(digestInfo)
+        return signature.verify(signatureBytes)
+    }
+
+    private fun sha1WithRsaVerify(token: ByteArray, signatureBytes: ByteArray): Boolean {
+        val signature = Signature.getInstance("SHA1withRSA")
+        signature.initVerify(keyPair.public)
+        signature.update(token)
+        return signature.verify(signatureBytes)
+    }
+
+    companion object {
+        private val SHA1_DIGEST_INFO_PREFIX = byteArrayOf(
+            0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
+        )
     }
 }
