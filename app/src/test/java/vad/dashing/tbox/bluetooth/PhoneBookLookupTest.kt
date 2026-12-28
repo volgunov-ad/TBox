@@ -52,8 +52,7 @@ class PhoneBookLookupTest {
         val contact = PhoneContact("Secret Name", "79990001122")
         val call = PhoneCallLogEntry("Secret Name", "79990001122", 1, 1L)
         val match = PhoneLookupMatch("Secret Name", "79990001122", "exact")
-        val request = PhoneLookupRequest("Secret Name", 5)
-        listOf(contact.toString(), call.toString(), match.toString(), request.toString()).forEach { text ->
+        listOf(contact.toString(), call.toString(), match.toString()).forEach { text ->
             assertFalse(text.contains("Secret"))
             assertFalse(text.contains("7999"))
         }

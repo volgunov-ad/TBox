@@ -334,6 +334,8 @@ paths:
       responses:
         "200":
           description: Contact rows
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -355,6 +357,8 @@ paths:
       responses:
         "200":
           description: Call rows, newest first when every time is known
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -386,6 +390,12 @@ paths:
           $ref: "#/components/responses/InvalidRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: phone_not_connected or phonebook_not_ready
+        "501":
+          description: not_supported
+        "503":
+          description: phonebook_loading or phonebook_unavailable
 
   /:
     get:

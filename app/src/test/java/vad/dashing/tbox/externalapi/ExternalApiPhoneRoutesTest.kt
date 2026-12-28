@@ -10,6 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import vad.dashing.tbox.bluetooth.ContactsSyncAutomation
 import vad.dashing.tbox.bluetooth.PhoneBookFailReason
+import vad.dashing.tbox.bluetooth.PhoneBookLink
 import vad.dashing.tbox.bluetooth.PhoneBookRead
 import vad.dashing.tbox.bluetooth.PhoneBookRepository
 import vad.dashing.tbox.bluetooth.PhoneBookSource
@@ -117,6 +118,23 @@ class ExternalApiPhoneRoutesTest {
     }
 
     @Test
+    fun lookup_nonStringNameIs400() {
+        val source = FakeSource()
+        val router = router(source)
+        listOf("""{"name":null}""", """{"name":123}""", "{}", "[", """{"name":["Alpha"]}""").forEach { body ->
+            val response = authorized(
+                router,
+                "POST",
+                ExternalApiConstants.PATH_PHONE_CONTACTS_LOOKUP,
+                emptyMap(),
+                body,
+            )
+            assertEquals(body, 400, response.status)
+        }
+        assertEquals(0, source.contactReads.get())
+    }
+
+    @Test
     fun errors_coverReadyPhoneAndSupport() {
         val disconnected = FakeSource().apply { connected = false }
         val noPhone = authorized(
@@ -127,6 +145,15 @@ class ExternalApiPhoneRoutesTest {
         )
         assertEquals(409, noPhone.status)
         assertEquals("phone_not_connected", JSONObject(noPhone.body).getJSONObject("error").getString("code"))
+
+        val missing = authorized(
+            router(FakeSource().apply { serviceMissing = true }),
+            "GET",
+            ExternalApiConstants.PATH_PHONE_CONTACTS,
+            emptyMap(),
+        )
+        assertEquals(503, missing.status)
+        assertEquals("phonebook_unavailable", JSONObject(missing.body).getJSONObject("error").getString("code"))
 
         val notReady = FakeSource().apply { contactFail = PhoneBookFailReason.NOT_READY }
         val ready = authorized(
@@ -200,14 +227,18 @@ class ExternalApiPhoneRoutesTest {
     private class FakeSource : PhoneBookSource {
         var kind = ContactsSyncAutomation.HeadUnitKind.A9
         var connected = true
+        var serviceMissing = false
         var contactFail: PhoneBookFailReason? = null
         val contactReads = AtomicInteger(0)
         val callReads = AtomicInteger(0)
         val syncCalls = AtomicInteger(0)
 
         override fun kind(): ContactsSyncAutomation.HeadUnitKind = kind
-        override fun headsetConnected(): Boolean =
-            connected && kind == ContactsSyncAutomation.HeadUnitKind.A9
+        override fun link(): PhoneBookLink = when {
+            serviceMissing -> PhoneBookLink.Unavailable
+            connected -> PhoneBookLink.Connected("phone", 2, 1)
+            else -> PhoneBookLink.NoPhone
+        }
 
         override fun readContacts(): PhoneBookRead<PhoneContact> {
             contactReads.incrementAndGet()

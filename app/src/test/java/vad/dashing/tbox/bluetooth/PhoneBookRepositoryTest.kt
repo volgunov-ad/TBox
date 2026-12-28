@@ -68,6 +68,70 @@ class PhoneBookRepositoryTest {
     }
 
     @Test
+    fun phoneSwap_betweenRequestsDoesNotServePreviousPhone() {
+        val source = FakeSource()
+        val repo = repository(source, clock = { 1L })
+        repo.contacts()
+        source.device = "phone-b"
+        source.contacts = listOf(PhoneContact("Other", "200"), PhoneContact("Next", "201"))
+        val rows = (repo.contacts() as PhoneBookSnapshot.Ok).rows
+        assertEquals(listOf("200", "201"), rows.map { it.number })
+        assertEquals(2, source.contactReads.get())
+    }
+
+    @Test
+    fun phoneSwap_duringReadIsNotReady() {
+        val source = FakeSource()
+        source.onRead = { source.device = "phone-b" }
+        val result = repository(source).contacts() as PhoneBookSnapshot.Fail
+        assertEquals(PhoneBookFailReason.NOT_READY, result.reason)
+    }
+
+    @Test
+    fun rowCountChange_dropsCachedRows() {
+        val source = FakeSource()
+        val repo = repository(source, clock = { 1L })
+        repo.contacts()
+        source.contacts = source.contacts + PhoneContact("Gamma", "102")
+        assertEquals(3, (repo.contacts() as PhoneBookSnapshot.Ok).rows.size)
+    }
+
+    @Test
+    fun missingService_isUnavailableNotDisconnected() {
+        val source = FakeSource().apply { serviceMissing = true }
+        val result = repository(source).contacts() as PhoneBookSnapshot.Fail
+        assertEquals(PhoneBookFailReason.UNAVAILABLE, result.reason)
+        assertEquals(0, source.contactReads.get())
+    }
+
+    @Test
+    fun stuckServiceState_returnsLoadingInsteadOfHanging() {
+        val source = FakeSource().apply { blockLink = CountDownLatch(1) }
+        val result = repository(source, waitMs = 30L).contacts() as PhoneBookSnapshot.Fail
+        assertEquals(PhoneBookFailReason.LOADING, result.reason)
+        source.blockLink?.countDown()
+    }
+
+    @Test
+    fun notReady_isRetriedOnNextRequest() {
+        val source = FakeSource().apply { contactFail = PhoneBookFailReason.NOT_READY }
+        val repo = repository(source, clock = { 1L })
+        assertTrue(repo.contacts() is PhoneBookSnapshot.Fail)
+        source.contactFail = null
+        assertTrue(repo.contacts() is PhoneBookSnapshot.Ok)
+    }
+
+    @Test
+    fun syncFinishedDuringRead_isReadAgain() {
+        val source = FakeSource()
+        val sync = AtomicLong(0L)
+        source.onRead = { if (source.contactReads.get() == 1) sync.incrementAndGet() }
+        val repo = repository(source, syncGeneration = { sync.get() })
+        assertTrue(repo.contacts() is PhoneBookSnapshot.Ok)
+        assertEquals(2, source.contactReads.get())
+    }
+
+    @Test
     fun failedRead_isHeldWithoutRetry() {
         val source = FakeSource()
         source.contactFail = PhoneBookFailReason.UNAVAILABLE
@@ -176,15 +240,28 @@ class PhoneBookRepositoryTest {
         var calls = listOf(PhoneCallLogEntry("Alpha", "100", 1, 20L))
         var contactFail: PhoneBookFailReason? = null
         var blockReads: CountDownLatch? = null
+        var blockLink: CountDownLatch? = null
+        var serviceMissing = false
+        @Volatile
+        var device = "phone-a"
+        var onRead: () -> Unit = {}
         val contactReads = AtomicInteger(0)
         val syncCalls = AtomicInteger(0)
 
         override fun kind(): ContactsSyncAutomation.HeadUnitKind = kind
-        override fun headsetConnected(): Boolean = connected && kind == ContactsSyncAutomation.HeadUnitKind.A9
+        override fun link(): PhoneBookLink {
+            blockLink?.await(2, TimeUnit.SECONDS)
+            return when {
+                serviceMissing -> PhoneBookLink.Unavailable
+                !connected -> PhoneBookLink.NoPhone
+                else -> PhoneBookLink.Connected(device, contacts.size, calls.size)
+            }
+        }
 
         override fun readContacts(): PhoneBookRead<PhoneContact> {
             contactReads.incrementAndGet()
             blockReads?.await(2, TimeUnit.SECONDS)
+            onRead()
             contactFail?.let { return PhoneBookRead.Fail(it) }
             return PhoneBookRead.Ok(contacts, 1L)
         }

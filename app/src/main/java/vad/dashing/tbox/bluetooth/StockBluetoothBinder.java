@@ -4,8 +4,6 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.os.IBinder;
 import dalvik.system.PathClassLoader;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -18,6 +16,9 @@ public final class StockBluetoothBinder {
     public static final String A9_SERVICE = "wt.bluetooth";
     public static final String A9_PACKAGE = "com.wt.wtbtservice";
     public static final String A9_STUB = "com.openos.bluetoothexp.entity.IBluetoothInterface$Stub";
+
+    private static String cachedApkPath;
+    private static Method cachedAsInterface;
 
     private StockBluetoothBinder() {}
 
@@ -43,42 +44,16 @@ public final class StockBluetoothBinder {
         }
     }
 
-    /** Shell helper fallback: {@code pm path} when no app {@link Context} exists. */
-    public static String packageApkFromPm(String packageName) {
-        Process process = null;
-        try {
-            process = new ProcessBuilder("pm", "path", packageName).redirectErrorStream(true).start();
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            String line;
-            String path = null;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.startsWith("package:")) {
-                    path = line.substring("package:".length()).trim();
-                    break;
-                }
-            }
-            process.waitFor();
-            return path;
-        } catch (Throwable ignored) {
-            return null;
-        } finally {
-            if (process != null) process.destroy();
+    /** The stub class is kept between calls: loading the stock APK costs about 60 ms on the head unit. */
+    private static synchronized Method asInterfaceMethod(String apkPath) throws Exception {
+        if (cachedAsInterface == null || !apkPath.equals(cachedApkPath)) {
+            PathClassLoader loader =
+                    new PathClassLoader(apkPath, StockBluetoothBinder.class.getClassLoader());
+            Class<?> stub = Class.forName(A9_STUB, true, loader);
+            cachedAsInterface = stub.getMethod("asInterface", IBinder.class);
+            cachedApkPath = apkPath;
         }
-    }
-
-    public static Object asInterface(String apkPath, String stubClass, IBinder binder) throws Exception {
-        if (apkPath == null || apkPath.isEmpty()) {
-            throw new IllegalStateException("no-apk");
-        }
-        PathClassLoader loader = new PathClassLoader(apkPath, StockBluetoothBinder.class.getClassLoader());
-        Class<?> stub = Class.forName(stubClass, true, loader);
-        Method asInterface = stub.getMethod("asInterface", IBinder.class);
-        Object api = asInterface.invoke(null, binder);
-        if (api == null) {
-            throw new IllegalStateException("asInterface-null");
-        }
-        return api;
+        return cachedAsInterface;
     }
 
     public static Object a9Api(Context context) throws Exception {
@@ -88,9 +63,13 @@ public final class StockBluetoothBinder {
         }
         String apk = packageApk(context, A9_PACKAGE);
         if (apk == null) {
-            apk = packageApkFromPm(A9_PACKAGE);
+            throw new IllegalStateException("no-apk");
         }
-        return asInterface(apk, A9_STUB, binder);
+        Object api = asInterfaceMethod(apk).invoke(null, binder);
+        if (api == null) {
+            throw new IllegalStateException("asInterface-null");
+        }
+        return api;
     }
 
     public static Object invoke(Object target, String name, Class<?>[] types, Object... args)

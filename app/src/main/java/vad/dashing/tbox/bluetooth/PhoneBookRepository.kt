@@ -1,6 +1,7 @@
 package vad.dashing.tbox.bluetooth
 
 import vad.dashing.tbox.TboxRepository
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -8,7 +9,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * In-memory phone-book cache. Nothing is written to disk.
- * Parallel callers share one read. A result started before [invalidate] is dropped.
+ * Every stock-service call runs on one worker thread, so a stuck service costs a caller at most
+ * [waitMs]. Parallel callers share one check. Cached rows are served only while the service still
+ * reports the same phone and the same row count. A result started before [invalidate] is dropped.
  */
 class PhoneBookRepository(
     private val source: PhoneBookSource,
@@ -52,12 +55,22 @@ class PhoneBookRepository(
     @Volatile
     private var seenSyncGeneration: Long = syncGeneration()
 
+    /** Worker thread only. */
+    private var seenDeviceKey: String? = null
+
     fun contactsReadCount(): Int = contactsReads.get()
     fun callsReadCount(): Int = callsReads.get()
 
     fun invalidate() {
         synchronized(lock) {
             generation.incrementAndGet()
+            forget()
+        }
+    }
+
+    /** Drops rows without making finished checks stale: two waiting callers would restart each other. */
+    private fun forget() {
+        synchronized(lock) {
             contactsCache = null
             callsCache = null
             contactsFail = null
@@ -105,30 +118,21 @@ class PhoneBookRepository(
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> snapshot(kind: Kind): PhoneBookSnapshot<T> {
-        noteSync()
-        val head = source.kind()
-        if (head != ContactsSyncAutomation.HeadUnitKind.A9) {
+        if (source.kind() != ContactsSyncAutomation.HeadUnitKind.A9) {
             return PhoneBookSnapshot.Fail(PhoneBookFailReason.NOT_SUPPORTED)
         }
-        if (!source.headsetConnected()) {
-            invalidate()
-            return PhoneBookSnapshot.Fail(PhoneBookFailReason.NO_PHONE)
-        }
-        cachedFresh(kind)?.let { return it as PhoneBookSnapshot<T> }
-        heldFail(kind)?.let { return PhoneBookSnapshot.Fail(it) }
-        val flight = startOrJoin<T>(kind)
-        val finished = flight.await(waitMs)
-        if (!finished) {
-            return PhoneBookSnapshot.Fail(PhoneBookFailReason.LOADING)
-        }
-        val result = flight.result
-        if (flight.generation != generation.get()) {
-            return snapshot(kind)
-        }
-        return when (result) {
-            is PhoneBookRead.Ok -> PhoneBookSnapshot.Ok(result.rows as List<T>, result.readAtEpochMs)
-            is PhoneBookRead.Fail -> PhoneBookSnapshot.Fail(result.reason)
-            null -> PhoneBookSnapshot.Fail(PhoneBookFailReason.UNAVAILABLE)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
+        while (true) {
+            val flight = startOrJoin<T>(kind)
+            if (!flight.await(deadline - System.nanoTime())) {
+                return PhoneBookSnapshot.Fail(PhoneBookFailReason.LOADING)
+            }
+            if (flight.generation != generation.get()) continue
+            return when (val result = flight.result) {
+                is PhoneBookRead.Ok -> PhoneBookSnapshot.Ok(result.rows, result.readAtEpochMs)
+                is PhoneBookRead.Fail -> PhoneBookSnapshot.Fail(result.reason)
+                null -> PhoneBookSnapshot.Fail(PhoneBookFailReason.UNAVAILABLE)
+            }
         }
     }
 
@@ -140,14 +144,22 @@ class PhoneBookRepository(
         }
     }
 
-    private fun cachedFresh(kind: Kind): PhoneBookSnapshot.Ok<*>? {
-        val now = clock()
-        return when (kind) {
-            Kind.CONTACTS -> contactsCache?.takeIf { now - it.readAtEpochMs <= contactsTtlMs }
-                ?.let { PhoneBookSnapshot.Ok(it.rows, it.readAtEpochMs) }
-            Kind.CALLS -> callsCache?.takeIf { now - it.readAtEpochMs <= callsTtlMs }
-                ?.let { PhoneBookSnapshot.Ok(it.rows, it.readAtEpochMs) }
+    private fun cachedFresh(kind: Kind, link: PhoneBookLink.Connected): PhoneBookRead.Ok<*>? {
+        val cached: Cached<*>
+        val ttl: Long
+        when (kind) {
+            Kind.CONTACTS -> {
+                cached = contactsCache ?: return null
+                ttl = contactsTtlMs
+            }
+            Kind.CALLS -> {
+                cached = callsCache ?: return null
+                ttl = callsTtlMs
+            }
         }
+        if (cached.mark != markOf(kind, link)) return null
+        if (clock() - cached.readAtEpochMs !in 0..ttl) return null
+        return PhoneBookRead.Ok(cached.rows, cached.readAtEpochMs)
     }
 
     private fun heldFail(kind: Kind): PhoneBookFailReason? {
@@ -155,8 +167,12 @@ class PhoneBookRepository(
             Kind.CONTACTS -> contactsFail
             Kind.CALLS -> callsFail
         } ?: return null
-        if (clock() - hold.atEpochMs > failHoldMs) return null
-        return hold.reason
+        return hold.reason.takeIf { clock() - hold.atEpochMs in 0..failHoldMs }
+    }
+
+    private fun markOf(kind: Kind, link: PhoneBookLink.Connected): Int = when (kind) {
+        Kind.CONTACTS -> link.contactsMark
+        Kind.CALLS -> link.callsMark
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -165,25 +181,68 @@ class PhoneBookRepository(
             when (kind) {
                 Kind.CONTACTS -> {
                     contactsFlight?.let { return it as Flight<T> }
-                    val flight = Flight<PhoneContact>(generation.get())
+                    val flight = Flight<PhoneContact>()
                     contactsFlight = flight
-                    executor.execute { runRead(Kind.CONTACTS, flight) }
+                    executor.execute { runCheck(Kind.CONTACTS, flight) }
                     return flight as Flight<T>
                 }
                 Kind.CALLS -> {
                     callsFlight?.let { return it as Flight<T> }
-                    val flight = Flight<PhoneCallLogEntry>(generation.get())
+                    val flight = Flight<PhoneCallLogEntry>()
                     callsFlight = flight
-                    executor.execute { runRead(Kind.CALLS, flight) }
+                    executor.execute { runCheck(Kind.CALLS, flight) }
                     return flight as Flight<T>
                 }
             }
         }
     }
 
-    private fun runRead(kind: Kind, flight: Flight<*>) {
-        val started = clock()
-        val read: PhoneBookRead<*> = try {
+    private fun runCheck(kind: Kind, flight: Flight<*>) {
+        flight.generation = generation.get()
+        val outcome = try {
+            check(kind, flight)
+        } catch (_: Throwable) {
+            PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
+        }
+        synchronized(lock) {
+            when (kind) {
+                Kind.CONTACTS -> contactsFlight = null
+                Kind.CALLS -> callsFlight = null
+            }
+        }
+        @Suppress("UNCHECKED_CAST")
+        (flight as Flight<Any>).complete(outcome as PhoneBookRead<Any>)
+    }
+
+    private fun check(kind: Kind, flight: Flight<*>): PhoneBookRead<*> {
+        noteSync()
+        val link = source.link()
+        if (link is PhoneBookLink.Connected) {
+            if (link.deviceKey != seenDeviceKey) {
+                seenDeviceKey = link.deviceKey
+                forget()
+            }
+        } else {
+            forget()
+        }
+        flight.generation = generation.get()
+        when (link) {
+            PhoneBookLink.NoPhone -> return PhoneBookRead.Fail(PhoneBookFailReason.NO_PHONE)
+            PhoneBookLink.Unavailable -> return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
+            is PhoneBookLink.Connected -> Unit
+        }
+        cachedFresh(kind, link)?.let { return it }
+        heldFail(kind)?.let { return PhoneBookRead.Fail(it) }
+        return readAndStore(kind, flight, link)
+    }
+
+    private fun readAndStore(
+        kind: Kind,
+        flight: Flight<*>,
+        link: PhoneBookLink.Connected,
+    ): PhoneBookRead<*> {
+        val started = System.nanoTime()
+        var read: PhoneBookRead<*> = try {
             when (kind) {
                 Kind.CONTACTS -> {
                     contactsReads.incrementAndGet()
@@ -197,76 +256,62 @@ class PhoneBookRepository(
         } catch (_: Throwable) {
             PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
         }
-        val duration = clock() - started
+        if (read is PhoneBookRead.Ok && (source.link() as? PhoneBookLink.Connected)?.deviceKey != link.deviceKey) {
+            read = PhoneBookRead.Fail(PhoneBookFailReason.NOT_READY)
+        }
+        val durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        noteSync()
         synchronized(lock) {
-            val currentGen = generation.get()
-            val stale = flight.generation != currentGen
-            when (kind) {
-                Kind.CONTACTS -> contactsFlight = null
-                Kind.CALLS -> callsFlight = null
-            }
-            if (!stale) {
-                when (read) {
-                    is PhoneBookRead.Ok -> {
-                        when (kind) {
-                            Kind.CONTACTS -> {
-                                contactsCache = Cached(read.rows as List<PhoneContact>, read.readAtEpochMs)
-                                contactsFail = null
-                            }
-                            Kind.CALLS -> {
-                                callsCache = Cached(read.rows as List<PhoneCallLogEntry>, read.readAtEpochMs)
-                                callsFail = null
-                            }
-                        }
-                    }
-                    is PhoneBookRead.Fail -> {
-                        val hold = FailHold(read.reason, clock())
-                        when (kind) {
-                            Kind.CONTACTS -> {
-                                contactsFail = hold
-                                if (read.reason == PhoneBookFailReason.NO_PHONE) {
-                                    contactsCache = null
-                                    callsCache = null
-                                }
-                            }
-                            Kind.CALLS -> {
-                                callsFail = hold
-                                if (read.reason == PhoneBookFailReason.NO_PHONE) {
-                                    contactsCache = null
-                                    callsCache = null
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            @Suppress("UNCHECKED_CAST")
-            (flight as Flight<Any>).complete(read as PhoneBookRead<Any>)
+            if (flight.generation == generation.get()) store(kind, read, markOf(kind, link))
         }
         val rows = (read as? PhoneBookRead.Ok<*>)?.rows?.size ?: 0
         val outcome = when (read) {
             is PhoneBookRead.Ok -> "ok"
             is PhoneBookRead.Fail -> read.reason.name.lowercase()
         }
-        log("${kind.name.lowercase()} $outcome rows=$rows durationMs=$duration")
+        log("${kind.name.lowercase()} $outcome rows=$rows durationMs=$durationMs")
+        return read
     }
 
-    private data class Cached<T>(val rows: List<T>, val readAtEpochMs: Long)
+    @Suppress("UNCHECKED_CAST")
+    private fun store(kind: Kind, read: PhoneBookRead<*>, mark: Int) {
+        // NO_PHONE and NOT_READY come from cheap state calls and must clear as soon as the state does.
+        val hold = (read as? PhoneBookRead.Fail)
+            ?.takeIf { it.reason == PhoneBookFailReason.UNAVAILABLE }
+            ?.let { FailHold(it.reason, clock()) }
+        val ok = read as? PhoneBookRead.Ok<*>
+        when (kind) {
+            Kind.CONTACTS -> {
+                contactsFail = hold
+                contactsCache = ok?.let { Cached(it.rows as List<PhoneContact>, it.readAtEpochMs, mark) }
+            }
+            Kind.CALLS -> {
+                callsFail = hold
+                callsCache = ok?.let { Cached(it.rows as List<PhoneCallLogEntry>, it.readAtEpochMs, mark) }
+            }
+        }
+    }
+
+    private data class Cached<T>(val rows: List<T>, val readAtEpochMs: Long, val mark: Int)
     private data class FailHold(val reason: PhoneBookFailReason, val atEpochMs: Long)
 
-    private class Flight<T>(val generation: Long) {
+    private class Flight<T> {
+        /** Set by the worker before [complete]. */
+        @Volatile
+        var generation: Long = -1L
+
         @Volatile
         var result: PhoneBookRead<T>? = null
             private set
-        private val done = java.util.concurrent.CountDownLatch(1)
+        private val done = CountDownLatch(1)
 
         fun complete(value: PhoneBookRead<T>) {
             result = value
             done.countDown()
         }
 
-        fun await(timeoutMs: Long): Boolean =
-            done.await(timeoutMs, TimeUnit.MILLISECONDS)
+        fun await(timeoutNs: Long): Boolean =
+            done.await(timeoutNs, TimeUnit.NANOSECONDS)
     }
 
     private enum class Kind { CONTACTS, CALLS }

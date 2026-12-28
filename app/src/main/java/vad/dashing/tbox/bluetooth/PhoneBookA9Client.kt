@@ -1,26 +1,40 @@
 package vad.dashing.tbox.bluetooth
 
-import android.content.Context
-
 /**
- * In-process A9 phone-book and call-log reads through {@code wt.bluetooth}.
+ * In-process A9 phone-book and call-log reads through `wt.bluetooth`.
  * Does not start a download. Names and numbers stay in the returned lists only.
  */
 class PhoneBookA9Client(
-    context: Context,
+    private val apiProvider: () -> Any,
+    private val deviceKey: () -> String,
 ) {
-    private val appContext = context.applicationContext
-
-    fun headsetConnected(): Boolean {
-        val api = apiOrNull() ?: return false
-        return runCatching { StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected") }
-            .getOrDefault(false)
+    fun link(): PhoneBookLink = try {
+        val api = apiProvider()
+        if (!StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected")) {
+            PhoneBookLink.NoPhone
+        } else {
+            PhoneBookLink.Connected(
+                deviceKey = deviceKey(),
+                contactsMark = if (contactsReady(api)) {
+                    StockBluetoothBinder.intCall(api, "getContactSize")
+                } else {
+                    PhoneBookLink.NOT_READY
+                },
+                callsMark = if (callsReady(api)) {
+                    StockBluetoothBinder.intCall(api, "getCallLogSize")
+                } else {
+                    PhoneBookLink.NOT_READY
+                },
+            )
+        }
+    } catch (_: Throwable) {
+        PhoneBookLink.Unavailable
     }
 
     fun readContacts(): PhoneBookRead<PhoneContact> {
         val started = System.currentTimeMillis()
         return try {
-            val api = StockBluetoothBinder.a9Api(appContext)
+            val api = apiProvider()
             if (!StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected")) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.NO_PHONE)
             }
@@ -31,7 +45,6 @@ class PhoneBookA9Client(
             if (size < 0 || size > MAX_ROWS) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
             }
-            @Suppress("UNCHECKED_CAST")
             val raw = StockBluetoothBinder.invoke(api, "getContacts", emptyArray()) as? List<*>
                 ?: return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
             val rows = LinkedHashSet<PhoneContact>()
@@ -63,18 +76,17 @@ class PhoneBookA9Client(
     fun readCalls(): PhoneBookRead<PhoneCallLogEntry> {
         val started = System.currentTimeMillis()
         return try {
-            val api = StockBluetoothBinder.a9Api(appContext)
+            val api = apiProvider()
             if (!StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected")) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.NO_PHONE)
             }
-            if (StockBluetoothBinder.intCall(api, "getCallLogsSyncState") != ContactsSyncLogic.A9_SYNC_DONE) {
+            if (!callsReady(api)) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.NOT_READY)
             }
             val size = StockBluetoothBinder.intCall(api, "getCallLogSize")
             if (size < 0 || size > MAX_ROWS) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
             }
-            @Suppress("UNCHECKED_CAST")
             val raw = StockBluetoothBinder.invoke(api, "getCallLogs", emptyArray()) as? List<*>
                 ?: return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
             val rows = ArrayList<PhoneCallLogEntry>(raw.size)
@@ -92,9 +104,7 @@ class PhoneBookA9Client(
                     return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
                 }
             }
-            if (!StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected") ||
-                StockBluetoothBinder.intCall(api, "getCallLogsSyncState") != ContactsSyncLogic.A9_SYNC_DONE
-            ) {
+            if (!StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected") || !callsReady(api)) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.NOT_READY)
             }
             val sizeAfter = StockBluetoothBinder.intCall(api, "getCallLogSize")
@@ -111,7 +121,8 @@ class PhoneBookA9Client(
         StockBluetoothBinder.boolCall(api, "isPhoneBookDownloaded") &&
             StockBluetoothBinder.intCall(api, "getPhoneContactSyncState") == ContactsSyncLogic.A9_SYNC_DONE
 
-    private fun apiOrNull(): Any? = runCatching { StockBluetoothBinder.a9Api(appContext) }.getOrNull()
+    private fun callsReady(api: Any): Boolean =
+        StockBluetoothBinder.intCall(api, "getCallLogsSyncState") == ContactsSyncLogic.A9_SYNC_DONE
 
     companion object {
         const val MAX_ROWS = 10_000

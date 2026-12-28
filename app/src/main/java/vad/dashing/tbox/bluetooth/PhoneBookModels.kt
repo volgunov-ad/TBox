@@ -39,9 +39,24 @@ data class PhoneLookupMatch(
     override fun toString(): String = "PhoneLookupMatch(match=$match)"
 }
 
-data class PhoneLookupRequest(
-    val name: String,
-    val limit: Int,
-) {
-    override fun toString(): String = "PhoneLookupRequest(limit=$limit)"
+/** What the stock service reports right now. Cheap to read; decides whether cached rows still apply. */
+sealed class PhoneBookLink {
+    data object NoPhone : PhoneBookLink()
+    data object Unavailable : PhoneBookLink()
+
+    /**
+     * [deviceKey] identifies the connected phone and stays in memory only.
+     * A mark is the row count, or [NOT_READY] while that list is missing or loading.
+     */
+    data class Connected(
+        val deviceKey: String,
+        val contactsMark: Int,
+        val callsMark: Int,
+    ) : PhoneBookLink() {
+        override fun toString(): String = "Connected"
+    }
+
+    companion object {
+        const val NOT_READY = -1
+    }
 }

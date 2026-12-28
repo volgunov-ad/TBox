@@ -554,6 +554,8 @@ GET /v1/signals?ids=outside_temperature,fuel_level_percent&source=head_unit
 | `503 phonebook_loading` | Чтение не закончилось за 8 с; `Retry-After: 3` |
 | `503 phonebook_unavailable` | Служба Bluetooth недоступна или чтение не удалось |
 
+Прочитанное хранится только в памяти: книга до 10 минут, журнал до 30 с. Перед каждым ответом Monitor спрашивает службу о связи, готовности и числе строк; другой телефон, другое число строк или завершённый `contacts_sync` дают новое чтение. Если между страницами изменился `readAt`, клиент начинает с `offset=0`.
+
 На A9 Monitor читает `wt.bluetooth` из своего процесса. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
 
 ---

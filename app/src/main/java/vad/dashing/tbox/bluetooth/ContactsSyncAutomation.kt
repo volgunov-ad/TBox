@@ -10,6 +10,7 @@ import vad.dashing.tbox.automation.AutomationActionResult
 import vad.dashing.tbox.automation.AutomationSignalCatalog
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.ruEn
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Contacts sync. A9 talks to `wt.bluetooth` in the Monitor process.
@@ -21,7 +22,7 @@ object ContactsSyncAutomation {
     const val A9_PACKAGE = "com.wt.wtbtservice"
     const val A10_PACKAGE = "com.adayo.bt"
 
-    private val syncGenerationCounter = java.util.concurrent.atomic.AtomicLong(0)
+    private val syncGenerationCounter = AtomicLong(0)
 
     fun syncGeneration(): Long = syncGenerationCounter.get()
 

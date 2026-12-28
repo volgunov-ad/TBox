@@ -1,20 +1,30 @@
 package vad.dashing.tbox.bluetooth
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import vad.dashing.tbox.automation.AutomationActionResult
 import vad.dashing.tbox.ruEn
+import java.util.concurrent.TimeUnit
 
 /**
- * A9 contacts sync from the Monitor process through {@code wt.bluetooth}.
+ * A9 contacts sync from the Monitor process through `wt.bluetooth`.
  * Does not open localhost ADB. Success only after a visible reload.
  */
 object ContactsSyncA9InProcess {
     private const val WAIT_MS = 30_000L
     private const val POLL_MS = 500L
 
-    fun sync(context: Context): AutomationActionResult {
+    suspend fun sync(context: Context): AutomationActionResult =
+        sync(apiProvider = { StockBluetoothBinder.a9Api(context.applicationContext) })
+
+    internal suspend fun sync(
+        waitMs: Long = WAIT_MS,
+        pollMs: Long = POLL_MS,
+        apiProvider: () -> Any,
+    ): AutomationActionResult {
         return try {
-            val api = StockBluetoothBinder.a9Api(context.applicationContext)
+            val api = apiProvider()
             if (!StockBluetoothBinder.boolCall(api, "isHeadsetClientConnected")) {
                 return fail("a9-no-phone")
             }
@@ -28,11 +38,11 @@ object ContactsSyncA9InProcess {
             if (accepted !is Boolean || !accepted) {
                 return fail("a9-setAutoSyncPhoneBook")
             }
-            val deadline = System.currentTimeMillis() + WAIT_MS
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
             var sawReload = false
             var last = before
-            while (System.currentTimeMillis() < deadline) {
-                Thread.sleep(POLL_MS)
+            while (System.nanoTime() - deadline < 0) {
+                delay(pollMs)
                 val size = StockBluetoothBinder.intCall(api, "getContactSize")
                 val downloaded = StockBluetoothBinder.boolCall(api, "isPhoneBookDownloaded")
                 val sync = StockBluetoothBinder.intCall(api, "getPhoneContactSyncState")
@@ -50,6 +60,8 @@ object ContactsSyncA9InProcess {
                 }
             }
             fail("a9-timeout")
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Throwable) {
             fail("a9-unavailable")
         }

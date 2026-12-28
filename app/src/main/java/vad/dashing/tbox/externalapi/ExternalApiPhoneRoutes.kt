@@ -77,7 +77,7 @@ class ExternalApiPhoneRoutes(
         } catch (_: Exception) {
             return@guarded invalid()
         }
-        val rawName = json.optString("name")
+        val rawName = json.opt("name") as? String ?: return@guarded invalid()
         val normalized = PhoneBookLookup.normalize(rawName)
         if (!PhoneBookLookup.nameAccepted(normalized)) {
             return@guarded invalid()
