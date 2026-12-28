@@ -1074,8 +1074,8 @@ private fun BuiltinActionFields(
 
         AutomationBuiltinActionType.CONTACTS_SYNC -> Text(
             text = ruEn(
-                "Через localhost ADB запускает штатную загрузку телефонной книги. Контакты остаются в хранилище Bluetooth ГУ, не в Android ContactsContract. На A9 команда A10 не вызывается.",
-                "Starts the stock phone-book download over localhost ADB. Contacts stay in the HU Bluetooth store, not Android ContactsContract. The A10 command is not used on A9.",
+                "Запускает штатную загрузку телефонной книги. На A9 Monitor вызывает wt.bluetooth из своего процесса, без локального ADB. На A10 по-прежнему localhost ADB и startDownload. Контакты остаются в хранилище Bluetooth ГУ, не в Android ContactsContract. На A9 команда A10 не вызывается.",
+                "Starts the stock phone-book download. On A9 Monitor calls wt.bluetooth from its own process, without localhost ADB. A10 still uses localhost ADB and startDownload. Contacts stay in the HU Bluetooth store, not Android ContactsContract. The A10 command is not used on A9.",
             ),
             style = MaterialTheme.typography.tboxCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

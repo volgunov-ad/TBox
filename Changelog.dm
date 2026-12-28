@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.2.68
+1. External API: `GET /v1/phone/contacts`, `GET /v1/phone/calls` и `POST /v1/phone/contacts/lookup`. Доступ у всех клиентов с действующим токеном, в том числе по сети. Тумблер «Опасные команды» на чтение не влияет. Чтение не запускает синхронизацию. На A9 книга и журнал читаются из процесса Monitor через `wt.bluetooth`, без локального ADB. На A10 эти запросы отвечают `501 not_supported`. Имена и номера в журнал Monitor не пишутся.
+2. Действие `contacts_sync` на A9 больше не поднимает localhost ADB: `setAutoSyncPhoneBook(true)` вызывается из процесса Monitor. На A10 путь через localhost ADB и `startDownload(1)` сохранён. Класс External API по-прежнему `dangerous`.
+
 1.2.67
 1. Условия автоматизаций по состоянию сигнала: сравнение «равно» / «не равно», как у триггера состояния. Касается всех state-сигналов, включая `bluetooth_device` (устройство подключено / не подключено). Старые правила без поля `negate` по-прежнему проверяют равенство.
 2. Сигналы Wi-Fi и Bluetooth: нет адаптера или сбой чтения списка / `connectionInfo` даёт `Unavailable`, а не `none`/`off`. Выключенное радио по-прежнему `none`/`off`. Подсказка `bluetooth_device` объясняет и «не равно X».

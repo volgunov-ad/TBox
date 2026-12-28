@@ -202,7 +202,7 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
 
 | Уровень | Содержание |
 |---------|------------|
-| **Базовый** (после подтверждения) | `catalog`, чтение сигналов, `actions/invoke` для действий уровня `safe` / `confirm` по политике, список и `run` автоматизаций |
+| **Базовый** (после подтверждения) | `catalog`, чтение сигналов, контакты и журнал звонков (`/v1/phone/...`), `actions/invoke` для действий уровня `safe` / `confirm` по политике, список и `run` автоматизаций |
 | **Опасные команды** | Отдельный **тумблер в Настройки → API** (не галочки в диалоге pairing): ADB, `adb_set_tcp`, `adb_shell`, `adb_force_stop`, `contacts_sync`. По умолчанию **выкл.** |
 
 Диалог подтверждения без набора галочек — проще для пользователя. В v1 достаточно пары «доверенный клиент» + тумблер «Опасные команды».
@@ -339,7 +339,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
 - `catalogVersion` (сейчас **24** — сигналы `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
   и builtin `bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect` (класс `confirm`)
-  плюс `contacts_sync` (класс `dangerous`, localhost ADB, штатное хранилище Bluetooth ГУ);
+  плюс `contacts_sync` (класс `dangerous`; A9 — `wt.bluetooth` из процесса Monitor, A10 — localhost ADB; штатное хранилище Bluetooth ГУ);
   **23** — builtin `ambient_effect_start` / `ambient_effect_stop`
   (класс `confirm`, fullscreen `TYPE_APPLICATION_OVERLAY` с пропуском касаний, без службы доступности;
   start: пустой `stringValue` (дефолт UI) — плитка или дефолты; иначе `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`);
@@ -522,6 +522,39 @@ GET /v1/signals?ids=outside_temperature,fuel_level_percent&source=head_unit
 
 Голосовой клиент резолвит фразу по **имени** правила из списка; при неоднозначности — уточняет
 у пользователя (логика клиента, не Monitor).
+
+### 7.8. Контакты и журнал звонков
+
+Требует Bearer. Тумблер «Опасные команды» не нужен. Доступ есть у всех клиентов с действующим токеном, включая LAN. TLS нет. Чтение не вызывает `contacts_sync`. `API_VERSION` и `CATALOG_VERSION` не меняются: это отдельные маршруты, не сигналы каталога.
+
+Ответы, включая ошибки, идут с `Cache-Control: no-store`. Имена и номера в журнал Monitor не пишутся.
+
+`GET /v1/phone/contacts` — без параметров вся книга; `offset` от 0, `limit` 1…5000. Одна строка — пара имя + номер. Полные повторы пары снимаются. Пустое имя остаётся `""`.
+
+```json
+{
+  "contacts": [{ "name": "Иван", "number": "100" }],
+  "total": 2,
+  "offset": 0,
+  "readAt": 1798483200000
+}
+```
+
+`GET /v1/phone/calls` — `limit` 1…500. `type`: `incoming` / `outgoing` / `missed` / `unknown`. На A9 коды штатной службы: 1 входящий, 2 исходящий, 3 пропущенный. `phoneTime` — Unix ms; `time` — локальные дата и время без пояса, `timeMs` и `timeRaw` — исходное число.
+
+`POST /v1/phone/contacts/lookup` — `{ "name": "Иван", "limit": 5 }`. Имя после нормализации 2…100 символов. Всегда список, сервер номер сам не выбирает.
+
+| Ответ | Когда |
+|---|---|
+| `400 invalid_request` | Неверные `offset`, `limit`, JSON или `name` |
+| `401 unauthorized` | Нет токена или он неверный |
+| `409 phone_not_connected` | Телефон не подключён по HFP |
+| `409 phonebook_not_ready` | Книга или журнал не загружены |
+| `501 not_supported` | A10 или неизвестное ГУ |
+| `503 phonebook_loading` | Чтение не закончилось за 8 с; `Retry-After: 3` |
+| `503 phonebook_unavailable` | Служба Bluetooth недоступна или чтение не удалось |
+
+На A9 Monitor читает `wt.bluetooth` из своего процесса. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
 
 ---
 

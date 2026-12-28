@@ -2,6 +2,8 @@ package vad.dashing.tbox.bluetooth
 
 import android.content.Context
 import android.content.pm.PackageManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import vad.dashing.tbox.HeadUnitCanMode
 import vad.dashing.tbox.adb.AdbAutomationActions
 import vad.dashing.tbox.automation.AutomationActionResult
@@ -10,13 +12,24 @@ import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.ruEn
 
 /**
- * Contacts sync through localhost ADB, same session path as [AdbAutomationActions].
+ * Contacts sync. A9 talks to `wt.bluetooth` in the Monitor process.
+ * A10 still uses localhost ADB and [ContactsSyncHelper], same session path as [AdbAutomationActions].
  * Contacts stay in the stock Bluetooth store, not Android ContactsContract.
  */
 object ContactsSyncAutomation {
     const val MAIN_CLASS = "vad.dashing.tbox.bluetooth.ContactsSyncHelper"
     const val A9_PACKAGE = "com.wt.wtbtservice"
     const val A10_PACKAGE = "com.adayo.bt"
+
+    private val syncGenerationCounter = java.util.concurrent.atomic.AtomicLong(0)
+
+    fun syncGeneration(): Long = syncGenerationCounter.get()
+
+    internal fun usesLocalAdb(kind: HeadUnitKind): Boolean = kind == HeadUnitKind.A10
+
+    internal fun noteSyncFinished() {
+        syncGenerationCounter.incrementAndGet()
+    }
 
     enum class HeadUnitKind { A9, A10, UNKNOWN }
 
@@ -43,18 +56,33 @@ object ContactsSyncAutomation {
 
     suspend fun sync(context: Context): AutomationActionResult {
         val kind = detect(context)
-        if (kind == HeadUnitKind.UNKNOWN) {
-            return AutomationActionResult.failure(
-                ruEn("Не удалось определить головное устройство для синхронизации контактов", "Could not detect the head unit for contact sync"),
-            )
+        val result = try {
+            when (kind) {
+                HeadUnitKind.UNKNOWN -> AutomationActionResult.failure(
+                    ruEn(
+                        "Не удалось определить головное устройство для синхронизации контактов",
+                        "Could not detect the head unit for contact sync",
+                    ),
+                )
+                HeadUnitKind.A9 -> withContext(Dispatchers.IO) {
+                    ContactsSyncA9InProcess.sync(context)
+                }
+                HeadUnitKind.A10 -> syncA10OverAdb(context)
+            }
+        } finally {
+            noteSyncFinished()
         }
+        return result
+    }
+
+    private suspend fun syncA10OverAdb(context: Context): AutomationActionResult {
         val apk = context.applicationInfo.sourceDir
         if (apk.isNullOrBlank()) {
             return AutomationActionResult.failure(ruEn("Не найден APK Monitor", "Monitor APK path is missing"))
         }
         val result = AdbAutomationActions.runShellCommand(context, shellCommand(apk))
         if (result.message.contains("TBOX_CONTACTS_SYNC") || result.success) {
-            return parseHelperOutput(result.message, kind)
+            return parseHelperOutput(result.message, HeadUnitKind.A10)
         }
         return result
     }

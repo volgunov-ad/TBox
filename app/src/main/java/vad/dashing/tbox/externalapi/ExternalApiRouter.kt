@@ -36,6 +36,7 @@ class ExternalApiRouter(
      * `ordinary_ac` / `single_zone` / `dual_zone`.
      */
     private val climateControlType: () -> String = { "dual_zone" },
+    private val phoneRoutes: ExternalApiPhoneRoutes? = null,
 ) {
     fun handle(
         method: String,
@@ -76,6 +77,15 @@ class ExternalApiRouter(
                         .trim('/')
                     handleAutomationRun(id)
                 }
+
+            path == ExternalApiConstants.PATH_PHONE_CONTACTS && method == "GET" ->
+                phoneAuth(headers) { phoneRoutes?.contacts(query) ?: missingPhone() }
+
+            path == ExternalApiConstants.PATH_PHONE_CALLS && method == "GET" ->
+                phoneAuth(headers) { phoneRoutes?.calls(query) ?: missingPhone() }
+
+            path == ExternalApiConstants.PATH_PHONE_CONTACTS_LOOKUP && method == "POST" ->
+                phoneAuth(headers) { phoneRoutes?.lookup(body) ?: missingPhone() }
 
             path == ExternalApiConstants.PATH_WEB_PANEL ||
                 path == ExternalApiConstants.PATH_WEB_PANEL_ALIAS ->
@@ -374,6 +384,18 @@ class ExternalApiRouter(
         return block()
     }
 
+    private inline fun phoneAuth(
+        headers: Map<String, String>,
+        block: () -> ExternalApiHttpResponse,
+    ): ExternalApiHttpResponse {
+        val response = requireAuth(headers, block)
+        return if (response.headers.containsKey("Cache-Control")) {
+            response
+        } else {
+            response.copy(headers = response.headers + ("Cache-Control" to "no-store"))
+        }
+    }
+
     private fun genericActionType(type: String, safety: String): JSONObject =
         JSONObject()
             .put("type", type)
@@ -406,4 +428,7 @@ class ExternalApiRouter(
                     .put("message", message),
             ),
         )
+
+    private fun missingPhone(): ExternalApiHttpResponse =
+        errorResponse(404, "not_found", "Unknown route")
 }

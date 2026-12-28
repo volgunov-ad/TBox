@@ -387,11 +387,13 @@ PBAP-прокси и `ContactsContract` — нет. Через штатный с
 `Elm327Manager.start` / `stop`. Выключение Bluetooth рвёт звонок, музыку, ELM327 и прямую
 связь с телефоном.
 
-**Контакты.** Действие `contacts_sync` через localhost ADB (тот же путь, что `adb_shell`,
-класс External API `dangerous`). Monitor определяет ГУ: на A10 —
-`com.adayo.bt` `startDownload(1)`, на A9 — `wt.bluetooth` `setAutoSyncPhoneBook(true)`.
+**Контакты.** Действие `contacts_sync` (класс External API `dangerous`). Monitor определяет ГУ:
+на A9 вызывает `wt.bluetooth` `setAutoSyncPhoneBook(true)` из своего процесса, без локального ADB;
+на A10 по-прежнему localhost ADB и `com.adayo.bt` `startDownload(1)`.
 Команду A10 на A9 не вызывают. Контакты остаются в штатном хранилище Bluetooth ГУ, не в
-Android `ContactsContract`. Подробности пробы — [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md).
+Android `ContactsContract`. Чтение книги через External API синхронизацию не запускает.
+Подробности — [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md),
+[DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
 
 **Wi‑Fi модем (HTTP):** действия `wifi_modem_set_data` (вкл/выкл передачи данных) и
 `wifi_modem_reboot` — только при источнике модема «Wi‑Fi HTTP» и запущенном поллере.
@@ -605,7 +607,7 @@ PM2.5, UV, sterilize, brake feel, car wash, system mode, power mode, source stat
   переключить / включить / выключить, ESP-реле, **Wi-Fi** вкл/выкл / подключение к
   сохранённой сети / отключение от текущей, **Bluetooth** вкл/выкл / подключить или
   отключить выбранное сопряжённое устройство, **синхронизация контактов** (`contacts_sync`,
-  localhost ADB, класс dangerous), **Wi‑Fi модем** данные вкл/выкл / перезагрузка,
+  A9 без локального ADB, A10 через localhost ADB, класс dangerous), **Wi‑Fi модем** данные вкл/выкл / перезагрузка,
   **окно камеры** (`camd_window`: открыть с положением в процентах, закрыть одну или все),
   **регистратор** (`camd_recorder`, вкл/выкл мастер-переключатель; сигналы
   `camd_recorder_enabled` / `camd_recording_active` — отдельно) и **держать штатный AVM
