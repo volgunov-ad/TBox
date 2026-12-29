@@ -44,6 +44,13 @@ class ContactsSyncAutomationTest {
     }
 
     @Test
+    fun a9Sync_doesNotUseLocalAdb() {
+        assertFalse(ContactsSyncAutomation.usesLocalAdb(ContactsSyncAutomation.HeadUnitKind.A9))
+        assertTrue(ContactsSyncAutomation.usesLocalAdb(ContactsSyncAutomation.HeadUnitKind.A10))
+        assertFalse(ContactsSyncAutomation.usesLocalAdb(ContactsSyncAutomation.HeadUnitKind.UNKNOWN))
+    }
+
+    @Test
     fun bluetoothActions_requirePairedAddress() {
         val missing = AutomationValidator.validate(
             definition(

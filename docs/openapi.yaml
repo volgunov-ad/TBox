@@ -60,6 +60,8 @@ tags:
     description: Executing actions
   - name: Automations
     description: Saved automations
+  - name: Phone
+    description: Bluetooth phone book and call log
   - name: WebPanel
     description: Built-in web panel (HTML)
 
@@ -313,6 +315,87 @@ paths:
                 $ref: "#/components/schemas/RunRejected"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /v1/phone/contacts:
+    get:
+      tags: [Phone]
+      operationId: getPhoneContacts
+      summary: Phone book of the connected phone (A9)
+      description: |
+        Requires Bearer. Does not start contacts_sync. Dangerous-commands toggle
+        is not required. A10 returns 501 not_supported. Cache-Control: no-store.
+      parameters:
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 5000 }
+      responses:
+        "200":
+          description: Contact rows
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: phone_not_connected or phonebook_not_ready
+        "501":
+          description: not_supported
+        "503":
+          description: phonebook_loading or phonebook_unavailable
+
+  /v1/phone/calls:
+    get:
+      tags: [Phone]
+      operationId: getPhoneCalls
+      summary: Call log of the connected phone (A9)
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 500 }
+      responses:
+        "200":
+          description: Call rows, newest first when every time is known
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: phone_not_connected or phonebook_not_ready
+        "501":
+          description: not_supported
+        "503":
+          description: phonebook_loading or phonebook_unavailable
+
+  /v1/phone/contacts/lookup:
+    post:
+      tags: [Phone]
+      operationId: postPhoneContactsLookup
+      summary: Find numbers by contact name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                limit: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: Match list; the server does not pick a number
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: phone_not_connected or phonebook_not_ready
+        "501":
+          description: not_supported
+        "503":
+          description: phonebook_loading or phonebook_unavailable
 
   /:
     get:

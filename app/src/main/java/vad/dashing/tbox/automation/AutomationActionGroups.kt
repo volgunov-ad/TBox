@@ -91,7 +91,7 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.ADB_SET_TCP -> listOf("adb", "отладка", "порт", "5555")
     AutomationBuiltinActionType.ADB_SHELL -> listOf("adb", "команда", "shell", "консоль")
     AutomationBuiltinActionType.ADB_FORCE_STOP -> listOf("adb", "приложение", "закрыть", "убить")
-    AutomationBuiltinActionType.CONTACTS_SYNC -> listOf("контакты", "телефонная книга", "bluetooth", "adb")
+    AutomationBuiltinActionType.CONTACTS_SYNC -> listOf("контакты", "телефонная книга", "bluetooth")
     AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS ->
         listOf("яркость", "подсветка", "экран")
     AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS ->

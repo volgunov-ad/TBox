@@ -105,6 +105,15 @@ object PhoneCallStateRepository {
             (headsetClientProxy as? BluetoothProfile)?.connectedDevices?.size ?: 0
         }.getOrDefault(0)
 
+    /** Addresses of the connected HFP devices for in-memory comparison only; empty if unbound. */
+    fun connectedHeadsetClientKey(): String =
+        runCatching {
+            (headsetClientProxy as? BluetoothProfile)?.connectedDevices
+                ?.map { it.address }
+                ?.sorted()
+                ?.joinToString(",")
+        }.getOrNull().orEmpty()
+
     /**
      * Last HEADSET_CLIENT connection broadcast: `true` / `false` / `null` if never seen.
      * Used by [vad.dashing.tbox.isHfpClientConnected] when adapter profile state is stale.

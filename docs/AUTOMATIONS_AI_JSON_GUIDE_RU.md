@@ -785,7 +785,7 @@
 | Bluetooth радио | `bluetooth_set_enabled` | `boolValue`: включить/выключить |
 | Подключить Bluetooth-устройство | `bluetooth_connect` | `stringValue`: MAC сопряжённого устройства. Успех только когда связь реально появилась |
 | Отключить Bluetooth-устройство | `bluetooth_disconnect` | `stringValue`: MAC. Отключает только выбранное устройство. Успех, когда оба профиля disconnected и связи нет либо её держит прямая связь Monitor с этим адресом. Ошибка «связь осталась» останавливает сценарий. ГУ или телефон могут сразу подключиться снова |
-| Синхронизировать контакты | `contacts_sync` | без параметров. localhost ADB, как `adb_shell`. A10: `startDownload(1)`; A9: `setAutoSyncPhoneBook(true)`. Контакты в штатном хранилище Bluetooth, не в ContactsContract. Класс `dangerous` |
+| Синхронизировать контакты | `contacts_sync` | без параметров. A9: `setAutoSyncPhoneBook(true)` из процесса Monitor, без локального ADB. A10: localhost ADB и `startDownload(1)`. Контакты в штатном хранилище Bluetooth, не в ContactsContract. Класс `dangerous` |
 | Wi‑Fi модем: данные | `wifi_modem_set_data` | `boolValue`: включить/выключить mobile data; нужен источник модема Wi‑Fi HTTP |
 | Wi‑Fi модем: перезагрузка | `wifi_modem_reboot` | значения по умолчанию; нужен источник модема Wi‑Fi HTTP |
 | ADB TCP | `adb_set_tcp` | `boolValue`: включить/выключить ADB TCP на порту 5555 (перезапуск adbd) |
@@ -841,8 +841,8 @@ Android 10 и новее стороннее приложение обычно н
 приложение X» в автоматизациях используй триггер/условие `foreground_app` плюс
 `toggle_hide_floating_panels`, а не sticky-hide.
 
-`contacts_sync` — синхронизация телефонной книги через тот же localhost ADB, что `adb_shell`.
-На A9 команда A10 `startDownload` не вызывается. Контакты пишутся в штатное хранилище Bluetooth ГУ.
+`contacts_sync` — синхронизация телефонной книги. На A9 Monitor вызывает `wt.bluetooth` из своего процесса и локальный ADB не поднимает. На A10 путь тот же, что у `adb_shell`.
+На A9 команда A10 `startDownload` не вызывается. Контакты пишутся в штатное хранилище Bluetooth ГУ. Чтение `/v1/phone/contacts` синхронизацию не запускает.
 
 `adb_shell` — произвольная shell-команда через localhost ADB (тот же уровень, что вкладка ADB).
 TCP :5555 включают только если порт ещё не слушает; после команды возвращают только если

@@ -1786,7 +1786,7 @@
     <string name="settings_api_manual_token_close">Close</string>
     <string name="settings_api_dangerous_title">Dangerous commands</string>
     <string name="settings_api_dangerous_desc">ADB and other dangerous API actions (off by default).</string>
-    <string name="settings_api_help">The API lets external apps read telemetry, run catalog actions, and trigger saved automations. Enable the server, then pair an app or create a manual token for phone/Tasker. The simple web panel toggle serves a vehicle page at http://IP:port/.</string>
+    <string name="settings_api_help">The API lets external apps read telemetry, run catalog actions, and trigger saved automations. Enable the server, then pair an app or create a manual token for phone/Tasker. The simple web panel toggle serves a vehicle page at http://IP:port/. Any trusted client with a token, including over the network, can read contacts and the call log of the connected phone. The data is not encrypted.</string>
     <string name="phone_direct_title">Phone over Bluetooth</string>
     <string name="phone_direct_enable_title">Phone app directly</string>
     <string name="phone_direct_enable_desc">The «TBox Phone» app connects to the head unit over Bluetooth without the companion. The phone must be paired with the head unit, as for calls and music. Android phones only.</string>

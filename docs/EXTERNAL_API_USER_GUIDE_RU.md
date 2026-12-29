@@ -4,7 +4,8 @@
 с телефона / ПК / Tasker / Shortcuts.
 
 Контракт и дизайн для разработчиков: [EXTERNAL_API_RU.md](EXTERNAL_API_RU.md).  
-JSON действий/сигналов: [AUTOMATIONS_AI_JSON_GUIDE_RU.md](AUTOMATIONS_AI_JSON_GUIDE_RU.md).
+JSON действий/сигналов: [AUTOMATIONS_AI_JSON_GUIDE_RU.md](AUTOMATIONS_AI_JSON_GUIDE_RU.md).  
+Книга Bluetooth для DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
 
 ---
 
@@ -16,7 +17,8 @@ TBox Monitor поднимает **локальный HTTP-сервер** в ва
 - читать телеметрию (`/v1/signals`);
 - смотреть каталог сигналов и действий (`/v1/catalog`), в том числе RU-фразы `voiceAliasesRu`;
 - выполнять действия из каталога автоматизаций (`/v1/actions/invoke`);
-- запускать сохранённые правила как кнопка «Выполнить сейчас» (`/v1/automations/{id}/run`).
+- запускать сохранённые правила как кнопка «Выполнить сейчас» (`/v1/automations/{id}/run`);
+- читать контакты и журнал звонков подключённого телефона (`/v1/phone/contacts`, `/v1/phone/calls`, `/v1/phone/contacts/lookup`).
 
 Сервер по умолчанию **выключен**. Без токена телеметрия и команды недоступны
 (кроме `GET /v1/health`).
@@ -210,6 +212,28 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 не больше 256 КБ (`413`), заголовки — не больше 32 КБ (`431`). Опасные builtin
 (`adb_*` и т.п.) требуют тумблер **«Опасные команды»** в Настройки → API.
 
+### Контакты и журнал звонков
+
+Любой клиент с действующим токеном, в том числе по локальной сети, может читать книгу и журнал.
+Тумблер **«Опасные команды»** для этих трёх запросов не нужен. TLS нет: имена и номера идут
+открытым текстом. Чтение **не** запускает синхронизацию. Повторная загрузка книги — отдельное
+действие `contacts_sync` (класс `dangerous`).
+
+На головном устройстве Android 9 книга читается из штатного хранилища Bluetooth. На Android 10
+эти запросы отвечают `501 not_supported`. Android `ContactsContract` на ГУ пустой.
+
+```bash
+curl -s -H "$AUTH" "$HOST/v1/phone/contacts"
+curl -s -H "$AUTH" "$HOST/v1/phone/contacts?offset=0&limit=100"
+curl -s -H "$AUTH" "$HOST/v1/phone/calls?limit=30"
+curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
+  "$HOST/v1/phone/contacts/lookup" \
+  -d '{"name":"Иван","limit":5}'
+```
+
+Поиск всегда возвращает список совпадений: сервер сам номер для звонка не выбирает.
+Нет телефона — `409 phone_not_connected`. Книга ещё грузится — `409 phonebook_not_ready`.
+
 ---
 
 ## 5. Эндпоинты (кратко)
@@ -225,6 +249,9 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 | `POST` | `/v1/actions/invoke` | да | Выполнить 1…N действий |
 | `GET` | `/v1/automations` | да | Список правил (id, name, enabled) |
 | `POST` | `/v1/automations/{id}/run` | да | RunNow |
+| `GET` | `/v1/phone/contacts` | да | Контакты подключённого телефона; `offset`, `limit` |
+| `GET` | `/v1/phone/calls` | да | Журнал звонков; `limit` |
+| `POST` | `/v1/phone/contacts/lookup` | да | Поиск номеров по имени |
 
 Ошибки: `{ "error": { "code": "...", "message": "..." } }`.
 
@@ -249,6 +276,7 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 
 - API слушает всю LAN: не включайте сервер в недоверенной сети без необходимости.
 - Токен = полный доступ к чтению и (почти) ко всем действиям каталога; храните как пароль.
+- Любой выданный токен читает контакты и журнал звонков, в том числе из локальной сети. Отдельной галочки клиента нет.
 - Отозвайте неиспользуемые клиенты в Настройки → API.
 - Токен, которым не пользовались больше 6 месяцев, удаляется сам через 1 минуту после запуска сервера API. Успешный запрос обновляет время; для старых записей без этой отметки считается дата создания.
 - Тумблер опасных команд по умолчанию выкл. К опасным относятся ADB (`adb_set_tcp`, `adb_shell`, `adb_force_stop`) и синхронизация контактов (`contacts_sync`).
@@ -262,4 +290,5 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 |------------|------------|
 | `tools/tbox_external_api_pair.py` | Pairing / проверка health, catalog, signals, invoke, run |
 | [EXTERNAL_API_RU.md](EXTERNAL_API_RU.md) | Полный контракт и план |
+| [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md) | Штатная книга Bluetooth A9 для разработчика DCL |
 | [AUTOMATIONS_AI_JSON_GUIDE_RU.md](AUTOMATIONS_AI_JSON_GUIDE_RU.md) | Схема JSON действий и сигналов |

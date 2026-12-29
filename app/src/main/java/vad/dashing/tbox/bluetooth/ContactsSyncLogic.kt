@@ -1,7 +1,7 @@
 package vad.dashing.tbox.bluetooth
 
 /**
- * Pure contacts-sync decisions shared by the ADB helper and unit tests.
+ * Pure contacts-sync decisions shared by the in-process A9 path, the A10 ADB helper and unit tests.
  * A previous SAVED / downloaded flag is not success by itself.
  */
 object ContactsSyncLogic {

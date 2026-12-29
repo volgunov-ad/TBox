@@ -14,6 +14,7 @@ Examples:
   python3 tools/tbox_external_api_pair.py --host 192.168.1.128 --port 8765
   python3 tools/tbox_external_api_pair.py --check-only
   python3 tools/tbox_external_api_pair.py --check-only --run-automation климат
+  python3 tools/tbox_external_api_pair.py --check-only --phone-check
   python3 tools/tbox_external_api_pair.py --token-file ~/.tbox_external_api_token.json
 
 See docs/EXTERNAL_API_USER_GUIDE_RU.md.
@@ -412,6 +413,38 @@ def resolve_automation_id(rules: list[Any], target: str) -> Optional[str]:
     return None
 
 
+def phone_check(root: str, token: str, timeout_s: float) -> None:
+    """Print HTTP status and row counts only. Never prints names or numbers."""
+    print("\n=== verify: phone ===", flush=True)
+    probes = (
+        ("GET", f"{root}/v1/phone/contacts?limit=1", None, "contacts"),
+        ("GET", f"{root}/v1/phone/calls?limit=1", None, "calls"),
+        ("POST", f"{root}/v1/phone/contacts/lookup", {"name": "zz", "limit": 1}, "matches"),
+    )
+    for method, url, body, key in probes:
+        try:
+            status, payload = request_json(
+                method,
+                url,
+                token=token,
+                body=body,
+                timeout_s=timeout_s,
+            )
+        except ApiError as exc:
+            code = ""
+            if isinstance(exc.body, dict) and isinstance(exc.body.get("error"), dict):
+                code = str(exc.body["error"].get("code") or "")
+            print(f"  {method} {url.split('?')[0].replace(root, '')}: HTTP {exc.status} {code}".rstrip())
+            continue
+        total = payload.get("total") if isinstance(payload, dict) else None
+        rows = payload.get(key) if isinstance(payload, dict) else None
+        n_rows = len(rows) if isinstance(rows, list) else 0
+        print(
+            f"  {method} {url.split('?')[0].replace(root, '')}: "
+            f"HTTP {status} total={total} rows={n_rows}",
+        )
+
+
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Pair with TBox Monitor External API and verify connectivity.",
@@ -467,6 +500,11 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         default="",
         help="Also POST /v1/automations/{id}/run for this id or exact name (optional; may change car state)",
     )
+    parser.add_argument(
+        "--phone-check",
+        action="store_true",
+        help="Also probe /v1/phone contacts, calls and lookup; prints only HTTP status and counts",
+    )
     return parser.parse_args(argv)
 
 
@@ -513,6 +551,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
         assert token is not None
         verify(root, token, args.timeout, run_automation=args.run_automation)
+        if args.phone_check:
+            phone_check(root, token, args.timeout)
         print("\nOK — API reachable and authenticated", flush=True)
         return 0
     except ApiError as exc:
