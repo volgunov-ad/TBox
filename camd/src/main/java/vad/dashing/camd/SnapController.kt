@@ -9,7 +9,6 @@ internal data class SnapSession(
     val physicalId: Int,
     val look: SnapLook,
     val coldStart: Boolean,
-    val seqAtRequest: Int,
 )
 
 internal sealed class SnapAcquireResult {

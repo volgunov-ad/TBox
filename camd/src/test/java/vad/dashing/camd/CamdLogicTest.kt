@@ -980,6 +980,29 @@ class CamdApiServerClientTest {
     }
 
     @Test
+    fun halfClosedClientStillGetsStatusReply() {
+        val engine = CamdEngine(java.io.File("build/camd-test-files").apply { mkdirs() })
+        val server = CamdApiServer(engine)
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { listener ->
+            val client = java.net.Socket()
+            client.soTimeout = 2_000
+            client.connect(
+                java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), listener.localPort),
+                2_000,
+            )
+            client.getOutputStream().write("STATUS\n".toByteArray())
+            client.getOutputStream().flush()
+            client.shutdownOutput()
+            listener.accept().use { accepted ->
+                server.serveClient(accepted)
+            }
+            val reader = client.getInputStream().bufferedReader()
+            assertTrue(reader.readLine().startsWith("OK "))
+            client.close()
+        }
+    }
+
+    @Test
     fun idleClientTimesOutAndClosesWithoutReply() {
         val engine = CamdEngine(java.io.File("build/camd-test-files").apply { mkdirs() })
         val server = CamdApiServer(engine, clientTimeoutMs = 150)

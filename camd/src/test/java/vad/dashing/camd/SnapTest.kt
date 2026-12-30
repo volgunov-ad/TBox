@@ -348,6 +348,81 @@ class CaptureHoldTest {
         assertFalse(publishedWhileBusy.get())
         assertEquals("stopped", state)
     }
+
+    @Test
+    fun failingStopIsCaughtAndHoldIsRolledBack() {
+        val openIds = linkedSetOf<Int>()
+        val sequencer = AvmHoldSequencer(
+            avmLock = Any(),
+            readStateUncached = { "running" },
+            stopAndWait = { throw IllegalStateException("stop failed") },
+        )
+        val result = OpenHoldPrepare.run(
+            holdStopPublish = {
+                sequencer.holdStopPublish(
+                    registerHold = { openIds.add(8) },
+                    needsStop = { true },
+                    publishDesired = { error("desired must not run after a failed stop") },
+                )
+            },
+            prepare = { error("prepare must not run after a failed stop") },
+        )
+        assertTrue(result.isFailure)
+        if (result.isFailure) openIds.remove(8)
+        val statusWindows = if (openIds.isEmpty()) "none" else openIds.joinToString(",")
+        assertEquals("none", statusWindows)
+        val reply = "OK state=error error=${result.exceptionOrNull()?.message}"
+        assertEquals("OK state=error error=stop failed", reply)
+    }
+
+    @Test
+    fun emptyAvmStateIsNotTreatedAsRunning() {
+        assertFalse(AvmRestartPolicy.avmBusy(""))
+        assertFalse(AvmRestartPolicy.avmBusy("stopped"))
+        assertTrue(AvmRestartPolicy.avmBusy("running"))
+        assertTrue(AvmRestartPolicy.avmBusy("starting"))
+        var stopped = false
+        val steps = ArrayList<String>()
+        AvmHoldSequencer(
+            avmLock = Any(),
+            readStateUncached = { "" },
+            stopAndWait = { stopped = true },
+        ).holdStopPublish(
+            registerHold = { steps.add("hold") },
+            needsStop = { true },
+            publishDesired = { steps.add("desired") },
+        )
+        assertFalse(stopped)
+        assertEquals(listOf("hold", "desired"), steps)
+    }
+
+    @Test
+    fun cabinOpenDoesNotWaitOnAvmLock() {
+        val avmLock = Any()
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val locker = Thread {
+            synchronized(avmLock) {
+                held.countDown()
+                release.await(2, TimeUnit.SECONDS)
+            }
+        }
+        locker.start()
+        assertTrue(held.await(2, TimeUnit.SECONDS))
+        val steps = ArrayList<String>()
+        AvmHoldSequencer(
+            avmLock = avmLock,
+            readStateUncached = { "running" },
+            stopAndWait = { error("cabin open must not stop AVM") },
+        ).holdStopPublish(
+            registerHold = { steps.add("hold") },
+            needsStop = { false },
+            publishDesired = { steps.add("desired") },
+        )
+        assertEquals(listOf("hold", "desired"), steps)
+        release.countDown()
+        locker.join(2_000)
+    }
 }
 
 class SnapControllerTest {
@@ -441,7 +516,7 @@ class SnapControllerTest {
                 val fail = acquireFail
                 if (fail != null) return SnapAcquireResult.Fail(fail)
                 return SnapAcquireResult.Ok(
-                    SnapSession(command.inputId, command.inputId, SnapLook(), coldStart = false, seqAtRequest = 0),
+                    SnapSession(command.inputId, command.inputId, SnapLook(), coldStart = false),
                 )
             }
             override fun release() = Unit

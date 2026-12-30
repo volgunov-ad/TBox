@@ -51,8 +51,14 @@ internal object AvmRestartPolicy {
         needsAvmStop: Boolean,
     ): Boolean = shouldStart(recorderActive, keepAvmStopped, avmStoppedByUs, needsAvmStop)
 
-    /** Anything other than a confirmed stop still owns the surround inputs. */
-    fun avmBusy(state: String): Boolean = state != "stopped"
+    /**
+     * Surround inputs are owned only while AVMapp is running or starting.
+     * An empty or unreadable property is not treated as running.
+     */
+    fun avmBusy(state: String): Boolean {
+        val value = state.trim()
+        return value == "running" || value == "starting" || value == "restarting"
+    }
 }
 
 /**
@@ -72,10 +78,13 @@ internal class AvmHoldSequencer(
     ) {
         registerHold()
         onStep(HOLD)
-        synchronized(avmLock) {
-            if (needsStop() && AvmRestartPolicy.avmBusy(readStateUncached())) {
-                stopAndWait()
-                onStep(STOP_AVM)
+        // Cabin inputs 0/1/3 do not own AVM: skip the lock so CLOSE 8 can restart it.
+        if (needsStop()) {
+            synchronized(avmLock) {
+                if (needsStop() && AvmRestartPolicy.avmBusy(readStateUncached())) {
+                    stopAndWait()
+                    onStep(STOP_AVM)
+                }
             }
         }
         publishDesired()
@@ -87,4 +96,13 @@ internal class AvmHoldSequencer(
         const val STOP_AVM = "stop_avm"
         const val WRITE_DESIRED = "write_desired"
     }
+}
+
+/** OPEN hold/stop and grabber prepare share one failure path so a thrown stop rolls the window back. */
+internal object OpenHoldPrepare {
+    fun run(holdStopPublish: () -> Unit, prepare: () -> Unit): Result<Unit> =
+        runCatching {
+            holdStopPublish()
+            prepare()
+        }
 }

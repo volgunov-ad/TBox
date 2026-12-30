@@ -274,14 +274,18 @@ class CameraWindows(private val context: Context) {
         }
 
         // Hold first so maybeStartAvm cannot start AVM, then stop under avmLock, then desired.
-        avmHold.holdStopPublish(
-            registerHold = { synchronized(lock) { openIds.add(prep.resolved.inputId) } },
-            needsStop = { synchronized(lock) { needsAvmStop() } },
-            publishDesired = { synchronized(lock) { writeDesired() } },
+        // A failed stop must stay inside this runCatching: otherwise OPEN throws, the client
+        // gets no reply, STATUS keeps a phantom window, and the app Open buttons crash camd.
+        val root = OpenHoldPrepare.run(
+            holdStopPublish = {
+                avmHold.holdStopPublish(
+                    registerHold = { synchronized(lock) { openIds.add(prep.resolved.inputId) } },
+                    needsStop = { synchronized(lock) { needsAvmStop() } },
+                    publishDesired = { synchronized(lock) { writeDesired() } },
+                )
+            },
+            prepare = { prepare(stopAvm = false) },
         )
-
-        // Root waits and overlay latch must not hold [lock] (P1-1).
-        val root = runCatching { prepare(stopAvm = false) }
         if (root.isFailure) {
             rollbackOpen(prep.resolved.inputId, prep.moved)
             return "state=error error=${root.exceptionOrNull()?.message}"
@@ -505,7 +509,6 @@ class CameraWindows(private val context: Context) {
             needsStop = { synchronized(lock) { needsAvmStop() } },
             publishDesired = { synchronized(lock) { writeDesired() } },
         )
-        val seqAtRequest = SnapMappedFrames.currentSeq(prep.physicalId)
         val root = runCatching { prepare(stopAvm = false, overlayNeeded = false) }
         if (root.isFailure) {
             releaseCapture()
@@ -517,7 +520,6 @@ class CameraWindows(private val context: Context) {
                 physicalId = prep.physicalId,
                 look = prep.look,
                 coldStart = prep.coldStart,
-                seqAtRequest = seqAtRequest,
             ),
         )
     }
