@@ -29,7 +29,10 @@ import java.util.concurrent.TimeUnit
 class CameraWindows(private val context: Context) {
 
     private val lock = Any()
+    private val avmLock = Any()
     private val openIds = LinkedHashSet<Int>()
+    private val captureHold = CaptureHold()
+    private val snapCancel = java.util.concurrent.atomic.AtomicBoolean(false)
     private val views = ConcurrentHashMap<Int, LiveWindow>()
     /** inputId → preset name the window was opened with; empty for as-is / custom forms. */
     private val windowSources = HashMap<Int, String>()
@@ -116,8 +119,10 @@ class CameraWindows(private val context: Context) {
             getprop("init.svc.AVMapp") == "running"
         }
         if (!needStop) return
-        CamdRootChannel.stopAvm(context)
-        waitProp("init.svc.AVMapp", "running", present = false)
+        synchronized(avmLock) {
+            CamdRootChannel.stopAvm(context)
+            waitProp("init.svc.AVMapp", "running", present = false)
+        }
     }
 
     /** Restores the user's pre-recording keep flag; starts AVM when it was not held. */
@@ -159,11 +164,14 @@ class CameraWindows(private val context: Context) {
                 getprop("init.svc.AVMapp") == "running"
             }
             if (needStop) {
-                CamdRootChannel.stopAvm(context)
-                waitProp("init.svc.AVMapp", "running", present = false)
+                synchronized(avmLock) {
+                    CamdRootChannel.stopAvm(context)
+                    waitProp("init.svc.AVMapp", "running", present = false)
+                }
             }
             return "state=avm_held"
         }
+        requestSnapCancel()
         val ids = synchronized(lock) {
             prefs.edit().putBoolean(KEEP_AVM_STOPPED_KEY, false).apply()
             val snapshot = openIds.toList()
@@ -427,8 +435,123 @@ class CameraWindows(private val context: Context) {
      * Idempotent enough for process teardown.
      */
     fun shutdown() {
+        requestSnapCancel()
+        releaseCapture()
         closeAll()
         closeExecutor.shutdownNow()
+    }
+
+    fun requestSnapCancel() {
+        snapCancel.set(true)
+    }
+
+    fun clearSnapCancel() {
+        snapCancel.set(false)
+    }
+
+    fun snapCancelled(): Boolean = snapCancel.get()
+
+    /**
+     * Hold a camera for SNAP without opening a window. Surround inputs stop
+     * AVMapp first, then the id is published in `grab.desired`.
+     */
+    internal fun acquireCapture(command: CamdCommand.Snap): SnapAcquireResult {
+        clearSnapCancel()
+        data class Prep(
+            val sourceId: Int,
+            val physicalId: Int,
+            val look: SnapLook,
+            val coldStart: Boolean,
+            val seqAtRequest: Int,
+            val heldByAvm: Boolean,
+        )
+        val prep = synchronized(lock) {
+            val resolved = resolveSnap(command) ?: return SnapAcquireResult.Fail("unknown_preset")
+            if (!CamdSources.isKnown(resolved.sourceId)) return SnapAcquireResult.Fail("unknown_input")
+            val stockView = if (CamdSources.isStock(resolved.sourceId)) {
+                stockCalibration?.bySource(resolved.sourceId)
+                    ?: return SnapAcquireResult.Fail("stock_cal_missing")
+            } else {
+                null
+            }
+            val physical = stockView?.inputId ?: CamdSources.physicalInput(resolved.sourceId)
+                ?: return SnapAcquireResult.Fail("unknown_input")
+            val live = openIds.any { CamdSources.physicalInput(it) == physical } ||
+                (recorderActive && !recorderPaused && recorderInputsPref().contains(physical)) ||
+                captureHold.sourceIds().any { CamdSources.physicalInput(it) == physical }
+            Prep(
+                sourceId = resolved.sourceId,
+                physicalId = physical,
+                look = resolved.look.copy(stockView = stockView),
+                coldStart = !live,
+                seqAtRequest = 0,
+                heldByAvm = CamdSources.heldByAvm(resolved.sourceId),
+            )
+        }
+        val seqAtRequest = SnapFrameReader.currentSeq(prep.physicalId)
+        if (prep.heldByAvm && getprop("init.svc.AVMapp") == "running") {
+            synchronized(avmLock) {
+                markAvmStopped()
+                CamdRootChannel.stopAvm(context)
+                waitProp("init.svc.AVMapp", "running", present = false)
+            }
+        }
+        synchronized(lock) {
+            captureHold.acquire(prep.sourceId)
+            writeDesired()
+        }
+        val root = runCatching { prepare(stopAvm = false, overlayNeeded = false) }
+        if (root.isFailure) {
+            releaseCapture()
+            return SnapAcquireResult.Fail("grabber_failed")
+        }
+        return SnapAcquireResult.Ok(
+            SnapSession(
+                sourceId = prep.sourceId,
+                physicalId = prep.physicalId,
+                look = prep.look,
+                coldStart = prep.coldStart,
+                seqAtRequest = seqAtRequest,
+            ),
+        )
+    }
+
+    internal fun releaseCapture() {
+        synchronized(lock) {
+            captureHold.releaseAll()
+            writeDesired()
+        }
+        maybeStartAvm()
+    }
+
+    private data class ResolvedSnap(val sourceId: Int, val look: SnapLook)
+
+    private fun resolveSnap(command: CamdCommand.Snap): ResolvedSnap? {
+        val name = command.presetName
+        if (name != null) {
+            val preset = CamdPresetStore.byName(prefs, name) ?: return null
+            val lens = when {
+                CamdSources.isStock(preset.cameraId) -> CamdLensCorrection.IDENTITY
+                preset.defaultCorrection -> lensCorrection(preset.cameraId)
+                else -> preset.correction
+            }
+            return ResolvedSnap(
+                preset.cameraId,
+                SnapLook(
+                    rotation = preset.rotation,
+                    flipH = preset.flipH,
+                    flipV = preset.flipV,
+                    crop = if (preset.crop.isIdentity()) CamdCrop.IDENTITY else preset.crop,
+                    lens = lens,
+                ),
+            )
+        }
+        val lens = if (CamdSources.isStock(command.inputId)) {
+            CamdLensCorrection.IDENTITY
+        } else {
+            lensCorrection(command.inputId)
+        }
+        return ResolvedSnap(command.inputId, SnapLook(lens = lens))
     }
 
     fun status(): String {
@@ -447,11 +570,11 @@ class CameraWindows(private val context: Context) {
 
     private fun needsAvmStop(): Boolean {
         if (recorderActive && recorderInputsPref().any { CamdSources.heldByAvm(it) }) return true
-        return openIds.any { CamdSources.heldByAvm(it) }
+        return openIds.any { CamdSources.heldByAvm(it) } || captureHold.anyHeldByAvm()
     }
 
-    private fun prepare(stopAvm: Boolean) {
-        val needGrant = !Settings.canDrawOverlays(context)
+    private fun prepare(stopAvm: Boolean, overlayNeeded: Boolean = true) {
+        val needGrant = overlayNeeded && !Settings.canDrawOverlays(context)
         val beat = File(GrabberScripts.BEAT)
         val versionOk = GrabberScripts.grabVersionOk()
         val fresh = beat.canRead() &&
@@ -460,20 +583,24 @@ class CameraWindows(private val context: Context) {
         if (fresh && !stopAvm && !needGrant) return
         if (stopAvm) markAvmStopped()
         if (fresh && stopAvm && !needGrant) {
-            CamdRootChannel.stopAvm(context)
-            waitProp("init.svc.AVMapp", "running", present = false)
+            synchronized(avmLock) {
+                CamdRootChannel.stopAvm(context)
+                waitProp("init.svc.AVMapp", "running", present = false)
+            }
             return
         }
         if (fresh && !stopAvm) {
-            CamdRootChannel.grantOverlay(context)
+            if (overlayNeeded) CamdRootChannel.grantOverlay(context)
             return
         }
         // Full start: stop AVM first so the grabber can open held inputs, then
         // helper.ensure (or legacy launcher). Overlay is always in the legacy
         // launcher; on rootsvc grant it only when still missing.
         if (stopAvm) {
-            CamdRootChannel.stopAvm(context)
-            waitProp("init.svc.AVMapp", "running", present = false)
+            synchronized(avmLock) {
+                CamdRootChannel.stopAvm(context)
+                waitProp("init.svc.AVMapp", "running", present = false)
+            }
         }
         installGrabber()
         val binary = File(context.filesDir, "camd_grab.new")
@@ -493,19 +620,35 @@ class CameraWindows(private val context: Context) {
     }
 
     private fun maybeStartAvm() {
-        val should = synchronized(lock) {
-            !(recorderActive || keepAvmStopped() || !avmStoppedByUs || needsAvmStop())
+        synchronized(avmLock) {
+            val should = synchronized(lock) {
+                AvmRestartPolicy.shouldStart(
+                    recorderActive,
+                    keepAvmStopped(),
+                    avmStoppedByUs,
+                    needsAvmStop(),
+                )
+            }
+            if (!should) return
+            val deadline = System.currentTimeMillis() + 3_000
+            while (System.currentTimeMillis() < deadline) {
+                val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
+                if (!busy) break
+                Thread.sleep(100)
+            }
+            val still = synchronized(lock) {
+                AvmRestartPolicy.shouldStartAfterWait(
+                    recorderActive,
+                    keepAvmStopped(),
+                    avmStoppedByUs,
+                    needsAvmStop(),
+                )
+            }
+            if (!still) return
+            CamdRootChannel.startAvm(context)
+            synchronized(lock) { clearAvmStopped() }
+            waitProp("init.svc.AVMapp", "running", present = true)
         }
-        if (!should) return
-        val deadline = System.currentTimeMillis() + 3_000
-        while (System.currentTimeMillis() < deadline) {
-            val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
-            if (!busy) break
-            Thread.sleep(100)
-        }
-        CamdRootChannel.startAvm(context)
-        synchronized(lock) { clearAvmStopped() }
-        waitProp("init.svc.AVMapp", "running", present = true)
     }
 
     /** If the process died after stopping AVMapp, the next start puts it back. */
@@ -723,7 +866,7 @@ class CameraWindows(private val context: Context) {
             else -> emptySet()
         }
         val divisor = RecorderFps.normalize(prefs.getInt(RecorderFps.PREF_DIVISOR, 1))
-        val text = GrabDesiredIds.lines(openIds, recorderIds, divisor).joinToString("\n")
+        val text = GrabDesiredIds.lines(openIds, recorderIds, divisor, captureHold.sourceIds()).joinToString("\n")
         file.writeText(if (text.isEmpty()) "" else text + "\n")
     }
 

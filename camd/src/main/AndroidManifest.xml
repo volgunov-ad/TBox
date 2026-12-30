@@ -92,5 +92,13 @@
                 <action android:name="vad.dashing.camd.START" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".WakeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="vad.dashing.camd.WAKE" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

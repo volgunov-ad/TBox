@@ -30,6 +30,29 @@ sealed class CamdCommand {
     /** Emergency save: close in-flight segments and copy them (+ previous) to the SOS folder. */
     data object RecorderEmergencySave : CamdCommand()
     data object ListPresets : CamdCommand()
+    data class Snap(
+        val inputId: Int,
+        val presetName: String? = null,
+        val count: Int = 1,
+        val intervalMs: Int = SnapLimits.DEFAULT_INTERVAL_MS,
+    ) : CamdCommand()
+    data class SnapFree(val req: Int) : CamdCommand()
+}
+
+internal object SnapLimits {
+    const val MIN_COUNT = 1
+    const val MAX_COUNT = 10
+    const val MIN_INTERVAL_MS = 200
+    const val MAX_INTERVAL_MS = 5_000
+    const val DEFAULT_INTERVAL_MS = 1_000
+    const val MAX_SPAN_MS = 20_000
+    const val TTL_SEC = 60
+    const val FRAME_TIMEOUT_MS = 5_000L
+    const val COLD_SKIP_FRAMES = 5
+    const val JPEG_QUALITY = 85
+    const val MAX_LONG_SIDE = 1280
+    const val MAX_FILES = 20
+    const val MAX_BYTES = 8L * 1024L * 1024L
 }
 
 object CamdCommands {
@@ -47,8 +70,64 @@ object CamdCommands {
             "AVM" -> parseAvm(parts)
             "REC" -> parseRec(parts)
             "PRESETS" -> if (parts.size == 1) CamdCommand.ListPresets else null
+            "SNAP" -> parseSnap(parts)
             else -> null
         }
+    }
+
+    /**
+     * `SNAP <id> [count=N] [interval=мс]`
+     * `SNAP preset=<имя> [count=N] [interval=мс]`
+     * `SNAP FREE <req>`
+     *
+     * Named tokens may appear in any order after SNAP. A repeated token, an unknown
+     * id, or `(count − 1) × interval` above 20 s is rejected.
+     */
+    private fun parseSnap(parts: List<String>): CamdCommand? {
+        if (parts.size < 2) return null
+        if (parts[1].equals("FREE", ignoreCase = true)) {
+            if (parts.size != 3) return null
+            val req = parts[2].toIntOrNull() ?: return null
+            if (req < 1) return null
+            return CamdCommand.SnapFree(req)
+        }
+        val countTokens = parts.filter { isNamedToken(it, COUNT_PREFIX) }
+        val intervalTokens = parts.filter { isNamedToken(it, INTERVAL_PREFIX) }
+        val presetTokens = parts.filter { isNamedToken(it, PRESET_PREFIX) }
+        if (countTokens.size > 1 || intervalTokens.size > 1 || presetTokens.size > 1) return null
+        val named = parts.drop(1).filter { isNamedToken(it) }
+        if (named.any { token ->
+                !isNamedToken(token, COUNT_PREFIX) &&
+                    !isNamedToken(token, INTERVAL_PREFIX) &&
+                    !isNamedToken(token, PRESET_PREFIX)
+            }
+        ) {
+            return null
+        }
+        val count = countTokens.firstOrNull()?.let { parseSnapInt(it, COUNT_PREFIX) ?: return null }
+            ?: SnapLimits.MIN_COUNT
+        val interval = intervalTokens.firstOrNull()?.let { parseSnapInt(it, INTERVAL_PREFIX) ?: return null }
+            ?: SnapLimits.DEFAULT_INTERVAL_MS
+        if (count !in SnapLimits.MIN_COUNT..SnapLimits.MAX_COUNT) return null
+        if (interval !in SnapLimits.MIN_INTERVAL_MS..SnapLimits.MAX_INTERVAL_MS) return null
+        if ((count - 1) * interval > SnapLimits.MAX_SPAN_MS) return null
+        val positional = parts.drop(1).filterNot { isNamedToken(it) }
+        val presetName = presetTokens.firstOrNull()?.substring(PRESET_PREFIX.length)
+        if (presetName != null) {
+            if (!CamdPreset.isValidName(presetName)) return null
+            if (positional.isNotEmpty()) return null
+            return CamdCommand.Snap(inputId = -1, presetName = presetName, count = count, intervalMs = interval)
+        }
+        if (positional.size != 1) return null
+        val id = positional[0].toIntOrNull() ?: return null
+        if (!CamdSources.isKnown(id)) return null
+        return CamdCommand.Snap(inputId = id, count = count, intervalMs = interval)
+    }
+
+    private fun parseSnapInt(raw: String, prefix: String): Int? {
+        val body = raw.substring(prefix.length)
+        if (body.isEmpty()) return null
+        return body.toIntOrNull()
     }
 
     private fun parseAvm(parts: List<String>): CamdCommand.SetKeepAvm? {
@@ -97,7 +176,7 @@ object CamdCommands {
         if (cropTokens.size > 1 || shapeTokens.size > 1 || presetTokens.size > 1) return null
         val shape = shapeTokens.firstOrNull()?.let { parseShape(it) ?: return null } ?: CamdShape.RECT
         val presetName = presetTokens.firstOrNull()?.substring(PRESET_PREFIX.length)
-        val positional = parts.filterNot { isNamedToken(it) }
+        val positional = parts.filterNot { isOpenNamedToken(it) }
         if (presetName != null) {
             if (!CamdPreset.isValidName(presetName)) return null
             if (cropTokens.isNotEmpty()) return null
@@ -170,8 +249,13 @@ object CamdCommands {
             else -> null
         }
 
-    private fun isNamedToken(token: String): Boolean =
+    private fun isOpenNamedToken(token: String): Boolean =
         isNamedToken(token, CROP_PREFIX) || isNamedToken(token, SHAPE_PREFIX) || isNamedToken(token, PRESET_PREFIX)
+
+    private fun isNamedToken(token: String): Boolean =
+        isOpenNamedToken(token) ||
+            isNamedToken(token, COUNT_PREFIX) ||
+            isNamedToken(token, INTERVAL_PREFIX)
 
     private fun isNamedToken(token: String, prefix: String): Boolean =
         token.startsWith(prefix, ignoreCase = true)
@@ -188,4 +272,6 @@ object CamdCommands {
     private const val CROP_PREFIX = "crop="
     private const val SHAPE_PREFIX = "shape="
     private const val PRESET_PREFIX = "preset="
+    private const val COUNT_PREFIX = "count="
+    private const val INTERVAL_PREFIX = "interval="
 }
