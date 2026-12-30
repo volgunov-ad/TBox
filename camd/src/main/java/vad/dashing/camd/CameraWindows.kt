@@ -45,6 +45,18 @@ class CameraWindows(private val context: Context) {
         Thread(runnable, "camd-close").apply { isDaemon = true }
     }
     private val propCache = PropCache()
+    private val avmHold = AvmHoldSequencer(
+        avmLock = avmLock,
+        readStateUncached = {
+            propCache.invalidate()
+            readProp("init.svc.AVMapp")
+        },
+        stopAndWait = {
+            synchronized(lock) { markAvmStopped() }
+            CamdRootChannel.stopAvm(context)
+            waitProp("init.svc.AVMapp", "running", present = false)
+        },
+    )
 
     /** Loaded once on the first stock OPEN; null when the HU has no calibration dir. */
     private val stockCalibration: CamdCalibration? by lazy {
@@ -245,7 +257,6 @@ class CameraWindows(private val context: Context) {
             val input: CameraInput,
             val stockView: CamdStockView?,
             val moved: Boolean,
-            val stopAvm: Boolean,
         )
 
         val prep = synchronized(lock) {
@@ -259,13 +270,18 @@ class CameraWindows(private val context: Context) {
             val input = KnownInputs.byId(stockView?.inputId ?: resolved.inputId)
                 ?: return "state=error error=unknown_input"
             val moved = views.containsKey(resolved.inputId)
-            openIds.add(resolved.inputId)
-            writeDesired()
-            Prep(resolved, input, stockView, moved, shouldStopAvmNow())
+            Prep(resolved, input, stockView, moved)
         }
 
+        // Hold first so maybeStartAvm cannot start AVM, then stop under avmLock, then desired.
+        avmHold.holdStopPublish(
+            registerHold = { synchronized(lock) { openIds.add(prep.resolved.inputId) } },
+            needsStop = { synchronized(lock) { needsAvmStop() } },
+            publishDesired = { synchronized(lock) { writeDesired() } },
+        )
+
         // Root waits and overlay latch must not hold [lock] (P1-1).
-        val root = runCatching { prepare(prep.stopAvm) }
+        val root = runCatching { prepare(stopAvm = false) }
         if (root.isFailure) {
             rollbackOpen(prep.resolved.inputId, prep.moved)
             return "state=error error=${root.exceptionOrNull()?.message}"
@@ -462,8 +478,6 @@ class CameraWindows(private val context: Context) {
             val physicalId: Int,
             val look: SnapLook,
             val coldStart: Boolean,
-            val seqAtRequest: Int,
-            val heldByAvm: Boolean,
         )
         val prep = synchronized(lock) {
             val resolved = resolveSnap(command) ?: return SnapAcquireResult.Fail("unknown_preset")
@@ -484,22 +498,14 @@ class CameraWindows(private val context: Context) {
                 physicalId = physical,
                 look = resolved.look.copy(stockView = stockView),
                 coldStart = !live,
-                seqAtRequest = 0,
-                heldByAvm = CamdSources.heldByAvm(resolved.sourceId),
             )
         }
-        val seqAtRequest = SnapFrameReader.currentSeq(prep.physicalId)
-        if (prep.heldByAvm && getprop("init.svc.AVMapp") == "running") {
-            synchronized(avmLock) {
-                markAvmStopped()
-                CamdRootChannel.stopAvm(context)
-                waitProp("init.svc.AVMapp", "running", present = false)
-            }
-        }
-        synchronized(lock) {
-            captureHold.acquire(prep.sourceId)
-            writeDesired()
-        }
+        avmHold.holdStopPublish(
+            registerHold = { synchronized(lock) { captureHold.acquire(prep.sourceId) } },
+            needsStop = { synchronized(lock) { needsAvmStop() } },
+            publishDesired = { synchronized(lock) { writeDesired() } },
+        )
+        val seqAtRequest = SnapMappedFrames.currentSeq(prep.physicalId)
         val root = runCatching { prepare(stopAvm = false, overlayNeeded = false) }
         if (root.isFailure) {
             releaseCapture()
@@ -565,13 +571,16 @@ class CameraWindows(private val context: Context) {
 
     private fun shouldStopAvmNow(): Boolean {
         if (!needsAvmStop()) return false
-        return getprop("init.svc.AVMapp") == "running"
+        propCache.invalidate()
+        return AvmRestartPolicy.avmBusy(readProp("init.svc.AVMapp"))
     }
 
-    private fun needsAvmStop(): Boolean {
-        if (recorderActive && recorderInputsPref().any { CamdSources.heldByAvm(it) }) return true
-        return openIds.any { CamdSources.heldByAvm(it) } || captureHold.anyHeldByAvm()
-    }
+    private fun needsAvmStop(): Boolean = AvmRestartPolicy.needsAvmStop(
+        recorderActive = recorderActive,
+        recorderHeldByAvm = recorderInputsPref().any { CamdSources.heldByAvm(it) },
+        openHeldByAvm = openIds.any { CamdSources.heldByAvm(it) },
+        captureHeldByAvm = captureHold.anyHeldByAvm(),
+    )
 
     private fun prepare(stopAvm: Boolean, overlayNeeded: Boolean = true) {
         val needGrant = overlayNeeded && !Settings.canDrawOverlays(context)
@@ -645,9 +654,16 @@ class CameraWindows(private val context: Context) {
                 )
             }
             if (!still) return
-            CamdRootChannel.startAvm(context)
+            val started = runCatching { CamdRootChannel.startAvm(context) }
+            if (started.isFailure) {
+                Log.e(OVERLAY_LOG_TAG, "AVM start failed", started.exceptionOrNull())
+                return
+            }
             synchronized(lock) { clearAvmStopped() }
             waitProp("init.svc.AVMapp", "running", present = true)
+            if (readProp("init.svc.AVMapp") != "running") {
+                Log.e(OVERLAY_LOG_TAG, "AVM start did not reach running")
+            }
         }
     }
 

@@ -19,8 +19,10 @@ internal object GrabDesiredIds {
     /**
      * `grab.desired` lines: `<id>` publishes every frame, `<id> <divisor>` every
      * divisor-th — only for an input no window shows, since a window needs the full rate.
-     * A SNAP hold does not raise a recorder-only input to the full rate: divisor 2 or 5
-     * is enough for a still. An older grabber reads the leading id and ignores the rest.
+     * The recorder divisor applies only to recorder inputs that no window shows.
+     * A SNAP-only input stays at the full rate. If the recorder is already writing
+     * that input, the divisor stays: 2 or 5 is enough for a still.
+     * An older grabber reads the leading id and ignores the rest.
      */
     fun lines(
         openSourceIds: Collection<Int>,
@@ -29,8 +31,9 @@ internal object GrabDesiredIds {
         captureSourceIds: Collection<Int> = emptyList(),
     ): List<String> {
         val shown = openSourceIds.mapNotNull { CamdSources.physicalInput(it) }.toSet()
+        val recorder = recorderPhysicalIds.toSet()
         return compute(openSourceIds, recorderPhysicalIds, captureSourceIds).map { id ->
-            if (recorderDivisor > 1 && id !in shown) "$id $recorderDivisor" else "$id"
+            if (recorderDivisor > 1 && id in recorder && id !in shown) "$id $recorderDivisor" else "$id"
         }
     }
 }

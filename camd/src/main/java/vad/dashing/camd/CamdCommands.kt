@@ -53,6 +53,7 @@ internal object SnapLimits {
     const val MAX_LONG_SIDE = 1280
     const val MAX_FILES = 20
     const val MAX_BYTES = 8L * 1024L * 1024L
+    const val CANCEL_SLICE_MS = 100L
 }
 
 object CamdCommands {

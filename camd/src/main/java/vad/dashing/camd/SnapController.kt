@@ -40,6 +40,7 @@ internal class SnapController(
     private val host: SnapHost,
     private val encoder: SnapEncoder,
     private val elapsedMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    private val wallMs: () -> Long = { System.currentTimeMillis() },
     private val sleeper: (Long) -> Unit = { ms -> Thread.sleep(ms) },
     private val pollMs: Long = 20L,
 ) {
@@ -50,8 +51,6 @@ internal class SnapController(
     fun cancel() {
         cancelFlag.set(true)
     }
-
-    fun isBusy(): Boolean = busy.get()
 
     fun snap(command: CamdCommand.Snap): String {
         if (!busy.compareAndSet(false, true)) {
@@ -68,62 +67,62 @@ internal class SnapController(
             val acquired = host.acquire(command)
             if (acquired is SnapAcquireResult.Fail) {
                 fail = acquired.code
-                return SnapReply.error(fail)
-            }
-            val session = (acquired as SnapAcquireResult.Ok).session
-            inputId = session.sourceId
-            var lastSeq = session.seqAtRequest
-            var skipLeft = if (session.coldStart) SnapLimits.COLD_SKIP_FRAMES else 0
-            var sawEmpty = false
-            var sawAny = false
-            for (n in 1..command.count) {
-                if (cancelled()) {
-                    fail = "cancelled"
-                    break
-                }
-                val frameStarted = elapsedMs()
-                val frame = waitFreshFrame(session, lastSeq, skipLeft)
-                skipLeft = 0
-                if (frame == null) {
-                    fail = when {
-                        cancelled() -> "cancelled"
-                        sawEmpty && !sawAny -> "no_signal"
-                        else -> "frame_timeout"
+            } else {
+                val session = (acquired as SnapAcquireResult.Ok).session
+                inputId = session.sourceId
+                var skipLeft = if (session.coldStart) SnapLimits.COLD_SKIP_FRAMES else 0
+                var sawEmpty = false
+                var sawAny = false
+                for (n in 1..command.count) {
+                    if (cancelled()) {
+                        fail = "cancelled"
+                        break
                     }
-                    break
-                }
-                if (frame.empty) {
-                    sawEmpty = true
-                    fail = "no_signal"
-                    break
-                }
-                sawAny = true
-                lastSeq = frame.raw.seq
-                val jpeg = try {
-                    encoder.encode(frame.raw, session.look)
-                } catch (error: SnapStoreException) {
-                    fail = error.code
-                    break
-                } catch (error: Throwable) {
-                    runCatching { Log.e(TAG, "SNAP encode", error) }
-                    fail = "encode_failed"
-                    break
-                }
-                val shot = try {
-                    store.writeJpeg(req, n, jpeg.bytes, jpeg.width, jpeg.height)
-                } catch (error: SnapStoreException) {
-                    fail = error.code
-                    break
-                } catch (error: Throwable) {
-                    runCatching { Log.e(TAG, "SNAP write", error) }
-                    fail = "no_space"
-                    break
-                }
-                shots.add(shot)
-                if (n < command.count) {
-                    val spent = elapsedMs() - frameStarted
-                    val wait = command.intervalMs - spent
-                    if (wait > 0) sleepInterruptible(wait)
+                    val frameStarted = elapsedMs()
+                    val lastSeq = host.currentSeq(session.physicalId)
+                    val frame = waitFreshFrame(session, lastSeq, skipLeft)
+                    skipLeft = 0
+                    if (frame == null) {
+                        fail = when {
+                            cancelled() -> "cancelled"
+                            sawEmpty && !sawAny -> "no_signal"
+                            else -> "frame_timeout"
+                        }
+                        break
+                    }
+                    if (frame.empty) {
+                        sawEmpty = true
+                        fail = "no_signal"
+                        break
+                    }
+                    sawAny = true
+                    val frameTimeMs = wallMs()
+                    val jpeg = try {
+                        encoder.encode(frame.raw, session.look)
+                    } catch (error: SnapStoreException) {
+                        fail = error.code
+                        break
+                    } catch (error: Throwable) {
+                        runCatching { Log.e(TAG, "SNAP encode", error) }
+                        fail = "encode_failed"
+                        break
+                    }
+                    val shot = try {
+                        store.writeJpeg(req, n, jpeg.bytes, jpeg.width, jpeg.height, frameTimeMs)
+                    } catch (error: SnapStoreException) {
+                        fail = error.code
+                        break
+                    } catch (error: Throwable) {
+                        runCatching { Log.e(TAG, "SNAP write", error) }
+                        fail = "no_space"
+                        break
+                    }
+                    shots.add(shot)
+                    if (n < command.count) {
+                        val spent = elapsedMs() - frameStarted
+                        val wait = command.intervalMs - spent
+                        if (wait > 0) sleepCancellable(wait)
+                    }
                 }
             }
         } catch (error: SnapStoreException) {
@@ -133,7 +132,11 @@ internal class SnapController(
             fail = fail ?: "grabber_failed"
         } finally {
             runCatching { encoder.close() }
-            runCatching { host.release() }
+            try {
+                host.release()
+            } catch (error: Throwable) {
+                runCatching { Log.e(TAG, "SNAP AVM restart", error) }
+            }
             busy.set(false)
         }
         return when {
@@ -176,31 +179,38 @@ internal class SnapController(
         var sawFrame = false
         while (elapsedMs() < deadline) {
             if (cancelled()) return null
+            val seq = host.currentSeq(session.physicalId)
+            if (seq == 0 || seq == lastSeq || seq == seenSeq) {
+                sleepCancellable(pollMs)
+                continue
+            }
             var raw = host.readFrame(session.physicalId)
-            if (raw != null && raw.seq != seenSeq && raw.seq != lastSeq) {
+            if (raw != null && raw.seq != lastSeq && raw.seq != seenSeq) {
                 sawFrame = true
                 seenSeq = raw.seq
                 if (skipLeft > 0) {
                     skipLeft -= 1
-                    sleepInterruptible(pollMs)
+                    sleepCancellable(pollMs)
                     continue
                 }
-                // Re-read after copy: if the grabber moved on, take the newer frame.
-                val again = host.readFrame(session.physicalId)
-                if (again != null && again.seq != raw.seq) {
-                    raw = again
-                    seenSeq = raw.seq
+                val againSeq = host.currentSeq(session.physicalId)
+                if (againSeq != 0 && againSeq != raw.seq) {
+                    val again = host.readFrame(session.physicalId)
+                    if (again != null && again.seq != raw.seq) {
+                        raw = again
+                        seenSeq = raw.seq
+                    }
                 }
                 val empty = SnapUyvy.isEmptySignal(raw.pixels, raw.width, raw.height)
                 if (empty) {
                     emptyOnly = true
-                    sleepInterruptible(pollMs)
+                    sleepCancellable(pollMs)
                     continue
                 }
                 emptyOnly = false
                 return WaitedFrame(raw, empty = false)
             }
-            sleepInterruptible(pollMs)
+            sleepCancellable(pollMs)
         }
         if (sawFrame && emptyOnly) return WaitedFrame(
             SnapRawFrame(0, 0, seenSeq, java.nio.ByteBuffer.allocate(0)),
@@ -209,12 +219,18 @@ internal class SnapController(
         return null
     }
 
-    private fun sleepInterruptible(ms: Long) {
-        try {
-            sleeper(ms)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-            cancelFlag.set(true)
+    private fun sleepCancellable(ms: Long) {
+        var left = ms
+        while (left > 0 && !cancelled()) {
+            val slice = minOf(left, SnapLimits.CANCEL_SLICE_MS)
+            try {
+                sleeper(slice)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                cancelFlag.set(true)
+                return
+            }
+            left -= slice
         }
     }
 

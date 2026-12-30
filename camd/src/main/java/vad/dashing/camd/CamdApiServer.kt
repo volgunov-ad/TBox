@@ -153,6 +153,10 @@ class CamdApiServer internal constructor(
             socket.use { client ->
                 val request = client.getInputStream().bufferedReader().readLine() ?: return
                 val reply = reply(request)
+                if (clientGone(client)) {
+                    snaps?.discardUndelivered(reply)
+                    return
+                }
                 try {
                     client.getOutputStream().write((reply + "\n").toByteArray())
                     client.getOutputStream().flush()
@@ -164,6 +168,26 @@ class CamdApiServer internal constructor(
         } catch (_: SocketTimeoutException) {
         } catch (error: Throwable) {
             runCatching { Log.e(TAG, "запрос API", error) }
+        }
+    }
+
+    /**
+     * After SNAP the client is waiting for the reply and sends nothing more.
+     * A closed localhost socket then reads as EOF. A live client times out.
+     * If the close is not visible yet, the 60 s TTL still removes the files.
+     */
+    private fun clientGone(client: Socket): Boolean {
+        if (client.isClosed) return true
+        val previous = client.soTimeout
+        return try {
+            client.soTimeout = 1
+            client.getInputStream().read() < 0
+        } catch (_: SocketTimeoutException) {
+            false
+        } catch (_: Throwable) {
+            true
+        } finally {
+            runCatching { client.soTimeout = previous }
         }
     }
 

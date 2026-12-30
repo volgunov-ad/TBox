@@ -47,7 +47,14 @@ internal class SnapStore(
         reqFiles.getOrPut(req) { ArrayList() }
     }
 
-    fun writeJpeg(req: Int, n: Int, jpeg: ByteArray, width: Int, height: Int): SnapShot {
+    fun writeJpeg(
+        req: Int,
+        n: Int,
+        jpeg: ByteArray,
+        width: Int,
+        height: Int,
+        frameTimeMs: Long = wallMs(),
+    ): SnapShot {
         synchronized(lock) {
             if (!ensureDirLocked()) throw SnapStoreException("no_space")
             expireLocked()
@@ -80,7 +87,7 @@ internal class SnapStore(
                 bytes = dest.length(),
                 width = width,
                 height = height,
-                wallMs = wallMs(),
+                wallMs = frameTimeMs,
                 bornElapsed = elapsedMs(),
                 ready = true,
             )
@@ -104,18 +111,16 @@ internal class SnapStore(
             armTtlLocked(req)
         }
         if (currentReq == req) currentReq = null
-        cleanupEmptyDirLocked()
     }
 
     fun free(req: Int) = synchronized(lock) {
+        if (req == currentReq) return
         deleteReqLocked(req)
-        cleanupEmptyDirLocked()
     }
 
     fun expireOverdue() = synchronized(lock) {
         expireLocked()
         evictOverflowLocked(protectReq = currentReq)
-        cleanupEmptyDirLocked()
     }
 
     /** Stop of this instance: only files this store registered, not a newer process. */
@@ -127,7 +132,6 @@ internal class SnapStore(
         files.clear()
         reqFiles.clear()
         currentReq = null
-        cleanupEmptyDirLocked()
     }
 
     fun listedPaths(): List<String> = synchronized(lock) { files.keys.toList() }
@@ -151,7 +155,9 @@ internal class SnapStore(
     private fun expireLocked() {
         val now = elapsedMs()
         val ttlMs = SnapLimits.TTL_SEC * 1000L
-        val expired = files.values.filter { now - it.bornElapsed >= ttlMs }.map { it.path }
+        val expired = files.values.filter {
+            it.req != currentReq && now - it.bornElapsed >= ttlMs
+        }.map { it.path }
         expired.forEach { deletePathLocked(it) }
         timers.keys.toList().forEach { req ->
             if (reqFiles[req].isNullOrEmpty()) {
@@ -217,16 +223,6 @@ internal class SnapStore(
         timers.clear()
     }
 
-    private fun cleanupEmptyDirLocked() {
-        if (files.isEmpty()) {
-            directory.listFiles()?.forEach { child ->
-                if (child.name.endsWith(".part") || child.name.endsWith(".jpg")) {
-                    // Leave files of another instance; wipeOwn / wipeOnStart handle those.
-                }
-            }
-        }
-    }
-
     private fun chmodDir(dir: File) {
         runCatching { Os.chmod(dir.absolutePath, 0b111001001) } // 0711
         dir.setReadable(true, true)
@@ -285,40 +281,6 @@ internal fun interface SnapScheduler {
             return SnapScheduler { delayMs, task ->
                 executor.schedule(task, delayMs, TimeUnit.MILLISECONDS)
             }
-        }
-
-        fun manual(): ManualSnapScheduler = ManualSnapScheduler()
-    }
-}
-
-internal class ManualSnapScheduler : SnapScheduler {
-    private data class Job(val due: Long, val task: () -> Unit, var cancelled: Boolean = false)
-
-    private val jobs = ArrayList<Job>()
-    var nowMs: Long = 0L
-
-    override fun schedule(delayMs: Long, task: () -> Unit): ScheduledFuture<*> {
-        val job = Job(nowMs + delayMs, task)
-        jobs.add(job)
-        return object : ScheduledFuture<Unit> {
-            override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
-                job.cancelled = true
-                return true
-            }
-            override fun isCancelled(): Boolean = job.cancelled
-            override fun isDone(): Boolean = job.cancelled
-            override fun get(): Unit = Unit
-            override fun get(timeout: Long, unit: TimeUnit): Unit = Unit
-            override fun getDelay(unit: TimeUnit): Long = 0
-            override fun compareTo(other: java.util.concurrent.Delayed): Int = 0
-        }
-    }
-
-    fun advanceTo(elapsed: Long) {
-        nowMs = elapsed
-        jobs.filter { !it.cancelled && it.due <= nowMs }.forEach { job ->
-            job.cancelled = true
-            job.task()
         }
     }
 }
