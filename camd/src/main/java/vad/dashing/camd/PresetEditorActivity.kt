@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -67,8 +68,23 @@ class PresetEditorActivity : ComponentActivity() {
         }
         val previewW = intent.getFloatExtra(EXTRA_WINDOW_W, 0.28f).coerceIn(0.05f, 1f)
         val previewH = intent.getFloatExtra(EXTRA_WINDOW_H, 0.28f).coerceIn(0.05f, 1f)
-        val held = PresetEditorMemory.held
-        val resume = intent.getBooleanExtra(EXTRA_RESUME, false) && held?.mode == mode
+        val screen = resources.displayMetrics
+        val windowAspect = PresetEditorState.windowAspect(
+            previewW,
+            previewH,
+            screen.widthPixels,
+            screen.heightPixels,
+        )
+        val presetName = intent.getStringExtra(EXTRA_PRESET_NAME).orEmpty()
+        val intentCamera = intent.getIntExtra(EXTRA_CAMERA_ID, if (mode == PresetEditorState.Mode.CORRECTION) 0 else 8)
+        val held = PresetEditorMemory.resumeHeld(
+            mode = mode,
+            presetName = presetName,
+            cameraId = intentCamera,
+            explicitResume = intent.getBooleanExtra(EXTRA_RESUME, false),
+            recreated = savedInstanceState != null,
+        )
+        PresetEditorMemory.beginSession()
 
         val initialPreset: CamdPreset
         val savedPreset: CamdPreset?
@@ -76,8 +92,7 @@ class PresetEditorActivity : ComponentActivity() {
         val cameraId: Int
         val savedLens: CamdLensCorrection
         val draftLens: CamdLensCorrection
-        if (resume) {
-            val held = checkNotNull(held)
+        if (held != null) {
             initialPreset = held.draft
             savedPreset = held.saved
             isNew = held.isNew
@@ -92,11 +107,11 @@ class PresetEditorActivity : ComponentActivity() {
             savedPreset = initialPreset
             isNew = false
         } else {
-            val name = intent.getStringExtra(EXTRA_PRESET_NAME).orEmpty()
+            val name = presetName
             isNew = intent.getBooleanExtra(EXTRA_NEW, false)
             val stored = windows.preset(name)
             savedPreset = stored
-            initialPreset = stored ?: CamdPreset(name, intent.getIntExtra(EXTRA_CAMERA_ID, 8))
+            initialPreset = stored ?: CamdPreset(name, intentCamera)
             cameraId = initialPreset.cameraId
             savedLens = windows.lensCorrection(cameraId)
             draftLens = savedLens
@@ -115,7 +130,7 @@ class PresetEditorActivity : ComponentActivity() {
                         initialCameraId = cameraId,
                         initialSavedLens = savedLens,
                         initialDraftLens = draftLens,
-                        windowAspect = previewW / previewH,
+                        windowAspect = windowAspect,
                         onClose = { finish() },
                     )
                 }
@@ -205,15 +220,17 @@ private fun PresetEditorScreen(
     val stock = CamdSources.isStock(sourceId)
 
     fun persistMemory() {
-        PresetEditorMemory.held = PresetEditorMemory.Held(
-            mode = mode,
-            presetName = draft.name,
-            saved = saved,
-            draft = draft,
-            cameraId = cameraId,
-            savedLens = savedLens,
-            draftLens = draftLens,
-            isNew = isNew && saved == null,
+        PresetEditorMemory.persist(
+            PresetEditorMemory.Held(
+                mode = mode,
+                presetName = draft.name,
+                saved = saved,
+                draft = draft,
+                cameraId = cameraId,
+                savedLens = savedLens,
+                draftLens = draftLens,
+                isNew = isNew && saved == null,
+            ),
         )
     }
 
@@ -329,7 +346,7 @@ private fun PresetEditorScreen(
 
     fun leave(saveFirst: Boolean) {
         if (saveFirst && !save()) return
-        PresetEditorMemory.held = null
+        PresetEditorMemory.discard()
         onClose()
     }
 
@@ -519,10 +536,12 @@ private fun PreviewPane(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
             when (capture) {
@@ -553,13 +572,17 @@ private fun PreviewPane(
                         } else {
                             image.width.toFloat() / image.height.toFloat().coerceAtLeast(1f)
                         }
+                        val boxRatio = maxWidth / maxHeight.coerceAtLeast(1.dp)
+                        val fitted = if (boxRatio > ratio) {
+                            Modifier.fillMaxHeight().aspectRatio(ratio)
+                        } else {
+                            Modifier.fillMaxWidth().aspectRatio(ratio)
+                        }
                         Image(
                             bitmap = image.asImageBitmap(),
                             contentDescription = "Кадр",
                             contentScale = if (windowProportions) ContentScale.FillBounds else ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(ratio),
+                            modifier = fitted,
                         )
                     } else {
                         CircularProgressIndicator()

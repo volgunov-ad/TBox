@@ -99,11 +99,7 @@ internal class SnapController(
             runCatching { Log.e(TAG, "preview capture", error) }
             return SnapRawCapture.Fail("grabber_failed")
         } finally {
-            try {
-                host.release()
-            } catch (error: Throwable) {
-                runCatching { Log.e(TAG, "preview AVM restart", error) }
-            }
+            releaseHost("preview AVM restart")
             busy.set(false)
         }
     }
@@ -188,11 +184,7 @@ internal class SnapController(
             fail = fail ?: "grabber_failed"
         } finally {
             runCatching { encoder.close() }
-            try {
-                host.release()
-            } catch (error: Throwable) {
-                runCatching { Log.e(TAG, "SNAP AVM restart", error) }
-            }
+            releaseHost("SNAP AVM restart")
             busy.set(false)
         }
         return when {
@@ -218,6 +210,21 @@ internal class SnapController(
     fun discardUndelivered(reply: String) {
         val req = SnapReply.reqOf(reply) ?: return
         store.free(req)
+    }
+
+    /**
+     * [SnapHost.release] waits for grabber files and then starts AVMapp, and that wait
+     * uses [Thread.sleep]. An interrupt left by editor close must not skip the restart.
+     */
+    private fun releaseHost(logLabel: String) {
+        val interrupted = Thread.interrupted()
+        try {
+            host.release()
+        } catch (error: Throwable) {
+            runCatching { Log.e(TAG, logLabel, error) }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
+        }
     }
 
     private fun cancelled(): Boolean =

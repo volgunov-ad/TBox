@@ -87,7 +87,9 @@ internal class PresetPreview(
             } catch (_: Throwable) {
                 null
             }
-            if (closed.get() || !gate.isCurrent(token)) {
+            // A newer slider value skips the next draw, but a finished draw of this
+            // frame is still shown. Dropping it leaves the picture frozen until the finger pauses.
+            if (closed.get()) {
                 bitmap?.recycle()
                 return@execute
             }

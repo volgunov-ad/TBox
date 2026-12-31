@@ -652,29 +652,36 @@ class CameraWindows(private val context: Context) {
             }
             if (!should) return
             val deadline = System.currentTimeMillis() + 3_000
-            while (System.currentTimeMillis() < deadline) {
-                val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
-                if (!busy) break
-                Thread.sleep(100)
-            }
-            val still = synchronized(lock) {
-                AvmRestartPolicy.shouldStartAfterWait(
-                    recorderActive,
-                    keepAvmStopped(),
-                    avmStoppedByUs,
-                    needsAvmStop(),
-                )
-            }
-            if (!still) return
-            val started = runCatching { CamdRootChannel.startAvm(context) }
-            if (started.isFailure) {
-                Log.e(OVERLAY_LOG_TAG, "AVM start failed", started.exceptionOrNull())
-                return
-            }
-            synchronized(lock) { clearAvmStopped() }
-            waitProp("init.svc.AVMapp", "running", present = true)
-            if (readProp("init.svc.AVMapp") != "running") {
-                Log.e(OVERLAY_LOG_TAG, "AVM start did not reach running")
+            // Preview close interrupts the capture thread. Sleep must still finish,
+            // otherwise AVMapp stays stopped after Back during the frame wait.
+            val interrupted = Thread.interrupted()
+            try {
+                while (System.currentTimeMillis() < deadline) {
+                    val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
+                    if (!busy) break
+                    sleepIgnoringInterrupt(100)
+                }
+                val still = synchronized(lock) {
+                    AvmRestartPolicy.shouldStartAfterWait(
+                        recorderActive,
+                        keepAvmStopped(),
+                        avmStoppedByUs,
+                        needsAvmStop(),
+                    )
+                }
+                if (!still) return
+                val started = runCatching { CamdRootChannel.startAvm(context) }
+                if (started.isFailure) {
+                    Log.e(OVERLAY_LOG_TAG, "AVM start failed", started.exceptionOrNull())
+                    return
+                }
+                synchronized(lock) { clearAvmStopped() }
+                waitProp("init.svc.AVMapp", "running", present = true)
+                if (readProp("init.svc.AVMapp") != "running") {
+                    Log.e(OVERLAY_LOG_TAG, "AVM start did not reach running")
+                }
+            } finally {
+                if (interrupted) Thread.currentThread().interrupt()
             }
         }
     }
@@ -920,9 +927,17 @@ class CameraWindows(private val context: Context) {
                 propCache.invalidate()
                 return
             }
-            Thread.sleep(200)
+            sleepIgnoringInterrupt(200)
         }
         propCache.invalidate()
+    }
+
+    private fun sleepIgnoringInterrupt(ms: Long) {
+        try {
+            Thread.sleep(ms)
+        } catch (_: InterruptedException) {
+            // Caller restores the flag after AVM is started again.
+        }
     }
 
     private fun getprop(name: String): String {

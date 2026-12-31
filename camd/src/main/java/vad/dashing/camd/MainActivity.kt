@@ -42,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -335,7 +337,10 @@ class MainActivity : ComponentActivity() {
                     if (showPrompt) {
                         AccessibilityPromptDialog(
                             granting = granting,
-                            onDismiss = { showAccessibilityPrompt.value = false },
+                            onDismiss = {
+                                showAccessibilityPrompt.value = false
+                                enableRecorderAfterGrant.value = false
+                            },
                             onOpenSettings = ::openAccessibilitySettings,
                             onSkip = ::skipAccessibilityPrompt,
                             onAutoGrant = ::autoGrantAccessibility,
@@ -447,6 +452,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openAccessibilitySettings() {
         showAccessibilityPrompt.value = false
+        enableRecorderAfterGrant.value = false
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
@@ -717,6 +723,7 @@ class CamdController(
                     busy = false,
                     keepAvmStopped = actual,
                     message = CamdUiText.describeResult(result),
+                    messageError = CamdUiText.isErrorResult(result),
                     status = status,
                 )
             }
@@ -742,7 +749,7 @@ class CamdController(
     fun openAsIs() {
         val current = _state.value
         io.execute {
-            _state.update { it.copy(busy = true, message = "Открываю окно…") }
+            _state.update { it.copy(busy = true, message = "Открываю окно…", messageError = false) }
             val line = buildString {
                 append(
                     String.format(
@@ -764,7 +771,7 @@ class CamdController(
     fun openPreset(name: String) {
         val current = _state.value
         io.execute {
-            _state.update { it.copy(busy = true, message = "Открываю окно…") }
+            _state.update { it.copy(busy = true, message = "Открываю окно…", messageError = false) }
             val line = buildString {
                 append(
                     String.format(
@@ -812,7 +819,13 @@ class CamdController(
             CamdUiText.describeResult(result)
         }
         _state.update {
-            it.copy(busy = false, message = message, status = status, log = log)
+            it.copy(
+                busy = false,
+                message = message,
+                messageError = result.contains("overlay_permission") || CamdUiText.isErrorResult(result),
+                status = status,
+                log = log,
+            )
         }
     }
 
@@ -822,23 +835,34 @@ class CamdController(
 
     fun closeCamera(inputId: Int) {
         io.execute {
-            _state.update { it.copy(busy = true, message = "Закрываю…") }
+            _state.update { it.copy(busy = true, message = "Закрываю…", messageError = false) }
             val result = windows.close(inputId)
             val status = windows.status()
             val log = engine.logTail()
             _state.update {
-                it.copy(busy = false, message = CamdUiText.describeResult(result), status = status, log = log)
+                it.copy(
+                    busy = false,
+                    message = CamdUiText.describeResult(result),
+                    messageError = CamdUiText.isErrorResult(result),
+                    status = status,
+                    log = log,
+                )
             }
         }
     }
 
     fun closeAll() {
         io.execute {
-            _state.update { it.copy(busy = true, message = "Закрываю все окна…") }
+            _state.update { it.copy(busy = true, message = "Закрываю все окна…", messageError = false) }
             val result = windows.closeAll()
             val status = windows.status()
             _state.update {
-                it.copy(busy = false, message = CamdUiText.describeResult(result), status = status)
+                it.copy(
+                    busy = false,
+                    message = CamdUiText.describeResult(result),
+                    messageError = CamdUiText.isErrorResult(result),
+                    status = status,
+                )
             }
         }
     }
@@ -865,7 +889,8 @@ class CamdController(
         if (!CamdPreset.isValidName(name)) {
             _state.update {
                 it.copy(
-                    message = "Имя пресета: строчная латиница, цифры и _, 1–32 символа"
+                    message = "Имя пресета: строчная латиница, цифры и _, 1–32 символа",
+                    messageError = true,
                 )
             }
             return
@@ -880,6 +905,7 @@ class CamdController(
                 } else {
                     "Новый пресет «$name»: выберите источник, настройте и нажмите «Сохранить»"
                 },
+                messageError = false,
                 editingPreset = existing ?: CamdPreset(name, it.inputId),
             )
         }
@@ -981,6 +1007,7 @@ class CamdController(
             _state.update {
                 it.copy(
                     message = error ?: "Пресет «${draft.name}» сохранён: ${describeSavedSettings(draft)}",
+                    messageError = error != null,
                     editingPreset = draft,
                 )
             }
@@ -1019,6 +1046,7 @@ class CamdController(
             _state.update {
                 it.copy(
                     message = if (removed) "Пресет «$name» удалён" else "Пресет «$name» не найден",
+                    messageError = !removed,
                 )
             }
         }
@@ -1197,6 +1225,12 @@ private fun CamdScreen(
             }
         }
         if (state.message.isNotBlank()) {
+            LaunchedEffect(state.message, state.messageError) {
+                if (!state.messageError) {
+                    delay(4_000)
+                    onDismissMessage()
+                }
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1215,10 +1249,8 @@ private fun CamdScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                if (state.messageError) {
-                    TextButton(onClick = onDismissMessage) {
-                        Text("Закрыть", style = MaterialTheme.typography.labelLarge)
-                    }
+                TextButton(onClick = onDismissMessage) {
+                    Text("Закрыть", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

@@ -125,6 +125,13 @@ internal object PresetEditorState {
         stockView = stockView,
     )
 
+    /** Window size is a fraction of the screen, so equal fractions are not a square. */
+    fun windowAspect(windowW: Float, windowH: Float, screenW: Int, screenH: Int): Float {
+        val width = windowW.coerceAtLeast(0.01f) * screenW.coerceAtLeast(1)
+        val height = windowH.coerceAtLeast(0.01f) * screenH.coerceAtLeast(1)
+        return width / height
+    }
+
     fun captureErrorText(code: String): String = when (code) {
         "busy" -> "Камера занята"
         "no_signal", "frame_timeout" -> "Нет кадра с камеры. Возможно, её нет в комплектации"
@@ -198,4 +205,38 @@ internal object PresetEditorMemory {
 
     @Volatile
     var held: Held? = null
+
+    @Volatile
+    private var discarded = false
+
+    fun beginSession() {
+        discarded = false
+    }
+
+    fun persist(value: Held) {
+        if (!discarded) held = value
+    }
+
+    /** «Не сохранять» and a clean Back. Dispose must not put the draft back. */
+    fun discard() {
+        discarded = true
+        held = null
+    }
+
+    fun resumeHeld(
+        mode: PresetEditorState.Mode,
+        presetName: String,
+        cameraId: Int,
+        explicitResume: Boolean,
+        recreated: Boolean,
+    ): Held? {
+        val current = held ?: return null
+        if (current.mode != mode) return null
+        if (!explicitResume && !recreated) return null
+        val same = when (mode) {
+            PresetEditorState.Mode.CORRECTION -> current.cameraId == cameraId
+            PresetEditorState.Mode.PRESET -> current.draft.name == presetName
+        }
+        return if (same) current else null
+    }
 }

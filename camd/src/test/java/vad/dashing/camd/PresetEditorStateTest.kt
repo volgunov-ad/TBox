@@ -73,6 +73,56 @@ class PresetEditorStateTest {
     }
 
     @Test
+    fun defaultWindowFractionsKeepScreenAspect() {
+        assertEquals(1920f / 1080f, PresetEditorState.windowAspect(0.28f, 0.28f, 1920, 1080), 0.0001f)
+        assertEquals(1f, PresetEditorState.windowAspect(0.5f, 0.5f, 1000, 1000), 0.0001f)
+    }
+
+    @Test
+    fun discardDropsDraftEvenIfDisposePersistsAgain() {
+        PresetEditorMemory.beginSession()
+        val factory = CamdBuiltinPresets.byName("front_left")!!
+        val held = PresetEditorMemory.Held(
+            mode = PresetEditorState.Mode.PRESET,
+            presetName = factory.name,
+            saved = factory,
+            draft = factory.copy(rotation = 90),
+            cameraId = factory.cameraId,
+            savedLens = CamdLensCorrection.IDENTITY,
+            draftLens = CamdLensCorrection.IDENTITY,
+            isNew = false,
+        )
+        PresetEditorMemory.persist(held)
+        assertTrue(PresetEditorMemory.held?.dirty == true)
+        PresetEditorMemory.discard()
+        PresetEditorMemory.persist(held)
+        assertEquals(null, PresetEditorMemory.held)
+        PresetEditorMemory.beginSession()
+        PresetEditorMemory.persist(held)
+        assertEquals(
+            held,
+            PresetEditorMemory.resumeHeld(
+                PresetEditorState.Mode.PRESET,
+                factory.name,
+                factory.cameraId,
+                explicitResume = false,
+                recreated = true,
+            ),
+        )
+        assertEquals(
+            null,
+            PresetEditorMemory.resumeHeld(
+                PresetEditorState.Mode.PRESET,
+                factory.name,
+                factory.cameraId,
+                explicitResume = false,
+                recreated = false,
+            ),
+        )
+        PresetEditorMemory.discard()
+    }
+
+    @Test
     fun titlesAndGroupsCoverBuiltins() {
         val grouped = PresetEditorState.grouped(CamdBuiltinPresets.all)
         assertEquals(

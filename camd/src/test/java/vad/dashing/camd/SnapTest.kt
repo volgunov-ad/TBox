@@ -525,6 +525,56 @@ class SnapControllerTest {
         assertTrue(env.controller.captureRaw(8) is SnapRawCapture.Ok)
     }
 
+    @Test
+    fun interruptedCaptureStillRestartsAvm() {
+        val root = createTempDir()
+        val released = AtomicBoolean(false)
+        val entered = CountDownLatch(1)
+        val host = object : SnapHost {
+            override fun acquire(command: CamdCommand.Snap): SnapAcquireResult {
+                entered.countDown()
+                return SnapAcquireResult.Ok(
+                    SnapSession(command.inputId, command.inputId, SnapLook(), coldStart = false),
+                )
+            }
+            override fun release() {
+                // Same sleep the AVM restart uses while grabber frame files are still present.
+                Thread.sleep(40)
+                released.set(true)
+            }
+            override fun cancelled(): Boolean = false
+            override fun readFrame(physicalId: Int): SnapRawFrame? = null
+            override fun currentSeq(physicalId: Int): Int = 0
+        }
+        val controller = SnapController(
+            SnapStore(
+                ramRoot = root,
+                uid = 1,
+                elapsedMs = { 0L },
+                wallMs = { 42L },
+                requireTmpfs = false,
+                randomHex = { "aaaaaaaaaaaaaaaa" },
+                scheduler = ManualSnapScheduler(),
+            ),
+            host,
+            object : SnapEncoder {
+                override fun encode(frame: SnapRawFrame, look: SnapLook): SnapJpeg =
+                    SnapJpeg(ByteArray(8), 4, 4)
+            },
+            elapsedMs = { System.nanoTime() / 1_000_000L },
+            pollMs = 20L,
+        )
+        val worker = Thread { controller.captureRaw(8) }
+        worker.start()
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+        Thread.sleep(30)
+        worker.interrupt()
+        worker.join(2_000)
+        assertFalse(worker.isAlive)
+        assertTrue(released.get())
+        assertFalse(controller.isBusy())
+    }
+
     private class BurstEnv {
         val root: File = createTempDir()
         var now = 0L
