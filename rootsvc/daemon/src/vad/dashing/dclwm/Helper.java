@@ -9,6 +9,7 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
@@ -392,12 +393,11 @@ public final class Helper {
                 return "OK idle\n";
             }
             long deadline = System.currentTimeMillis() + VD_ENSURE_BUDGET_MS;
-            if (!pingAlive()) {
-                if (!ensureRunning()) {
-                    return "ERR vdagent_start_failed\n";
-                }
+            String prepared = prepareAgent(deadline);
+            if (prepared != null) {
+                return prepared;
             }
-            PushOutcome first = pushOnce();
+            PushOutcome first = pushOnce(deadline);
             VdPushPolicy.Next next = VdPushPolicy.afterPush(first.kind, consecutiveAfter(first));
             if (next == VdPushPolicy.Next.RETURN_OK) {
                 consecutivePushTimeouts = 0;
@@ -417,8 +417,28 @@ public final class Helper {
             }
             consecutivePushTimeouts = 0;
             String reason = reasonOf(first);
-            String restarted = restartThenPush(reason, first.response, deadline);
-            return restarted;
+            return restartThenPush(reason, first.response, deadline);
+        }
+
+        /**
+         * @return {@code null} when the agent can take {@code PUSH_BINDER}; otherwise a finished
+         *         response. A PING read timeout while the socket still accepts means the
+         *         single-threaded agent is busy, so it is not killed as stale.
+         */
+        private String prepareAgent(long deadline) {
+            PingKind ping = pingOnce(deadline);
+            if (ping == PingKind.ALIVE) {
+                return null;
+            }
+            if (ping == PingKind.TIMEOUT && socketAccepts()) {
+                if (consecutivePushTimeouts >= 1) {
+                    consecutivePushTimeouts = 0;
+                    return restartThenPush("push_timeout", "ERR push_timeout", deadline);
+                }
+                consecutivePushTimeouts = 1;
+                return "ERR push_timeout\n";
+            }
+            return ensureRunning(deadline);
         }
 
         private String handleIamNull(long deadline) {
@@ -431,7 +451,7 @@ public final class Helper {
                     Thread.currentThread().interrupt();
                     break;
                 }
-                last = pushOnce();
+                last = pushOnce(deadline);
                 if (last.kind == VdPushPolicy.Kind.OK) {
                     consecutivePushTimeouts = 0;
                     VdWanted.markWanted();
@@ -443,6 +463,10 @@ public final class Helper {
                         consecutivePushTimeouts = 0;
                         VdWanted.markWanted();
                         return withNewline(last.response);
+                    }
+                    if (next == VdPushPolicy.Next.FIRST_TIMEOUT) {
+                        consecutivePushTimeouts = 1;
+                        return "ERR push_timeout\n";
                     }
                     if (next == VdPushPolicy.Next.RESTART_RETRY
                             || next == VdPushPolicy.Next.SECOND_TIMEOUT_RESTART) {
@@ -462,7 +486,10 @@ public final class Helper {
         }
 
         private String restartThenPush(String reason, String lastError, long deadline) {
-            String killErr = restartAgent(reason);
+            if (System.currentTimeMillis() >= deadline) {
+                return withNewline(lastError);
+            }
+            String killErr = restartAgent(reason, deadline);
             if (killErr != null) {
                 return killErr;
             }
@@ -472,10 +499,11 @@ public final class Helper {
             if (System.currentTimeMillis() >= deadline) {
                 return withNewline(lastError);
             }
-            if (!ensureRunning()) {
-                return "ERR vdagent_start_failed\n";
+            String startErr = ensureRunning(deadline);
+            if (startErr != null) {
+                return startErr;
             }
-            PushOutcome retry = pushOnce();
+            PushOutcome retry = pushOnce(deadline);
             if (retry.kind == VdPushPolicy.Kind.OK) {
                 VdWanted.markWanted();
             }
@@ -489,24 +517,48 @@ public final class Helper {
             return consecutivePushTimeouts;
         }
 
-        private boolean pingAlive() {
+        private PingKind pingOnce(long deadline) {
+            int timeoutMs = remainingTimeoutMs(deadline, SOCKET_TIMEOUT_MS);
+            if (timeoutMs <= 0) {
+                return PingKind.TIMEOUT;
+            }
             String expected = "OK " + Protocol.VERSION;
             try {
-                return expected.equals(sendCommand("PING", SOCKET_TIMEOUT_MS).trim());
-            } catch (Exception ignored) {
-                return false;
+                if (expected.equals(sendCommand("PING", timeoutMs).trim())) {
+                    return PingKind.ALIVE;
+                }
+                return PingKind.DOWN;
+            } catch (Exception err) {
+                if (VdPushPolicy.isReadTimeout(err)) {
+                    return PingKind.TIMEOUT;
+                }
+                return PingKind.DOWN;
             }
         }
 
-        private boolean ensureRunning() {
-            if (pingAlive()) {
-                return true;
+        private String ensureRunning(long deadline) {
+            PingKind ping = pingOnce(deadline);
+            if (ping == PingKind.ALIVE) {
+                return null;
             }
-            killStaleAgent();
-            return spawnAndWait();
+            if (ping == PingKind.TIMEOUT && socketAccepts()) {
+                return null;
+            }
+            String killErr = killOurs("stale", deadline);
+            if (killErr != null) {
+                return killErr;
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                return "ERR vdagent_start_failed\n";
+            }
+            if (!spawnAndWait(deadline)) {
+                return "ERR vdagent_start_failed\n";
+            }
+            return null;
         }
 
-        private boolean spawnAndWait() {
+        private boolean spawnAndWait(long deadline) {
+            consecutivePushTimeouts = 0;
             String classpath = System.getenv("CLASSPATH");
             if (classpath == null || classpath.isEmpty()) {
                 classpath = Protocol.ROOTSVC_DEX;
@@ -545,10 +597,14 @@ public final class Helper {
             }
 
             String expected = "OK " + Protocol.VERSION;
-            long deadline = System.currentTimeMillis() + VD_AGENT_START_TIMEOUT_MS;
-            while (System.currentTimeMillis() < deadline) {
+            long startDeadline = Math.min(deadline, System.currentTimeMillis() + VD_AGENT_START_TIMEOUT_MS);
+            while (System.currentTimeMillis() < startDeadline) {
+                int timeoutMs = remainingTimeoutMs(startDeadline, SOCKET_TIMEOUT_MS);
+                if (timeoutMs <= 0) {
+                    break;
+                }
                 try {
-                    if (expected.equals(sendCommand("PING", SOCKET_TIMEOUT_MS).trim())) {
+                    if (expected.equals(sendCommand("PING", timeoutMs).trim())) {
                         return true;
                     }
                 } catch (Exception ignored) {
@@ -564,16 +620,19 @@ public final class Helper {
             return false;
         }
 
-        private String restartAgent(String reason) {
+        private String restartAgent(String reason, long deadline) {
             int oldPid = resolveAgentPid();
-            String killErr = killOurs(reason);
+            String killErr = killOurs(reason, deadline);
             if (killErr != null) {
                 return killErr;
             }
             if (!PmProbe.androidReady()) {
                 return null;
             }
-            if (!spawnAndWait()) {
+            if (System.currentTimeMillis() >= deadline) {
+                return "ERR vdagent_start_failed\n";
+            }
+            if (!spawnAndWait(deadline)) {
                 return "ERR vdagent_start_failed\n";
             }
             int newPid = resolveAgentPid();
@@ -582,6 +641,10 @@ public final class Helper {
         }
 
         static String killOurs(String reason) {
+            return killOurs(reason, System.currentTimeMillis() + VD_KILL_WAIT_MS);
+        }
+
+        static String killOurs(String reason, long deadline) {
             synchronized (KILL_LOCK) {
                 int pid = resolveAgentPid();
                 if (pid <= 0) {
@@ -593,8 +656,8 @@ public final class Helper {
                     return null;
                 }
                 android.os.Process.sendSignal(pid, 9);
-                long deadline = System.currentTimeMillis() + VD_KILL_WAIT_MS;
-                while (System.currentTimeMillis() < deadline) {
+                long waitUntil = Math.min(deadline, System.currentTimeMillis() + VD_KILL_WAIT_MS);
+                while (System.currentTimeMillis() < waitUntil) {
                     boolean gone = !ProcFs.processAlive(pid);
                     boolean socketFree = !socketAccepts();
                     if (gone && socketFree) {
@@ -611,10 +674,6 @@ public final class Helper {
                 System.err.println("vdagent kill failed pid=" + pid + " reason=" + reason);
                 return "ERR vdagent_kill_failed\n";
             }
-        }
-
-        private void killStaleAgent() {
-            killOurs("stale");
         }
 
         private static int resolveAgentPid() {
@@ -660,13 +719,17 @@ public final class Helper {
             }
         }
 
-        private PushOutcome pushOnce() {
+        private PushOutcome pushOnce(long deadline) {
+            int timeoutMs = remainingTimeoutMs(deadline, PUSH_BINDER_TIMEOUT_MS);
+            if (timeoutMs <= 0) {
+                return new PushOutcome(VdPushPolicy.Kind.TIMEOUT, "ERR push_timeout", true);
+            }
             try {
-                String resp = sendCommand("PUSH_BINDER", PUSH_BINDER_TIMEOUT_MS);
+                String resp = sendCommand("PUSH_BINDER", timeoutMs);
                 VdPushPolicy.Kind kind = VdPushPolicy.classifyResponse(resp);
                 return new PushOutcome(kind, resp, false);
             } catch (Exception err) {
-                boolean timeout = isReadTimeout(err);
+                boolean timeout = VdPushPolicy.isReadTimeout(err);
                 VdPushPolicy.Kind kind = VdPushPolicy.classifySocketFailure(timeout);
                 String msg = timeout ? "ERR push_timeout" : "ERR vdagent_push_failed";
                 System.err.println("vdagent PUSH_BINDER failed: " + err.getMessage());
@@ -674,13 +737,15 @@ public final class Helper {
             }
         }
 
-        private static boolean isReadTimeout(Exception err) {
-            String name = err.getClass().getName();
-            if (name.indexOf("SocketTimeout") >= 0) {
-                return true;
+        private static int remainingTimeoutMs(long deadline, int preferredMs) {
+            long left = deadline - System.currentTimeMillis();
+            if (left <= 0L) {
+                return 0;
             }
-            String msg = err.getMessage();
-            return msg != null && msg.toLowerCase().indexOf("timeout") >= 0;
+            if (left > preferredMs) {
+                return preferredMs;
+            }
+            return (int) left;
         }
 
         private static String reasonOf(PushOutcome outcome) {
@@ -711,6 +776,9 @@ public final class Helper {
         }
 
         private static String sendCommand(String cmd, int timeoutMs) throws Exception {
+            if (timeoutMs <= 0) {
+                throw new IOException("Try again");
+            }
             LocalSocket s = new LocalSocket();
             try {
                 s.connect(new LocalSocketAddress(
@@ -730,6 +798,12 @@ public final class Helper {
                 } catch (Exception ignored) {
                 }
             }
+        }
+
+        private enum PingKind {
+            ALIVE,
+            TIMEOUT,
+            DOWN
         }
 
         private static final class PushOutcome {

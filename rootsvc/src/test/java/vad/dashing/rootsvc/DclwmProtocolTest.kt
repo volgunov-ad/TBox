@@ -56,6 +56,9 @@ class DclwmProtocolTest {
         assertTrue(helper.contains("push_timeout"))
         assertTrue(helper.contains("vdagent_kill_failed"))
         assertTrue(helper.contains("ProcIdentity.isVdAgentCmdline"))
+        assertTrue(helper.contains("VdPushPolicy.isReadTimeout"))
+        assertTrue(helper.contains("remainingTimeoutMs"))
+        assertTrue(helper.contains("PingKind.TIMEOUT && socketAccepts()"))
     }
 
     @Test

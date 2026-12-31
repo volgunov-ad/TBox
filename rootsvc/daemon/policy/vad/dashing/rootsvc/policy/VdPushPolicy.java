@@ -53,6 +53,36 @@ public final class VdPushPolicy {
     }
 
     /**
+     * Android 9 {@code LocalSocket} reports {@code SO_RCVTIMEO} as
+     * {@code IOException("Try again")} / {@code EAGAIN}, not {@code SocketTimeoutException}.
+     */
+    public static boolean isReadTimeout(Throwable err) {
+        Throwable cur = err;
+        for (int depth = 0; depth < 8 && cur != null; depth++) {
+            String name = cur.getClass().getName();
+            if (name.indexOf("SocketTimeout") >= 0) {
+                return true;
+            }
+            String msg = cur.getMessage();
+            if (msg != null) {
+                String lower = msg.toLowerCase();
+                if (lower.indexOf("try again") >= 0
+                        || lower.indexOf("eagain") >= 0
+                        || lower.indexOf("timed out") >= 0
+                        || lower.indexOf("timeout") >= 0) {
+                    return true;
+                }
+            }
+            Throwable next = cur.getCause();
+            if (next == null || next == cur) {
+                break;
+            }
+            cur = next;
+        }
+        return false;
+    }
+
+    /**
      * @param consecutiveTimeouts including the current timeout when {@code kind} is TIMEOUT
      */
     public static Next afterPush(Kind kind, int consecutiveTimeouts) {

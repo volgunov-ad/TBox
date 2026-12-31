@@ -31,5 +31,8 @@ class PmGuardTest {
         assertTrue(PmGuard.androidPmReady("package:/system/framework/framework-res.apk"))
         assertFalse(PmGuard.androidPmReady(""))
         assertFalse(PmGuard.androidPmReady(null))
+        val secondProbeFailed = PmGuard.watchdogStatus(true, null)
+        assertEquals(PmGuard.WatchdogStatus.PM_UNAVAILABLE, secondProbeFailed)
+        assertFalse(PmGuard.mayExitBecauseWatchdogMissing(secondProbeFailed))
     }
 }

@@ -44,6 +44,25 @@ class VdPushPolicyTest {
     }
 
     @Test
+    fun android9LocalSocketTryAgainIsReadTimeout() {
+        val err = java.io.IOException("Try again")
+        assertEquals(true, VdPushPolicy.isReadTimeout(err))
+        assertEquals(true, VdPushPolicy.isReadTimeout(java.io.IOException("EAGAIN")))
+        val kind = VdPushPolicy.classifySocketFailure(VdPushPolicy.isReadTimeout(err))
+        assertEquals(VdPushPolicy.Kind.TIMEOUT, kind)
+        assertEquals(VdPushPolicy.Next.FIRST_TIMEOUT, VdPushPolicy.afterPush(kind, 1))
+        assertEquals(
+            VdPushPolicy.Next.RESTART_RETRY,
+            VdPushPolicy.afterPush(
+                VdPushPolicy.classifySocketFailure(
+                    VdPushPolicy.isReadTimeout(java.io.IOException("Connection refused")),
+                ),
+                0,
+            ),
+        )
+    }
+
+    @Test
     fun providerAndHolderErrorsAreReturned() {
         val providerDead = VdPushPolicy.classifyResponse("ERR provider_dead")
         assertEquals(VdPushPolicy.Kind.PROVIDER_DEAD, providerDead)

@@ -19,10 +19,10 @@ public final class PmGuard {
     }
 
     public static WatchdogStatus watchdogStatus(boolean androidPmReady, String servicePmPathOutput) {
-        if (!androidPmReady) {
+        if (!androidPmReady || servicePmPathOutput == null) {
             return WatchdogStatus.PM_UNAVAILABLE;
         }
-        if (servicePmPathOutput != null && servicePmPathOutput.contains("package:")) {
+        if (servicePmPathOutput.contains("package:")) {
             return WatchdogStatus.INSTALLED;
         }
         return WatchdogStatus.MISSING;
