@@ -21,6 +21,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import vad.dashing.rootsvc.client.Allowlist;
@@ -46,6 +47,9 @@ public final class ServiceMain {
     private static final int REQUEST_READ_TIMEOUT_MS = 1_000;
     private static final AtomicInteger WORKER = new AtomicInteger();
     private static final Semaphore SCRIPT_LOCK = new Semaphore(1);
+    private static final AtomicInteger IN_FLIGHT = new AtomicInteger();
+    private static final AtomicBoolean DRAINING = new AtomicBoolean(false);
+    private static final AtomicBoolean SCRIPT_RUNNING = new AtomicBoolean(false);
     private static final ExecutorService POOL = new ThreadPoolExecutor(
             4,
             4,
@@ -76,6 +80,7 @@ public final class ServiceMain {
                 + " ver=" + RootSvcProtocol.SERVER_VERSION);
         HelperRegistry helpers = new HelperRegistry();
         CommandDispatcher dispatcher = new CommandDispatcher(helpers);
+        FrameworkWatch.captureBaseline();
         try {
             // Warm shared Session/VdAgent supervisor and open legacy abstract socket "dclwm".
             DclwmSessionHost.get();
@@ -84,12 +89,13 @@ public final class ServiceMain {
         } catch (Throwable error) {
             ServiceLog.warn("dclwm start " + error.getMessage());
         }
+        FrameworkWatch.start();
         long lastWatchdogCheck = 0L;
         while (true) {
             long now = System.currentTimeMillis();
             if (now - lastWatchdogCheck > 60_000L) {
                 lastWatchdogCheck = now;
-                if (!watchdogInstalled()) {
+                if (watchdogMissing()) {
                     ServiceLog.info("watchdog package missing — exit");
                     System.exit(0);
                     return;
@@ -162,6 +168,14 @@ public final class ServiceMain {
                 return;
             }
             final String cmd = req.optString("cmd", "");
+            if (DRAINING.get()
+                    && !RootSvcProtocol.CMD_PING.equals(cmd)
+                    && !RootSvcProtocol.CMD_HELLO.equals(cmd)
+                    && !RootSvcProtocol.CMD_STATUS.equals(cmd)) {
+                writeLine(socket, errorJson(id, RootSvcProtocol.ERR_BUSY, "framework_restart").toString());
+                closeQuietly(socket);
+                return;
+            }
             if (RootSvcProtocol.CMD_PING.equals(cmd)
                     || RootSvcProtocol.CMD_HELLO.equals(cmd)
                     || RootSvcProtocol.CMD_STATUS.equals(cmd)) {
@@ -209,6 +223,7 @@ public final class ServiceMain {
         String id = req.optString("id", null);
         String cmd = req.optString("cmd", "");
         boolean scriptHeld = false;
+        IN_FLIGHT.incrementAndGet();
         try {
             List<String> packages;
             Set<String> caps;
@@ -220,7 +235,12 @@ public final class ServiceMain {
                 packages = Collections.emptyList();
                 caps = Allowlist.allKnownCommands();
             } else {
-                packages = PeerPackages.forUid(uid);
+                PeerPackages.Lookup lookup = PeerPackages.lookupUid(uid);
+                if (lookup.pmFailed) {
+                    writeLine(socket, errorJson(id, RootSvcProtocol.ERR_BUSY, "framework_not_ready").toString());
+                    return;
+                }
+                packages = lookup.packages;
                 if (packages.isEmpty()) {
                     caps = Allowlist.pingOnly();
                 } else {
@@ -236,6 +256,7 @@ public final class ServiceMain {
             if (RootSvcProtocol.CMD_SCRIPT_RUN.equals(cmd)) {
                 SCRIPT_LOCK.acquire();
                 scriptHeld = true;
+                SCRIPT_RUNNING.set(true);
             }
             JSONObject args = req.optJSONObject("args");
             JSONObject result;
@@ -258,8 +279,10 @@ public final class ServiceMain {
             }
         } finally {
             if (scriptHeld) {
+                SCRIPT_RUNNING.set(false);
                 SCRIPT_LOCK.release();
             }
+            IN_FLIGHT.decrementAndGet();
             closeQuietly(socket);
         }
     }
@@ -356,22 +379,34 @@ public final class ServiceMain {
         }
     }
 
-    private static boolean watchdogInstalled() {
-        try {
-            Process process = new ProcessBuilder("pm", "path", RootSvcProtocol.PACKAGE)
-                    .redirectErrorStream(true)
-                    .start();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            InputStream in = process.getInputStream();
-            byte[] buf = new byte[256];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
+    /**
+     * True only when {@code pm path android} answered and the watchdog package is gone.
+     * Unavailable {@code pm} must not look like an uninstall (that path used to {@code exit(0)}
+     * and feed the supervisor crashloop).
+     */
+    static boolean watchdogMissing() {
+        boolean androidReady = PmProbe.androidReady();
+        String servicePath = androidReady ? PmProbe.pmPath(RootSvcProtocol.PACKAGE) : null;
+        vad.dashing.rootsvc.policy.PmGuard.WatchdogStatus status =
+                vad.dashing.rootsvc.policy.PmGuard.watchdogStatus(androidReady, servicePath);
+        return vad.dashing.rootsvc.policy.PmGuard.mayExitBecauseWatchdogMissing(status);
+    }
+
+    static void exitForFrameworkRestart(String reason) {
+        DRAINING.set(true);
+        ServiceLog.warn("framework restart drain reason=" + reason);
+        long waitMs = SCRIPT_RUNNING.get() ? 120_000L : 3_000L;
+        long deadline = System.currentTimeMillis() + waitMs;
+        while (IN_FLIGHT.get() > 0 && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(50L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
             }
-            process.waitFor();
-            return out.toString("UTF-8").contains("package:");
-        } catch (Exception error) {
-            return true;
         }
+        ServiceLog.warn("framework restart exit " + EXIT_RESTART
+                + " inflight=" + IN_FLIGHT.get());
+        System.exit(EXIT_RESTART);
     }
 }

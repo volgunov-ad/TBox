@@ -31,8 +31,8 @@ android {
         applicationId = "vad.dashing.rootsvc"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.1.2"
+        versionCode = 11
+        versionName = "1.1.3"
     }
 
     buildTypes {
@@ -55,6 +55,9 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDir("../shared/rootsvc/java")
+        }
+        getByName("test") {
+            java.srcDir("daemon/policy")
         }
     }
 }
@@ -172,6 +175,9 @@ val compileDaemonJava by tasks.registering(JavaCompile::class) {
     source = fileTree("daemon/src") {
         include("**/*.java")
     }
+    source(fileTree("daemon/policy") {
+        include("**/*.java")
+    })
     // Shared client (WireCodec / Allowlist / Protocol) ships inside the same dex
     // so the boot script can PING with CLASSPATH=rootsvc.dex.
     source(fileTree("../shared/rootsvc/java") {
