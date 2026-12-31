@@ -498,6 +498,140 @@ class SnapControllerTest {
         assertEquals(1, env.store.fileCount())
     }
 
+    @Test
+    fun captureRawSharesBusyAndWritesNoFiles() {
+        val env = BurstEnv()
+        val captured = env.controller.captureRaw(8)
+        assertTrue(captured is SnapRawCapture.Ok)
+        val ok = captured as SnapRawCapture.Ok
+        assertEquals(8, ok.sourceId)
+        assertEquals(4, ok.frame.width)
+        assertEquals(0, env.store.fileCount())
+
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        env.blockAcquire = {
+            started.countDown()
+            release.await(2, TimeUnit.SECONDS)
+        }
+        val worker = Thread { env.controller.snap(CamdCommand.Snap(0)) }
+        worker.start()
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        assertEquals(SnapRawCapture.Busy, env.controller.captureRaw(1))
+        assertEquals("OK state=error error=busy", env.controller.snap(CamdCommand.Snap(1)))
+        release.countDown()
+        worker.join(2_000)
+        env.blockAcquire = null
+        assertTrue(env.controller.captureRaw(8) is SnapRawCapture.Ok)
+    }
+
+    @Test
+    fun interruptedCaptureStillRestartsAvm() {
+        val root = createTempDir()
+        val released = AtomicBoolean(false)
+        val entered = CountDownLatch(1)
+        val host = object : SnapHost {
+            override fun acquire(command: CamdCommand.Snap): SnapAcquireResult {
+                entered.countDown()
+                return SnapAcquireResult.Ok(
+                    SnapSession(command.inputId, command.inputId, SnapLook(), coldStart = false),
+                )
+            }
+            override fun release() {
+                // Same sleep the AVM restart uses while grabber frame files are still present.
+                Thread.sleep(40)
+                released.set(true)
+            }
+            override fun cancelled(): Boolean = false
+            override fun readFrame(physicalId: Int): SnapRawFrame? = null
+            override fun currentSeq(physicalId: Int): Int = 0
+        }
+        val controller = SnapController(
+            SnapStore(
+                ramRoot = root,
+                uid = 1,
+                elapsedMs = { 0L },
+                wallMs = { 42L },
+                requireTmpfs = false,
+                randomHex = { "aaaaaaaaaaaaaaaa" },
+                scheduler = ManualSnapScheduler(),
+            ),
+            host,
+            object : SnapEncoder {
+                override fun encode(frame: SnapRawFrame, look: SnapLook): SnapJpeg =
+                    SnapJpeg(ByteArray(8), 4, 4)
+            },
+            elapsedMs = { System.nanoTime() / 1_000_000L },
+            pollMs = 20L,
+        )
+        val worker = Thread { controller.captureRaw(8) }
+        worker.start()
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+        Thread.sleep(30)
+        worker.interrupt()
+        worker.join(2_000)
+        assertFalse(worker.isAlive)
+        assertTrue(released.get())
+        assertFalse(controller.isBusy())
+    }
+
+    @Test
+    fun closingPreviewDuringReleaseStillRestartsAvm() {
+        val root = createTempDir()
+        val releaseStarted = CountDownLatch(1)
+        val released = AtomicBoolean(false)
+        val interruptedDuringRelease = AtomicBoolean(false)
+        val seq = AtomicInteger(1)
+        val host = object : SnapHost {
+            override fun acquire(command: CamdCommand.Snap): SnapAcquireResult =
+                SnapAcquireResult.Ok(SnapSession(command.inputId, command.inputId, SnapLook(), coldStart = false))
+            override fun release() {
+                releaseStarted.countDown()
+                try {
+                    Thread.sleep(250)
+                } catch (_: InterruptedException) {
+                    interruptedDuringRelease.set(true)
+                    Thread.currentThread().interrupt()
+                    return
+                }
+                released.set(true)
+            }
+            override fun cancelled(): Boolean = false
+            override fun readFrame(physicalId: Int): SnapRawFrame =
+                SnapRawFrame(4, 4, seq.get(), pictureBuffer())
+            override fun currentSeq(physicalId: Int): Int = seq.incrementAndGet()
+        }
+        val controller = SnapController(
+            SnapStore(
+                ramRoot = root,
+                uid = 1,
+                elapsedMs = { 0L },
+                wallMs = { 42L },
+                requireTmpfs = false,
+                randomHex = { "aaaaaaaaaaaaaaaa" },
+                scheduler = ManualSnapScheduler(),
+            ),
+            host,
+            object : SnapEncoder {
+                override fun encode(frame: SnapRawFrame, look: SnapLook): SnapJpeg =
+                    SnapJpeg(ByteArray(8), 4, 4)
+            },
+            elapsedMs = { System.nanoTime() / 1_000_000L },
+            pollMs = 5L,
+        )
+        val preview = PresetPreview(controller)
+        preview.capture(8) { }
+        assertTrue(releaseStarted.await(2, TimeUnit.SECONDS))
+        preview.close()
+        val deadline = System.currentTimeMillis() + 2_000
+        while (!released.get() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
+        assertTrue(released.get())
+        assertFalse(interruptedDuringRelease.get())
+        assertFalse(controller.isBusy())
+    }
+
     private class BurstEnv {
         val root: File = createTempDir()
         var now = 0L

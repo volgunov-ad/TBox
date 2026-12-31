@@ -1,6 +1,8 @@
 package vad.dashing.camd
 
 import android.util.Log
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -14,6 +16,19 @@ internal data class SnapSession(
 internal sealed class SnapAcquireResult {
     data class Ok(val session: SnapSession) : SnapAcquireResult()
     data class Fail(val code: String) : SnapAcquireResult()
+}
+
+/** One raw UYVY frame for the preset editor. No JPEG and no file. */
+internal sealed class SnapRawCapture {
+    data class Ok(
+        val frame: SnapRawFrame,
+        val sourceId: Int,
+        val physicalId: Int,
+        val timeMs: Long,
+        val stockView: CamdStockView?,
+    ) : SnapRawCapture()
+    data class Fail(val code: String) : SnapRawCapture()
+    data object Busy : SnapRawCapture()
 }
 
 internal interface SnapHost {
@@ -46,9 +61,52 @@ internal class SnapController(
     private val busy = AtomicBoolean(false)
     private val nextReq = AtomicInteger(1)
     private val cancelFlag = AtomicBoolean(false)
+    @Volatile
+    private var captureCancelled: () -> Boolean = { false }
 
     fun cancel() {
         cancelFlag.set(true)
+    }
+
+    fun isBusy(): Boolean = busy.get()
+
+    /**
+     * Hold the camera, take one raw frame, then release. Shares [busy] with [snap]:
+     * [SnapHost.release] drops every temporary hold, so a second owner would lose the camera.
+     */
+    fun captureRaw(sourceId: Int, extraCancelled: () -> Boolean = { false }): SnapRawCapture {
+        if (!busy.compareAndSet(false, true)) return SnapRawCapture.Busy
+        cancelFlag.set(false)
+        captureCancelled = extraCancelled
+        try {
+            val acquired = host.acquire(CamdCommand.Snap(sourceId))
+            if (acquired is SnapAcquireResult.Fail) {
+                return SnapRawCapture.Fail(acquired.code)
+            }
+            val session = (acquired as SnapAcquireResult.Ok).session
+            val lastSeq = host.currentSeq(session.physicalId)
+            val skip = if (session.coldStart) SnapLimits.COLD_SKIP_FRAMES else 0
+            val waited = waitFreshFrame(session, lastSeq, skip)
+            if (waited == null) {
+                return SnapRawCapture.Fail(if (cancelled()) "cancelled" else "frame_timeout")
+            }
+            if (waited.empty) return SnapRawCapture.Fail("no_signal")
+            return SnapRawCapture.Ok(
+                frame = copyRaw(waited.raw),
+                sourceId = session.sourceId,
+                physicalId = session.physicalId,
+                timeMs = wallMs(),
+                stockView = session.look.stockView,
+            )
+        } catch (error: Throwable) {
+            runCatching { Log.e(TAG, "preview capture", error) }
+            return SnapRawCapture.Fail("grabber_failed")
+        } finally {
+            // Release, including the AVM restart sleeps, must finish even if the editor closed.
+            releaseHost("preview AVM restart")
+            captureCancelled = { false }
+            busy.set(false)
+        }
     }
 
     fun snap(command: CamdCommand.Snap): String {
@@ -131,11 +189,7 @@ internal class SnapController(
             fail = fail ?: "grabber_failed"
         } finally {
             runCatching { encoder.close() }
-            try {
-                host.release()
-            } catch (error: Throwable) {
-                runCatching { Log.e(TAG, "SNAP AVM restart", error) }
-            }
+            releaseHost("SNAP AVM restart")
             busy.set(false)
         }
         return when {
@@ -163,8 +217,23 @@ internal class SnapController(
         store.free(req)
     }
 
+    /**
+     * [SnapHost.release] waits for grabber files and then starts AVMapp, and that wait
+     * uses [Thread.sleep]. An interrupt left by editor close must not skip the restart.
+     */
+    private fun releaseHost(logLabel: String) {
+        val interrupted = Thread.interrupted()
+        try {
+            host.release()
+        } catch (error: Throwable) {
+            runCatching { Log.e(TAG, logLabel, error) }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
+        }
+    }
+
     private fun cancelled(): Boolean =
-        cancelFlag.get() || host.cancelled() || Thread.currentThread().isInterrupted
+        cancelFlag.get() || captureCancelled() || host.cancelled() || Thread.currentThread().isInterrupted
 
     private fun waitFreshFrame(
         session: SnapSession,
@@ -231,6 +300,15 @@ internal class SnapController(
             }
             left -= slice
         }
+    }
+
+    private fun copyRaw(frame: SnapRawFrame): SnapRawFrame {
+        val src = frame.pixels.duplicate()
+        src.position(0)
+        val copy = ByteBuffer.allocateDirect(src.remaining()).order(ByteOrder.nativeOrder())
+        copy.put(src)
+        copy.position(0)
+        return SnapRawFrame(frame.width, frame.height, frame.seq, copy)
     }
 
     private class WaitedFrame(val raw: SnapRawFrame, val empty: Boolean)

@@ -263,4 +263,9 @@ object CamdRuntime {
         start(context)
         checkNotNull(recorder)
     }
+
+    internal fun snaps(context: android.content.Context): SnapController = synchronized(lock) {
+        start(context)
+        checkNotNull(snaps)
+    }
 }

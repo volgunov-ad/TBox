@@ -205,6 +205,14 @@ class CameraWindows(private val context: Context) {
     fun lensCorrection(inputId: Int): CamdLensCorrection =
         pendingLens[inputId] ?: CamdLensCorrectionStore.load(prefs, inputId)
 
+    fun stockView(sourceId: Int): CamdStockView? =
+        if (CamdSources.isStock(sourceId)) stockCalibration?.bySource(sourceId) else null
+
+    /** Preset name the open window of [inputId] was opened with; empty for as-is. */
+    fun openPresetName(inputId: Int): String = synchronized(lock) { windowSources[inputId].orEmpty() }
+
+    fun openPresetByCamera(): Map<Int, String> = synchronized(lock) { windowSources.toMap() }
+
     fun presets(cameraId: Int? = null): List<CamdPreset> {
         val all = CamdPresetStore.all(prefs)
         return if (cameraId == null) all else all.filter { it.cameraId == cameraId }
@@ -227,6 +235,8 @@ class CameraWindows(private val context: Context) {
     )
 
     fun deleteUserPreset(name: String): Boolean = CamdPresetStore.deleteUser(prefs, name)
+
+    fun resetBuiltinPreset(name: String): Boolean = CamdPresetStore.resetBuiltinOverride(prefs, name)
 
     /** Persist per-camera visual correction and push it to an open overlay if any. */
     fun setLensCorrection(inputId: Int, value: CamdLensCorrection): CamdLensCorrection = synchronized(lock) {
@@ -642,29 +652,36 @@ class CameraWindows(private val context: Context) {
             }
             if (!should) return
             val deadline = System.currentTimeMillis() + 3_000
-            while (System.currentTimeMillis() < deadline) {
-                val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
-                if (!busy) break
-                Thread.sleep(100)
-            }
-            val still = synchronized(lock) {
-                AvmRestartPolicy.shouldStartAfterWait(
-                    recorderActive,
-                    keepAvmStopped(),
-                    avmStoppedByUs,
-                    needsAvmStop(),
-                )
-            }
-            if (!still) return
-            val started = runCatching { CamdRootChannel.startAvm(context) }
-            if (started.isFailure) {
-                Log.e(OVERLAY_LOG_TAG, "AVM start failed", started.exceptionOrNull())
-                return
-            }
-            synchronized(lock) { clearAvmStopped() }
-            waitProp("init.svc.AVMapp", "running", present = true)
-            if (readProp("init.svc.AVMapp") != "running") {
-                Log.e(OVERLAY_LOG_TAG, "AVM start did not reach running")
+            // Preview close interrupts the capture thread. Sleep must still finish,
+            // otherwise AVMapp stays stopped after Back during the frame wait.
+            val interrupted = Thread.interrupted()
+            try {
+                while (System.currentTimeMillis() < deadline) {
+                    val busy = KnownInputs.all.any { it.heldByAvm && File(GrabberScripts.frame(it.id)).exists() }
+                    if (!busy) break
+                    sleepIgnoringInterrupt(100)
+                }
+                val still = synchronized(lock) {
+                    AvmRestartPolicy.shouldStartAfterWait(
+                        recorderActive,
+                        keepAvmStopped(),
+                        avmStoppedByUs,
+                        needsAvmStop(),
+                    )
+                }
+                if (!still) return
+                val started = runCatching { CamdRootChannel.startAvm(context) }
+                if (started.isFailure) {
+                    Log.e(OVERLAY_LOG_TAG, "AVM start failed", started.exceptionOrNull())
+                    return
+                }
+                synchronized(lock) { clearAvmStopped() }
+                waitProp("init.svc.AVMapp", "running", present = true)
+                if (readProp("init.svc.AVMapp") != "running") {
+                    Log.e(OVERLAY_LOG_TAG, "AVM start did not reach running")
+                }
+            } finally {
+                if (interrupted) Thread.currentThread().interrupt()
             }
         }
     }
@@ -910,9 +927,17 @@ class CameraWindows(private val context: Context) {
                 propCache.invalidate()
                 return
             }
-            Thread.sleep(200)
+            sleepIgnoringInterrupt(200)
         }
         propCache.invalidate()
+    }
+
+    private fun sleepIgnoringInterrupt(ms: Long) {
+        try {
+            Thread.sleep(ms)
+        } catch (_: InterruptedException) {
+            // Caller restores the flag after AVM is started again.
+        }
     }
 
     private fun getprop(name: String): String {
