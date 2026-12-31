@@ -575,6 +575,63 @@ class SnapControllerTest {
         assertFalse(controller.isBusy())
     }
 
+    @Test
+    fun closingPreviewDuringReleaseStillRestartsAvm() {
+        val root = createTempDir()
+        val releaseStarted = CountDownLatch(1)
+        val released = AtomicBoolean(false)
+        val interruptedDuringRelease = AtomicBoolean(false)
+        val seq = AtomicInteger(1)
+        val host = object : SnapHost {
+            override fun acquire(command: CamdCommand.Snap): SnapAcquireResult =
+                SnapAcquireResult.Ok(SnapSession(command.inputId, command.inputId, SnapLook(), coldStart = false))
+            override fun release() {
+                releaseStarted.countDown()
+                try {
+                    Thread.sleep(250)
+                } catch (_: InterruptedException) {
+                    interruptedDuringRelease.set(true)
+                    Thread.currentThread().interrupt()
+                    return
+                }
+                released.set(true)
+            }
+            override fun cancelled(): Boolean = false
+            override fun readFrame(physicalId: Int): SnapRawFrame =
+                SnapRawFrame(4, 4, seq.get(), pictureBuffer())
+            override fun currentSeq(physicalId: Int): Int = seq.incrementAndGet()
+        }
+        val controller = SnapController(
+            SnapStore(
+                ramRoot = root,
+                uid = 1,
+                elapsedMs = { 0L },
+                wallMs = { 42L },
+                requireTmpfs = false,
+                randomHex = { "aaaaaaaaaaaaaaaa" },
+                scheduler = ManualSnapScheduler(),
+            ),
+            host,
+            object : SnapEncoder {
+                override fun encode(frame: SnapRawFrame, look: SnapLook): SnapJpeg =
+                    SnapJpeg(ByteArray(8), 4, 4)
+            },
+            elapsedMs = { System.nanoTime() / 1_000_000L },
+            pollMs = 5L,
+        )
+        val preview = PresetPreview(controller)
+        preview.capture(8) { }
+        assertTrue(releaseStarted.await(2, TimeUnit.SECONDS))
+        preview.close()
+        val deadline = System.currentTimeMillis() + 2_000
+        while (!released.get() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
+        assertTrue(released.get())
+        assertFalse(interruptedDuringRelease.get())
+        assertFalse(controller.isBusy())
+    }
+
     private class BurstEnv {
         val root: File = createTempDir()
         var now = 0L

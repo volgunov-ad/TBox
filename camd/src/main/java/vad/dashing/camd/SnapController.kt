@@ -61,6 +61,8 @@ internal class SnapController(
     private val busy = AtomicBoolean(false)
     private val nextReq = AtomicInteger(1)
     private val cancelFlag = AtomicBoolean(false)
+    @Volatile
+    private var captureCancelled: () -> Boolean = { false }
 
     fun cancel() {
         cancelFlag.set(true)
@@ -72,9 +74,10 @@ internal class SnapController(
      * Hold the camera, take one raw frame, then release. Shares [busy] with [snap]:
      * [SnapHost.release] drops every temporary hold, so a second owner would lose the camera.
      */
-    fun captureRaw(sourceId: Int): SnapRawCapture {
+    fun captureRaw(sourceId: Int, extraCancelled: () -> Boolean = { false }): SnapRawCapture {
         if (!busy.compareAndSet(false, true)) return SnapRawCapture.Busy
         cancelFlag.set(false)
+        captureCancelled = extraCancelled
         try {
             val acquired = host.acquire(CamdCommand.Snap(sourceId))
             if (acquired is SnapAcquireResult.Fail) {
@@ -99,7 +102,9 @@ internal class SnapController(
             runCatching { Log.e(TAG, "preview capture", error) }
             return SnapRawCapture.Fail("grabber_failed")
         } finally {
+            // Release, including the AVM restart sleeps, must finish even if the editor closed.
             releaseHost("preview AVM restart")
+            captureCancelled = { false }
             busy.set(false)
         }
     }
@@ -228,7 +233,7 @@ internal class SnapController(
     }
 
     private fun cancelled(): Boolean =
-        cancelFlag.get() || host.cancelled() || Thread.currentThread().isInterrupted
+        cancelFlag.get() || captureCancelled() || host.cancelled() || Thread.currentThread().isInterrupted
 
     private fun waitFreshFrame(
         session: SnapSession,

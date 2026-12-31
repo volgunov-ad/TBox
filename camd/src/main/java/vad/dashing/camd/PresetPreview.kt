@@ -32,28 +32,25 @@ internal class PresetPreview(
     private val renderExec = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "camd-preview-gl").apply { isDaemon = true }
     }
-    private val renderer = SnapRenderer()
+    private val renderer by lazy { SnapRenderer() }
     private val gate = PreviewRenderGate()
     private val closed = AtomicBoolean(false)
+    private val captureCancelled = AtomicBoolean(false)
     private val rendererOpen = AtomicBoolean(false)
 
     fun capture(sourceId: Int, onState: (PreviewCaptureState) -> Unit) {
         if (closed.get()) return
+        captureCancelled.set(false)
         onState(PreviewCaptureState.Capturing)
         captureExec.execute {
-            if (closed.get()) return@execute
-            var result = snaps.captureRaw(sourceId)
+            if (closed.get() || captureCancelled.get()) return@execute
+            var result = snaps.captureRaw(sourceId) { closed.get() || captureCancelled.get() }
             var waits = 0
-            while (result is SnapRawCapture.Busy && waits < 40 && !closed.get()) {
+            while (result is SnapRawCapture.Busy && waits < 40 && !closed.get() && !captureCancelled.get()) {
                 onState(PreviewCaptureState.Busy)
-                try {
-                    Thread.sleep(150)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    return@execute
-                }
+                sleepUnlessClosed(150)
                 waits += 1
-                result = snaps.captureRaw(sourceId)
+                result = snaps.captureRaw(sourceId) { closed.get() || captureCancelled.get() }
             }
             if (closed.get()) return@execute
             when (result) {
@@ -99,7 +96,9 @@ internal class PresetPreview(
 
     fun close() {
         if (!closed.compareAndSet(false, true)) return
-        captureExec.shutdownNow()
+        // Do not interrupt: release() restarts AVM with sleeps that throw if the thread is interrupted.
+        captureCancelled.set(true)
+        captureExec.shutdown()
         renderExec.execute {
             if (rendererOpen.get()) {
                 runCatching { renderer.close() }
@@ -107,5 +106,17 @@ internal class PresetPreview(
             }
         }
         renderExec.shutdown()
+    }
+
+    private fun sleepUnlessClosed(ms: Long) {
+        val deadline = System.currentTimeMillis() + ms
+        while (!closed.get() && !captureCancelled.get() && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(20)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            }
+        }
     }
 }

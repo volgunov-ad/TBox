@@ -465,6 +465,7 @@ class MainActivity : ComponentActivity() {
         recorder.dismissAccessibilityPrompt()
         accessibilityPromptSkipped.value = true
         showAccessibilityPrompt.value = false
+        enableRecorderAfterGrant.value = false
         recorder.setEnabled(true)
     }
 
