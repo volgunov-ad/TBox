@@ -68,5 +68,10 @@ class FallbackContractTest {
             RootSvcProtocol.HELPER_TIMEOUT_MS,
             FallbackContract.resultTimeoutFor(RootSvcProtocol.CMD_HELPER_ENSURE, 1_000L),
         )
+        assertEquals(
+            RootSvcProtocol.HELPER_TIMEOUT_MS,
+            FallbackContract.resultTimeoutFor(RootSvcProtocol.CMD_VD_ENSURE_AGENT, 1_000L),
+        )
+        assertTrue(RootSvcProtocol.HELPER_TIMEOUT_MS >= 15_000L)
     }
 }

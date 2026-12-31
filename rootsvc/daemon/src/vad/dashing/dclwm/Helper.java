@@ -8,7 +8,6 @@ import android.net.LocalSocketAddress;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -22,6 +21,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import vad.dashing.rootsvc.daemon.PmProbe;
+import vad.dashing.rootsvc.daemon.ProcFs;
+import vad.dashing.rootsvc.daemon.VdWanted;
+import vad.dashing.rootsvc.policy.ProcIdentity;
+import vad.dashing.rootsvc.policy.VdPushPolicy;
+
 /**
  * Root-side window helper. mb_daemon starts it once; the launcher then sends
  * one command per connection on the abstract socket {@link Protocol#SOCKET}.
@@ -30,8 +35,12 @@ public final class Helper {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final int LINE_LIMIT = 512;
     private static final int SOCKET_TIMEOUT_MS = 2000;
+    private static final int PUSH_BINDER_TIMEOUT_MS = 6000;
     private static final long UID_REFRESH_INTERVAL_MS = 5000L;
     private static final long VD_AGENT_START_TIMEOUT_MS = 4000L;
+    private static final long VD_ENSURE_BUDGET_MS = 12_000L;
+    private static final long VD_KILL_WAIT_MS = 2_000L;
+    private static final long IAM_NULL_WAIT_MS = 3_000L;
     private static final Object UID_LOCK = new Object();
     /** Cap long-lived INPUT_STREAM workers so a misbehaving client cannot exhaust threads. */
     private static final int MAX_INPUT_STREAMS = 8;
@@ -87,6 +96,11 @@ public final class Helper {
     /** Build the VdAgent supervisor used by Session / rootsvc JSON {@code vd.ensure_agent}. */
     public static VdAgentDelegate createVdAgentSupervisor(Am am) {
         return new VdAgentSupervisor(am);
+    }
+
+    /** Kill the running VdAgent only when cmdline is exactly our main class. */
+    public static void killVdAgentIfOurs(String reason) {
+        VdAgentSupervisor.killOurs(reason);
     }
 
     /**
@@ -359,7 +373,9 @@ public final class Helper {
     }
 
     private static final class VdAgentSupervisor implements VdAgentDelegate {
+        private static final Object KILL_LOCK = new Object();
         private final Am am;
+        private int consecutivePushTimeouts;
 
         VdAgentSupervisor(Am am) {
             this.am = am;
@@ -367,29 +383,130 @@ public final class Helper {
 
         @Override
         public synchronized String registerVdAgent() {
+            return registerVdAgent(false);
+        }
+
+        @Override
+        public synchronized String registerVdAgent(boolean republish) {
+            if (republish && !VdWanted.isWantedThisBoot()) {
+                return "OK idle\n";
+            }
+            long deadline = System.currentTimeMillis() + VD_ENSURE_BUDGET_MS;
+            if (!pingAlive()) {
+                if (!ensureRunning()) {
+                    return "ERR vdagent_start_failed\n";
+                }
+            }
+            PushOutcome first = pushOnce();
+            VdPushPolicy.Next next = VdPushPolicy.afterPush(first.kind, consecutiveAfter(first));
+            if (next == VdPushPolicy.Next.RETURN_OK) {
+                consecutivePushTimeouts = 0;
+                VdWanted.markWanted();
+                return withNewline(first.response);
+            }
+            if (next == VdPushPolicy.Next.RETURN_ERROR) {
+                consecutivePushTimeouts = 0;
+                return withNewline(first.response);
+            }
+            if (next == VdPushPolicy.Next.FIRST_TIMEOUT) {
+                consecutivePushTimeouts = 1;
+                return "ERR push_timeout\n";
+            }
+            if (next == VdPushPolicy.Next.WAIT_IAM) {
+                return handleIamNull(deadline);
+            }
+            consecutivePushTimeouts = 0;
+            String reason = reasonOf(first);
+            String restarted = restartThenPush(reason, first.response, deadline);
+            return restarted;
+        }
+
+        private String handleIamNull(long deadline) {
+            long waitUntil = Math.min(deadline, System.currentTimeMillis() + IAM_NULL_WAIT_MS);
+            PushOutcome last = new PushOutcome(VdPushPolicy.Kind.IAM_NULL, "ERR iam_null", false);
+            while (System.currentTimeMillis() < waitUntil) {
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                last = pushOnce();
+                if (last.kind == VdPushPolicy.Kind.OK) {
+                    consecutivePushTimeouts = 0;
+                    VdWanted.markWanted();
+                    return withNewline(last.response);
+                }
+                if (last.kind != VdPushPolicy.Kind.IAM_NULL) {
+                    VdPushPolicy.Next next = VdPushPolicy.afterPush(last.kind, consecutiveAfter(last));
+                    if (next == VdPushPolicy.Next.RETURN_OK) {
+                        consecutivePushTimeouts = 0;
+                        VdWanted.markWanted();
+                        return withNewline(last.response);
+                    }
+                    if (next == VdPushPolicy.Next.RESTART_RETRY
+                            || next == VdPushPolicy.Next.SECOND_TIMEOUT_RESTART) {
+                        consecutivePushTimeouts = 0;
+                        return restartThenPush(reasonOf(last), last.response, deadline);
+                    }
+                    consecutivePushTimeouts = 0;
+                    return withNewline(last.response);
+                }
+            }
+            if (!PmProbe.androidReady()) {
+                consecutivePushTimeouts = 0;
+                return "ERR iam_null\n";
+            }
+            consecutivePushTimeouts = 0;
+            return restartThenPush("iam_null", last.response, deadline);
+        }
+
+        private String restartThenPush(String reason, String lastError, long deadline) {
+            String killErr = restartAgent(reason);
+            if (killErr != null) {
+                return killErr;
+            }
+            if (!PmProbe.androidReady()) {
+                return withNewline(lastError);
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                return withNewline(lastError);
+            }
             if (!ensureRunning()) {
                 return "ERR vdagent_start_failed\n";
             }
+            PushOutcome retry = pushOnce();
+            if (retry.kind == VdPushPolicy.Kind.OK) {
+                VdWanted.markWanted();
+            }
+            return withNewline(retry.response);
+        }
+
+        private int consecutiveAfter(PushOutcome outcome) {
+            if (outcome.kind == VdPushPolicy.Kind.TIMEOUT) {
+                return consecutivePushTimeouts + 1;
+            }
+            return consecutivePushTimeouts;
+        }
+
+        private boolean pingAlive() {
+            String expected = "OK " + Protocol.VERSION;
             try {
-                String resp = sendCommand("PUSH_BINDER");
-                return resp.endsWith("\n") ? resp : (resp + "\n");
-            } catch (Exception err) {
-                System.err.println("vdagent PUSH_BINDER failed: " + err.getMessage());
-                return "ERR vdagent_push_failed\n";
+                return expected.equals(sendCommand("PING", SOCKET_TIMEOUT_MS).trim());
+            } catch (Exception ignored) {
+                return false;
             }
         }
 
         private boolean ensureRunning() {
-            String expected = "OK " + Protocol.VERSION;
-            try {
-                if (expected.equals(sendCommand("PING").trim())) {
-                    return true;
-                }
-            } catch (Exception ignored) {
+            if (pingAlive()) {
+                return true;
             }
-
             killStaleAgent();
+            return spawnAndWait();
+        }
 
+        private boolean spawnAndWait() {
             String classpath = System.getenv("CLASSPATH");
             if (classpath == null || classpath.isEmpty()) {
                 classpath = Protocol.ROOTSVC_DEX;
@@ -427,10 +544,11 @@ public final class Helper {
                 return false;
             }
 
+            String expected = "OK " + Protocol.VERSION;
             long deadline = System.currentTimeMillis() + VD_AGENT_START_TIMEOUT_MS;
             while (System.currentTimeMillis() < deadline) {
                 try {
-                    if (expected.equals(sendCommand("PING").trim())) {
+                    if (expected.equals(sendCommand("PING", SOCKET_TIMEOUT_MS).trim())) {
                         return true;
                     }
                 } catch (Exception ignored) {
@@ -446,69 +564,183 @@ public final class Helper {
             return false;
         }
 
-        private void killStaleAgent() {
-            File pidFile = new File(Protocol.VD_PID_FILE);
-            if (!pidFile.exists()) {
-                return;
+        private String restartAgent(String reason) {
+            int oldPid = resolveAgentPid();
+            String killErr = killOurs(reason);
+            if (killErr != null) {
+                return killErr;
             }
-            try {
-                String text = readSmallFile(pidFile).trim();
-                int pid = Integer.parseInt(text);
-                String cmdline = readSmallFile(new File("/proc/" + pid + "/cmdline"));
-                if (cmdline.contains("vad.dashing.dclwm.VdAgent")) {
-                    android.os.Process.sendSignal(pid, 9);
-                    try {
-                        Thread.sleep(100L);
-                    } catch (InterruptedException ignored) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
-            } catch (Exception ignored) {
+            if (!PmProbe.androidReady()) {
+                return null;
             }
-            pidFile.delete();
+            if (!spawnAndWait()) {
+                return "ERR vdagent_start_failed\n";
+            }
+            int newPid = resolveAgentPid();
+            logRestart(reason, oldPid, newPid);
+            return null;
         }
 
-        private static String readSmallFile(File file) {
-            FileInputStream in = null;
-            try {
-                in = new FileInputStream(file);
-                ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                byte[] chunk = new byte[256];
-                int n;
-                while ((n = in.read(chunk)) > 0) {
-                    buf.write(chunk, 0, n);
-                    if (buf.size() >= 1024) {
+        static String killOurs(String reason) {
+            synchronized (KILL_LOCK) {
+                int pid = resolveAgentPid();
+                if (pid <= 0) {
+                    return null;
+                }
+                byte[] cmdline = ProcFs.readCmdline(pid);
+                if (!ProcIdentity.isVdAgentCmdline(cmdline)) {
+                    System.err.println("vdagent kill skipped pid=" + pid + " cmdline mismatch");
+                    return null;
+                }
+                android.os.Process.sendSignal(pid, 9);
+                long deadline = System.currentTimeMillis() + VD_KILL_WAIT_MS;
+                while (System.currentTimeMillis() < deadline) {
+                    boolean gone = !ProcFs.processAlive(pid);
+                    boolean socketFree = !socketAccepts();
+                    if (gone && socketFree) {
+                        new File(Protocol.VD_PID_FILE).delete();
+                        return null;
+                    }
+                    try {
+                        Thread.sleep(50L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
                         break;
                     }
                 }
-                return new String(buf.toByteArray(), UTF8);
-            } catch (Exception ignored) {
-                return "";
-            } finally {
-                if (in != null) {
-                    try {
-                        in.close();
-                    } catch (Exception ignored) {
-                    }
-                }
+                System.err.println("vdagent kill failed pid=" + pid + " reason=" + reason);
+                return "ERR vdagent_kill_failed\n";
             }
         }
 
-        private static String sendCommand(String cmd) throws Exception {
+        private void killStaleAgent() {
+            killOurs("stale");
+        }
+
+        private static int resolveAgentPid() {
             LocalSocket s = new LocalSocket();
             try {
-                s.connect(new android.net.LocalSocketAddress(
-                        Protocol.VD_SOCKET,
-                        android.net.LocalSocketAddress.Namespace.ABSTRACT));
-                s.setSoTimeout(SOCKET_TIMEOUT_MS);
-                OutputStream out = s.getOutputStream();
-                out.write((cmd + "\n").getBytes(UTF8));
-                return readLine(new BufferedInputStream(s.getInputStream()));
+                s.connect(new LocalSocketAddress(
+                        Protocol.VD_SOCKET, LocalSocketAddress.Namespace.ABSTRACT));
+                Credentials creds = s.getPeerCredentials();
+                if (creds != null && creds.getPid() > 0) {
+                    return creds.getPid();
+                }
+            } catch (Exception ignored) {
             } finally {
                 try {
                     s.close();
                 } catch (Exception ignored) {
                 }
+            }
+            try {
+                String text = ProcFs.readSmall(new File(Protocol.VD_PID_FILE), 32).trim();
+                if (text.length() == 0) {
+                    return -1;
+                }
+                return Integer.parseInt(text);
+            } catch (Exception ignored) {
+                return -1;
+            }
+        }
+
+        private static boolean socketAccepts() {
+            LocalSocket s = new LocalSocket();
+            try {
+                s.connect(new LocalSocketAddress(
+                        Protocol.VD_SOCKET, LocalSocketAddress.Namespace.ABSTRACT));
+                return true;
+            } catch (Exception ignored) {
+                return false;
+            } finally {
+                try {
+                    s.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        private PushOutcome pushOnce() {
+            try {
+                String resp = sendCommand("PUSH_BINDER", PUSH_BINDER_TIMEOUT_MS);
+                VdPushPolicy.Kind kind = VdPushPolicy.classifyResponse(resp);
+                return new PushOutcome(kind, resp, false);
+            } catch (Exception err) {
+                boolean timeout = isReadTimeout(err);
+                VdPushPolicy.Kind kind = VdPushPolicy.classifySocketFailure(timeout);
+                String msg = timeout ? "ERR push_timeout" : "ERR vdagent_push_failed";
+                System.err.println("vdagent PUSH_BINDER failed: " + err.getMessage());
+                return new PushOutcome(kind, msg, timeout);
+            }
+        }
+
+        private static boolean isReadTimeout(Exception err) {
+            String name = err.getClass().getName();
+            if (name.indexOf("SocketTimeout") >= 0) {
+                return true;
+            }
+            String msg = err.getMessage();
+            return msg != null && msg.toLowerCase().indexOf("timeout") >= 0;
+        }
+
+        private static String reasonOf(PushOutcome outcome) {
+            if (outcome.kind == VdPushPolicy.Kind.DEAD_SYSTEM) {
+                return "dead_system_binder";
+            }
+            if (outcome.kind == VdPushPolicy.Kind.TIMEOUT) {
+                return "push_timeout";
+            }
+            if (outcome.kind == VdPushPolicy.Kind.IAM_NULL) {
+                return "iam_null";
+            }
+            return "socket";
+        }
+
+        private static void logRestart(String reason, int oldPid, int newPid) {
+            String line = "vdagent restart reason=" + reason
+                    + " oldPid=" + oldPid + " newPid=" + newPid;
+            System.err.println(line);
+            vad.dashing.rootsvc.daemon.FrameworkWatch.appendVdLog(line);
+        }
+
+        private static String withNewline(String resp) {
+            if (resp == null || resp.length() == 0) {
+                return "ERR vdagent_push_failed\n";
+            }
+            return resp.endsWith("\n") ? resp : (resp + "\n");
+        }
+
+        private static String sendCommand(String cmd, int timeoutMs) throws Exception {
+            LocalSocket s = new LocalSocket();
+            try {
+                s.connect(new LocalSocketAddress(
+                        Protocol.VD_SOCKET,
+                        LocalSocketAddress.Namespace.ABSTRACT));
+                s.setSoTimeout(timeoutMs);
+                OutputStream out = s.getOutputStream();
+                out.write((cmd + "\n").getBytes(UTF8));
+                String line = readLine(new BufferedInputStream(s.getInputStream()));
+                if (line.length() == 0) {
+                    throw new java.io.EOFException("empty");
+                }
+                return line;
+            } finally {
+                try {
+                    s.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        private static final class PushOutcome {
+            final VdPushPolicy.Kind kind;
+            final String response;
+            final boolean timeout;
+
+            PushOutcome(VdPushPolicy.Kind kind, String response, boolean timeout) {
+                this.kind = kind;
+                this.response = response;
+                this.timeout = timeout;
             }
         }
     }

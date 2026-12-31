@@ -37,6 +37,12 @@ class DclwmProtocolTest {
         assertTrue(vd.contains("onOwnerDied"))
         assertTrue(vd.contains("GLOBAL_VD_LIMIT"))
         assertTrue(vd.contains("ROOTSVC_PROVIDER_AUTHORITY"))
+        assertTrue(vd.contains("System.exit(10)"))
+        assertTrue(vd.contains("reason=dead_system_binder"))
+        assertTrue(vd.contains("ERR provider_dead"))
+        val pushIdx = vd.indexOf("writeResponse(client, push)")
+        val exitIdx = vd.indexOf("exitDeadSystem(\"PUSH_BINDER\"")
+        assertTrue(pushIdx >= 0 && exitIdx > pushIdx)
     }
 
     @Test
@@ -46,11 +52,15 @@ class DclwmProtocolTest {
         assertTrue(helper.contains("MAX_INPUT_STREAMS"))
         assertTrue(helper.contains("Protocol.ROOTSVC_DEX"))
         assertTrue(helper.contains("createVdAgentSupervisor"))
+        assertTrue(helper.contains("PUSH_BINDER"))
+        assertTrue(helper.contains("push_timeout"))
+        assertTrue(helper.contains("vdagent_kill_failed"))
+        assertTrue(helper.contains("ProcIdentity.isVdAgentCmdline"))
     }
 
     @Test
     fun helloExposesVdDiagnosticsAndCaps() {
-        assertEquals("1.1.2", RootSvcProtocol.SERVER_VERSION)
+        assertEquals("1.1.3", RootSvcProtocol.SERVER_VERSION)
         assertEquals("dclwmProtocolVersion", RootSvcProtocol.HELLO_DCLWM_PROTOCOL_VERSION)
         assertEquals("vdBinderVersion", RootSvcProtocol.HELLO_VD_BINDER_VERSION)
         assertEquals("vdMultiClient", RootSvcProtocol.HELLO_VD_MULTI_CLIENT)

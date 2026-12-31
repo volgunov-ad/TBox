@@ -4,6 +4,10 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `rootsvc-<versionName>-<debug|release>.apk`.
 
+1.1.3
+1. После soft reboot (`system_server` без перезагрузки ядра) VdAgent завершается при мёртвом Binder системы (код 10), `vd.ensure_agent` проверяет здоровье через `PUSH_BINDER` и перезапускает только свой PID; демон перезапускается целиком (код 43). `iam_null` не убивает агента сразу; `DeadObjectException` от смерти провайдера не завершает агента; таймаут чтения `PUSH_BINDER` перезапускает только со второго раза подряд.
+2. Недоступный `pm` больше не считается удалённым пакетом сторожа; клиент до готовности framework получает `busy` / `framework_not_ready`. Повторная публикация Binder при старте APK `vad.dashing.rootsvc`. `script.run` у DCL сохранён; таймаут `vd.ensure_agent` не меньше 15 с.
+
 1.1.2
 1. `wm.force_stop` в `Allowlist.DCL_CAPS` для `ras.dashing.tbox.launcher` (JSON-канал без legacy `dclwm` fallback).
 2. `FORCE_STOP` в Session отклоняет DCL/rootsvc/launcher/system пакеты (`ForceStopPolicy`).

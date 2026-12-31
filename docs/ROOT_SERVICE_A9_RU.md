@@ -74,6 +74,21 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 
 С 1.1.0 демон поднимает legacy abstract socket `dclwm` (protocol v16) и system `VdAgent` (uid 1000); Binder выдаётся через ContentProvider `content://vad.dashing.rootsvc.api` (`getVdAgent` / внутренний `registerVdAgent`). Миграция DCL: [DCL_DCLWM_ROOTSVC_MIGRATION_RU.md](DCL_DCLWM_ROOTSVC_MIGRATION_RU.md).
 
+## Soft reboot (`system_server` без перезагрузки ядра), с 1.1.3
+
+Падение `surfaceflinger` перезапускает zygote / `system_server` / приложения; ядро живо. `ServiceMain` и `VdAgent` (uid 1000) стартуют вне zygote и переживают этот soft reboot, но внутри остаются мёртвые Binder-прокси. `ping` / `PING` на `@dclwm_vd` при этом ещё отвечают.
+
+Порядок восстановления:
+
+1. `VdAgent` при `DeadObjectException` / `DeadSystemException` завершается с кодом **10**, только если мёртв Binder `system_server`. Смерть приложения-провайдера даёт `ERR provider_dead` и агента не убивает. `iam_null` сам по себе процесс не завершает.
+2. `vd.ensure_agent` больше не считает агента живым только по `PING`. Здоровье — ответ `PUSH_BINDER`. `DeadObject` / `DeadSystem` / отказ сокета → убить свой PID (точный аргумент cmdline `vad.dashing.dclwm.VdAgent`), дождаться сокета, поднять новый агент, один повтор. `iam_null`: ждать framework до 3 с; убивать только если `pm path android` уже отвечает. Таймаут чтения `PUSH_BINDER` — `ERR push_timeout`; рестарт со второго раза подряд. Бюджет команды 12 с; клиентский таймаут не меньше 15 с.
+3. Поток `rootsvc-fw-watch` раз в 3 с сверяет PID + starttime `system_server`. При смене: причина `system_server_pid_changed old=… new=…` в `rootsvc.log` и `dclwm_vd.log`, остановка старого VdAgent, новые команды → `busy`, ожидание текущих (до 3 с; `script.run` — до 120 с), выход демона с кодом **43**. Супервизор стартует сразу, без счётчика падений. `supervisor.sh` не менялся.
+4. Новый демон ждёт готовность framework (`pm path android` → `package:`; `sys.boot_completed` после soft reboot может остаться `1`). Маркер `/data/local/vad-rootsvc/dclwm_vd.wanted` хранит `boot_id`: VdAgent поднимается сам только если в этой загрузке ядра он уже был нужен. Повторы `PUSH_BINDER`: 2, 3, 5, 5, затем 10 с, максимум 120 с. На обычном boot агент по-прежнему стартует по запросу.
+5. Пока `pm` не отвечает, недоступный `pm` не считается удалённым пакетом сторожа (иначе был `exit(0)` и crashloop). Клиент получает `busy` / `framework_not_ready`, не `forbidden`.
+6. Перезапуск только APK `vad.dashing.rootsvc`: через 1,5 с провайдер зовёт `vd.ensure_agent` с `{"republish":true}`. Без маркера `wanted` ответ `ok` / `detail:"idle"`.
+
+`dclwm_vd.log` пишет время `MM-dd HH:mm:ss.SSS`. `script.run` у DCL сохранён. Проверка на ГУ: soft reboot, новые PID демона и VdAgent, `vd.ensure_agent` → `ok`, окно снова открывается. Облачная сборка этот сценарий не воспроизводит.
+
 Авторизация: **только имя пакета** (uid → `pm list packages -U`, кэш 60 с; для `ping` lookup не делается). uid 0 — всегда. `script.run` — у всех пакетов из allowlist, включая DCL (`ras.dashing.tbox.launcher`); на службе сериализован (один одновременно). `stdout`/`stderr` в ответе обрезаются до 4 КиБ с хвоста.
 
 Каталог `/data/local/vad-rootsvc` — `0711`, `state`, `helpers/*.ver`, `helpers/*.log` и `rootsvc.log` — `0644` (сторож читает crashloop, camd — версию/лог граббера без `su`).

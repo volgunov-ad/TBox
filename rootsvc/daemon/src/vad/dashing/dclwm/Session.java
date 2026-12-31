@@ -1524,6 +1524,7 @@ public final class Session {
             if (errorOut != null) {
                 errorOut[0] = String.valueOf(unwrapErr(err));
             }
+            vad.dashing.rootsvc.daemon.FrameworkWatch.nudgeIfDeadBinder(err);
             return null;
         }
     }

@@ -1,7 +1,5 @@
 package vad.dashing.rootsvc.daemon;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -19,18 +17,26 @@ public final class PeerPackages {
     }
 
     public static List<String> forUid(int uid) {
+        Lookup lookup = lookupUid(uid);
+        return lookup.packages;
+    }
+
+    public static Lookup lookupUid(int uid) {
         if (uid < 0) {
-            return Collections.emptyList();
+            return Lookup.ok(Collections.<String>emptyList());
         }
         long now = System.currentTimeMillis();
         CacheEntry cached = CACHE.get(Integer.valueOf(uid));
         if (cached != null && now - cached.atMs < RootSvcProtocol.PEER_CACHE_TTL_MS) {
-            return cached.packages;
+            return Lookup.ok(cached.packages);
         }
         List<String> looked = lookup(uid);
+        if (looked == null) {
+            return Lookup.pmFailed();
+        }
         List<String> frozen = Collections.unmodifiableList(new ArrayList<String>(looked));
         CACHE.put(Integer.valueOf(uid), new CacheEntry(frozen, now));
-        return frozen;
+        return Lookup.ok(frozen);
     }
 
     /** Drop cached packages for {@code uid} (e.g. after an unexpected allowlist miss). */
@@ -42,23 +48,33 @@ public final class PeerPackages {
         CACHE.clear();
     }
 
+    /** @return packages, or {@code null} when {@code pm} itself failed */
     private static List<String> lookup(int uid) {
-        try {
-            Process process = new ProcessBuilder("pm", "list", "packages", "-U")
-                    .redirectErrorStream(true)
-                    .start();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            InputStream in = process.getInputStream();
-            byte[] tmp = new byte[4096];
-            int n;
-            while ((n = in.read(tmp)) > 0) {
-                buf.write(tmp, 0, n);
-            }
-            process.waitFor();
-            return PmListParser.forUid(buf.toString("UTF-8"), uid);
-        } catch (Exception error) {
-            ServiceLog.warn("pm list " + error.getMessage());
-            return new ArrayList<String>();
+        String text = PmProbe.listPackagesWithUid();
+        if (text == null) {
+            return null;
+        }
+        if (text.indexOf("package:") < 0 && !PmProbe.androidReady()) {
+            return null;
+        }
+        return PmListParser.forUid(text, uid);
+    }
+
+    public static final class Lookup {
+        public final List<String> packages;
+        public final boolean pmFailed;
+
+        private Lookup(List<String> packages, boolean pmFailed) {
+            this.packages = packages;
+            this.pmFailed = pmFailed;
+        }
+
+        static Lookup ok(List<String> packages) {
+            return new Lookup(packages, false);
+        }
+
+        static Lookup pmFailed() {
+            return new Lookup(Collections.<String>emptyList(), true);
         }
     }
 
