@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -78,6 +79,10 @@ class MainActivity : ComponentActivity() {
     private val accessibilityGranted = mutableStateOf(false)
     private val accessibilityPromptSkipped = mutableStateOf(false)
     private val showAccessibilityPrompt = mutableStateOf(false)
+    private val accessibilityGranting = mutableStateOf(false)
+    private val enableRecorderAfterGrant = mutableStateOf(false)
+    private val continueDraft = mutableStateOf(false)
+    private val pendingImport = mutableStateOf<PendingImport?>(null)
     private lateinit var accessibilityHelper: AccessibilityAutoGrant
 
     private val requestStorage = registerForActivityResult(
@@ -113,11 +118,15 @@ class MainActivity : ComponentActivity() {
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val name = "${CamdBackup.FILE_PREFIX}_$stamp.json"
                 val json = controller.exportSettings()
+                val ok = writeFileToDownloads(name, json)
                 controller.setMessage(
-                    if (writeFileToDownloads(name, json)) "Экспорт сохранён: /sdcard/Download/camd/$name"
-                    else "Не удалось записать файл"
+                    if (ok) "Экспорт сохранён: /sdcard/Download/camd/$name"
+                    else "Не удалось записать файл",
+                    error = !ok,
                 )
             }.start()
+        } else {
+            controller.setMessage("Нет доступа к памяти — экспорт не выполнен", error = true)
         }
     }
 
@@ -129,11 +138,15 @@ class MainActivity : ComponentActivity() {
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val name = "${CamdBackup.PRESETS_FILE_PREFIX}_$stamp.json"
                 val json = controller.exportPresets()
+                val ok = writeFileToDownloads(name, json)
                 controller.setMessage(
-                    if (writeFileToDownloads(name, json)) "Экспорт пресетов сохранён: /sdcard/Download/camd/$name"
-                    else "Не удалось записать файл"
+                    if (ok) "Экспорт пресетов сохранён: /sdcard/Download/camd/$name"
+                    else "Не удалось записать файл",
+                    error = !ok,
                 )
             }.start()
+        } else {
+            controller.setMessage("Нет доступа к памяти — экспорт не выполнен", error = true)
         }
     }
 
@@ -148,17 +161,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }.getOrNull()
                 if (text == null) {
-                    controller.setMessage("Не удалось прочитать файл")
+                    controller.setMessage("Не удалось прочитать файл", error = true)
                     return@Thread
                 }
-                val summary = controller.importSettings(text)
-                controller.setMessage(
-                    if (summary == null) {
-                        "Файл не распознан: нужен JSON экспорта «Камеры ГУ» версии 1"
-                    } else {
-                        "Импорт: коррекции ${summary.corrections}, пресеты ${summary.userPresets}+${summary.builtinPresets}, AVM=${summary.keepAvm}"
-                    }
-                )
+                runOnUiThread { pendingImport.value = PendingImport(text, presetsOnly = false) }
             }.start()
         }
     }
@@ -174,19 +180,38 @@ class MainActivity : ComponentActivity() {
                     }
                 }.getOrNull()
                 if (text == null) {
-                    controller.setMessage("Не удалось прочитать файл")
+                    controller.setMessage("Не удалось прочитать файл", error = true)
                     return@Thread
                 }
-                val summary = controller.importPresets(text)
+                runOnUiThread { pendingImport.value = PendingImport(text, presetsOnly = true) }
+            }.start()
+        }
+    }
+
+    private fun applyPendingImport(pending: PendingImport) {
+        Thread {
+            if (pending.presetsOnly) {
+                val summary = controller.importPresets(pending.text)
                 controller.setMessage(
                     if (summary == null) {
                         "Файл не распознан: нужен JSON пресетов «Камеры ГУ» версии 1"
                     } else {
                         "Импорт пресетов: ${summary.userPresets}+${summary.builtinPresets}"
-                    }
+                    },
+                    error = summary == null,
                 )
-            }.start()
-        }
+            } else {
+                val summary = controller.importSettings(pending.text)
+                controller.setMessage(
+                    if (summary == null) {
+                        "Файл не распознан: нужен JSON экспорта «Камеры ГУ» версии 1"
+                    } else {
+                        "Импорт: коррекции ${summary.corrections}, пресеты ${summary.userPresets}+${summary.builtinPresets}, AVM=${summary.keepAvm}"
+                    },
+                    error = summary == null,
+                )
+            }
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -213,11 +238,24 @@ class MainActivity : ComponentActivity() {
         recorder = CamdRuntime.recorder(this)
         accessibilityHelper = AccessibilityAutoGrant(
             windows = CamdRuntime.windows(this),
-            onGranted = { runOnUiThread { refreshAccessibilityStatus() } },
+            onGranted = {
+                runOnUiThread {
+                    accessibilityGranting.value = false
+                    refreshAccessibilityStatus()
+                    showAccessibilityPrompt.value = false
+                    if (enableRecorderAfterGrant.value) {
+                        enableRecorderAfterGrant.value = false
+                        recorder.setEnabled(true)
+                    }
+                    controller.setMessage("Спецвозможность выдана")
+                }
+            },
             onFail = { error ->
                 runOnUiThread {
+                    accessibilityGranting.value = false
                     showAccessibilityPrompt.value = false
-                    controller.setMessage("Автовыдача не удалась: $error")
+                    enableRecorderAfterGrant.value = false
+                    controller.setMessage("Автовыдача не удалась: $error", error = true)
                 }
             },
         )
@@ -230,12 +268,15 @@ class MainActivity : ComponentActivity() {
                     val state by controller.state.collectAsState()
                     val recorderState by recorder.state.collectAsState()
                     val granted by accessibilityGranted
-                    val skipped by accessibilityPromptSkipped
+                    val granting by accessibilityGranting
                     val showPrompt by showAccessibilityPrompt
+                    val offerDraft by continueDraft
+                    val importAsk by pendingImport
                     CamdScreen(
                         state = state,
                         recorderState = recorderState,
                         accessibilityGranted = granted,
+                        accessibilityGranting = granting,
                         onTab = controller::setTab,
                         onRecorderToggle = ::onRecorderToggleRequested,
                         onAccessibilityOpenSettings = ::openAccessibilitySettings,
@@ -257,42 +298,32 @@ class MainActivity : ComponentActivity() {
                         onW = controller::setW,
                         onH = controller::setH,
                         onRound = controller::setRound,
-                        onLensK1 = { controller.setLensField(k1 = it) },
-                        onLensK2 = { controller.setLensField(k2 = it) },
-                        onLensCx = { controller.setLensField(cx = it) },
-                        onLensCy = { controller.setLensField(cy = it) },
-                        onLensTiltV = { controller.setLensField(tiltV = it) },
-                        onLensTiltH = { controller.setLensField(tiltH = it) },
-                        onLensPreset = controller::setLensPreset,
-                        onLensReset = controller::resetLens,
                         onOpenAsIs = controller::openAsIs,
                         onClose = controller::close,
                         onCloseAll = controller::closeAll,
                         onOpenPreset = controller::openPreset,
-                        onClosePreset = controller::closeCamera,
-                        onEditPreset = controller::startEditPreset,
-                        onEditCamera = controller::setEditCamera,
+                        onClosePresetCamera = controller::closeCamera,
+                        onEditPreset = { preset ->
+                            startActivity(
+                                PresetEditorActivity.presetIntent(
+                                    this, preset.name, preset.cameraId, isNew = false, state.w, state.h,
+                                ),
+                            )
+                        },
                         onDeletePreset = controller::deletePreset,
-                        onNewPresetName = controller::setNewPresetName,
-                        onCreatePreset = controller::createPreset,
-                        onEditRotation = controller::setEditRotation,
-                        onEditFlipH = { controller.setEditFlip(horizontal = it, vertical = controller.state.value.editingPreset?.flipV ?: false) },
-                        onEditFlipV = { controller.setEditFlip(horizontal = controller.state.value.editingPreset?.flipH ?: false, vertical = it) },
-                        onEditDefaultCorrection = controller::setEditDefaultCorrection,
-                        onEditCorrK1 = { controller.setEditCorrectionField(k1 = it) },
-                        onEditCorrK2 = { controller.setEditCorrectionField(k2 = it) },
-                        onEditCorrCx = { controller.setEditCorrectionField(cx = it) },
-                        onEditCorrCy = { controller.setEditCorrectionField(cy = it) },
-                        onEditCorrTiltV = { controller.setEditCorrectionField(tiltV = it) },
-                        onEditCorrTiltH = { controller.setEditCorrectionField(tiltH = it) },
-                        onEditCorrPreset = controller::setEditCorrectionPreset,
-                        onResetCorr = controller::resetEditCorrection,
-                        onEditCropX = { controller.setEditCropField(x = it) },
-                        onEditCropY = { controller.setEditCropField(y = it) },
-                        onEditCropW = { controller.setEditCropField(w = it) },
-                        onEditCropH = { controller.setEditCropField(h = it) },
-                        onSavePreset = controller::saveEditPreset,
-                        onCancelEditPreset = controller::cancelEditPreset,
+                        onCreatePreset = { name ->
+                            startActivity(
+                                PresetEditorActivity.presetIntent(
+                                    this, name, state.inputId, isNew = true, state.w, state.h,
+                                ),
+                            )
+                        },
+                        onOpenCorrection = {
+                            startActivity(
+                                PresetEditorActivity.correctionIntent(this, state.inputId, state.w, state.h),
+                            )
+                        },
+                        onDismissMessage = controller::clearMessage,
                         onShowCloseButton = controller::setShowCloseButton,
                         onTapToClose = controller::setTapToClose,
                         onExport = { exportFile.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
@@ -303,10 +334,71 @@ class MainActivity : ComponentActivity() {
                     )
                     if (showPrompt) {
                         AccessibilityPromptDialog(
+                            granting = granting,
                             onDismiss = { showAccessibilityPrompt.value = false },
                             onOpenSettings = ::openAccessibilitySettings,
                             onSkip = ::skipAccessibilityPrompt,
                             onAutoGrant = ::autoGrantAccessibility,
+                        )
+                    }
+                    if (offerDraft) {
+                        val held = PresetEditorMemory.held
+                        AlertDialog(
+                            onDismissRequest = { continueDraft.value = false },
+                            title = { Text("Продолжить настройку?") },
+                            text = { Text("Есть несохранённый черновик.") },
+                            confirmButton = {
+                                Button(onClick = {
+                                    continueDraft.value = false
+                                    if (held != null) {
+                                        if (held.mode == PresetEditorState.Mode.CORRECTION) {
+                                            startActivity(
+                                                PresetEditorActivity.correctionIntent(
+                                                    this, held.cameraId, state.w, state.h, resume = true,
+                                                ),
+                                            )
+                                        } else {
+                                            startActivity(
+                                                PresetEditorActivity.presetIntent(
+                                                    this, held.draft.name, held.draft.cameraId,
+                                                    held.isNew, state.w, state.h, resume = true,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }) { Text("Продолжить") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    continueDraft.value = false
+                                    PresetEditorMemory.held = null
+                                }) { Text("Отменить") }
+                            },
+                        )
+                    }
+                    if (importAsk != null) {
+                        val pending = importAsk!!
+                        AlertDialog(
+                            onDismissRequest = { pendingImport.value = null },
+                            title = { Text("Импортировать настройки?") },
+                            text = {
+                                Text(
+                                    if (pending.presetsOnly) {
+                                        "Импорт заменит свои и изменённые встроенные пресеты."
+                                    } else {
+                                        "Импорт заменит коррекции, пресеты и режим AVM."
+                                    },
+                                )
+                            },
+                            confirmButton = {
+                                Button(onClick = {
+                                    pendingImport.value = null
+                                    applyPendingImport(pending)
+                                }) { Text("Импортировать") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingImport.value = null }) { Text("Отмена") }
+                            },
                         )
                     }
                 }
@@ -327,6 +419,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshAccessibilityStatus()
+        if (::controller.isInitialized) controller.refreshSettingsPublic()
+        continueDraft.value = PresetEditorMemory.held?.dirty == true
     }
 
     private fun refreshAccessibilityStatus() {
@@ -344,6 +438,7 @@ class MainActivity : ComponentActivity() {
 
     private fun onRecorderToggleRequested(enable: Boolean) {
         if (enable && !accessibilityGranted.value && !accessibilityPromptSkipped.value) {
+            enableRecorderAfterGrant.value = true
             showAccessibilityPrompt.value = true
             return
         }
@@ -356,6 +451,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun autoGrantAccessibility() {
+        accessibilityGranting.value = true
         accessibilityHelper.grant()
     }
 
@@ -405,6 +501,8 @@ private class AccessibilityAutoGrant(
 
 enum class CamdTab { CAMERAS, PRESETS, RECORDER, SETTINGS, BACKUP }
 
+data class PendingImport(val text: String, val presetsOnly: Boolean)
+
 data class CamdUiState(
     val tab: CamdTab = CamdTab.CAMERAS,
     val inputId: Int = 0,
@@ -415,6 +513,7 @@ data class CamdUiState(
     val round: Boolean = false,
     val lens: CamdLensCorrection = CamdLensCorrection.IDENTITY,
     val presets: List<CamdPreset> = emptyList(),
+    val openPresets: Map<Int, String> = emptyMap(),
     val editingPreset: CamdPreset? = null,
     val newPresetName: String = "",
     val busy: Boolean = false,
@@ -422,6 +521,7 @@ data class CamdUiState(
     val showCloseButton: Boolean = true,
     val tapToClose: Boolean = false,
     val message: String = "",
+    val messageError: Boolean = false,
     val status: String = "",
     val log: String = ""
 )
@@ -464,6 +564,7 @@ class CamdController(
                 val tapToClose = windows.tapToClose()
                 val lens = windows.lensCorrection(inputId)
                 val presets = windows.presets()
+                val openPresets = windows.openPresetByCamera()
                 val status = windows.status()
                 val log = engine.logTail()
                 _state.update { current ->
@@ -473,6 +574,7 @@ class CamdController(
                         tapToClose = tapToClose,
                         lens = lens,
                         presets = presets,
+                        openPresets = openPresets,
                         status = status,
                         log = log,
                     )
@@ -501,6 +603,10 @@ class CamdController(
         poll.interrupt()
     }
 
+    fun refreshSettingsPublic() {
+        refreshSettings()
+    }
+
     private fun refreshSettings() {
         val inputId = _state.value.inputId
         _state.update {
@@ -510,6 +616,7 @@ class CamdController(
                 tapToClose = windows.tapToClose(),
                 lens = windows.lensCorrection(inputId),
                 presets = windows.presets(),
+                openPresets = windows.openPresetByCamera(),
             )
         }
     }
@@ -940,8 +1047,12 @@ class CamdController(
         return summary
     }
 
-    fun setMessage(text: String) {
-        _state.update { it.copy(message = text) }
+    fun setMessage(text: String, error: Boolean = false) {
+        _state.update { it.copy(message = text, messageError = error) }
+    }
+
+    fun clearMessage() {
+        _state.update { it.copy(message = "", messageError = false) }
     }
 }
 
@@ -950,6 +1061,7 @@ private fun CamdScreen(
     state: CamdUiState,
     recorderState: RecorderController.UiState,
     accessibilityGranted: Boolean,
+    accessibilityGranting: Boolean,
     onTab: (CamdTab) -> Unit,
     onRecorderToggle: (Boolean) -> Unit,
     onAccessibilityOpenSettings: () -> Unit,
@@ -971,42 +1083,16 @@ private fun CamdScreen(
     onW: (Float) -> Unit,
     onH: (Float) -> Unit,
     onRound: (Boolean) -> Unit,
-    onLensK1: (Float) -> Unit,
-    onLensK2: (Float) -> Unit,
-    onLensCx: (Float) -> Unit,
-    onLensCy: (Float) -> Unit,
-    onLensTiltV: (Float) -> Unit,
-    onLensTiltH: (Float) -> Unit,
-    onLensPreset: (CamdLensCorrection) -> Unit,
-    onLensReset: () -> Unit,
     onOpenAsIs: () -> Unit,
     onClose: () -> Unit,
     onCloseAll: () -> Unit,
     onOpenPreset: (String) -> Unit,
-    onClosePreset: (Int) -> Unit,
+    onClosePresetCamera: (Int) -> Unit,
     onEditPreset: (CamdPreset) -> Unit,
-    onEditCamera: (Int) -> Unit,
     onDeletePreset: (String) -> Unit,
-    onNewPresetName: (String) -> Unit,
-    onCreatePreset: () -> Unit,
-    onEditRotation: (Int) -> Unit,
-    onEditFlipH: (Boolean) -> Unit,
-    onEditFlipV: (Boolean) -> Unit,
-    onEditDefaultCorrection: (Boolean) -> Unit,
-    onEditCorrK1: (Float) -> Unit,
-    onEditCorrK2: (Float) -> Unit,
-    onEditCorrCx: (Float) -> Unit,
-    onEditCorrCy: (Float) -> Unit,
-    onEditCorrTiltV: (Float) -> Unit,
-    onEditCorrTiltH: (Float) -> Unit,
-    onEditCorrPreset: (CamdLensCorrection) -> Unit,
-    onResetCorr: () -> Unit,
-    onEditCropX: (Float) -> Unit,
-    onEditCropY: (Float) -> Unit,
-    onEditCropW: (Float) -> Unit,
-    onEditCropH: (Float) -> Unit,
-    onSavePreset: () -> Unit,
-    onCancelEditPreset: () -> Unit,
+    onCreatePreset: (String) -> Unit,
+    onOpenCorrection: () -> Unit,
+    onDismissMessage: () -> Unit,
     onShowCloseButton: (Boolean) -> Unit,
     onTapToClose: (Boolean) -> Unit,
     onExport: () -> Unit,
@@ -1015,137 +1101,126 @@ private fun CamdScreen(
     onImportPresets: () -> Unit,
     onKeepAvm: (Boolean) -> Unit,
 ) {
-    // Fixed header: title and tab row stay visible while the content scrolls.
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-        ) {
-            Text("Камеры ГУ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            CamdTabRow(
-                tabs = listOf(
-                    CamdTab.CAMERAS to "Камеры",
-                    CamdTab.PRESETS to "Пресеты",
-                    CamdTab.RECORDER to "Регистратор",
-                    CamdTab.SETTINGS to "Настройки",
-                    CamdTab.BACKUP to "Импорт/экспорт",
-                ),
-                selected = state.tab,
-                onTabSelected = onTab,
-            )
+    val camerasScroll = rememberScrollState()
+    val presetsScroll = rememberScrollState()
+    val recorderScroll = rememberScrollState()
+    val settingsScroll = rememberScrollState()
+    val backupScroll = rememberScrollState()
+    val tabScroll = when (state.tab) {
+        CamdTab.CAMERAS -> camerasScroll
+        CamdTab.PRESETS -> presetsScroll
+        CamdTab.RECORDER -> recorderScroll
+        CamdTab.SETTINGS -> settingsScroll
+        CamdTab.BACKUP -> backupScroll
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            ) {
+                Text("Камеры ГУ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                CamdTabRow(
+                    tabs = listOf(
+                        CamdTab.CAMERAS to "Камеры",
+                        CamdTab.PRESETS to "Пресеты",
+                        CamdTab.RECORDER to "Регистратор",
+                        CamdTab.SETTINGS to "Настройки",
+                        CamdTab.BACKUP to "Импорт/экспорт",
+                    ),
+                    selected = state.tab,
+                    onTabSelected = onTab,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(tabScroll)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = if (state.message.isNotBlank()) 72.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                when (state.tab) {
+                    CamdTab.CAMERAS -> CamerasTab(
+                        state = state,
+                        onInput = onInput,
+                        onX = onX,
+                        onY = onY,
+                        onW = onW,
+                        onH = onH,
+                        onRound = onRound,
+                        onOpenAsIs = onOpenAsIs,
+                        onClose = onClose,
+                        onCloseAll = onCloseAll,
+                        onOpenCorrection = onOpenCorrection,
+                    )
+                    CamdTab.SETTINGS -> SettingsTab(
+                        state = state,
+                        onKeepAvm = onKeepAvm,
+                        onShowCloseButton = onShowCloseButton,
+                        onTapToClose = onTapToClose,
+                    )
+                    CamdTab.RECORDER -> RecorderTab(
+                        recorderState = recorderState,
+                        accessibilityGranted = accessibilityGranted,
+                        accessibilityGranting = accessibilityGranting,
+                        onToggle = onRecorderToggle,
+                        onAccessibilityOpenSettings = onAccessibilityOpenSettings,
+                        onAccessibilityAutoGrant = onAccessibilityAutoGrant,
+                        onFolder = onRecorderFolder,
+                        onQuota = onRecorderQuota,
+                        onInput = onRecorderInput,
+                        onSosFolder = onRecorderSosFolder,
+                        onSosPrevious = onRecorderSosPrevious,
+                        onSegmentSec = onRecorderSegmentSec,
+                        onFpsDivisor = onRecorderFpsDivisor,
+                        onOsd = onRecorderOsd,
+                        onOsdAccess = onRecorderOsdAccess,
+                        onEmergencySave = onRecorderEmergencySave,
+                        onRepair = onRecorderRepair,
+                    )
+                    CamdTab.PRESETS -> PresetsTab(
+                        state = state,
+                        onOpenPreset = onOpenPreset,
+                        onClosePresetCamera = onClosePresetCamera,
+                        onEditPreset = onEditPreset,
+                        onDeletePreset = onDeletePreset,
+                        onCreatePreset = onCreatePreset,
+                        onGoToCameras = { onTab(CamdTab.CAMERAS) },
+                    )
+                    CamdTab.BACKUP -> BackupTab(
+                        onExport = onExport,
+                        onImport = onImport,
+                        onExportPresets = onExportPresets,
+                        onImportPresets = onImportPresets,
+                    )
+                }
+            }
         }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            when (state.tab) {
-            CamdTab.CAMERAS -> CamerasTab(
-                state = state,
-                onInput = onInput,
-                onX = onX,
-                onY = onY,
-                onW = onW,
-                onH = onH,
-                onRound = onRound,
-                onLensK1 = onLensK1,
-                onLensK2 = onLensK2,
-                onLensCx = onLensCx,
-                onLensCy = onLensCy,
-                onLensTiltV = onLensTiltV,
-                onLensTiltH = onLensTiltH,
-                onLensPreset = onLensPreset,
-                onLensReset = onLensReset,
-                onOpenAsIs = onOpenAsIs,
-                onClose = onClose,
-                onCloseAll = onCloseAll,
-            )
-            CamdTab.SETTINGS -> SettingsTab(
-                state = state,
-                onKeepAvm = onKeepAvm,
-                onShowCloseButton = onShowCloseButton,
-                onTapToClose = onTapToClose,
-            )
-            CamdTab.RECORDER -> RecorderTab(
-                recorderState = recorderState,
-                accessibilityGranted = accessibilityGranted,
-                onToggle = onRecorderToggle,
-                onAccessibilityOpenSettings = onAccessibilityOpenSettings,
-                onAccessibilityAutoGrant = onAccessibilityAutoGrant,
-                onFolder = onRecorderFolder,
-                onQuota = onRecorderQuota,
-                onInput = onRecorderInput,
-                onSosFolder = onRecorderSosFolder,
-                onSosPrevious = onRecorderSosPrevious,
-                onSegmentSec = onRecorderSegmentSec,
-                onFpsDivisor = onRecorderFpsDivisor,
-                onOsd = onRecorderOsd,
-                onOsdAccess = onRecorderOsdAccess,
-                onEmergencySave = onRecorderEmergencySave,
-                onRepair = onRecorderRepair,
-            )
-            CamdTab.PRESETS -> PresetsTab(
-                state = state,
-                onX = onX,
-                onY = onY,
-                onW = onW,
-                onH = onH,
-                onRound = onRound,
-                onOpenPreset = onOpenPreset,
-                onClosePreset = onClosePreset,
-                onEditPreset = onEditPreset,
-                onEditCamera = onEditCamera,
-                onDeletePreset = onDeletePreset,
-                onNewPresetName = onNewPresetName,
-                onCreatePreset = onCreatePreset,
-                onEditRotation = onEditRotation,
-                onEditFlipH = onEditFlipH,
-                onEditFlipV = onEditFlipV,
-                onEditDefaultCorrection = onEditDefaultCorrection,
-                onEditCorrK1 = onEditCorrK1,
-                onEditCorrK2 = onEditCorrK2,
-                onEditCorrCx = onEditCorrCx,
-                onEditCorrCy = onEditCorrCy,
-                onEditCorrTiltV = onEditCorrTiltV,
-                onEditCorrTiltH = onEditCorrTiltH,
-                onEditCorrPreset = onEditCorrPreset,
-                onResetCorr = onResetCorr,
-                onEditCropX = onEditCropX,
-                onEditCropY = onEditCropY,
-                onEditCropW = onEditCropW,
-                onEditCropH = onEditCropH,
-                onSavePreset = onSavePreset,
-                onCancelEditPreset = onCancelEditPreset,
-            )
-            CamdTab.BACKUP -> BackupTab(
-                onExport = onExport,
-                onImport = onImport,
-                onExportPresets = onExportPresets,
-                onImportPresets = onImportPresets,
-            )
-        }
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        // Diagnostics (service status, grabber log tail) live on the Cameras tab only.
         if (state.message.isNotBlank()) {
-            Text(state.message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
-        if (state.tab == CamdTab.CAMERAS) {
-            if (state.status.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    CamdUiText.describeStatus(state.status),
+                    state.message,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.messageError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.weight(1f),
                 )
+                if (state.messageError) {
+                    TextButton(onClick = onDismissMessage) {
+                        Text("Закрыть", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
-            if (state.log.isNotBlank()) {
-                Text(
-                    state.log,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         }
     }
 }
@@ -1202,20 +1277,14 @@ private fun CamerasTab(
     onW: (Float) -> Unit,
     onH: (Float) -> Unit,
     onRound: (Boolean) -> Unit,
-    onLensK1: (Float) -> Unit,
-    onLensK2: (Float) -> Unit,
-    onLensCx: (Float) -> Unit,
-    onLensCy: (Float) -> Unit,
-    onLensTiltV: (Float) -> Unit,
-    onLensTiltH: (Float) -> Unit,
-    onLensPreset: (CamdLensCorrection) -> Unit,
-    onLensReset: () -> Unit,
     onOpenAsIs: () -> Unit,
     onClose: () -> Unit,
     onCloseAll: () -> Unit,
+    onOpenCorrection: () -> Unit,
 ) {
     val input = remember(state.inputId) { CamdSources.camera(state.inputId) }
     val openIds = remember(state.status) { CamdUiText.openWindowIds(state.status) }
+    var diagnosticsOpen by remember { mutableStateOf(false) }
     Text(
         "Одно окно на камеру. Одиночное нажатие плитки в TBox Monitor открывает его, двойное закрывает. " +
             "Повторное открытие только двигает окно.",
@@ -1253,9 +1322,20 @@ private fun CamerasTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onOpenAsIs, enabled = !state.busy) {
+            Text("Открыть", style = MaterialTheme.typography.labelLarge)
+        }
+        Button(onClick = onClose, enabled = !state.busy) {
+            Text("Закрыть", style = MaterialTheme.typography.labelLarge)
+        }
+        Button(onClick = onCloseAll, enabled = !state.busy && openIds.isNotEmpty()) {
+            Text("Закрыть все", style = MaterialTheme.typography.labelLarge)
+        }
+    }
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
     Text(
-        "Окно на экране (предпросмотр)",
+        "Положение окна",
         style = MaterialTheme.typography.titleLarge,
         color = MaterialTheme.colorScheme.onSurface,
     )
@@ -1281,73 +1361,39 @@ private fun CamerasTab(
         description = "Изображение вписанным кругом с прозрачными углами — как «кругляши» слепых зон.",
         onCheckedChange = onRound,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onOpenAsIs, enabled = !state.busy) {
-            Text("Открыть как есть", style = MaterialTheme.typography.labelLarge)
-        }
-        Button(onClick = onClose, enabled = !state.busy) {
-            Text("Закрыть выбранную", style = MaterialTheme.typography.labelLarge)
-        }
-        Button(onClick = onCloseAll, enabled = !state.busy && openIds.isNotEmpty()) {
-            Text("Закрыть все", style = MaterialTheme.typography.labelLarge)
-        }
-    }
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    Button(onClick = onOpenCorrection) {
+        Text("Коррекция камеры…", style = MaterialTheme.typography.labelLarge)
+    }
     Text(
-        "Визуальная коррекция (на камеру)",
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Text(
-        "Не калибровка объектива и не Brown–Conrady. k1/k2 и сдвиг центра — «рыбий глаз», тилт — перспектива «трапецией». " +
-            "Коррекция одна на камеру, действует всегда — и на предпросмотр, и на пресеты, и на команды других программ.",
+        "Действует на все окна этой камеры и на запись. Значения применяются по «Сохранить».",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (CamdSources.isStock(state.inputId)) {
+    if (state.status.isNotBlank()) {
         Text(
-            "Штатный вид: дисторсия и раскладка уже запечены в калибровке, коррекции ниже не действуют.",
+            CamdUiText.describeStatus(state.status),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilterChip(
-            selected = state.lens.isIdentity(),
-            onClick = onLensReset,
-            label = { Text("Сброс", style = MaterialTheme.typography.labelLarge) },
-        )
-        FilterChip(
-            selected = state.lens == CamdLensCorrection.PRESET_MILD_BARREL,
-            onClick = { onLensPreset(CamdLensCorrection.PRESET_MILD_BARREL) },
-            label = { Text("Лёгкая бочка", style = MaterialTheme.typography.labelLarge) },
-        )
-        FilterChip(
-            selected = state.lens == CamdLensCorrection.PRESET_STRONG_BARREL,
-            onClick = { onLensPreset(CamdLensCorrection.PRESET_STRONG_BARREL) },
-            label = { Text("Сильная бочка", style = MaterialTheme.typography.labelLarge) },
-        )
-        FilterChip(
-            selected = state.lens == CamdLensCorrection.PRESET_MILD_PINCUSHION,
-            onClick = { onLensPreset(CamdLensCorrection.PRESET_MILD_PINCUSHION) },
-            label = { Text("Лёгкая подушка", style = MaterialTheme.typography.labelLarge) },
+    TextButton(onClick = { diagnosticsOpen = !diagnosticsOpen }) {
+        Text(if (diagnosticsOpen) "Диагностика ▾" else "Диагностика ▸", style = MaterialTheme.typography.labelLarge)
+    }
+    if (diagnosticsOpen && state.log.isNotBlank()) {
+        Text(
+            state.log,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    RangedSlider("k1", state.lens.k1, CamdLensCorrection.K_MIN, CamdLensCorrection.K_MAX, onLensK1)
-    RangedSlider("k2", state.lens.k2, CamdLensCorrection.K_MIN, CamdLensCorrection.K_MAX, onLensK2)
-    RangedSlider("Центр X", state.lens.cx, CamdLensCorrection.C_MIN, CamdLensCorrection.C_MAX, onLensCx)
-    RangedSlider("Центр Y", state.lens.cy, CamdLensCorrection.C_MIN, CamdLensCorrection.C_MAX, onLensCy)
-    RangedSlider("Тилт В", state.lens.tiltV, CamdLensCorrection.TILT_MIN, CamdLensCorrection.TILT_MAX, onLensTiltV)
-    RangedSlider("Тилт Г", state.lens.tiltH, CamdLensCorrection.TILT_MIN, CamdLensCorrection.TILT_MAX, onLensTiltH)
 }
 
 @Composable
 private fun RecorderTab(
     recorderState: RecorderController.UiState,
     accessibilityGranted: Boolean,
+    accessibilityGranting: Boolean,
     onToggle: (Boolean) -> Unit,
     onAccessibilityOpenSettings: () -> Unit,
     onAccessibilityAutoGrant: () -> Unit,
@@ -1391,9 +1437,10 @@ private fun RecorderTab(
         },
         onCheckedChange = onToggle,
     )
-    // Results of the switch, SOS and repair show right under it: the tab is long and the
-    // bottom of it is usually off screen when the button is pressed.
-    if (recorderState.message.isNotBlank()) {
+    val cameraLimit = recorderState.message.contains("Не больше")
+    val sosMessage = recorderState.message.startsWith("Аварийн")
+    val repairMessage = recorderState.message.startsWith("Восстановление")
+    if (recorderState.message.isNotBlank() && !cameraLimit && !sosMessage && !repairMessage) {
         Text(
             recorderState.message,
             style = MaterialTheme.typography.bodyLarge,
@@ -1426,8 +1473,11 @@ private fun RecorderTab(
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Button(onClick = onAccessibilityAutoGrant, enabled = !accessibilityGranted) {
-            Text("Выдать автоматически", style = MaterialTheme.typography.labelLarge)
+        Button(onClick = onAccessibilityAutoGrant, enabled = !accessibilityGranted && !accessibilityGranting) {
+            Text(
+                if (accessibilityGranting) "Выдаю…" else "Выдать автоматически",
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
         Button(onClick = onAccessibilityOpenSettings) {
             Text(
@@ -1437,6 +1487,13 @@ private fun RecorderTab(
         }
     }
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    if (recorderState.enabled) {
+        Text(
+            "Чтобы изменить, выключите запись",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     Text(
         "Папка записи",
         style = MaterialTheme.typography.titleLarge,
@@ -1481,6 +1538,13 @@ private fun RecorderTab(
                 label = { Text(camera.title, style = MaterialTheme.typography.labelLarge) },
             )
         }
+    }
+    if (cameraLimit) {
+        Text(
+            recorderState.message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
     val quotaText = "Максимальный размер видео, ГБ (сейчас ${recorderState.quotaGb} ГБ)"
     // Local text so the field can be emptied while typing; only a valid number is saved
@@ -1621,6 +1685,13 @@ private fun RecorderTab(
             style = MaterialTheme.typography.labelLarge,
         )
     }
+    if (sosMessage) {
+        Text(
+            recorderState.message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
     Text(
         "Восстановление битых роликов",
@@ -1641,6 +1712,13 @@ private fun RecorderTab(
             style = MaterialTheme.typography.labelLarge,
         )
     }
+    if (repairMessage) {
+        Text(
+            recorderState.message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
     Text(
         "Занято ${String.format(Locale.US, "%.1f", recorderState.usedBytes / 1_000_000_000.0)} ГБ " +
@@ -1654,6 +1732,7 @@ private fun RecorderTab(
     )
     if (showFolderDialog) {
         RecorderFolderDialog(
+            title = "Папка для записи",
             initial = recorderState.folder,
             onDismiss = { showFolderDialog = false },
             onPicked = { path ->
@@ -1664,6 +1743,7 @@ private fun RecorderTab(
     }
     if (showSosFolderDialog) {
         RecorderFolderDialog(
+            title = "Папка аварийных копий",
             initial = recorderState.sosFolder,
             onDismiss = { showSosFolderDialog = false },
             onPicked = { path ->
@@ -1677,6 +1757,7 @@ private fun RecorderTab(
 /** One-time offer to grant the accessibility-based early autostart when recording is first enabled. */
 @Composable
 private fun AccessibilityPromptDialog(
+    granting: Boolean,
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
     onSkip: () -> Unit,
@@ -1697,8 +1778,8 @@ private fun AccessibilityPromptDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onAutoGrant) {
-                Text("Выдать автоматически")
+            Button(onClick = onAutoGrant, enabled = !granting) {
+                Text(if (granting) "Выдаю…" else "Выдать автоматически")
             }
         },
         dismissButton = {
@@ -1717,6 +1798,7 @@ private fun AccessibilityPromptDialog(
 /** Built-in folder browser in the app style: storage roots, directory browsing, folder creation. */
 @Composable
 private fun RecorderFolderDialog(
+    title: String,
     initial: String,
     onDismiss: () -> Unit,
     onPicked: (String) -> Unit,
@@ -1749,7 +1831,7 @@ private fun RecorderFolderDialog(
     var createError by remember(current) { mutableStateOf("") }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Папка для записи") },
+        title = { Text(title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
@@ -1757,13 +1839,6 @@ private fun RecorderFolderDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (createError.isNotBlank()) {
-                    Text(
-                        createError,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
                 if (current.absolutePath != "/") {
                     TextButton(onClick = { current = current.parentFile ?: current }) {
                         Text(".. наверх", style = MaterialTheme.typography.labelLarge)
@@ -1807,6 +1882,13 @@ private fun RecorderFolderDialog(
                     }) {
                         Text("Создать")
                     }
+                }
+                if (createError.isNotBlank()) {
+                    Text(
+                        createError,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         },
@@ -1882,246 +1964,126 @@ private fun SettingsTab(
 @Composable
 private fun PresetsTab(
     state: CamdUiState,
-    onX: (Float) -> Unit,
-    onY: (Float) -> Unit,
-    onW: (Float) -> Unit,
-    onH: (Float) -> Unit,
-    onRound: (Boolean) -> Unit,
     onOpenPreset: (String) -> Unit,
-    onClosePreset: (Int) -> Unit,
+    onClosePresetCamera: (Int) -> Unit,
     onEditPreset: (CamdPreset) -> Unit,
-    onEditCamera: (Int) -> Unit,
     onDeletePreset: (String) -> Unit,
-    onNewPresetName: (String) -> Unit,
-    onCreatePreset: () -> Unit,
-    onEditRotation: (Int) -> Unit,
-    onEditFlipH: (Boolean) -> Unit,
-    onEditFlipV: (Boolean) -> Unit,
-    onEditDefaultCorrection: (Boolean) -> Unit,
-    onEditCorrK1: (Float) -> Unit,
-    onEditCorrK2: (Float) -> Unit,
-    onEditCorrCx: (Float) -> Unit,
-    onEditCorrCy: (Float) -> Unit,
-    onEditCorrTiltV: (Float) -> Unit,
-    onEditCorrTiltH: (Float) -> Unit,
-    onEditCorrPreset: (CamdLensCorrection) -> Unit,
-    onResetCorr: () -> Unit,
-    onEditCropX: (Float) -> Unit,
-    onEditCropY: (Float) -> Unit,
-    onEditCropW: (Float) -> Unit,
-    onEditCropH: (Float) -> Unit,
-    onSavePreset: () -> Unit,
-    onCancelEditPreset: () -> Unit,
+    onCreatePreset: (String) -> Unit,
+    onGoToCameras: () -> Unit,
 ) {
+    var showCreate by remember { mutableStateOf(false) }
+    var createName by remember { mutableStateOf("") }
+    var createError by remember { mutableStateOf("") }
+    var deleteName by remember { mutableStateOf<String?>(null) }
     Text(
-        "Обрезка, поворот и зеркала хранятся в пресете вместе с камерой-источником. " +
-            "Параметры окна ниже — только для предпросмотра здесь: в своей программе " +
-            "(плитка, автоматизация, DCL) окно задаётся отдельно, а настройки пресета из команды не меняются.",
+        "Положение и размер окна — на вкладке «Камеры».",
         style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.clickable(onClick = onGoToCameras),
     )
-    Text(
-        "Окно для предпросмотра",
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    FractionSlider("X", state.x, onX)
-    FractionSlider("Y", state.y, onY)
-    FractionSlider("Ширина", state.w, onW)
-    FractionSlider("Высота", state.h, onH)
-    SettingSwitch(
-        checked = state.round,
-        enabled = !state.busy,
-        title = "Круглое окно",
-        description = "Вписанный круг с прозрачными углами. Форма передаётся в команде (shape=circle), как и окно.",
-        onCheckedChange = onRound,
-    )
-    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-    Text(
-        "Пресеты",
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    state.presets.forEach { preset ->
-        val camera = remember(preset.cameraId) { CamdSources.camera(preset.cameraId) }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = preset.name +
-                    " · " + (camera?.title ?: "камера ${preset.cameraId}") +
-                    if (preset.builtin) " (встроенный)" else "",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { onOpenPreset(preset.name) }, enabled = !state.busy) {
-                Text("Открыть", style = MaterialTheme.typography.labelLarge)
-            }
-            TextButton(onClick = { onClosePreset(preset.cameraId) }, enabled = !state.busy) {
-                Text("Закрыть", style = MaterialTheme.typography.labelLarge)
-            }
-            TextButton(onClick = { onEditPreset(preset) }) {
-                Text("Настроить", style = MaterialTheme.typography.labelLarge)
-            }
-            if (!preset.builtin) {
-                TextButton(onClick = { onDeletePreset(preset.name) }) {
-                    Text("Удалить", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
+    Button(onClick = {
+        createName = ""
+        createError = ""
+        showCreate = true
+    }) {
+        Text("Создать", style = MaterialTheme.typography.labelLarge)
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedTextField(
-            value = state.newPresetName,
-            onValueChange = onNewPresetName,
-            label = { Text("имя: a-z 0-9 _") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-        )
-        Button(onClick = onCreatePreset) {
-            Text("Создать", style = MaterialTheme.typography.labelLarge)
-        }
-    }
-    state.editingPreset?.let { draft ->
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    PresetEditorState.grouped(state.presets).forEach { (group, items) ->
         Text(
-            "Настройка пресета «${draft.name}»" + if (draft.builtin) " (встроенный)" else "",
+            group.title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        val draftCamera = remember(draft.cameraId) { CamdSources.camera(draft.cameraId) }
-        if (draft.builtin) {
-            Text(
-                "Источник: ${draftCamera?.title ?: "камера ${draft.cameraId}"} (у встроенного не меняется)",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                "Источник (камера)",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+        items.forEach { preset ->
+            val opened = state.openPresets[preset.cameraId] == preset.name
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CamdSources.allSources().forEach { camera ->
-                    FilterChip(
-                        selected = draft.cameraId == camera.id,
-                        onClick = { onEditCamera(camera.id) },
-                        label = { Text(camera.title, style = MaterialTheme.typography.labelLarge) },
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        PresetEditorState.displayTitle(preset) + if (opened) " · Открыт" else "",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        PresetEditorState.commandLine(preset),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            if (CamdSources.isStock(draft.cameraId)) {
-                Text(
-                    "Штатный вид: коррекции не действуют, поворот, зеркала и вырезка работают.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                TextButton(
+                    onClick = {
+                        if (opened) onClosePresetCamera(preset.cameraId) else onOpenPreset(preset.name)
+                    },
+                    enabled = !state.busy,
+                ) {
+                    Text(if (opened) "Закрыть" else "Открыть", style = MaterialTheme.typography.labelLarge)
+                }
+                TextButton(onClick = { onEditPreset(preset) }) {
+                    Text("Настроить", style = MaterialTheme.typography.labelLarge)
+                }
+                if (!preset.builtin) {
+                    TextButton(onClick = { deleteName = preset.name }) {
+                        Text("Удалить", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
-        Text("Поворот  ${draft.rotation}°", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-        Slider(
-            value = draft.rotation.toFloat(),
-            onValueChange = { onEditRotation(it.roundToInt()) },
-            valueRange = 0f..359f,
+    }
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("Новый пресет") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = createName,
+                        onValueChange = { createName = it },
+                        label = { Text("имя: a-z 0-9 _") },
+                        singleLine = true,
+                    )
+                    if (createError.isNotBlank()) {
+                        Text(createError, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val name = createName.trim()
+                    when {
+                        !CamdPreset.isValidName(name) ->
+                            createError = "Имя пресета: строчная латиница, цифры и _, 1–32 символа"
+                        state.presets.any { it.name == name } ->
+                            createError = "Такое имя пресета уже занято"
+                        else -> {
+                            showCreate = false
+                            onCreatePreset(name)
+                        }
+                    }
+                }) { Text("Создать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreate = false }) { Text("Отмена") }
+            },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0, 90, 180, 270).forEach { degrees ->
-                FilterChip(
-                    selected = draft.rotation == degrees,
-                    onClick = { onEditRotation(degrees) },
-                    label = { Text("$degrees°", style = MaterialTheme.typography.labelLarge) },
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = draft.flipH,
-                onClick = { onEditFlipH(!draft.flipH) },
-                label = { Text("Зеркало Г", style = MaterialTheme.typography.labelLarge) },
-            )
-            FilterChip(
-                selected = draft.flipV,
-                onClick = { onEditFlipV(!draft.flipV) },
-                label = { Text("Зеркало В", style = MaterialTheme.typography.labelLarge) },
-            )
-        }
-        SettingSwitch(
-            checked = draft.defaultCorrection,
-            enabled = !state.busy,
-            title = "Коррекции изображения по умолчанию",
-            description = "Включено — применяются коррекции камеры-источника (вкладка «Камеры»). " +
-                "Выключено — у пресета свои коррекции, настройки камеры для него не используются.",
-            onCheckedChange = onEditDefaultCorrection,
+    }
+    deleteName?.let { name ->
+        AlertDialog(
+            onDismissRequest = { deleteName = null },
+            title = { Text("Удалить пресет?") },
+            text = { Text("Пресет «$name» будет удалён.") },
+            confirmButton = {
+                Button(onClick = {
+                    onDeletePreset(name)
+                    deleteName = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteName = null }) { Text("Отмена") }
+            },
         )
-        if (draft.defaultCorrection) {
-            Text(
-                "Используются коррекции камеры " +
-                    "${draftCamera?.title ?: "камера ${draft.cameraId}"} " +
-                    "с вкладки «Камеры». Правка здесь недоступна.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = draft.correction.isIdentity(),
-                    onClick = onResetCorr,
-                    label = { Text("Сброс", style = MaterialTheme.typography.labelLarge) },
-                )
-                FilterChip(
-                    selected = draft.correction == CamdLensCorrection.PRESET_MILD_BARREL,
-                    onClick = { onEditCorrPreset(CamdLensCorrection.PRESET_MILD_BARREL) },
-                    label = { Text("Лёгкая бочка", style = MaterialTheme.typography.labelLarge) },
-                )
-                FilterChip(
-                    selected = draft.correction == CamdLensCorrection.PRESET_STRONG_BARREL,
-                    onClick = { onEditCorrPreset(CamdLensCorrection.PRESET_STRONG_BARREL) },
-                    label = { Text("Сильная бочка", style = MaterialTheme.typography.labelLarge) },
-                )
-                FilterChip(
-                    selected = draft.correction == CamdLensCorrection.PRESET_MILD_PINCUSHION,
-                    onClick = { onEditCorrPreset(CamdLensCorrection.PRESET_MILD_PINCUSHION) },
-                    label = { Text("Лёгкая подушка", style = MaterialTheme.typography.labelLarge) },
-                )
-            }
-            RangedSlider("k1", draft.correction.k1, CamdLensCorrection.K_MIN, CamdLensCorrection.K_MAX, onEditCorrK1)
-            RangedSlider("k2", draft.correction.k2, CamdLensCorrection.K_MIN, CamdLensCorrection.K_MAX, onEditCorrK2)
-            RangedSlider("Центр X", draft.correction.cx, CamdLensCorrection.C_MIN, CamdLensCorrection.C_MAX, onEditCorrCx)
-            RangedSlider("Центр Y", draft.correction.cy, CamdLensCorrection.C_MIN, CamdLensCorrection.C_MAX, onEditCorrCy)
-            RangedSlider("Тилт В", draft.correction.tiltV, CamdLensCorrection.TILT_MIN, CamdLensCorrection.TILT_MAX, onEditCorrTiltV)
-            RangedSlider("Тилт Г", draft.correction.tiltH, CamdLensCorrection.TILT_MIN, CamdLensCorrection.TILT_MAX, onEditCorrTiltH)
-        }
-        Text(
-            "Вырезка — часть кадра после коррекции; растягивается на всё окно.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FractionSlider("Вырезка: слева", draft.crop.x, onEditCropX)
-        FractionSlider("Вырезка: сверху", draft.crop.y, onEditCropY)
-        RangedSlider("Вырезка: ширина", draft.crop.w, CamdCrop.MIN_SIZE, 1f, onEditCropW)
-        RangedSlider("Вырезка: высота", draft.crop.h, CamdCrop.MIN_SIZE, 1f, onEditCropH)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onSavePreset, enabled = !state.busy) {
-                Text("Сохранить", style = MaterialTheme.typography.labelLarge)
-            }
-            Button(onClick = onCancelEditPreset) {
-                Text("Отмена", style = MaterialTheme.typography.labelLarge)
-            }
-        }
     }
 }
 
@@ -2286,20 +2248,44 @@ private fun RecorderOsdSection(
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
     )
+    val stacked = RecorderOsdLayout.stack(
+        osd,
+        dateText = if (osd.dateEnabled) RecorderOsdFormat.dateTime(System.currentTimeMillis()) else null,
+        speedText = if (osd.speedEnabled) RecorderOsdFormat.speedKmh(72.0) else null,
+        coordsText = if (osd.coordsEnabled) RecorderOsdFormat.coords(55.755833, 37.617778) else null,
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(96.dp)
+            .height(140.dp)
             .background(Color.Black)
             .padding(12.dp),
-        contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
-            text = RecorderOsdFormat.previewSample(),
-            color = Color(RecorderOsdColors.colorAt(osd.colorIndex)),
-            fontSize = (18f * osd.textScale).sp,
-            lineHeight = (22f * osd.textScale).sp,
-        )
+        listOf(
+            RecorderOsdCorner.NW to Alignment.TopStart,
+            RecorderOsdCorner.NE to Alignment.TopEnd,
+            RecorderOsdCorner.SW to Alignment.BottomStart,
+            RecorderOsdCorner.SE to Alignment.BottomEnd,
+        ).forEach { (corner, align) ->
+            val lines = stacked[corner].orEmpty()
+            if (lines.isNotEmpty()) {
+                Text(
+                    text = lines.joinToString("\n"),
+                    color = Color(RecorderOsdColors.colorAt(osd.colorIndex)),
+                    fontSize = (18f * osd.textScale).sp,
+                    lineHeight = (22f * osd.textScale).sp,
+                    modifier = Modifier.align(align),
+                )
+            }
+        }
+        if (stacked.isEmpty()) {
+            Text(
+                "Наложение выключено",
+                color = Color.Gray,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
     }
 }
 

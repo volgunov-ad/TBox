@@ -317,6 +317,9 @@ class CamdPresetStoreTest {
         assertEquals(false, CamdPresetStore.saveBuiltinOverride(
             prefs, "nope", 0, false, false, CamdCrop.IDENTITY, true, CamdLensCorrection.IDENTITY,
         ))
+        assertTrue(CamdPresetStore.resetBuiltinOverride(prefs, "front_left"))
+        assertEquals(CamdBuiltinPresets.byName("front_left"), CamdPresetStore.byName(prefs, "front_left"))
+        assertFalse(CamdPresetStore.resetBuiltinOverride(prefs, "nope"))
     }
 
     @Test

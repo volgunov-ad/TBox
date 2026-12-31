@@ -498,6 +498,33 @@ class SnapControllerTest {
         assertEquals(1, env.store.fileCount())
     }
 
+    @Test
+    fun captureRawSharesBusyAndWritesNoFiles() {
+        val env = BurstEnv()
+        val captured = env.controller.captureRaw(8)
+        assertTrue(captured is SnapRawCapture.Ok)
+        val ok = captured as SnapRawCapture.Ok
+        assertEquals(8, ok.sourceId)
+        assertEquals(4, ok.frame.width)
+        assertEquals(0, env.store.fileCount())
+
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        env.blockAcquire = {
+            started.countDown()
+            release.await(2, TimeUnit.SECONDS)
+        }
+        val worker = Thread { env.controller.snap(CamdCommand.Snap(0)) }
+        worker.start()
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        assertEquals(SnapRawCapture.Busy, env.controller.captureRaw(1))
+        assertEquals("OK state=error error=busy", env.controller.snap(CamdCommand.Snap(1)))
+        release.countDown()
+        worker.join(2_000)
+        env.blockAcquire = null
+        assertTrue(env.controller.captureRaw(8) is SnapRawCapture.Ok)
+    }
+
     private class BurstEnv {
         val root: File = createTempDir()
         var now = 0L

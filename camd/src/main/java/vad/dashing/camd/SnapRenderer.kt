@@ -42,9 +42,48 @@ internal data class SnapLook(
 internal class SnapRenderer : SnapEncoder {
     override fun open() = openContext()
 
-    override fun encode(frame: SnapRawFrame, look: SnapLook): SnapJpeg = render(frame, look)
+    override fun encode(frame: SnapRawFrame, look: SnapLook): SnapJpeg {
+        val bitmap = renderBitmap(frame, look)
+        val out = ByteArrayOutputStream()
+        val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, SnapLimits.JPEG_QUALITY, out)
+        val width = bitmap.width
+        val height = bitmap.height
+        bitmap.recycle()
+        if (!ok) throw SnapStoreException("encode_failed")
+        return SnapJpeg(out.toByteArray(), width, height)
+    }
 
     override fun close() = closeContext()
+
+    /** Same off-screen draw as [encode], without JPEG. Caller owns the bitmap. */
+    fun renderBitmap(frame: SnapRawFrame, look: SnapLook): Bitmap {
+        openContext()
+        val size = SnapGeometry.outputSize(frame.width, frame.height, look.crop, look.rotation)
+        ensureSurface(size.width, size.height)
+        if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
+            throw SnapStoreException("encode_failed")
+        }
+        upload(frame)
+        draw(frame, look, size)
+        val rgba = ByteBuffer.allocateDirect(size.width * size.height * 4).order(ByteOrder.nativeOrder())
+        GLES20.glReadPixels(0, 0, size.width, size.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba)
+        val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(size.width * size.height)
+        rgba.position(0)
+        // glReadPixels is bottom-up.
+        for (y in 0 until size.height) {
+            val srcY = size.height - 1 - y
+            for (x in 0 until size.width) {
+                val i = (srcY * size.width + x) * 4
+                val r = rgba.get(i).toInt() and 0xff
+                val g = rgba.get(i + 1).toInt() and 0xff
+                val b = rgba.get(i + 2).toInt() and 0xff
+                pixels[y * size.width + x] = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        bitmap.setPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
+        return bitmap
+    }
 
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -94,39 +133,6 @@ internal class SnapRenderer : SnapEncoder {
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
         surfaceW = 16
         surfaceH = 16
-    }
-
-    fun render(frame: SnapRawFrame, look: SnapLook): SnapJpeg {
-        openContext()
-        val size = SnapGeometry.outputSize(frame.width, frame.height, look.crop, look.rotation)
-        ensureSurface(size.width, size.height)
-        if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
-            throw SnapStoreException("encode_failed")
-        }
-        upload(frame)
-        draw(frame, look, size)
-        val rgba = ByteBuffer.allocateDirect(size.width * size.height * 4).order(ByteOrder.nativeOrder())
-        GLES20.glReadPixels(0, 0, size.width, size.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba)
-        val bitmap = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(size.width * size.height)
-        rgba.position(0)
-        // glReadPixels is bottom-up.
-        for (y in 0 until size.height) {
-            val srcY = size.height - 1 - y
-            for (x in 0 until size.width) {
-                val i = (srcY * size.width + x) * 4
-                val r = rgba.get(i).toInt() and 0xff
-                val g = rgba.get(i + 1).toInt() and 0xff
-                val b = rgba.get(i + 2).toInt() and 0xff
-                pixels[y * size.width + x] = (0xff shl 24) or (r shl 16) or (g shl 8) or b
-            }
-        }
-        bitmap.setPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
-        val out = ByteArrayOutputStream()
-        val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, SnapLimits.JPEG_QUALITY, out)
-        bitmap.recycle()
-        if (!ok) throw SnapStoreException("encode_failed")
-        return SnapJpeg(out.toByteArray(), size.width, size.height)
     }
 
     private fun closeContext() {

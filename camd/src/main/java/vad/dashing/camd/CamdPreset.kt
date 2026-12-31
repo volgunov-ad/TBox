@@ -238,6 +238,15 @@ object CamdPresetStore {
         return true
     }
 
+    /** Drops user edits of a built-in preset so [all] returns the factory definition. */
+    fun resetBuiltinOverride(prefs: SharedPreferences, name: String): Boolean {
+        if (CamdBuiltinPresets.byName(name) == null) return false
+        val stored = readStored(prefs)
+        if (stored.overrides.none { it.name == name }) return true
+        writeStored(prefs, stored.copy(overrides = stored.overrides.filterNot { it.name == name }))
+        return true
+    }
+
     internal fun encodePreset(preset: CamdPreset): CamdJson = CamdJson.obj(
         listOf(
             "name" to CamdJson.str(preset.name),

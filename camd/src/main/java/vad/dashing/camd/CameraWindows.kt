@@ -205,6 +205,14 @@ class CameraWindows(private val context: Context) {
     fun lensCorrection(inputId: Int): CamdLensCorrection =
         pendingLens[inputId] ?: CamdLensCorrectionStore.load(prefs, inputId)
 
+    fun stockView(sourceId: Int): CamdStockView? =
+        if (CamdSources.isStock(sourceId)) stockCalibration?.bySource(sourceId) else null
+
+    /** Preset name the open window of [inputId] was opened with; empty for as-is. */
+    fun openPresetName(inputId: Int): String = synchronized(lock) { windowSources[inputId].orEmpty() }
+
+    fun openPresetByCamera(): Map<Int, String> = synchronized(lock) { windowSources.toMap() }
+
     fun presets(cameraId: Int? = null): List<CamdPreset> {
         val all = CamdPresetStore.all(prefs)
         return if (cameraId == null) all else all.filter { it.cameraId == cameraId }
@@ -227,6 +235,8 @@ class CameraWindows(private val context: Context) {
     )
 
     fun deleteUserPreset(name: String): Boolean = CamdPresetStore.deleteUser(prefs, name)
+
+    fun resetBuiltinPreset(name: String): Boolean = CamdPresetStore.resetBuiltinOverride(prefs, name)
 
     /** Persist per-camera visual correction and push it to an open overlay if any. */
     fun setLensCorrection(inputId: Int, value: CamdLensCorrection): CamdLensCorrection = synchronized(lock) {
