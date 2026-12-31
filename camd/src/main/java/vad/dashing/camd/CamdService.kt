@@ -28,6 +28,7 @@ class CamdService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             // The device is powering off: finalize MP4 segments while we still can.
             CamdRuntime.recorder?.finalizeNow()
+            CamdRuntime.wipeShots()
         }
     }
 
@@ -77,6 +78,7 @@ class CamdService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         CamdRuntime.start(this)
+        CamdRuntime.expireShots()
         if (intent?.action == ACTION_SOS) {
             Thread({ CamdRuntime.recorder?.requestEmergencySave() }, "camd-notif-sos")
                 .apply { isDaemon = true }
@@ -156,6 +158,8 @@ object CamdRuntime {
     private var engine: CamdEngine? = null
     private var windows: CameraWindows? = null
     private var apiServer: CamdApiServer? = null
+    private var snapStore: SnapStore? = null
+    private var snaps: SnapController? = null
     var recorder: RecorderController? = null
         private set
 
@@ -166,10 +170,19 @@ object CamdRuntime {
                 val created = CamdEngine(app.filesDir)
                 val createdWindows = CameraWindows(app)
                 val createdRecorder = RecorderController(app, createdWindows)
-                val createdApi = CamdApiServer(created, createdWindows, createdRecorder)
+                val createdStore = SnapStore()
+                createdStore.wipeOnStart()
+                val createdSnaps = SnapController(
+                    createdStore,
+                    CameraSnapHost(createdWindows),
+                    SnapRenderer(),
+                )
+                val createdApi = CamdApiServer(created, createdWindows, createdRecorder, createdSnaps)
                 engine = created
                 windows = createdWindows
                 recorder = createdRecorder
+                snapStore = createdStore
+                snaps = createdSnaps
                 apiServer = createdApi
                 Log.i(CAMD_LOG_TAG, "runtime запущен")
                 createdApi.start()
@@ -184,7 +197,7 @@ object CamdRuntime {
                 val rec = recorder
                 if (eng != null) {
                     Log.w(TAG, "API не слушает — перезапускаю listen")
-                    val createdApi = CamdApiServer(eng, win, rec)
+                    val createdApi = CamdApiServer(eng, win, rec, snaps)
                     apiServer = createdApi
                     createdApi.start()
                 }
@@ -201,18 +214,40 @@ object CamdRuntime {
         // seeing the one that is being torn down; the slow teardown runs outside.
         val detached = synchronized(lock) {
             Log.i(TAG, "runtime stop")
-            val snapshot = Triple(apiServer, recorder, windows)
+            val snapshot = StopSnapshot(apiServer, recorder, windows, snaps, snapStore)
             apiServer = null
             recorder = null
             windows = null
             engine = null
+            snaps = null
+            snapStore = null
             snapshot
         }
-        val (api, rec, win) = detached
-        runCatching { api?.stop() }
-        runCatching { rec?.finalizeNow() }
-        runCatching { win?.shutdown() }
+        runCatching { detached.snaps?.cancel() }
+        runCatching { detached.windows?.requestSnapCancel() }
+        runCatching { detached.api?.stop() }
+        runCatching { detached.rec?.finalizeNow() }
+        runCatching { detached.windows?.shutdown() }
+        runCatching { detached.store?.wipeOwn() }
     }
+
+    fun expireShots() {
+        snapStore?.expireOverdue()
+    }
+
+    fun wipeShots() {
+        snaps?.cancel()
+        windows?.requestSnapCancel()
+        snapStore?.wipeOwn()
+    }
+
+    private class StopSnapshot(
+        val api: CamdApiServer?,
+        val rec: RecorderController?,
+        val windows: CameraWindows?,
+        val snaps: SnapController?,
+        val store: SnapStore?,
+    )
 
     fun engine(context: android.content.Context): CamdEngine = synchronized(lock) {
         start(context)
