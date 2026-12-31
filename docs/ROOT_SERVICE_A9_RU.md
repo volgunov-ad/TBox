@@ -87,7 +87,17 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 5. Пока `pm` не отвечает, недоступный `pm` не считается удалённым пакетом сторожа (иначе был `exit(0)` и crashloop). Клиент получает `busy` / `framework_not_ready`, не `forbidden`.
 6. Перезапуск только APK `vad.dashing.rootsvc`: через 1,5 с провайдер зовёт `vd.ensure_agent` с `{"republish":true}`. Без маркера `wanted` ответ `ok` / `detail:"idle"`.
 
-`dclwm_vd.log` пишет время `MM-dd HH:mm:ss.SSS`. `script.run` у DCL сохранён. Проверка на ГУ: soft reboot, новые PID демона и VdAgent, `vd.ensure_agent` → `ok`, окно снова открывается. Облачная сборка этот сценарий не воспроизводит.
+`dclwm_vd.log` пишет время `MM-dd HH:mm:ss.SSS`. `script.run` у DCL сохранён.
+
+### Стенд A9, 31.12.2026
+
+Стенд `192.168.1.128`, модель `X50`, Android 9. На ГУ стоял rootsvc **1.1.2**, его обновили до **1.1.3**. Soft reboot сделан через `mb_daemon`: `stop`, затем `start` (`adb shell` без root отвечает `stop: must be root`). Ядро не перезагружалось.
+
+После reboot новые PID: `system_server` 1222 → 28562, `VdAgent` 21315 → 29270. `vd.ensure_agent` → `ok`, `getVdAgent` → `status=ok`. Окно VD снова открылось, касание внутри окна сработало. Серии `DeadObjectException` в `dclwm_vd.log` не было.
+
+Не запускались: `kill -9` процесса `system_server`, три soft reboot подряд, перезагрузка ядра.
+
+camd **0.9.17**: после reboot служба ответила, граббер стартовал. Кадров камер нет: на стенде нет сенсоров, `qcarcam_initialize` вернул **4**.
 
 Авторизация: **только имя пакета** (uid → `pm list packages -U`, кэш 60 с; для `ping` lookup не делается). uid 0 — всегда. `script.run` — у всех пакетов из allowlist, включая DCL (`ras.dashing.tbox.launcher`); на службе сериализован (один одновременно). `stdout`/`stderr` в ответе обрезаются до 4 КиБ с хвоста.
 
