@@ -190,6 +190,7 @@ private fun PresetEditorScreen(
     var withoutSettings by remember { mutableStateOf(false) }
     var windowProportions by remember { mutableStateOf(false) }
     var savedFlash by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf("") }
     var confirmLeave by remember { mutableStateOf(false) }
     var windowOpen by remember { mutableStateOf(false) }
     var openPreset by remember { mutableStateOf("") }
@@ -268,15 +269,16 @@ private fun PresetEditorScreen(
         }
     }
 
-    fun save() {
+    fun save(): Boolean {
         if (mode == PresetEditorState.Mode.CORRECTION) {
-            if (stock) return
+            if (stock) return false
             val stored = windows.setLensCorrection(cameraId, draftLens)
             savedLens = stored
             draftLens = stored
             savedFlash = true
+            saveError = ""
             persistMemory()
-            return
+            return true
         }
         val toSave = draft.copy(crop = CamdCrop.clamp(draft.crop))
         val error = if (toSave.builtin) {
@@ -301,21 +303,32 @@ private fun PresetEditorScreen(
                     toSave.correction,
                 )
             }
-            if (ok) null else "save"
+            if (ok) null else "Не удалось сохранить встроенный пресет"
         } else {
-            windows.saveUserPreset(toSave)
+            when (windows.saveUserPreset(toSave)) {
+                null -> null
+                "bad_name" -> "Имя пресета: строчная латиница, цифры и _, 1–32 символа"
+                "name_taken" -> "Такое имя пресета уже занято"
+                "unknown_camera" -> "Неизвестная камера"
+                else -> "Не удалось сохранить пресет"
+            }
         }
-        if (error == null) {
-            windows.applyPresetToWindows(toSave)
-            saved = toSave
-            draft = toSave
-            savedFlash = true
-            persistMemory()
+        if (error != null) {
+            saveError = error
+            savedFlash = false
+            return false
         }
+        windows.applyPresetToWindows(toSave)
+        saved = toSave
+        draft = toSave
+        savedFlash = true
+        saveError = ""
+        persistMemory()
+        return true
     }
 
     fun leave(saveFirst: Boolean) {
-        if (saveFirst) save()
+        if (saveFirst && !save()) return
         PresetEditorMemory.held = null
         onClose()
     }
@@ -349,12 +362,17 @@ private fun PresetEditorScreen(
             )
             Text(
                 when {
+                    saveError.isNotBlank() -> saveError
                     savedFlash && !dirty -> "Сохранено"
                     dirty -> "Не сохранено"
                     else -> ""
                 },
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (saveError.isNotBlank()) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
             Button(onClick = { save() }, enabled = dirty && !(mode == PresetEditorState.Mode.CORRECTION && stock)) {
                 Text("Сохранить", style = MaterialTheme.typography.labelLarge)
@@ -393,11 +411,13 @@ private fun PresetEditorScreen(
                         onDraft = {
                             draft = it
                             savedFlash = false
+                            saveError = ""
                             persistMemory()
                         },
                         onLens = {
                             draftLens = it
                             savedFlash = false
+                            saveError = ""
                             persistMemory()
                         },
                         modifier = Modifier
@@ -436,11 +456,13 @@ private fun PresetEditorScreen(
                         onDraft = {
                             draft = it
                             savedFlash = false
+                            saveError = ""
                             persistMemory()
                         },
                         onLens = {
                             draftLens = it
                             savedFlash = false
+                            saveError = ""
                             persistMemory()
                         },
                         modifier = Modifier
