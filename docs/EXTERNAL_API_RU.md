@@ -556,7 +556,7 @@ GET /v1/signals?ids=outside_temperature,fuel_level_percent&source=head_unit
 
 Прочитанное хранится только в памяти: книга до 10 минут, журнал до 30 с. Перед каждым ответом Monitor спрашивает службу о связи, готовности и числе строк; другой телефон, другое число строк или завершённый `contacts_sync` дают новое чтение. Если между страницами изменился `readAt`, клиент начинает с `offset=0`.
 
-На A9 Monitor читает `wt.bluetooth` из своего процесса. На A10 список и поиск по имени читаются из процесса Monitor через `com.adayo.service.BTService`, без локального ADB. Журнал звонков на A10 не поддерживается. 01.01.2027 процесс Monitor на A10 вызвал `getContactListTotal` и получил то же число, что shell; после загрузки список и поиск по имени сработали. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
+На A9 Monitor читает `wt.bluetooth` из своего процесса. На A10 список и поиск по имени читаются из процесса Monitor через `com.adayo.service.BTService`, без локального ADB. Журнал звонков на A10 не поддерживается. 01.01.2027 процесс Monitor на A10 вызвал `getContactListTotal` и получил то же число, что shell; имена и номера по индексу в тот день читали только из shell. Чтение списка и поиск через API на живой A10, а также дополнительные номера контакта (`getContactCardNumber`) ещё не проверялись. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
 
 ---
 

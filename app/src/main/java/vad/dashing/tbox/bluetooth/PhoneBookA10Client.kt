@@ -42,64 +42,55 @@ class PhoneBookA10Client(
             if (size < 0 || size > MAX_ROWS) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
             }
-            val useCards = cardMethodsPresent(api)
-            val rows = LinkedHashSet<PhoneContact>()
-            for (index in 0 until size) {
-                val name = StockBluetoothBinder.stringCall(api, "getContactName", index)
-                if (useCards) {
-                    val cards = StockBluetoothBinder.intCall(api, "getContactCardNumberTotal", index)
-                    if (cards < 0 || cards > MAX_ROWS) {
-                        return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
-                    }
-                    if (cards == 0) {
-                        rows.add(
-                            PhoneContact(
-                                name = name,
-                                number = StockBluetoothBinder.stringCall(api, "getContactNumber", index),
-                            ),
-                        )
-                    } else {
-                        for (card in 0 until cards) {
-                            rows.add(
-                                PhoneContact(
-                                    name = name,
-                                    number = StockBluetoothBinder.stringCall(
-                                        api,
-                                        "getContactCardNumber",
-                                        index,
-                                        card,
-                                    ),
-                                ),
-                            )
-                            if (rows.size > MAX_ROWS) {
-                                return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
-                            }
-                        }
-                    }
-                } else {
-                    rows.add(
-                        PhoneContact(
-                            name = name,
-                            number = StockBluetoothBinder.stringCall(api, "getContactNumber", index),
-                        ),
-                    )
-                }
-                if (rows.size > MAX_ROWS) {
-                    return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
-                }
-            }
+            // A reload empties the list, so an index call may throw; the state check below explains it.
+            val rows = runCatching { readRows(api, size) }.getOrNull()
             if (!phoneConnected(api) || !contactsReady(api)) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.NOT_READY)
             }
             val sizeAfter = StockBluetoothBinder.intCall(api, "getContactListTotal")
-            val stateAfter = StockBluetoothBinder.intCall(api, "getDownloadState")
-            if (sizeAfter != size || stateAfter != ContactsSyncLogic.A10_STATE_SAVED) {
+            if (sizeAfter != size) {
                 return PhoneBookRead.Fail(PhoneBookFailReason.NOT_READY)
             }
-            PhoneBookRead.Ok(rows.toList(), started)
+            if (rows == null) {
+                return PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
+            }
+            PhoneBookRead.Ok(rows, started)
         } catch (_: Throwable) {
             PhoneBookRead.Fail(PhoneBookFailReason.UNAVAILABLE)
         }
+    }
+
+    /** Null when the service reports more rows than [MAX_ROWS]. */
+    private fun readRows(api: Any, size: Int): List<PhoneContact>? {
+        val useCards = cardMethodsPresent(api)
+        val rows = LinkedHashSet<PhoneContact>()
+        for (index in 0 until size) {
+            val name = StockBluetoothBinder.stringCall(api, "getContactName", index)
+            val cards = if (useCards) {
+                StockBluetoothBinder.intCall(api, "getContactCardNumberTotal", index)
+            } else {
+                1
+            }
+            if (cards > MAX_ROWS) return null
+            numbers(api, index, cards).forEach { rows.add(PhoneContact(name = name, number = it)) }
+            if (rows.size > MAX_ROWS) return null
+        }
+        return rows.toList()
+    }
+
+    /**
+     * The primary number comes from `getContactNumber`, which is confirmed on the head unit.
+     * `getContactCardNumber` is not, so a failed or blank card never costs the primary number.
+     */
+    private fun numbers(api: Any, index: Int, cards: Int): List<String> {
+        val primary = StockBluetoothBinder.stringCall(api, "getContactNumber", index)
+        if (cards <= 1) return listOf(primary)
+        val extra = (0 until cards).mapNotNull { card ->
+            runCatching {
+                StockBluetoothBinder.stringCall(api, "getContactCardNumber", index, card)
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        return if (primary.isBlank() && extra.isNotEmpty()) extra else listOf(primary) + extra
     }
 
     private fun phoneConnected(api: Any): Boolean =

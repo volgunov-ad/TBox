@@ -65,6 +65,40 @@ class PhoneBookA10ClientTest {
     }
 
     @Test
+    fun readContacts_failingCardCallKeepsPrimaryNumbers() {
+        val api = FakeA10Api()
+        api.book = listOf(
+            FakeA10Contact("Alpha", listOf("100", "101")),
+            FakeA10Contact("Beta", listOf("200")),
+        )
+        api.cardNumber = { _, _ -> error("card") }
+        val read = client(api).readContacts() as PhoneBookRead.Ok
+        assertEquals(listOf(PhoneContact("Alpha", "100"), PhoneContact("Beta", "200")), read.rows)
+    }
+
+    @Test
+    fun readContacts_blankCardDoesNotReplacePrimaryNumber() {
+        val api = FakeA10Api()
+        api.book = listOf(FakeA10Contact("Alpha", listOf("100", "101")))
+        api.cardNumber = { index, card -> if (card == 0) null else api.book[index].numbers[card] }
+        val read = client(api).readContacts() as PhoneBookRead.Ok
+        assertEquals(listOf(PhoneContact("Alpha", "100"), PhoneContact("Alpha", "101")), read.rows)
+    }
+
+    @Test
+    fun readContacts_reloadDuringReadIsNotReady() {
+        val api = FakeA10Api()
+        api.book = listOf(FakeA10Contact("Alpha", listOf("100")), FakeA10Contact("Beta", listOf("200")))
+        api.onName = { index ->
+            if (index == 1) {
+                api.book = emptyList()
+                api.state = ContactsSyncLogic.A10_STATE_LOADING
+            }
+        }
+        assertEquals(PhoneBookFailReason.NOT_READY, contactsFail(api))
+    }
+
+    @Test
     fun savedEmptyBook_isReady() {
         val api = FakeA10Api().apply { book = emptyList() }
         val read = client(api).readContacts() as PhoneBookRead.Ok
@@ -110,18 +144,21 @@ class PhoneBookA10ClientTest {
         var downloadCalls = 0
         var startDownloadCalled = false
         val nameIndexes = mutableListOf<Int>()
+        var onName: (Int) -> Unit = {}
+        var cardNumber: (Int, Int) -> String? = { index, card -> book[index].numbers[card] }
 
         fun getConnState(): Int = conn
         fun getDownloadState(): Int = state
         fun getContactListTotal(): Int = reportedSize ?: book.size
         fun getContactName(index: Int): String? {
             nameIndexes.add(index)
+            onName(index)
             if (growDuringRead) reportedSize = book.size + 1
             return book[index].name
         }
         fun getContactNumber(index: Int): String = book[index].numbers.first()
         fun getContactCardNumberTotal(index: Int): Int = book[index].numbers.size
-        fun getContactCardNumber(index: Int, card: Int): String = book[index].numbers[card]
+        fun getContactCardNumber(index: Int, card: Int): String? = cardNumber(index, card)
         fun startDownload(type: Int) {
             downloadCalls++
             startDownloadCalled = true

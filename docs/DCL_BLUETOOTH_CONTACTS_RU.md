@@ -15,7 +15,7 @@ TBox Monitor отдаёт те же данные по HTTP: `GET /v1/phone/conta
 | ГУ | Служба | Пакет | Чтение из обычного приложения |
 |---|---|---|---|
 | A9 | binder `wt.bluetooth`, дескриптор `com.openos.bluetoothexp.entity.IBluetoothInterface` | `com.wt.wtbtservice` | подтверждено: `getContacts()`, `getCallLogs()`, `setAutoSyncPhoneBook(true)` |
-| A10 | `com.adayo.service.BTService` / база `bt_db` | `com.adayo.bt` | 01.01.2027: процесс Monitor вызвал `getContactListTotal` и получил то же число, что shell. После загрузки индексное чтение списка и поиск номера по имени сработали. Журнал звонков Monitor на A10 не читает |
+| A10 | `com.adayo.service.BTService` / база `bt_db` | `com.adayo.bt` | 01.01.2027: из процесса Monitor подтверждён `getContactListTotal`, число то же, что в shell. Имена и номера по индексу читали только из shell; из процесса приложения эти вызовы на ГУ ещё не проверялись. Журнал звонков Monitor на A10 не читает |
 
 Команды A10 `startDownload` на A9 нет.
 
@@ -91,7 +91,7 @@ TBox Monitor отдаёт те же данные по HTTP: `GET /v1/phone/conta
 
 Перед чтением: `getConnState()==2`. Книга готова только когда телефон подключён и `getDownloadState()==4` (`SAVED`). Состояние `FINISHED` (`2`) с нулём контактов — книга не готова. Пустая книга при выключенной автозагрузке по-прежнему требует отдельный `contacts_sync` / `startDownload(1)`. Чтение списка само загрузку не запускает.
 
-Число контактов: `getContactListTotal()`. Индекс с 0. Имя: `getContactName(i)`. Основной номер: `getContactNumber(i)`. У части контактов больше одной карточки: сумма `getContactCardNumberTotal` больше числа контактов. Если методы карточек есть, для каждого индекса читать `getContactCardNumberTotal(i)` и `getContactCardNumber(i, card)` и отдавать одну строку на номер. После обхода снова сверить `getContactListTotal` и `getDownloadState`. Если число или состояние изменились, снимок считать неготовым.
+Число контактов: `getContactListTotal()`. Индекс с 0. Имя: `getContactName(i)`. Основной номер: `getContactNumber(i)`. У части контактов больше одной карточки: сумма `getContactCardNumberTotal` больше числа контактов. Если методы карточек есть, для каждого индекса читать `getContactCardNumberTotal(i)` и `getContactCardNumber(i, card)` и отдавать одну строку на номер. Живого вызова `getContactCardNumber` ещё не было: порядок аргументов и отсчёт `card` с 0 не подтверждены. Поэтому Monitor всегда берёт основной номер из `getContactNumber(i)`, а карточки только добавляет; пустая карточка или ошибка её вызова основной номер не убирает. После обхода снова сверить `getContactListTotal` и `getDownloadState`. Если число или состояние изменились, снимок считать неготовым.
 
 Журнал звонков на A10 этим путём Monitor не отдаёт.
 

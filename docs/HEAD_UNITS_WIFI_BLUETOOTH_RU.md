@@ -243,7 +243,7 @@ Root получил binder через `ServiceManager`. До команды: `ge
 
 ### Чтение списка A10, 01.01.2027
 
-Проверка на той же A10. Имена, номера, MAC и токены не записывались. До загрузки `getDownloadState` был `FINISHED` и `getContactListTotal=0`. После `startDownload(1)` состояние стало `SAVED`, список вырос. Индексные `getContactName` / `getContactNumber` читали список; поиск имени и поиск номера по уже прочитанным строкам дали совпадение. Сумма `getContactCardNumberTotal` была больше числа контактов. Процесс TBox Monitor (не shell) получил binder `com.adayo.service.BTService` и вызвал `getContactListTotal`: то же число, что shell в ту же минуту. Повторный `startDownload` в этой проверке процесса Monitor не вызывался. Журнал звонков не читался.
+Проверка на той же A10. Имена, номера, MAC и токены не записывались. До загрузки `getDownloadState` был `FINISHED` и `getContactListTotal=0`. После `startDownload(1)` состояние стало `SAVED`, список вырос. Из shell индексные `getContactName` / `getContactNumber` читали список; поиск имени и поиск номера по уже прочитанным строкам дали совпадение. Сумма `getContactCardNumberTotal` была больше числа контактов. Процесс TBox Monitor (не shell) получил binder `com.adayo.service.BTService` и вызвал `getContactListTotal`: то же число, что shell в ту же минуту. Повторный `startDownload` в этой проверке процесса Monitor не вызывался. `getContactName` / `getContactNumber` из процесса Monitor и `getContactCardNumber` откуда-либо не вызывались. Журнал звонков не читался.
 
 ### Команда sync `com.adayo.bt`
 
