@@ -118,7 +118,13 @@ class PhoneBookRepository(
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> snapshot(kind: Kind): PhoneBookSnapshot<T> {
-        if (source.kind() != ContactsSyncAutomation.HeadUnitKind.A9) {
+        val hu = source.kind()
+        if (hu != ContactsSyncAutomation.HeadUnitKind.A9 &&
+            hu != ContactsSyncAutomation.HeadUnitKind.A10
+        ) {
+            return PhoneBookSnapshot.Fail(PhoneBookFailReason.NOT_SUPPORTED)
+        }
+        if (kind == Kind.CALLS && hu != ContactsSyncAutomation.HeadUnitKind.A9) {
             return PhoneBookSnapshot.Fail(PhoneBookFailReason.NOT_SUPPORTED)
         }
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)

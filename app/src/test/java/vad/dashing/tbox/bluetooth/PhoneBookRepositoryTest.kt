@@ -178,9 +178,25 @@ class PhoneBookRepositoryTest {
     }
 
     @Test
-    fun a10_isNotSupportedWithoutReading() {
+    fun a10_readsContactsAndLookupWithoutCalls() {
         val source = FakeSource()
         source.kind = ContactsSyncAutomation.HeadUnitKind.A10
+        val repo = repository(source)
+        val contacts = repo.contacts() as PhoneBookSnapshot.Ok
+        assertEquals(2, contacts.rows.size)
+        assertEquals(1, source.contactReads.get())
+        val lookup = repo.lookup("alpha", 5) as PhoneBookLookupSnapshot.Ok
+        assertEquals(1, lookup.total)
+        val calls = repo.calls() as PhoneBookSnapshot.Fail
+        assertEquals(PhoneBookFailReason.NOT_SUPPORTED, calls.reason)
+        assertEquals(0, source.callReads.get())
+        repo.clear()
+    }
+
+    @Test
+    fun unknownHeadUnit_isNotSupportedWithoutReading() {
+        val source = FakeSource()
+        source.kind = ContactsSyncAutomation.HeadUnitKind.UNKNOWN
         val repo = repository(source)
         val result = repo.contacts() as PhoneBookSnapshot.Fail
         assertEquals(PhoneBookFailReason.NOT_SUPPORTED, result.reason)
@@ -246,6 +262,7 @@ class PhoneBookRepositoryTest {
         var device = "phone-a"
         var onRead: () -> Unit = {}
         val contactReads = AtomicInteger(0)
+        val callReads = AtomicInteger(0)
         val syncCalls = AtomicInteger(0)
 
         override fun kind(): ContactsSyncAutomation.HeadUnitKind = kind
@@ -266,7 +283,9 @@ class PhoneBookRepositoryTest {
             return PhoneBookRead.Ok(contacts, 1L)
         }
 
-        override fun readCalls(): PhoneBookRead<PhoneCallLogEntry> =
-            PhoneBookRead.Ok(calls, 1L)
+        override fun readCalls(): PhoneBookRead<PhoneCallLogEntry> {
+            callReads.incrementAndGet()
+            return PhoneBookRead.Ok(calls, 1L)
+        }
     }
 }

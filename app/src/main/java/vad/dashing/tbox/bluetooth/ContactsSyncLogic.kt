@@ -7,6 +7,7 @@ package vad.dashing.tbox.bluetooth
 object ContactsSyncLogic {
     const val A10_CONN_CONNECTED = 2
     const val A10_STATE_LOADING = 1
+    const val A10_STATE_FINISHED = 2
     const val A10_STATE_SAVED = 4
     const val A9_SYNC_DONE = 2
 
