@@ -47,7 +47,7 @@ internal object SnapLimits {
     const val DEFAULT_INTERVAL_MS = 1_000
     const val MAX_SPAN_MS = 20_000
     const val TTL_SEC = 60
-    const val FRAME_TIMEOUT_MS = 5_000L
+    const val FRAME_TIMEOUT_MS = 15_000L
     const val COLD_SKIP_FRAMES = 5
     const val JPEG_QUALITY = 85
     const val MAX_LONG_SIDE = 1280

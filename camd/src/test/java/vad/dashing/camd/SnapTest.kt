@@ -485,6 +485,44 @@ class SnapControllerTest {
         assertTrue(reply.startsWith("OK state=partial "))
         assertTrue(reply.contains("n=1 total=2"))
         assertTrue(reply.contains("error=frame_timeout"))
+        assertTrue(env.now >= SnapLimits.FRAME_TIMEOUT_MS)
+    }
+
+    @Test
+    fun snapAndPreviewWaitFifteenSecondsForAFrame() {
+        assertEquals(15_000L, SnapLimits.FRAME_TIMEOUT_MS)
+
+        val silentSnap = BurstEnv()
+        silentSnap.silent = true
+        val snapStarted = silentSnap.now
+        assertEquals("OK state=error error=frame_timeout", silentSnap.controller.snap(CamdCommand.Snap(8)))
+        assertTrue(silentSnap.now - snapStarted >= SnapLimits.FRAME_TIMEOUT_MS)
+        assertTrue(silentSnap.now - snapStarted < SnapLimits.FRAME_TIMEOUT_MS + 100)
+
+        val silentPreview = BurstEnv()
+        silentPreview.silent = true
+        val previewStarted = silentPreview.now
+        val preview = silentPreview.controller.captureRaw(8)
+        assertEquals(SnapRawCapture.Fail("frame_timeout"), preview)
+        assertTrue(silentPreview.now - previewStarted >= SnapLimits.FRAME_TIMEOUT_MS)
+        assertTrue(silentPreview.now - previewStarted < SnapLimits.FRAME_TIMEOUT_MS + 100)
+    }
+
+    @Test
+    fun snapAndPreviewAcceptAFrameThatArrivesAfterFiveSeconds() {
+        val lateSnap = BurstEnv()
+        lateSnap.frameAtMs = 6_000L
+        val snap = lateSnap.controller.snap(CamdCommand.Snap(8))
+        assertTrue(snap.startsWith("OK state=shot req="))
+        assertTrue(lateSnap.now >= 6_000L)
+        assertTrue(lateSnap.now < SnapLimits.FRAME_TIMEOUT_MS)
+
+        val latePreview = BurstEnv()
+        latePreview.frameAtMs = 6_000L
+        val preview = latePreview.controller.captureRaw(8)
+        assertTrue(preview is SnapRawCapture.Ok)
+        assertTrue(latePreview.now >= 6_000L)
+        assertTrue(latePreview.now < SnapLimits.FRAME_TIMEOUT_MS)
     }
 
     @Test
@@ -639,6 +677,8 @@ class SnapControllerTest {
         var failOn = -1
         var cancelAfter = -1
         var freezeAfter = -1
+        var silent = false
+        var frameAtMs = 0L
         var acquireFail: String? = null
         var blockAcquire: (() -> Unit)? = null
         private val seq = AtomicInteger(1)
@@ -655,10 +695,12 @@ class SnapControllerTest {
             }
             override fun release() = Unit
             override fun cancelled(): Boolean = cancelAfter >= 0 && encoded.get() >= cancelAfter
-            override fun readFrame(physicalId: Int): SnapRawFrame {
+            override fun readFrame(physicalId: Int): SnapRawFrame? {
+                if (silent || now < frameAtMs) return null
                 return SnapRawFrame(4, 4, seq.get(), pictureBuffer())
             }
             override fun currentSeq(physicalId: Int): Int {
+                if (silent || now < frameAtMs) return 0
                 if (freezeAfter >= 0 && encoded.get() >= freezeAfter) return seq.get()
                 return seq.incrementAndGet()
             }
