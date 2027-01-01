@@ -28,6 +28,7 @@ public final class InstallPlanTest {
         failed += check("d21-rootsvc", d21());
         failed += check("d22-rootsvc-only", d22());
         failed += check("d23-reboot", d23());
+        failed += check("d24-dialer", d24());
         failed += check("foreign", foreign());
         failed += check("lock", lock());
         failed += check("boot-mark", bootMark());
@@ -49,11 +50,11 @@ public final class InstallPlanTest {
     }
 
     private static InstallPlan plan(boolean nativeUnlock) {
-        return new InstallPlan("/sdcard/Download/dcl.apk", false, true, true, false, true, false, nativeUnlock);
+        return new InstallPlan("/sdcard/Download/dcl.apk", false, true, true, false, true, false, false, nativeUnlock);
     }
 
     private static InstallPlan replacing() {
-        return new InstallPlan("/sdcard/Download/dcl.apk", true, true, true, false, false, false, false);
+        return new InstallPlan("/sdcard/Download/dcl.apk", true, true, true, false, false, false, false, false);
     }
 
     private static String d01Setup() {
@@ -99,16 +100,16 @@ public final class InstallPlanTest {
     }
 
     private static String d03() {
-        InstallPlan fresh = InstallPlan.forApk("/sdcard/Download/dcl.apk", false, true, true, false, false, false, "0.8.2");
+        InstallPlan fresh = InstallPlan.forApk("/sdcard/Download/dcl.apk", false, true, true, false, false, false, false, "0.8.2");
         if (fresh.toScript().contains("usbmount.apk")) return "0.8.2 file still installs usbmount";
         if (fresh.toScript().contains("Unstop")) return "0.8.2 file still runs Unstop";
         if (!fresh.toScript().contains("rootsvc.apk")) return "0.8.2 file skipped rootsvc";
-        InstallPlan old = InstallPlan.forApk("/sdcard/Download/dcl.apk", false, true, true, false, false, false, "0.7.7");
+        InstallPlan old = InstallPlan.forApk("/sdcard/Download/dcl.apk", false, true, true, false, false, false, false, "0.7.7");
         if (old.toScript().contains("usbmount.apk")) return "0.7.7 file still installs usbmount";
         if (!old.toScript().contains("rootsvc.apk")) return "0.7.7 file skipped rootsvc";
-        InstallPlan missing = InstallPlan.forApk("/sdcard/Download/dcl.apk", false, true, true, false, false, false, null);
+        InstallPlan missing = InstallPlan.forApk("/sdcard/Download/dcl.apk", false, true, true, false, false, false, false, null);
         if (missing.toScript().contains("usbmount.apk")) return "unknown file version still installs usbmount";
-        if (!InstallPlan.forApk("/x", false, false, false, false, false, false, "0.8.2-ru").launcherHasNativeUnlock) {
+        if (!InstallPlan.forApk("/x", false, false, false, false, false, false, false, "0.8.2-ru").launcherHasNativeUnlock) {
             return "forApk did not read the file version";
         }
         return null;
@@ -211,6 +212,7 @@ public final class InstallPlanTest {
         if (script.contains("fail hide_com.android.systemui")) return "optional SystemUI hide fails the script";
         if (script.contains("com.iflytek.cutefly.speechclient.hmi")) return "unchecked voice package is hidden";
         if (!script.contains("echo WARN hide_com.mengbo.speechclient")) return "checked speech client is missing";
+        if (script.contains("com.autopai.car.dialer")) return "unchecked dialer is hidden";
         return null;
     }
 
@@ -225,6 +227,7 @@ public final class InstallPlanTest {
         if (!on.contains("pm unhide com.autopai.iottube")) return "dealer-on leaves iottube hidden";
         if (!on.contains("pm unhide com.iflytek.cutefly.speechclient.hmi")) return "dealer-on leaves voice hidden";
         if (!on.contains("pm unhide com.mengbo.electronicmanual")) return "dealer-on leaves the manual hidden";
+        if (!on.contains("pm unhide com.autopai.car.dialer")) return "dealer-on leaves the dialer hidden";
         int put = on.indexOf("settings put secure accessibility_enabled 0");
         int guard = on.lastIndexOf("if [ -z \"$cur\" ] || [ \"$cur\" = null ]; then", put);
         if (put < 0 || guard < 0) return "accessibility master switch is not conditional";
@@ -236,7 +239,7 @@ public final class InstallPlanTest {
         int empty = off.indexOf("if [ ! -s '/sdcard/dcl_dealer.flag' ]");
         int hideUi = off.indexOf("pm hide com.android.systemui\n");
         if (empty < 0 || hideUi < empty) return "empty dealer flag does not hide SystemUI";
-        InstallPlan noUi = new InstallPlan("/x", false, false, false, false, false, false, true);
+        InstallPlan noUi = new InstallPlan("/x", false, false, false, false, false, false, false, true);
         if (noUi.toDealerOffScript().contains("pm hide com.android.systemui\n")) {
             return "dealer-off hides SystemUI when the checkbox is off";
         }
@@ -325,7 +328,7 @@ public final class InstallPlanTest {
 
     private static String d20() {
         if (!plan(true).toHideScript().contains("SetWallpaper")) return "hiding SystemUI does not set wallpaper";
-        InstallPlan keep = new InstallPlan("/x", false, false, false, false, false, false, true);
+        InstallPlan keep = new InstallPlan("/x", false, false, false, false, false, false, false, true);
         if (keep.toHideScript().contains("SetWallpaper")) return "hide without SystemUI still sets wallpaper";
         return null;
     }
@@ -393,6 +396,29 @@ public final class InstallPlanTest {
             return "reboot script changes packages or wallpaper";
         }
         if (script.contains("rm -rf '/sdcard/dcl_install'")) return "reboot script deletes the staging dir";
+        return null;
+    }
+
+    private static String d24() {
+        InstallPlan hide = new InstallPlan("/sdcard/Download/dcl.apk", false, true, true, false, false, false, true, true);
+        String script = hide.toHideScript();
+        if (!script.contains("pm hide com.autopai.car.dialer\n")) return "checked dialer is not hidden";
+        if (script.contains("pm disable-user")) return "dialer hide uses disable-user";
+        if (!script.contains("dumpsys package com.autopai.car.dialer | grep -q 'hidden=true' || echo WARN hide_com.autopai.car.dialer")) {
+            return "optional dialer hide does not warn";
+        }
+        if (script.contains("fail hide_com.autopai.car.dialer")) return "optional dialer hide fails the script";
+        String on = hide.toDealerOnScript();
+        if (!on.contains("echo 'com.autopai.car.dialer' >> '/sdcard/dcl_dealer.flag.tmp'")) {
+            return "dealer-on does not record the dialer";
+        }
+        if (!on.contains("pm unhide com.autopai.car.dialer")) return "dealer-on leaves the dialer hidden";
+        if (!hide.toRestoreScript().contains("pm unhide com.autopai.car.dialer")) {
+            return "restore leaves the dialer hidden";
+        }
+        if (plan(true).toHideScript().contains("com.autopai.car.dialer")) {
+            return "unchecked dialer is hidden";
+        }
         return null;
     }
 

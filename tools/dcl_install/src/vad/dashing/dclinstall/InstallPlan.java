@@ -21,6 +21,7 @@ final class InstallPlan {
     static final String VOICE = "com.iflytek.cutefly.speechclient.hmi";
     static final String SPEECH_CLIENT = "com.mengbo.speechclient";
     static final String MANUAL = "com.mengbo.electronicmanual";
+    static final String DIALER = "com.autopai.car.dialer";
     static final String USB_HANDLER = "android.car.usb.handler";
     /** Legacy spare package; installer uninstalls it and no longer ships it. */
     static final String USB_MOUNT = "vad.dashing.usbmount";
@@ -68,6 +69,7 @@ final class InstallPlan {
     final boolean hideVoice;
     final boolean hideSpeechClient;
     final boolean hideManual;
+    final boolean hideDialer;
     /** Launcher 0.8.2+ releases the vold USB gate and mounts sticks itself. */
     final boolean launcherHasNativeUnlock;
 
@@ -79,6 +81,7 @@ final class InstallPlan {
             boolean hideVoice,
             boolean hideSpeechClient,
             boolean hideManual,
+            boolean hideDialer,
             boolean launcherHasNativeUnlock) {
         this.dclApkPath = dclApkPath;
         this.uninstallExisting = uninstallExisting;
@@ -87,6 +90,7 @@ final class InstallPlan {
         this.hideVoice = hideVoice;
         this.hideSpeechClient = hideSpeechClient;
         this.hideManual = hideManual;
+        this.hideDialer = hideDialer;
         this.launcherHasNativeUnlock = launcherHasNativeUnlock;
     }
 
@@ -102,6 +106,7 @@ final class InstallPlan {
             boolean hideVoice,
             boolean hideSpeechClient,
             boolean hideManual,
+            boolean hideDialer,
             String fileVersionName) {
         return new InstallPlan(
                 dclApkPath,
@@ -111,6 +116,7 @@ final class InstallPlan {
                 hideVoice,
                 hideSpeechClient,
                 hideManual,
+                hideDialer,
                 hasNativeUnlock(fileVersionName));
     }
 
@@ -286,6 +292,7 @@ final class InstallPlan {
         recordIfHidden(sh, VOICE);
         recordIfHidden(sh, SPEECH_CLIENT);
         recordIfHidden(sh, MANUAL);
+        recordIfHidden(sh, DIALER);
         sh.append("mv ").append(q(DEALER_FLAG_TMP)).append(' ').append(q(DEALER_FLAG)).append(" || fail dealer_flag\n");
         sh.append("echo STEP dealer_stock\n");
         unhide(sh, SYSTEMUI);
@@ -294,6 +301,7 @@ final class InstallPlan {
         unhide(sh, VOICE);
         unhide(sh, SPEECH_CLIENT);
         unhide(sh, MANUAL);
+        unhide(sh, DIALER);
         sh.append("cmd package set-home-activity ").append(q(LAUNCHER_HOME)).append(" || fail home\n");
         sh.append("CLASSPATH=").append(q(PAYLOAD_DIR + "/setwallpaper.dex"));
         sh.append(" app_process /system/bin SetWallpaper default || echo WARN wallpaper\n");
@@ -444,7 +452,7 @@ final class InstallPlan {
      * wallpaper.set already ran through the service.
      */
     static String bootListenersOnlyScript() {
-        StringBuilder sh = new InstallPlan("", false, false, false, false, false, false, true)
+        StringBuilder sh = new InstallPlan("", false, false, false, false, false, false, false, true)
                 .scriptHeader(BOOT_LOG_FILE, BOOT_RESULT_FILE);
         appendBootListeners(sh);
         sh.append("echo OK\n");
@@ -482,6 +490,7 @@ final class InstallPlan {
         unhide(sh, VOICE);
         unhide(sh, SPEECH_CLIENT);
         unhide(sh, MANUAL);
+        unhide(sh, DIALER);
         unhide(sh, USB_HANDLER);
         sh.append("cmd package set-home-activity ").append(q(LAUNCHER_HOME)).append(" || echo WARN home\n");
         sh.append("CLASSPATH=").append(q(PAYLOAD_DIR + "/setwallpaper.dex"));
@@ -621,6 +630,7 @@ final class InstallPlan {
         hideIf(sh, hideVoice, VOICE);
         hideIf(sh, hideSpeechClient, SPEECH_CLIENT);
         hideIf(sh, hideManual, MANUAL);
+        hideIf(sh, hideDialer, DIALER);
     }
 
     private void finishScript(StringBuilder sh, boolean reboot) {

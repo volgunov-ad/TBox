@@ -57,6 +57,7 @@ public class InstallActivity extends Activity {
     private CheckBox voice;
     private CheckBox speechClient;
     private CheckBox manual;
+    private CheckBox dialer;
     private Button install;
     private Button grantPermissions;
     private Button setupInstalled;
@@ -171,7 +172,8 @@ public class InstallActivity extends Activity {
                 "Штатный лаунчер — рабочий стол с карточками: карта, музыка, климат, ADAS. "
                         + "Его нужно именно скрыть. Если только выключить, процесс всё равно стартует. "
                         + "Кнопка HOME после этого открывает DCL. "
-                        + "Климат, телефон, камера и настройки автомобиля остаются отдельными программами. "
+                        + "Климат, камера и настройки автомобиля остаются отдельными программами. "
+                        + "Штатный Bluetooth-телефон остаётся, пока его не отметить ниже. "
                         + "Рядом скрывается и системный обработчик USB: при загрузке с уже вставленной флешкой "
                         + "он открывает чёрный экран поверх лаунчера."
                         + (nativeUnlock
@@ -184,6 +186,7 @@ public class InstallActivity extends Activity {
         voice = check("Штатный голосовой помощник", false);
         speechClient = check("Клиент голоса", false);
         manual = check("Электронное руководство", false);
+        dialer = check("Штатный Bluetooth-телефон", false);
         column.addView(systemUi);
         column.addView(note(
                 "Плавающая кнопка «Домой» и шторка сверху принадлежат System UI. "
@@ -202,11 +205,16 @@ public class InstallActivity extends Activity {
         column.addView(note("Служба рядом с помощником. Если помощник скрыт, она может остаться и при этом не падает."));
         column.addView(manual);
         column.addView(note("Руководство по автомобилю. После скрытия пропадает из списка программ."));
+        column.addView(dialer);
+        column.addView(note(
+                "Штатная звонилка Bluetooth. После скрытия пропадает из списка программ. "
+                        + "Сам Bluetooth и книга контактов остаются."));
         watch(systemUi);
         watch(iottube);
         watch(voice);
         watch(speechClient);
         watch(manual);
+        watch(dialer);
 
         install = button("Установить и перезагрузить");
         install.setOnClickListener(new View.OnClickListener() {
@@ -837,6 +845,7 @@ public class InstallActivity extends Activity {
                 voice.isChecked(),
                 speechClient.isChecked(),
                 manual.isChecked(),
+                dialer.isChecked(),
                 launcherHasNativeUnlock());
     }
 
@@ -863,6 +872,7 @@ public class InstallActivity extends Activity {
                 voice.isChecked(),
                 speechClient.isChecked(),
                 manual.isChecked(),
+                dialer.isChecked(),
                 fileVersion);
         startPrepared(plan.toScript(), true, true, true, false, false);
     }
@@ -1190,6 +1200,7 @@ public class InstallActivity extends Activity {
         if (voice.isChecked()) list.append(", голосовой помощник");
         if (speechClient.isChecked()) list.append(", клиент голоса");
         if (manual.isChecked()) list.append(", электронное руководство");
+        if (dialer.isChecked()) list.append(", штатный Bluetooth-телефон");
         return list.toString();
     }
 
@@ -1214,6 +1225,7 @@ public class InstallActivity extends Activity {
         voice.setChecked(stored.getBoolean("hideVoice", false));
         speechClient.setChecked(stored.getBoolean("hideSpeechClient", false));
         manual.setChecked(stored.getBoolean("hideManual", false));
+        dialer.setChecked(stored.getBoolean("hideDialer", false));
         String image = stored.getString("customImage", "");
         customImagePath = image == null || image.length() == 0 ? null : image;
         String mode = stored.getString("wallpaper", "picture");
@@ -1232,6 +1244,7 @@ public class InstallActivity extends Activity {
                 .putBoolean("hideVoice", voice.isChecked())
                 .putBoolean("hideSpeechClient", speechClient.isChecked())
                 .putBoolean("hideManual", manual.isChecked())
+                .putBoolean("hideDialer", dialer.isChecked())
                 .putString("wallpaper", mode)
                 .putString("customImage", customImagePath == null ? "" : customImagePath)
                 .apply();
@@ -1325,6 +1338,7 @@ public class InstallActivity extends Activity {
         if (voice != null) voice.setEnabled(enabled);
         if (speechClient != null) speechClient.setEnabled(enabled);
         if (manual != null) manual.setEnabled(enabled);
+        if (dialer != null) dialer.setEnabled(enabled);
         if (pictureWallpaper != null) pictureWallpaper.setEnabled(enabled);
         if (blackWallpaper != null) blackWallpaper.setEnabled(enabled);
         if (customWallpaper != null) customWallpaper.setEnabled(enabled);

@@ -213,7 +213,7 @@ adb reboot
 
 Не проверено на машине: процесс launcher3 подписывался на `com.coagent.intent.action.ACC_CHANGED`, `android.intent.action.POWER_OFF` и `bring_multimedia_card_to_font`. Судя по набору, это обслуживание его собственного рабочего стола, но после скрытия стоит убедиться, что включение/выключение зажигания отрабатывает нормально.
 
-Не трогать — пакеты, связанные с машиной, BT и телефоном: `com.android.car`, `com.mengbo.carsettings`, `com.mengbo.acsettings`, `com.mengbo.avm`, `com.wt.wtservice`, `com.wt.virtualcar`, `com.nforetek.bt`, `com.autopai.car.dialer`, `com.android.phone`. Их нагрузка на загрузку минимальна, а функции ГУ от них зависят.
+Не трогать ради загрузки — пакеты, связанные с машиной, BT и телефоном: `com.android.car`, `com.mengbo.carsettings`, `com.mengbo.acsettings`, `com.mengbo.avm`, `com.wt.wtservice`, `com.wt.virtualcar`, `com.nforetek.bt`, `com.android.phone`. Их нагрузка на загрузку минимальна, а функции ГУ от них зависят. Штатный Bluetooth-телефон `com.autopai.car.dialer` установщик DCL может скрыть по галочке (`pm hide`, по умолчанию снята); стек `com.nforetek.bt` и служба книги при этом не трогаются.
 
 Скрыть и вернуть тестовый набор:
 
