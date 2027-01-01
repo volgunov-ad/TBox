@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.core.view.isGone
 import vad.dashing.tbox.automation.AutomationUserMessageOverlay
 import vad.dashing.tbox.externalapi.ExternalApiConnectPromptOverlay
+import vad.dashing.tbox.newyear.NewYearGreetingOverlayController
 
 /**
  * Fail-closed teardown for TBM windows that capture touches.
@@ -86,6 +87,7 @@ internal object TouchCapturingOverlayFailClosed {
             runCatching { ScreensaverOverlayController.failClosedFromCrash(reason) }
             runCatching { AutomationUserMessageOverlay.failClosedFromCrash(reason) }
             runCatching { ExternalApiConnectPromptOverlay.failClosedFromCrash(reason) }
+            runCatching { NewYearGreetingOverlayController.failClosedFromCrash(reason) }
         }
         val mainLooper = runCatching { Looper.getMainLooper() }.getOrNull()
         if (mainLooper == null || Looper.myLooper() == mainLooper) {

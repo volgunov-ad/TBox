@@ -3831,4 +3831,11 @@
     <string name="widget_editor_card_placement_values">Точные значения</string>
     <string name="widget_editor_center_horizontal">По центру по горизонтали</string>
     <string name="widget_editor_center_vertical">По центру по вертикали</string>
+    <string name="new_year_greeting_title">С Новым годом!</string>
+    <string name="settings_new_year_greeting_title">Новогоднее поздравление</string>
+    <string name="settings_new_year_greeting_switch">Показывать поздравление</string>
+    <string name="settings_new_year_greeting_once">С 1 по 10 января, один раз: через 10 секунд после запуска службы</string>
+    <string name="settings_new_year_greeting_every_start">При каждом запуске до 10 января</string>
+    <string name="settings_new_year_greeting_already_shown">В этом году уже показано. Включите, чтобы видеть при каждом запуске</string>
+    <string name="settings_new_year_greeting_skipped">В ближайший Новый год не показывать</string>
 </resources>

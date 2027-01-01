@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +27,8 @@ import android.content.Context
 import android.widget.Toast
 import vad.dashing.tbox.fuel.FuelTypes
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
+import vad.dashing.tbox.newyear.NewYearGreetingPolicy
+import vad.dashing.tbox.newyear.NewYearGreetingState
 import vad.dashing.tbox.trip.ActiveTripCustomWidgetLayout
 import vad.dashing.tbox.usbgnss.UsbGnssRepository
 import vad.dashing.tbox.wifimodem.ModemSource
@@ -1535,6 +1538,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = false
+        )
+
+    val newYearGreetingState = settingsManager.newYearGreetingStateFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = NewYearGreetingState()
         )
 
     val followSystemDayNight = settingsManager.followSystemDayNightFlow
@@ -3805,6 +3815,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     fun saveUiClickSoundsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveUiClickSoundsSetting(enabled)
+        }
+    }
+
+    fun saveNewYearGreetingEnabled(enabled: Boolean) {
+        val season = NewYearGreetingPolicy.seasonYear(LocalDate.now())
+        viewModelScope.launch {
+            settingsManager.saveNewYearGreetingEnabled(enabled, season)
         }
     }
 

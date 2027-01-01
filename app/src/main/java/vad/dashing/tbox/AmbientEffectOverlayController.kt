@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import vad.dashing.tbox.newyear.NewYearGreetingOverlayController
 import vad.dashing.tbox.ui.AmbientEffectOverlayUI
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.ui.theme.TboxAppTheme
@@ -202,6 +203,7 @@ object AmbientEffectOverlayController {
                 activeSourceKeyState.value = sourceKey
                 screensaverRestore = null
                 shownState.value = true
+                NewYearGreetingOverlayController.ensureOnTop()
                 TboxRepository.addLog(
                     "INFO",
                     TAG,
