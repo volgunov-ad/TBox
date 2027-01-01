@@ -24,7 +24,7 @@
 #define QCARCAM_VERSION 0x00000404u
 #define FRAME_TIMEOUT_NS 15000000ull
 #define MAX_CAMERAS 8
-#define STALL_REOPEN_MS 4000
+#define STALL_REOPEN_MS 15000
 // Frames come every 40 ms; asking ais_server well before that only times out, and each
 // timeout is three error lines in logcat.
 #define POLL_AFTER_FRAME_MS 25

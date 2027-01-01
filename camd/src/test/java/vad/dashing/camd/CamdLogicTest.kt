@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CamdCommandTest {
     @Test
@@ -849,6 +850,20 @@ class GrabberScriptTest {
         assertTrue(stamp > copy)
         assertTrue(launch > stamp)
         assertTrue(text.contains("chmod 666 ${GrabberScripts.VERSION_FILE}"))
+    }
+
+    @Test
+    fun silentInputReopensAfterFifteenSeconds() {
+        val candidates = listOf(
+            File("src/main/cpp/camd_grab.cpp"),
+            File("camd/src/main/cpp/camd_grab.cpp"),
+        )
+        val source = candidates.firstOrNull { it.isFile }
+            ?: error("camd_grab.cpp not found from ${File(".").absolutePath}")
+        val text = source.readText()
+        assertTrue(text.contains("#define STALL_REOPEN_MS 15000"))
+        assertTrue(text.contains("STALL_RETRY_MS[] = { 1000, 5000, 15000, 30000 }"))
+        assertEquals("10", GrabberScripts.GRAB_VERSION)
     }
 }
 
