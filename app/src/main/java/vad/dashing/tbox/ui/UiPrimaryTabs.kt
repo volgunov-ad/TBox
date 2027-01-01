@@ -1,10 +1,13 @@
 package vad.dashing.tbox.ui
 
+import java.time.LocalDate
 import vad.dashing.tbox.backgroundServiceIntent
 import vad.dashing.tbox.LeftMenuTabField
 import vad.dashing.tbox.MIN_LEFT_MENU_WIDTH_DP
 import vad.dashing.tbox.MAX_LEFT_MENU_WIDTH_DP
 import vad.dashing.tbox.LEFT_MENU_WIDTH_STEP_DP
+import vad.dashing.tbox.newyear.NewYearGreetingPolicy
+import vad.dashing.tbox.newyear.NewYearGreetingStatus
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxButton
@@ -896,6 +899,7 @@ fun SettingsTabContent(
     val trackRefuels by settingsViewModel.trackRefuels.collectAsStateWithLifecycle()
     val wheelPressurePersistAcrossStops by settingsViewModel.wheelPressurePersistAcrossStops.collectAsStateWithLifecycle()
     val uiClickSoundsEnabled by settingsViewModel.uiClickSoundsEnabled.collectAsStateWithLifecycle()
+    val newYearGreetingState by settingsViewModel.newYearGreetingState.collectAsStateWithLifecycle()
     val followSystemDayNight by settingsViewModel.followSystemDayNight.collectAsStateWithLifecycle()
     val appFontFamilyId by settingsViewModel.appFontFamilyId.collectAsStateWithLifecycle()
     val leftMenuWidthDp by settingsViewModel.leftMenuWidthDp.collectAsStateWithLifecycle()
@@ -1509,6 +1513,27 @@ fun SettingsTabContent(
             { enabled -> settingsViewModel.saveFollowSystemDayNight(enabled) },
             stringResource(R.string.settings_follow_system_day_night_title),
             stringResource(R.string.settings_follow_system_day_night_desc),
+            true
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        SettingsTitle(stringResource(R.string.settings_new_year_greeting_title))
+        val newYearGreetingStatus = NewYearGreetingPolicy.status(
+            newYearGreetingState,
+            NewYearGreetingPolicy.seasonYear(LocalDate.now()),
+        )
+        SettingSwitch(
+            newYearGreetingStatus.enabled,
+            { enabled -> settingsViewModel.saveNewYearGreetingEnabled(enabled) },
+            stringResource(R.string.settings_new_year_greeting_switch),
+            stringResource(
+                when (newYearGreetingStatus) {
+                    NewYearGreetingStatus.ONCE -> R.string.settings_new_year_greeting_once
+                    NewYearGreetingStatus.EVERY_START -> R.string.settings_new_year_greeting_every_start
+                    NewYearGreetingStatus.ALREADY_SHOWN -> R.string.settings_new_year_greeting_already_shown
+                    NewYearGreetingStatus.SKIPPED -> R.string.settings_new_year_greeting_skipped
+                },
+            ),
             true
         )
 

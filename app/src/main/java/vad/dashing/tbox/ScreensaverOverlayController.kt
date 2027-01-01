@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
+import vad.dashing.tbox.newyear.NewYearGreetingOverlayController
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.ui.ScreensaverOverlayUI
 import vad.dashing.tbox.ui.theme.TboxAppTheme
@@ -215,6 +216,7 @@ object ScreensaverOverlayController {
                 shownState.value = true
                 // Stop ambient draw under the screensaver; restore after hide if it was on (M5).
                 AmbientEffectOverlayController.suppressForScreensaver()
+                NewYearGreetingOverlayController.ensureOnTop()
                 TboxRepository.addLog("INFO", TAG, "shown ${widthPx}x${heightPx}")
                 ScreensaverShowResult.Shown
             } catch (e: Exception) {

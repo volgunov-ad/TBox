@@ -3829,4 +3829,11 @@
     <string name="themes_clear_shared_http_request_icons_dialog_message">All manual icons in the shared http_request_icons folder will be deleted. Icons stored inside materialized themes are kept.</string>
     <string name="themes_clear_shared_http_request_icons_confirm">Clear</string>
     <string name="toast_theme_shared_http_request_icons_cleared">Shared HTTP request icons folder cleared</string>
+    <string name="new_year_greeting_title">Happy New Year!</string>
+    <string name="settings_new_year_greeting_title">New Year greeting</string>
+    <string name="settings_new_year_greeting_switch">Show the greeting</string>
+    <string name="settings_new_year_greeting_once">January 1–10, once: 10 seconds after the service starts</string>
+    <string name="settings_new_year_greeting_every_start">At every start until January 10</string>
+    <string name="settings_new_year_greeting_already_shown">Already shown this year. Turn on to see it at every start</string>
+    <string name="settings_new_year_greeting_skipped">Skip the next New Year</string>
 </resources>

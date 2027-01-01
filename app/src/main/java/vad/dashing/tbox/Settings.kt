@@ -32,6 +32,8 @@ import vad.dashing.tbox.freeform.FreeformLaunchBounds
 import vad.dashing.tbox.freeform.FreeformLaunchSide
 import vad.dashing.tbox.hotspot.EspSoftApIdentity
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
+import vad.dashing.tbox.newyear.NewYearGreetingPolicy
+import vad.dashing.tbox.newyear.NewYearGreetingState
 import vad.dashing.tbox.trip.TripWidgetTileDisplay
 
 internal const val DATASTORE_NAME = "vad.dashing.tbox.settings"
@@ -1235,6 +1237,10 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
         private val WHEEL_PRESSURE_PERSIST_ACROSS_STOPS_KEY =
             booleanPreferencesKey("${KEY_PREFIX}wheel_pressure_persist_across_stops")
         private val UI_CLICK_SOUNDS_KEY = booleanPreferencesKey("${KEY_PREFIX}ui_click_sounds")
+        private val NEW_YEAR_GREETING_PLAYED_YEAR_KEY =
+            intPreferencesKey("${KEY_PREFIX}new_year_greeting_played_year")
+        private val NEW_YEAR_GREETING_SUPPRESSED_YEAR_KEY =
+            intPreferencesKey("${KEY_PREFIX}new_year_greeting_suppressed_year")
         /** When true (default), app day/night follows head-unit Settings via ThemeObserver. */
         private val FOLLOW_SYSTEM_DAY_NIGHT_KEY =
             booleanPreferencesKey("${KEY_PREFIX}follow_system_day_night")
@@ -2345,6 +2351,10 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
 
     val uiClickSoundsFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[UI_CLICK_SOUNDS_KEY] ?: false }
+        .distinctUntilChanged()
+
+    val newYearGreetingStateFlow: Flow<NewYearGreetingState> = context.settingsDataStore.data
+        .map(::readNewYearGreetingState)
         .distinctUntilChanged()
 
     val followSystemDayNightFlow: Flow<Boolean> = context.settingsDataStore.data
@@ -5285,6 +5295,27 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
             preferences[UI_CLICK_SOUNDS_KEY] = enabled
         }
     }
+
+    suspend fun markNewYearGreetingShown(year: Int) =
+        updateNewYearGreetingState { NewYearGreetingPolicy.afterShown(it, year) }
+
+    suspend fun saveNewYearGreetingEnabled(enabled: Boolean, season: Int) =
+        updateNewYearGreetingState { NewYearGreetingPolicy.withEnabled(it, season, enabled) }
+
+    private suspend fun updateNewYearGreetingState(
+        transform: (NewYearGreetingState) -> NewYearGreetingState,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val state = transform(readNewYearGreetingState(preferences))
+            preferences[NEW_YEAR_GREETING_PLAYED_YEAR_KEY] = state.playedYear
+            preferences[NEW_YEAR_GREETING_SUPPRESSED_YEAR_KEY] = state.suppressedYear
+        }
+    }
+
+    private fun readNewYearGreetingState(preferences: Preferences) = NewYearGreetingState(
+        playedYear = preferences[NEW_YEAR_GREETING_PLAYED_YEAR_KEY] ?: 0,
+        suppressedYear = preferences[NEW_YEAR_GREETING_SUPPRESSED_YEAR_KEY] ?: 0,
+    )
 
     /**
      * @param freezeTheme when turning follow off, store this as the app-local theme in the same

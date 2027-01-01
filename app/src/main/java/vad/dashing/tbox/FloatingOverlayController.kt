@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vad.dashing.tbox.automation.AutomationSystemEvent
 import vad.dashing.tbox.automation.AutomationSystemEventBus
+import vad.dashing.tbox.newyear.NewYearGreetingOverlayController
 import vad.dashing.tbox.ui.FloatingDashboardUI
 import vad.dashing.tbox.ui.FloatingPanelSeed
 import vad.dashing.tbox.ui.MainScreenWindowOverlayUI
@@ -528,6 +529,7 @@ internal class FloatingOverlayController(
             try {
                 composeView.alpha = 0f
                 msWm.addView(composeView, layoutParams)
+                NewYearGreetingOverlayController.ensureOnTop()
                 mainScreenWindowManager = msWm
                 mainScreenWindowView = composeView
                 mainScreenWindowParams = layoutParams
@@ -687,6 +689,11 @@ internal class FloatingOverlayController(
      * recreate the fullscreen surface a second time.
      */
     private fun ensureOverlaysAbovePanelsIfNeeded() {
+        ensureEffectOverlaysAbovePanelsIfNeeded()
+        NewYearGreetingOverlayController.ensureOnTop()
+    }
+
+    private fun ensureEffectOverlaysAbovePanelsIfNeeded() {
         if (AmbientEffectOverlayController.isShown.value) {
             val appWm = runCatching {
                 service.getSystemService(WindowManager::class.java)

@@ -46,6 +46,8 @@ import vad.dashing.tbox.speedcam.SpeedCamWidgetPresence
 import vad.dashing.tbox.esp.BleRelaySendResult
 import vad.dashing.tbox.esp.EspCompanionManager
 import vad.dashing.tbox.hotspot.HuSoftApRouter
+import vad.dashing.tbox.newyear.NewYearGreetingOverlayController
+import vad.dashing.tbox.newyear.runNewYearGreeting
 import vad.dashing.tbox.obd.Elm327Manager
 import vad.dashing.tbox.obd.ObdInterestAggregator
 import vad.dashing.tbox.obd.ObdRepository
@@ -353,6 +355,7 @@ class BackgroundService : Service() {
      * Independent of [openMainActivityJob] and of the TBox startup pipeline.
      */
     private var bootOpenMainActivityJob: Job? = null
+    private var newYearGreetingJob: Job? = null
     /** Cancels in-flight [ACTION_START] bootstrap if [ACTION_STOP] runs mid-startup. */
     private var serviceStartupJob: Job? = null
     private var serviceStartupGeneration: Long = 0L
@@ -2088,6 +2091,9 @@ class BackgroundService : Service() {
         openMainActivityJob = null
         bootOpenMainActivityJob?.cancel()
         bootOpenMainActivityJob = null
+        newYearGreetingJob?.cancelAndJoin()
+        newYearGreetingJob = null
+        NewYearGreetingOverlayController.hide("service stopped")
         MainScreenBootOpenStore.clearPending(this)
         isRunning = false
         vad.dashing.tbox.location.SimulatedLocationSourceLoss.reset()
@@ -2672,6 +2678,10 @@ class BackgroundService : Service() {
                     SystemClock.elapsedRealtime() + USAGE_STATS_FORCE_SHOW_POST_STARTUP_SETTLE_MS
                 timingMark("startup_running")
                 timingLog("Timings.startup")
+                newYearGreetingJob?.cancel()
+                newYearGreetingJob = scope.launch(exceptionHandler) {
+                    runNewYearGreeting(this@BackgroundService, settingsManager)
+                }
             } catch (e: CancellationException) {
                 candidateEngine?.stop()
                 if (generation == serviceStartupGeneration) {
@@ -7682,7 +7692,7 @@ class BackgroundService : Service() {
             swdCmdJob, locCmdJob, apnCmdJob, sendATJob, humJob,
             modemModeJob, checkConnectionJob, tboxClientReconnectJob, versionsJob, generalStateBroadcastJob,
             settingsListenerJob, usageStatsFloatingHideJob, dataListenerJob, getSMSJob, mbCanDebugProbeJob,
-            openMainActivityJob, bootOpenMainActivityJob,
+            openMainActivityJob, bootOpenMainActivityJob, newYearGreetingJob,
         ).forEach { job ->
             job?.cancel()
         }
@@ -7981,6 +7991,7 @@ class BackgroundService : Service() {
 
         ScreensaverOverlayController.onHostDisconnected()
         AmbientEffectOverlayController.onHostDisconnected()
+        NewYearGreetingOverlayController.hide("service destroyed")
         TouchCapturingOverlayFailClosed.failClosedRegistered("BackgroundService destroyed")
         if (overlayControllerLazy.isInitialized()) {
             overlayController.onDestroy()
