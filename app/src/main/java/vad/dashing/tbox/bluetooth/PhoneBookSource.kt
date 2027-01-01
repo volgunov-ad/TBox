@@ -18,18 +18,26 @@ class LivePhoneBookSource(
         apiProvider = { StockBluetoothBinder.a9Api(appContext) },
         deviceKey = PhoneCallStateRepository::connectedHeadsetClientKey,
     )
+    private val a10 = PhoneBookA10Client(
+        apiProvider = { StockBluetoothBinder.a10Api(appContext) },
+        deviceKey = PhoneCallStateRepository::connectedHeadsetClientKey,
+    )
 
     override fun kind(): ContactsSyncAutomation.HeadUnitKind =
         ContactsSyncAutomation.detect(appContext)
 
-    override fun link(): PhoneBookLink = a9.link()
+    override fun link(): PhoneBookLink = when (kind()) {
+        ContactsSyncAutomation.HeadUnitKind.A9 -> a9.link()
+        ContactsSyncAutomation.HeadUnitKind.A10 -> a10.link()
+        ContactsSyncAutomation.HeadUnitKind.UNKNOWN -> PhoneBookLink.Unavailable
+    }
 
-    override fun readContacts(): PhoneBookRead<PhoneContact> =
-        if (kind() != ContactsSyncAutomation.HeadUnitKind.A9) {
+    override fun readContacts(): PhoneBookRead<PhoneContact> = when (kind()) {
+        ContactsSyncAutomation.HeadUnitKind.A9 -> a9.readContacts()
+        ContactsSyncAutomation.HeadUnitKind.A10 -> a10.readContacts()
+        ContactsSyncAutomation.HeadUnitKind.UNKNOWN ->
             PhoneBookRead.Fail(PhoneBookFailReason.NOT_SUPPORTED)
-        } else {
-            a9.readContacts()
-        }
+    }
 
     override fun readCalls(): PhoneBookRead<PhoneCallLogEntry> =
         if (kind() != ContactsSyncAutomation.HeadUnitKind.A9) {

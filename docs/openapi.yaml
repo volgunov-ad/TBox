@@ -320,10 +320,11 @@ paths:
     get:
       tags: [Phone]
       operationId: getPhoneContacts
-      summary: Phone book of the connected phone (A9)
+      summary: Phone book of the connected phone (A9 and A10)
       description: |
         Requires Bearer. Does not start contacts_sync. Dangerous-commands toggle
-        is not required. A10 returns 501 not_supported. Cache-Control: no-store.
+        is not required. Unknown head units return 501 not_supported.
+        Cache-Control: no-store.
       parameters:
         - in: query
           name: offset
@@ -349,7 +350,10 @@ paths:
     get:
       tags: [Phone]
       operationId: getPhoneCalls
-      summary: Call log of the connected phone (A9)
+      summary: Call log of the connected phone (A9; A10 returns 501)
+      description: |
+        Requires Bearer. A10 and unknown head units return 501 not_supported.
+        Cache-Control: no-store.
       parameters:
         - in: query
           name: limit
@@ -372,7 +376,10 @@ paths:
     post:
       tags: [Phone]
       operationId: postPhoneContactsLookup
-      summary: Find numbers by contact name
+      summary: Find numbers by contact name (A9 and A10)
+      description: |
+        Requires Bearer. Does not start contacts_sync. Unknown head units
+        return 501 not_supported. Cache-Control: no-store.
       requestBody:
         required: true
         content:

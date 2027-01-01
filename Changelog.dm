@@ -4,6 +4,9 @@
 При публикации поднять **versionCode** на 1 и править **versionName** (semver); сюда — блок с тем же номером сверху.
 Имя APK: `tbox-monitor-<versionName>-<debug|release>.apk` (`versionName` уже с суффиксом `-ru` / `-en`).
 
+1.3.1
+1. External API: на A10 `GET /v1/phone/contacts` и `POST /v1/phone/contacts/lookup` читают книгу из процесса Monitor через `com.adayo.service.BTService`, без локального ADB. Одна строка — одно имя и один номер; если у службы есть методы карточек, к основному номеру добавляются остальные номера контакта. Чтение не запускает `startDownload`. Книга готова только при `SAVED` и подключённом телефоне; `FINISHED` с нулём контактов — не готово. Пустая книга по-прежнему требует отдельный `contacts_sync`. `GET /v1/phone/calls` на A10 отвечает `501 not_supported`. Имена и номера в журнал Monitor не пишутся.
+
 1.3.0
 1. Новогоднее обновление
 

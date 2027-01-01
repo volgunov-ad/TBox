@@ -550,13 +550,13 @@ GET /v1/signals?ids=outside_temperature,fuel_level_percent&source=head_unit
 | `401 unauthorized` | Нет токена или он неверный |
 | `409 phone_not_connected` | Телефон не подключён по HFP |
 | `409 phonebook_not_ready` | Книга или журнал не загружены |
-| `501 not_supported` | A10 или неизвестное ГУ |
+| `501 not_supported` | неизвестное ГУ; на A10 также журнал звонков |
 | `503 phonebook_loading` | Чтение не закончилось за 8 с; `Retry-After: 3` |
 | `503 phonebook_unavailable` | Служба Bluetooth недоступна или чтение не удалось |
 
 Прочитанное хранится только в памяти: книга до 10 минут, журнал до 30 с. Перед каждым ответом Monitor спрашивает службу о связи, готовности и числе строк; другой телефон, другое число строк или завершённый `contacts_sync` дают новое чтение. Если между страницами изменился `readAt`, клиент начинает с `offset=0`.
 
-На A9 Monitor читает `wt.bluetooth` из своего процесса. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
+На A9 Monitor читает `wt.bluetooth` из своего процесса. На A10 список и поиск по имени читаются из процесса Monitor через `com.adayo.service.BTService`, без локального ADB. Журнал звонков на A10 не поддерживается. 01.01.2027 процесс Monitor на A10 вызвал `getContactListTotal` и получил то же число, что shell; имена и номера по индексу в тот день читали только из shell. Чтение списка и поиск через API на живой A10, а также дополнительные номера контакта (`getContactCardNumber`) ещё не проверялись. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
 
 ---
 

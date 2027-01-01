@@ -166,16 +166,44 @@ class ExternalApiPhoneRoutesTest {
         assertEquals("phonebook_not_ready", JSONObject(ready.body).getJSONObject("error").getString("code"))
 
         val a10 = FakeSource().apply { kind = ContactsSyncAutomation.HeadUnitKind.A10 }
+        val a10Router = router(a10)
+        val a10Contacts = authorized(
+            a10Router,
+            "GET",
+            ExternalApiConstants.PATH_PHONE_CONTACTS,
+            emptyMap(),
+        )
+        assertEquals(200, a10Contacts.status)
+        assertEquals(2, JSONObject(a10Contacts.body).getInt("total"))
+        val a10Lookup = authorized(
+            a10Router,
+            "POST",
+            ExternalApiConstants.PATH_PHONE_CONTACTS_LOOKUP,
+            emptyMap(),
+            """{"name":"Alpha","limit":5}""",
+        )
+        assertEquals(200, a10Lookup.status)
+        assertEquals(1, JSONObject(a10Lookup.body).getInt("total"))
         val unsupported = authorized(
-            router(a10),
+            a10Router,
             "GET",
             ExternalApiConstants.PATH_PHONE_CALLS,
             emptyMap(),
         )
         assertEquals(501, unsupported.status)
         assertEquals("not_supported", JSONObject(unsupported.body).getJSONObject("error").getString("code"))
-        assertEquals(0, a10.contactReads.get())
+        assertTrue(a10.contactReads.get() >= 1)
         assertEquals(0, a10.callReads.get())
+
+        val unknown = FakeSource().apply { kind = ContactsSyncAutomation.HeadUnitKind.UNKNOWN }
+        val unknownContacts = authorized(
+            router(unknown),
+            "GET",
+            ExternalApiConstants.PATH_PHONE_CONTACTS,
+            emptyMap(),
+        )
+        assertEquals(501, unknownContacts.status)
+        assertEquals(0, unknown.contactReads.get())
     }
 
     @Test

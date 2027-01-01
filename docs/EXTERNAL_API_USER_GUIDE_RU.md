@@ -219,8 +219,10 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 открытым текстом. Чтение **не** запускает синхронизацию. Повторная загрузка книги — отдельное
 действие `contacts_sync` (класс `dangerous`).
 
-На головном устройстве Android 9 книга читается из штатного хранилища Bluetooth. На Android 10
-эти запросы отвечают `501 not_supported`. Android `ContactsContract` на ГУ пустой.
+На головном устройстве Android 9 книга и журнал читаются из штатного хранилища Bluetooth.
+На Android 10 список контактов и поиск по имени тоже читаются из штатной службы Bluetooth.
+Журнал звонков на Android 10 отвечает `501 not_supported`. Android `ContactsContract` на ГУ пустой.
+Чтение не запускает загрузку книги: пустой список по-прежнему требует отдельный `contacts_sync`.
 
 ```bash
 curl -s -H "$AUTH" "$HOST/v1/phone/contacts"
@@ -250,7 +252,7 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 | `GET` | `/v1/automations` | да | Список правил (id, name, enabled) |
 | `POST` | `/v1/automations/{id}/run` | да | RunNow |
 | `GET` | `/v1/phone/contacts` | да | Контакты подключённого телефона; `offset`, `limit` |
-| `GET` | `/v1/phone/calls` | да | Журнал звонков; `limit` |
+| `GET` | `/v1/phone/calls` | да | Журнал звонков; `limit`. На Android 10 — `501 not_supported` |
 | `POST` | `/v1/phone/contacts/lookup` | да | Поиск номеров по имени |
 
 Ошибки: `{ "error": { "code": "...", "message": "..." } }`.
