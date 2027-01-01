@@ -126,7 +126,7 @@ final class RootExec {
         if (context != null) {
             RootSvcClient.kick(context);
         }
-        String script = new InstallPlan("", false, false, false, false, false, false, nativeUnlock)
+        String script = new InstallPlan("", false, false, false, false, false, false, false, nativeUnlock)
                 .toBootScript(helperDex, unlockDex, restoreWallpaper, unlockUsb);
         armChannel(script, MbDaemon.BOOT_BODY);
         return true;
