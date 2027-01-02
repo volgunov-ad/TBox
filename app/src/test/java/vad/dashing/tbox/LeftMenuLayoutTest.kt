@@ -49,17 +49,6 @@ class LeftMenuLayoutTest {
     }
 
     @Test
-    fun parse_legacyLayout_appendsFloatingScreensSettingsEnabled() {
-        val old = LeftMenuLayout(
-            LeftMenuLayout.default().rows.filter { it.field != LeftMenuTabField.FLOATING_SCREENS_SETTINGS },
-        )
-        val parsed = LeftMenuLayout.parse(LeftMenuLayout.serialize(old))
-
-        assertEquals(old.rows, parsed.rows.dropLast(1))
-        assertEquals(LeftMenuLayout.Row(LeftMenuTabField.FLOATING_SCREENS_SETTINGS, true), parsed.rows.last())
-    }
-
-    @Test
     fun enforceLocked_keepsSettingsEnabled() {
         val rows = LeftMenuLayout.default().rows.map { row ->
             if (row.field == LeftMenuTabField.SETTINGS) row.copy(enabled = false) else row

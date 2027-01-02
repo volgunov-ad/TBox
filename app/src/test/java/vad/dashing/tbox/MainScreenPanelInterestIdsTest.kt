@@ -32,4 +32,19 @@ class MainScreenPanelInterestIdsTest {
         assertNotEquals("main-screen-$panelId", winMb)
         assertNotEquals("main-screen-dashboard-$panelId", winMedia)
     }
+
+    @Test
+    fun floatingScreens_idsAreUniquePerScreen() {
+        val owners = listOf(null) + FloatingScreens.IDS
+        val ids = owners.flatMap { owner ->
+            listOf(
+                MainScreenPanelInterestIds.mbCanInterestSourceId("p1", false, owner),
+                MainScreenPanelInterestIds.mediaSourceId("p1", false, owner),
+            )
+        } + listOf(
+            MainScreenPanelInterestIds.mbCanInterestSourceId("p1", true),
+            MainScreenPanelInterestIds.mediaSourceId("p1", true),
+        )
+        assertEquals(ids.size, ids.toSet().size)
+    }
 }
