@@ -70,8 +70,9 @@ internal fun PanelPlacementTab(
         PanelPlacementUnits.MainScreenPercent -> {
             val floating = LocalScreenSource.current as? FloatingScreenSource
             if (surface == WidgetEditorSurface.FLOATING_SCREEN_PANEL && floating != null) {
+                val config by floating.config.collectAsStateWithLifecycle()
                 val bounds = FloatingScreenGeometry.resolve(
-                    floating.config.value, floatingScreenPx.first, floatingScreenPx.second,
+                    config, floatingScreenPx.first, floatingScreenPx.second,
                 )
                 bounds.width.toFloat() / bounds.height.coerceAtLeast(1)
             } else {
