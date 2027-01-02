@@ -213,6 +213,15 @@ fun MainScreenDashboardPanel(
     }
     var isDraggingMode by remember { mutableStateOf(false) }
     var isResizingMode by remember { mutableStateOf(false) }
+    if (floatingChrome != null) {
+        LaunchedEffect(floatingChrome.frameEditing) {
+            if (floatingChrome.frameEditing) {
+                isEditMode = false
+                isDraggingMode = false
+                isResizingMode = false
+            }
+        }
+    }
     var pendingMusicSelection by remember(panel.id) { mutableStateOf<Pair<Int, String>?>(null) }
     var pendingSeatHeatVentVariant by remember(panel.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val canManipulatePanel = isEditMode && mainScreenPanelsLiveEditEnabled && showDialogForIndex == null

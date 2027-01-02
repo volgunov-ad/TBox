@@ -171,6 +171,8 @@ class FloatingScreenSource internal constructor(
 
     private fun edit(transform: (FloatingScreenConfig) -> FloatingScreenConfig) = store.update(id, transform)
 
+    fun saveFrame(edit: FloatingScreenFrameEdit) = edit(edit::applyTo)
+
     private fun editSettings(transform: (ScreenSettings) -> ScreenSettings) =
         edit { it.copy(settings = transform(it.settings)) }
 

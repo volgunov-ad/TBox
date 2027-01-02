@@ -1,5 +1,8 @@
 package vad.dashing.tbox.ui
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -68,12 +71,27 @@ internal fun MainScreenDraggableCornerButton(
         )
     }
 
+    val floatingChrome = LocalFloatingScreenChrome.current
+    val chromeKey = remember { Any() }
+    if (floatingChrome != null) {
+        DisposableEffect(floatingChrome) {
+            onDispose { floatingChrome.setPanelBounds(chromeKey, null) }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .offset {
                     IntOffset(offsetPx.x.roundToInt(), offsetPx.y.roundToInt())
                 }
+                .then(
+                    if (floatingChrome != null) {
+                        Modifier.onGloballyPositioned { floatingChrome.setPanelBounds(chromeKey, it.boundsInRoot()) }
+                    } else {
+                        Modifier
+                    }
+                )
                 .size(iconSize)
                 .then(
                     if (backgroundColor.alpha > 0) {

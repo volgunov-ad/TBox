@@ -3908,4 +3908,6 @@
     <string name="widget_floating_screen_target">Экран</string>
     <string name="widget_floating_screen_target_hint">Меняет только текущую видимость. Настройка «Показывать плавающий экран» остаётся прежней.</string>
     <string name="widget_floating_screen_action">Действие</string>
+    <string name="floating_screen_frame_edit">Экран</string>
+    <string name="floating_screen_frame_done">Готово</string>
 </resources>

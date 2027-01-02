@@ -16,9 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -35,24 +32,16 @@ internal class FloatingScreenLayer(
 
 /** Geometry of one mounted window; [override] holds bounds while the user drags the frame. */
 internal class FloatingScreenWindowState(
-    initial: PanelPxBounds,
     val displayWidth: Int,
     val displayHeight: Int,
     private val onOverrideChanged: () -> Unit,
 ) {
-    private val _bounds = MutableStateFlow(initial)
-    val bounds: StateFlow<PanelPxBounds> = _bounds.asStateFlow()
-
     var override: PanelPxBounds? = null
         private set
 
     fun setOverride(bounds: PanelPxBounds?) {
         override = bounds
         onOverrideChanged()
-    }
-
-    internal fun publish(bounds: PanelPxBounds) {
-        _bounds.value = bounds
     }
 }
 
@@ -178,7 +167,6 @@ internal class FloatingScreenOverlayHost(
     }
 
     private fun applyBounds(window: Window, bounds: PanelPxBounds) {
-        window.state.publish(bounds)
         val p = window.params
         if (p.x == bounds.x && p.y == bounds.y && p.width == bounds.width && p.height == bounds.height) return
         p.x = bounds.x
@@ -221,7 +209,7 @@ internal class FloatingScreenOverlayHost(
             y = bounds.y
             title = id
         }
-        val state = FloatingScreenWindowState(bounds, displayW, displayH) { reconcile() }
+        val state = FloatingScreenWindowState(displayW, displayH) { reconcile() }
         val view = ComposeView(context)
         try {
             view.setViewTreeLifecycleOwner(owner)
@@ -230,6 +218,7 @@ internal class FloatingScreenOverlayHost(
             view.setContent {
                 FloatingScreenOverlayUI(
                     source = store.source(id),
+                    window = state,
                     settingsManager = settingsManager,
                     appDataManager = appDataManager,
                     onRebootTbox = onRebootTbox,
