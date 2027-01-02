@@ -279,7 +279,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 24,
+  "catalogVersion": 25,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -337,7 +337,9 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **24** — сигналы `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
+- `catalogVersion` (сейчас **25** — builtin `set_floating_screen_visibility` (класс `safe`;
+  `stringValue` — `floating-screen-1`…`floating-screen-5`, `intValue` — 0 переключить, 1 показать, 2 скрыть);
+  **24** — сигналы `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
   и builtin `bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect` (класс `confirm`)
   плюс `contacts_sync` (класс `dangerous`; A9 — `wt.bluetooth` из процесса Monitor, A10 — localhost ADB; штатное хранилище Bluetooth ГУ);
   **23** — builtin `ambient_effect_start` / `ambient_effect_stop`
@@ -490,6 +492,11 @@ GET /v1/signals?ids=outside_temperature,fuel_level_percent&source=head_unit
 Относительные голосовые фразы («потеплее», «тише») клиент закрывает сам: GET текущего →
 вычислить абсолют → invoke. Отдельные `adjust_+1` в каталоге в v1 не обязательны.
 
+Видимость плавающего экрана: `{"type":"builtin","actionType":"set_floating_screen_visibility","intValue":1,"stringValue":"floating-screen-1","boolValue":false}`.
+`intValue`: 0 переключить, 1 показать, 2 скрыть. Меняется только текущая видимость. Неизвестный
+экран или код операции не проходят проверку; нет разрешения на окна или служба остановлена —
+`success: false` с текстом ошибки.
+
 Действия класса `dangerous` при выключенном тумблере → ошибка `403` / `dangerous_disabled`.
 
 ### 7.6. `GET /v1/automations`
@@ -613,7 +620,7 @@ HFP phone — **6**; окна камер и удержание штатного 
 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
-| `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
+| `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `set_floating_screen_visibility`; `delay` | invoke при базовом токене |
 | `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, `ambient_effect_start` / `ambient_effect_stop`, круиз, Wi‑Fi, Bluetooth (`bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect`), restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
 | `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop`, `contacts_sync` | только если в Monitor включён тумблер опасных команд |
 

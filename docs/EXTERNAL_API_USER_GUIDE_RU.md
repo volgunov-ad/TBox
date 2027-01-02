@@ -212,6 +212,27 @@ curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
 не больше 256 КБ (`413`), заголовки — не больше 32 КБ (`431`). Опасные builtin
 (`adb_*` и т.п.) требуют тумблер **«Опасные команды»** в Настройки → API.
 
+### Показать или скрыть плавающий экран
+
+```bash
+curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
+  "$HOST/v1/actions/invoke" \
+  -d '{
+    "actions": [
+      {
+        "type": "builtin",
+        "actionType": "set_floating_screen_visibility",
+        "intValue": 1,
+        "stringValue": "floating-screen-1",
+        "boolValue": false
+      }
+    ]
+  }'
+```
+
+`stringValue` — экран от `floating-screen-1` до `floating-screen-5`. `intValue`: 0 — переключить,
+1 — показать, 2 — скрыть. Действие безопасное (`safe`) и меняет только текущую видимость.
+
 ### Контакты и журнал звонков
 
 Любой клиент с действующим токеном, в том числе по локальной сети, может читать книгу и журнал.
