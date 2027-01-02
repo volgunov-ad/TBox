@@ -87,6 +87,9 @@ import vad.dashing.tbox.uda.UdaDtcEntry
 import vad.dashing.tbox.uda.UdaDtcSession
 import vad.dashing.tbox.uda.UdaEcuCatalog
 import vad.dashing.tbox.uda.UdaProtocol
+import vad.dashing.tbox.uda.UdaUdsProbe
+import vad.dashing.tbox.uda.UdaUdsProbeTrace
+import vad.dashing.tbox.uda.TrialUdsCatalog
 import vad.dashing.tbox.um980fw.EspUm980BinaryTransport
 import vad.dashing.tbox.um980fw.Um980FirmwareUpdater
 import vad.dashing.tbox.um980fw.Um980FirmwareUiStore
@@ -234,6 +237,7 @@ class BackgroundService : Service() {
     private var espApPsk = ""
     private val espSoftApRouterGeneration = AtomicInteger(0)
     private val udaDtcReadTicket = AtomicInteger(0)
+    private val udaUdsProbeTicket = AtomicInteger(0)
     /** Delays companion USB claim until service startup and HU USB-host settle complete. */
     private var espCompanionStartJob: Job? = null
     private var bleRelayMigrateJob: Job? = null
@@ -557,6 +561,8 @@ class BackgroundService : Service() {
         const val ACTION_GET_INFO = BackgroundServiceContract.ACTION_GET_INFO
         const val ACTION_UDA_READ_DTC = BackgroundServiceContract.ACTION_UDA_READ_DTC
         const val EXTRA_UDA_ECU_ID = BackgroundServiceContract.EXTRA_UDA_ECU_ID
+        const val ACTION_UDA_UDS_PROBE = BackgroundServiceContract.ACTION_UDA_UDS_PROBE
+        const val EXTRA_UDA_UDS_ID = BackgroundServiceContract.EXTRA_UDA_UDS_ID
         const val ACTION_CRT_VCTRL = BackgroundServiceContract.ACTION_CRT_VCTRL
         const val EXTRA_CRT_VCTRL_HEX = BackgroundServiceContract.EXTRA_CRT_VCTRL_HEX
         const val ACTION_CRT_CMD = BackgroundServiceContract.ACTION_CRT_CMD
@@ -1543,6 +1549,11 @@ class BackgroundService : Service() {
             ACTION_UDA_READ_DTC -> {
                 val ecuId = intent.getStringExtra(EXTRA_UDA_ECU_ID)?.toIntOrNull()
                 if (ecuId != null) udaReadDtc(ecuId)
+            }
+            ACTION_UDA_UDS_PROBE -> {
+                val id = intent.getStringExtra(EXTRA_UDA_UDS_ID).orEmpty()
+                val parts = id.split(':')
+                if (parts.size == 2) udaUdsProbe(parts[0], parts[1])
             }
             ACTION_CRT_VCTRL -> {
                 val hex = intent.getStringExtra(EXTRA_CRT_VCTRL_HEX).orEmpty().trim()
@@ -7401,6 +7412,50 @@ class BackgroundService : Service() {
         settingsManager.saveCustomString("vin_code", "")
     }
 
+    private fun udaUdsProbe(hdr: String, cmd: String) {
+        val param = TrialUdsCatalog.find(hdr, cmd) ?: return
+        if (!TboxRepository.tboxConnected.value) return
+        val ticket = udaUdsProbeTicket.incrementAndGet()
+        val payload = UdaUdsProbe.buildReadDidProbe(param)
+        UdaUdsProbeTrace.arm(param, payload)
+        scope.launch {
+            try {
+                TboxRepository.addLog(
+                    "INFO",
+                    "UDA send",
+                    "DiagReq ReadDid probe ${param.id} ecuId=${TrialUdsCatalog.EMS_ECU_ID} " +
+                        "payload=${toHexString(UdaUdsProbe.readDidProbePayload(param))} " +
+                        "(ReadDid data layout unconfirmed)",
+                )
+                val sent = sendTboxMessage(
+                    UDA_CODE,
+                    SELF_CODE,
+                    UdaProtocol.CMD_DIAG_REQ,
+                    payload,
+                    false,
+                )
+                if (!sent) {
+                    if (ticket == udaUdsProbeTicket.get()) {
+                        UdaUdsProbeTrace.onTimeout()
+                    }
+                    return@launch
+                }
+                delay(UdaUdsProbeTrace.WAIT_MS)
+                if (ticket == udaUdsProbeTicket.get()) {
+                    UdaUdsProbeTrace.onTimeout()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (ticket == udaUdsProbeTicket.get()) {
+                    UdaUdsProbeTrace.onTimeout()
+                }
+                TboxRepository.addLog("ERROR", "UDA", "ReadDid probe ${param.id} failed: ${e.message}")
+                Log.e("UDA", "ReadDid probe failed", e)
+            }
+        }
+    }
+
     private fun udaReadDtc(ecuId: Int) {
         val ecu = UdaEcuCatalog.find(ecuId) ?: return
         if (!TboxRepository.tboxConnected.value) return
@@ -7453,6 +7508,9 @@ class BackgroundService : Service() {
             "UDA response",
             "DiagReq ack: ${toHexString(data)}",
         )
+        UdaUdsProbeTrace.onPacket(UdaProtocol.RSP_DIAG_REQ.toInt(), data)
+        val ackType = data.firstOrNull()?.toInt()?.and(0xFF)
+        if (ackType == UdaProtocol.DiagType.ReadDid.code) return
         if (resp != null && resp != 0) {
             udaDtcReadTicket.incrementAndGet()
             val name = UdaEcuCatalog.nameOf(UdaDtcSession.pendingEcuId.value ?: -1)
@@ -7468,6 +7526,16 @@ class BackgroundService : Service() {
                 "WARN",
                 "UDA response",
                 "DiagReport len=${data.size}: ${toHexString(data.copyOfRange(0, minOf(64, data.size)))}",
+            )
+            UdaUdsProbeTrace.onPacket(UdaProtocol.RSP_DIAG_REPORT.toInt(), data)
+            return
+        }
+        if (result.type == UdaProtocol.DiagType.ReadDid.code) {
+            UdaUdsProbeTrace.onPacket(UdaProtocol.RSP_DIAG_REPORT.toInt(), data)
+            TboxRepository.addLog(
+                "INFO",
+                "UDA response",
+                "DiagReport ReadDid ecuId=${result.ecuId} ${result.resultInfo.ifBlank { "ude=0x${result.udeCode.toString(16)}" }} data=${toHexString(result.data)}",
             )
             return
         }
@@ -8321,6 +8389,7 @@ class BackgroundService : Service() {
                                 "UDA response",
                                 "DiagResult/Process cmd=0x${(cmd.toInt() and 0xFF).toString(16)} len=${receivedData.size}: ${toHexString(receivedData.copyOfRange(0, previewLen))}",
                             )
+                            UdaUdsProbeTrace.onPacket(cmd.toInt(), receivedData)
                             needEndLog = false
                         }
                         UdaProtocol.RSP_ABORT_REQ -> {
@@ -8340,6 +8409,7 @@ class BackgroundService : Service() {
                                 "$tidName response",
                                 "Unhandled CMD 0x${(cmd.toInt() and 0xFF).toString(16)}: ${toHexString(receivedData)}",
                             )
+                            UdaUdsProbeTrace.onPacket(cmd.toInt(), receivedData)
                         }
                     }
                 } catch (e: Exception) {

@@ -115,6 +115,15 @@ object UdaProtocol {
         payload: ByteArray = UdaDiag.READ_DTC_PAYLOAD,
     ): ByteArray = buildDiagReq(DiagType.ReadDtc, payload, ecuParam = ecuId)
 
+    /**
+     * DiagReq envelope with type [DiagType.ReadDid]. The data bytes are not
+     * documented in this repo; callers pass the probe payload they chose.
+     */
+    fun buildReadDid(
+        ecuId: Int,
+        payload: ByteArray,
+    ): ByteArray = buildDiagReq(DiagType.ReadDid, payload, ecuParam = ecuId)
+
     /** Probe ReadDtc with zeroed ECU/param bytes — validates UDA pipe; may fail UDS without CFG params. */
     fun buildReadDtcProbe(
         ecuParam: Int = 0,

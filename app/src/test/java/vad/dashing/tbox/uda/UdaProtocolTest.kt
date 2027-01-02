@@ -54,6 +54,16 @@ class UdaProtocolTest {
     }
 
     @Test
+    fun buildReadDid_typeAndPayload() {
+        val payload = byteArrayOf(0x01, 0x0A)
+        val buf = UdaProtocol.buildReadDid(ecuId = 3, payload = payload)
+        assertEquals(UdaProtocol.DiagType.ReadDid.code, buf[UdaProtocol.DIAG_OFF_TYPE].toInt())
+        assertEquals(3, buf[UdaProtocol.DIAG_OFF_ECU_PARAM].toInt() and 0xFF)
+        assertEquals(2, buf[UdaProtocol.DIAG_OFF_DATA_LEN].toInt() and 0xFF)
+        assertArrayEquals(payload, buf.copyOfRange(UdaProtocol.DIAG_OFF_PAYLOAD, buf.size))
+    }
+
+    @Test
     fun buildClearDtc_typeAndLen() {
         val buf = UdaProtocol.buildClearDtcProbe()
         assertEquals(1, buf[UdaProtocol.DIAG_OFF_TYPE].toInt())
