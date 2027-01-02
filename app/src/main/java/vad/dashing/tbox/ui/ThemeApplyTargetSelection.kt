@@ -82,4 +82,5 @@ private fun ThemeApplyTarget.labelRes(): Int = when (this) {
     ThemeApplyTarget.UI_ICONS -> R.string.themes_target_ui_icons
     ThemeApplyTarget.MAIN_SCREEN_PANELS -> R.string.themes_target_main_screen_panels
     ThemeApplyTarget.FLOATING_PANELS -> R.string.themes_target_floating_panels
+    ThemeApplyTarget.FLOATING_SCREENS -> R.string.themes_target_floating_screens
 }

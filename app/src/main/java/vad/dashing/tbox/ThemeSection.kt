@@ -5,6 +5,7 @@ enum class ThemeSection(val jsonKey: String) {
     FLOATING_PANELS("floatingPanels"),
     APP_ICONS("appIcons"),
     UI_ICONS("uiIcons"),
+    FLOATING_SCREENS("floatingScreens"),
     ;
 
     companion object {

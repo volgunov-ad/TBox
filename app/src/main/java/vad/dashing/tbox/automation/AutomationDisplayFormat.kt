@@ -1,5 +1,8 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.FloatingScreenOp
+import vad.dashing.tbox.FloatingScreens
+import vad.dashing.tbox.label
 import vad.dashing.tbox.ambientEffectTransparencyPercent
 import vad.dashing.tbox.obd.ElmMetric
 import vad.dashing.tbox.obd.ElmMetricCatalog
@@ -199,6 +202,11 @@ object AutomationDisplayFormat {
         is AutomationAction.Builtin -> {
             val base = builtinActionLabel(action.type)
             val extras = buildList {
+                if (action.type == AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY) {
+                    val number = FloatingScreens.numberOf(action.stringValue.trim())
+                    if (number > 0) add(FloatingScreens.defaultName(number))
+                    FloatingScreenOp.fromCode(action.intValue)?.let { add(it.label()) }
+                }
                 if (action.type == AutomationBuiltinActionType.AMBIENT_EFFECT_START) {
                     val snap = parseAmbientEffectAutomationString(action.stringValue)
                     if (snap != null) {

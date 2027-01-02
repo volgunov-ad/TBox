@@ -62,7 +62,15 @@ import vad.dashing.tbox.ui.theme.tboxTitle
 import kotlin.math.abs
 
 /** Where the editor was opened from; decides which panel options exist. */
-internal enum class WidgetEditorSurface { MAIN_TAB, MAIN_SCREEN_PANEL, FLOATING_PANEL }
+internal enum class WidgetEditorSurface {
+    MAIN_TAB,
+    MAIN_SCREEN_PANEL,
+    FLOATING_PANEL,
+    FLOATING_SCREEN_PANEL,
+    ;
+
+    val hasPages: Boolean get() = this == MAIN_SCREEN_PANEL || this == FLOATING_SCREEN_PANEL
+}
 
 @Composable
 internal fun PanelGeneralTab(
@@ -70,7 +78,8 @@ internal fun PanelGeneralTab(
     surface: WidgetEditorSurface,
     settingsViewModel: SettingsViewModel,
 ) {
-    val pageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
+    val screenSource = currentScreenSource(settingsViewModel)
+    val pageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -92,7 +101,7 @@ internal fun PanelGeneralTab(
                 },
                 textStyle = MaterialTheme.typography.tboxTitle,
             )
-            if (surface == WidgetEditorSurface.MAIN_SCREEN_PANEL) {
+            if (surface.hasPages) {
                 SettingDropdownGeneric(
                     state.wholePanelPageNumber,
                     { state.wholePanelPageNumber = it },
@@ -108,7 +117,9 @@ internal fun PanelGeneralTab(
                 state.wholePanelClickAction,
                 { state.wholePanelClickAction = it },
                 stringResource(
-                    if (surface == WidgetEditorSurface.MAIN_SCREEN_PANEL) {
+                    if (surface == WidgetEditorSurface.FLOATING_SCREEN_PANEL) {
+                        R.string.floating_screen_open_app_on_click_title
+                    } else if (surface == WidgetEditorSurface.MAIN_SCREEN_PANEL) {
                         R.string.settings_open_app_on_main_screen_panel_click_title
                     } else {
                         R.string.settings_open_app_on_panel_click_title

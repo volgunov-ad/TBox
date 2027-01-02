@@ -1,5 +1,7 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.FloatingScreenOp
+import vad.dashing.tbox.FloatingScreens
 import vad.dashing.tbox.ruEn
 
 import vad.dashing.tbox.AUTOMATION_TRIGGER_ID_MAX_CHARS
@@ -1052,6 +1054,18 @@ object AutomationValidator {
                     issues += AutomationValidationIssue(
                         "$path.stringValue",
                         ruEn("Укажите номер телефона", "Enter a phone number"),
+                    )
+                }
+            }
+
+            AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY -> {
+                if (FloatingScreenOp.fromCode(action.intValue) == null) {
+                    issues += AutomationValidationIssue("$path.intValue", invalidFloatingScreenOpMessage())
+                }
+                if (!FloatingScreens.isKnownId(action.stringValue.trim())) {
+                    issues += AutomationValidationIssue(
+                        "$path.stringValue",
+                        ruEn("Выберите плавающий экран", "Choose a floating screen"),
                     )
                 }
             }

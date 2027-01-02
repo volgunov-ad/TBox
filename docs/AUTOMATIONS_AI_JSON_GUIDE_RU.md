@@ -8,7 +8,7 @@
 **TBox Monitor → Автоматизации → Импорт**.
 
 Та же схема сигналов и действий используется внешним HTTP API TBox Monitor
-(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 24):
+(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 25):
 форма элементов `actions[]` совпадает с JSON автоматизаций. Подключение и токены —
 в пользовательской инструкции API; здесь — только канонический JSON. Не выдумывай
 отдельные id «для API»: каталог один.
@@ -762,6 +762,7 @@
 | Переключить режим регулировки зеркал | `toggle_mirror_adjust_mode` | значения по умолчанию |
 | Временная видимость плавающих панелей | `toggle_hide_floating_panels` | `intValue`: 0 переключить, 1 скрыть, 2 показать; `stringValue`: `""` для всех или ID одной панели |
 | Сохранённое включение плавающих панелей | `toggle_floating_panels_enabled` | `intValue`: 0 переключить, 1 включить, 2 выключить; `stringValue`: `""` для всех или ID одной панели |
+| Плавающий экран — видимость | `set_floating_screen_visibility` | `stringValue`: обязательный ID `floating-screen-1`…`floating-screen-5`; `intValue`: 0 переключить, 1 показать, 2 скрыть |
 | Переключить ESP-реле | `esp_relay_toggle` | `intValue`: канал `0..7` |
 | Импульс ESP-реле | `esp_relay_pulse` | `intValue`: канал `0..7`; `stringValue`: `""` для стандартной длительности либо число `1..60000` мс как строка |
 | Предыдущий трек | `media_previous` | `stringValue`: package name медиаплеера или `""` (активный плеер) |
@@ -840,6 +841,14 @@ Android 10 и новее стороннее приложение обычно н
 тип триггера, условия или действия автоматизации. Для «скрыть панели, пока открыто
 приложение X» в автоматизациях используй триггер/условие `foreground_app` плюс
 `toggle_hide_floating_panels`, а не sticky-hide.
+
+**Плавающие экраны:** `set_floating_screen_visibility` меняет только текущую видимость одного
+экрана. Сохранённый переключатель «Показывать плавающий экран» остаётся прежним. Коды
+`intValue` обратны `toggle_hide_floating_panels`: 1 — показать, 2 — скрыть. Пустой
+`stringValue` недопустим. Показать можно и выключенный экран. Ошибки: неизвестный экран, нет
+разрешения на окна поверх приложений, служба остановлена. Сами экраны при заднем ходе и
+запуске приложений не скрываются — для этого нужны правила с `reverse_gear` или
+`foreground_app` (см. примеры).
 
 `contacts_sync` — синхронизация телефонной книги. На A9 Monitor вызывает `wt.bluetooth` из своего процесса и локальный ADB не поднимает. На A10 путь тот же, что у `adb_shell`.
 На A9 команда A10 `startDownload` не вызывается. Контакты пишутся в штатное хранилище Bluetooth ГУ. Чтение `/v1/phone/contacts` синхронизацию не запускает.
@@ -1234,6 +1243,11 @@ TCP :5555 включают только если порт ещё не слуша
 предложи применить действие ко всем панелям (`stringValue: ""`) или попроси ID. Не подставляй
 название панели вместо ID.
 
+### ID плавающего экрана
+
+Экранов всегда пять: `floating-screen-1`…`floating-screen-5`. Номер — позиция экрана в
+«Настройках плавающих экранов». Имя, которое дал пользователь, в JSON не подставляй.
+
 ### SSID
 
 `wifi_connect` принимает только уже сохранённую на ГУ сеть. Нужен точный SSID без внешних
@@ -1409,6 +1423,124 @@ Legacy `"value": 2` (A9 on) тоже валиден и на A10 перекоди
           "actionType": "toggle_hide_floating_panels",
           "intValue": 1,
           "stringValue": "",
+          "boolValue": false
+        }
+      ],
+      "runMode": "single",
+      "maxRuns": 1,
+      "conditionWaitMillis": 0
+    }
+  ]
+}
+```
+
+### Скрыть плавающий экран на заднем ходу и вернуть после
+
+`fire_if_matching` у первого правила скрывает экран и тогда, когда задний ход уже включён при
+запуске службы. Второе правило покажет экран, даже если до этого пользователь закрыл его сам.
+
+```json
+{
+  "formatVersion": 1,
+  "automations": [
+    {
+      "id": "5d1c7a52-3f0e-4c1b-9a6d-0b7e2f4a8c11",
+      "name": "Скрыть плавающий экран на заднем ходу",
+      "description": "Скрывает плавающий экран 1 при включении заднего хода",
+      "enabled": false,
+      "triggers": [
+        {
+          "type": "state_equals",
+          "id": "1",
+          "signal": "reverse_gear",
+          "source": "head_unit",
+          "expectedState": "on",
+          "negate": false,
+          "holdMillis": 0,
+          "startupBehavior": "fire_if_matching"
+        }
+      ],
+      "conditions": [],
+      "actions": [
+        {
+          "type": "builtin",
+          "actionType": "set_floating_screen_visibility",
+          "intValue": 2,
+          "stringValue": "floating-screen-1",
+          "boolValue": false
+        }
+      ],
+      "runMode": "single",
+      "maxRuns": 1,
+      "conditionWaitMillis": 0
+    },
+    {
+      "id": "5d1c7a52-3f0e-4c1b-9a6d-0b7e2f4a8c12",
+      "name": "Вернуть плавающий экран после заднего хода",
+      "description": "Показывает плавающий экран 1 при выключении заднего хода",
+      "enabled": false,
+      "triggers": [
+        {
+          "type": "state_equals",
+          "id": "1",
+          "signal": "reverse_gear",
+          "source": "head_unit",
+          "expectedState": "off",
+          "negate": false,
+          "holdMillis": 0,
+          "startupBehavior": "initialize_only"
+        }
+      ],
+      "conditions": [],
+      "actions": [
+        {
+          "type": "builtin",
+          "actionType": "set_floating_screen_visibility",
+          "intValue": 1,
+          "stringValue": "floating-screen-1",
+          "boolValue": false
+        }
+      ],
+      "runMode": "single",
+      "maxRuns": 1,
+      "conditionWaitMillis": 0
+    }
+  ]
+}
+```
+
+### Скрыть плавающий экран при открытии приложения
+
+Нужно разрешение на статистику использования. Подставь package name нужного приложения.
+
+```json
+{
+  "formatVersion": 1,
+  "automations": [
+    {
+      "id": "5d1c7a52-3f0e-4c1b-9a6d-0b7e2f4a8c13",
+      "name": "Скрыть плавающий экран в навигаторе",
+      "description": "Скрывает плавающий экран 1, когда на экране Яндекс Навигатор",
+      "enabled": false,
+      "triggers": [
+        {
+          "type": "state_equals",
+          "id": "1",
+          "signal": "foreground_app",
+          "source": "app",
+          "expectedState": "ru.yandex.yandexnavi",
+          "negate": false,
+          "holdMillis": 0,
+          "startupBehavior": "initialize_only"
+        }
+      ],
+      "conditions": [],
+      "actions": [
+        {
+          "type": "builtin",
+          "actionType": "set_floating_screen_visibility",
+          "intValue": 2,
+          "stringValue": "floating-screen-1",
           "boolValue": false
         }
       ],

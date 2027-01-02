@@ -72,6 +72,7 @@ object ThemeActivationCoordinator {
             val wasIdle = activationDepth.getAndIncrement() == 0
             if (wasIdle) {
                 val outgoingCacheKey = settingsManager.activeThemeUriFlow.first().trim()
+                withTimeoutOrNull(2_000L) { FloatingScreenWrites.awaitIdle() }
                 preThemeActivationFlush?.invoke()
                 if (preThemeActivationFlush == null &&
                     ThemeCacheKeys.isLikelyCacheKey(outgoingCacheKey)

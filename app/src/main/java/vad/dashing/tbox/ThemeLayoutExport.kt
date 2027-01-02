@@ -46,6 +46,9 @@ object ThemeLayoutExport {
         if (ThemeSection.FLOATING_PANELS in sections) {
             root.put(ThemeSection.FLOATING_PANELS.jsonKey, buildFloatingPanelsSection(context, settingsManager))
         }
+        if (ThemeSection.FLOATING_SCREENS in sections) {
+            root.put(ThemeSection.FLOATING_SCREENS.jsonKey, FloatingScreenTheme.buildSection(settingsManager))
+        }
         if (ThemeSection.APP_ICONS in sections) {
             root.put(ThemeSection.APP_ICONS.jsonKey, buildAppIconsSection(context, settingsManager, sections))
         }
@@ -76,6 +79,7 @@ object ThemeLayoutExport {
         settingsManager: SettingsManager,
         json: String,
         applyTargets: Set<ThemeApplyTarget>,
+        cacheKey: String? = null,
     ): Result<Unit> {
         val root = runCatching { JSONObject(json) }.getOrElse {
             return Result.failure(IllegalArgumentException("invalid_json"))
@@ -104,6 +108,11 @@ object ThemeLayoutExport {
                     root.optJSONObject(ThemeSection.FLOATING_PANELS.jsonKey),
                     settingsManager,
                 )
+            }
+            if (ThemeApplyTarget.FLOATING_SCREENS in applyTargets) {
+                FloatingScreenTheme.section(root)?.let { section ->
+                    FloatingScreenTheme.importSection(context, settingsManager, section, applyTargets, cacheKey)
+                }
             }
         }
     }
@@ -189,6 +198,10 @@ object ThemeLayoutExport {
                 packages.addAll(collectMediaPlayerPackages(panel.widgetsConfig))
             }
         }
+        FloatingScreenTheme.panels(settingsManager, sections).forEach { panel ->
+            packages.addAll(collectLauncherPackages(panel.widgetsConfig))
+            packages.addAll(collectMediaPlayerPackages(panel.widgetsConfig))
+        }
         if (ThemeSection.FLOATING_PANELS in sections) {
             settingsManager.floatingDashboardsFlow.first().forEach { panel ->
                 packages.addAll(collectLauncherPackages(panel.widgetsConfig))
@@ -245,6 +258,9 @@ object ThemeLayoutExport {
             settingsManager.mainScreenDashboardsFlow.first().forEach { panel ->
                 keys.addAll(collectHttpRequestIconKeys(panel.id, panel.widgetsConfig))
             }
+        }
+        FloatingScreenTheme.panels(settingsManager, sections).forEach { panel ->
+            keys.addAll(collectHttpRequestIconKeys(panel.id, panel.widgetsConfig))
         }
         if (ThemeSection.FLOATING_PANELS in sections) {
             settingsManager.floatingDashboardsFlow.first().forEach { panel ->
@@ -366,9 +382,20 @@ object ThemeLayoutExport {
             put("y", pos.y.toDouble())
         }
 
-    private suspend fun buildMainScreenPanels(context: Context, sm: SettingsManager): JSONArray {
+    internal fun floatingScreenPanelCodec(forceUseMbCan: Boolean): FloatingScreenPanelCodec =
+        object : FloatingScreenPanelCodec {
+            override fun encode(panels: List<MainScreenPanelConfig>): JSONArray = encodeMainScreenPanels(panels)
+
+            override fun decode(array: JSONArray, pageCount: Int): List<MainScreenPanelConfig> =
+                decodeMainScreenPanels(array, pageCount, forceUseMbCan)
+        }
+
+    private suspend fun buildMainScreenPanels(context: Context, sm: SettingsManager): JSONArray =
+        encodeMainScreenPanels(sm.mainScreenDashboardsFlow.first())
+
+    private fun encodeMainScreenPanels(panels: List<MainScreenPanelConfig>): JSONArray {
         val arr = JSONArray()
-        sm.mainScreenDashboardsFlow.first().forEach { panel ->
+        panels.forEach { panel ->
             val o = JSONObject()
             o.put("id", panel.id)
             o.put("name", panel.name)
@@ -578,7 +605,17 @@ object ThemeLayoutExport {
     private suspend fun importMainScreenPanels(panels: JSONArray?, sm: SettingsManager) {
         if (panels == null || panels.length() == 0) return
         val pageCount = sm.mainScreenPageCountFlow.first()
-        val forceUseMbCan = sm.noTboxConnectFlow.first()
+        val configs = decodeMainScreenPanels(panels, pageCount, sm.noTboxConnectFlow.first())
+        if (configs.isNotEmpty()) {
+            sm.saveMainScreenDashboards(configs)
+        }
+    }
+
+    private fun decodeMainScreenPanels(
+        panels: JSONArray,
+        pageCount: Int,
+        forceUseMbCan: Boolean,
+    ): List<MainScreenPanelConfig> {
         val configs = mutableListOf<MainScreenPanelConfig>()
         for (i in 0 until panels.length()) {
             val o = panels.optJSONObject(i) ?: continue
@@ -720,9 +757,7 @@ object ThemeLayoutExport {
                 ),
             )
         }
-        if (configs.isNotEmpty()) {
-            sm.saveMainScreenDashboards(configs)
-        }
+        return configs
     }
 
     private suspend fun importFloatingPanelsSection(section: JSONObject?, sm: SettingsManager) {

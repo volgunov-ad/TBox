@@ -240,6 +240,15 @@ object ThemeMaterialization {
             archiveFiles = parsed.darkWallpapers,
             syncExisting = syncExisting,
         )
+        FloatingScreens.IDS.forEach { id ->
+            listOf(true, false).forEach { light ->
+                val files = FloatingScreenTheme.wallpaperFiles(parsed.floatingScreenWallpapers, id, light)
+                val target = File(dir, FloatingScreenTheme.wallpaperSubDir(id, light))
+                if (files.isNotEmpty() || target.isDirectory) {
+                    syncAssetDirectory(targetDir = target, archiveFiles = files, syncExisting = syncExisting)
+                }
+            }
+        }
 
         val sections = ThemeLayoutExport.parseSectionsFromThemeJson(parsed.themeJson)
         val fingerprint = ThemeFingerprint.sha256(parsed.themeJson)
@@ -330,6 +339,7 @@ object ThemeMaterialization {
                 settingsManager = settingsManager,
                 json = themeJson,
                 applyTargets = resolvedTargets,
+                cacheKey = normalizedCacheKey,
             )
             if (importResult.isFailure) {
                 throw importResult.exceptionOrNull() ?: IllegalArgumentException("theme_import_failed")
@@ -343,6 +353,9 @@ object ThemeMaterialization {
             )
 
             applyWallpaperDirsFromCache(settingsManager, dir, resolvedTargets)
+            if (ThemeApplyTarget.FLOATING_SCREENS in resolvedTargets) {
+                FloatingScreenTheme.applyWallpaperDirs(settingsManager, dir)
+            }
 
             val exportSections = ThemeApplyTarget.exportSectionsFromTargets(resolvedTargets)
             settingsManager.saveActiveTheme(
@@ -358,6 +371,7 @@ object ThemeMaterialization {
                 return previousSource != nextSource
             }
             if (ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS in resolvedTargets ||
+                ThemeApplyTarget.FLOATING_SCREENS in resolvedTargets ||
                 targetSourceChanged(ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS)
             ) {
                 settingsManager.bumpMainScreenWallpaperRevision()
@@ -384,6 +398,7 @@ object ThemeMaterialization {
             val panelTargets = setOf(
                 ThemeApplyTarget.MAIN_SCREEN_PANELS,
                 ThemeApplyTarget.FLOATING_PANELS,
+                ThemeApplyTarget.FLOATING_SCREENS,
             )
             if (resolvedTargets.any { it in panelTargets } ||
                 panelTargets.any { targetSourceChanged(it) }
@@ -521,10 +536,11 @@ object ThemeMaterialization {
         forLightTheme: Boolean,
         pickedUri: Uri,
         preferredFileName: String,
+        subDirOverride: String? = null,
     ): String? = withContext(Dispatchers.IO) {
         themeDiskMutex.withLock {
             if (!isMaterialized(context, cacheKey)) return@withLock null
-            val subDir = if (forLightTheme) WALLPAPER_LIGHT_DIR else WALLPAPER_DARK_DIR
+            val subDir = subDirOverride ?: if (forLightTheme) WALLPAPER_LIGHT_DIR else WALLPAPER_DARK_DIR
             val targetDir = File(cacheDir(context, cacheKey), subDir)
             targetDir.mkdirs()
             val existingInFolder = localFileFromEmbeddedStoragePath(pickedUri)
@@ -594,6 +610,9 @@ object ThemeMaterialization {
         File(dir, THEME_JSON_FILE).writeText(themeJson)
         val fingerprint = ThemeFingerprint.sha256(themeJson)
         writeManifest(dir, manifest.copy(fingerprint = fingerprint))
+        if (ThemeApplyTarget.FLOATING_SCREENS in targets) {
+            ThemeRuntimeState.patchFloatingScreens(dir, settingsManager.floatingScreensRuntimeFlow.first())
+        }
         val activeKey = settingsManager.activeThemeUriFlow.first().trim()
         if (activeKey == ThemeCacheKeys.sanitizeCacheKey(normalizedKey) || activeKey == normalizedKey) {
             settingsManager.saveActiveTheme(

@@ -3,6 +3,7 @@ package vad.dashing.tbox.externalapi
 object ExternalApiConstants {
     const val API_VERSION = 1
     /**
+     * 25 — builtin `set_floating_screen_visibility` (stringValue = screen id, intValue = operation).
      * 24 — Bluetooth signals `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
      * and builtins `bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect`
      * plus `contacts_sync` (A9 in-process `wt.bluetooth`, A10 localhost ADB, stock Bluetooth store).
@@ -31,7 +32,7 @@ object ExternalApiConstants {
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 24
+    const val CATALOG_VERSION = 25
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024

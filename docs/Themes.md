@@ -99,11 +99,15 @@
     "dark":  { "1": "wallpaper_b.jpg" }
   },
   "currentPage": 1,
-  "currentPageWindowMode": 2
+  "currentPageWindowMode": 2,
+  "floatingScreens": {
+    "floating-screen-1": { "currentPage": 2, "wallpaperSelectionByPage": { "light": { "2": "a.jpg" } } }
+  }
 }
 ```
 
 - `currentPage` — страница главного экрана в обычном (fullscreen) режиме.
+- `floatingScreens` — страница и обои каждого плавающего экрана. Пишется при snapshot уходящей темы и важнее `floatingScreens.runtime` из `theme.json`.
 - `currentPageWindowMode` — дефолтная страница оконного режима для этой темы. Активация темы (в том числе по режиму движения) обновляет её в DataStore/runtime независимо от активного freeform.
 - Явная `launcherFreeformOverlayPage` ярлыка — **временный pin сессии**, а не запись в `currentPageWindowMode`: пока companion запущен, overlay остаётся на выбранной странице даже при смене темы. Ручной свайп overlay снимает pin и сохраняет выбранную пользователем страницу как новый `currentPageWindowMode` активной темы. Прочерк запускает без pin.
 ---
@@ -133,6 +137,8 @@
 theme.json
 assets/wallpaper/light/
 assets/wallpaper/dark/
+assets/floating_screen_wallpaper/{screenId}/light/
+assets/floating_screen_wallpaper/{screenId}/dark/
 assets/icons/
 assets/ui_icons/
 assets/tile_backgrounds/
@@ -150,6 +156,7 @@ assets/screensaver_backgrounds/
 | `sections` | массив включённых разделов |
 | `mainScreen` | настройки главного экрана (если раздел включён) |
 | `floatingPanels` | плавающие панели |
+| `floatingScreens` | плавающие экраны |
 | `appIcons` | пакеты с кастомными иконками приложений и ключи иконок HTTP-запросов |
 
 В `mainScreen` могут быть `wallpaperSelectionByPage` и `currentPage` — они попадают в `runtime.json` при первой materialize (seed), если файла runtime ещё нет.
@@ -171,7 +178,7 @@ PNG (или исходный XML `vector` / `shape` / `layer-list`, которы
 - Ярлыки приложений: `packages[]`, zip-папка `assets/icons/`, кэш `files/themes/{cacheKey}/icons/{packageName}`.
 - HTTP-запросы: `httpRequestIconKeys[]`, zip-папка `assets/http_request_icons/`, кэш `files/themes/{cacheKey}/http_request_icons/{panelId}-{widgetIndex}`.
 
-Иконки HTTP-запросов привязаны не к URL, а к конкретной плитке конкретной панели. Поэтому при экспорте темы собираются только ключи реально используемых виджетов «HTTP-запрос» из выбранных разделов `mainScreen` и/или `floatingPanels`.
+Иконки HTTP-запросов привязаны не к URL, а к конкретной плитке конкретной панели. Поэтому при экспорте темы собираются только ключи реально используемых виджетов «HTTP-запрос» из выбранных разделов `mainScreen`, `floatingPanels` и/или `floatingScreens`.
 
 #### 4. `uiIcons`
 
@@ -202,6 +209,30 @@ active/inactive). При активации темы флаги мержатся
 Область применения `uiIcons` независима от `appIcons`. Если она выключена, кэш темы не
 участвует в чтении или записи UI-иконок: используются `files/ui_icons/`, затем встроенные
 drawable/Material Icons. Дисковый кэш темы при этом не удаляется.
+
+#### 5. `floatingScreens`
+
+Пять [плавающих экранов](PANELS_AND_WIDGETS_RU.md#4-плавающие-экраны). Область применения — `ThemeApplyTarget.FLOATING_SCREENS`, в интерфейсе «Плавающие экраны». При создании темы галочка включена, если хотя бы один экран изменён.
+
+```json
+"floatingScreens": {
+  "screens": [
+    { "id": "floating-screen-1", "name": "", "enabled": true, "fullscreen": true,
+      "x": 0, "y": 0, "width": 0, "height": 0, "backgroundMode": "wallpaper", "showClose": true,
+      "settings": { "pageCount": 2, "wallpaperCrop": false, "cornerButtonSizeDp": 50 },
+      "panels": [] }
+  ],
+  "runtime": { "floating-screen-1": { "currentPage": 2 } }
+}
+```
+
+- Сохраняются имя, `enabled`, геометрия, вид фона, показ ×, страницы, обрезка обоев, цвета, вид и положение кнопок, панели в формате `mainScreen`. Текущая видимость не сохраняется.
+- Не входят и при применении не меняются: шаг, привязка и показ сетки, разрешение правки панелей и экрана, открытие при запуске и его задержка.
+- Обои лежат в `assets/floating_screen_wallpaper/{screenId}/light|dark/`. Принимаются только `floating-screen-1`…`floating-screen-5`. Фоны панелей и плиток и иконки идут в общие папки.
+- Применение заменяет все пять экранов; отсутствующие сбрасываются. Тема без раздела их не трогает.
+- Экран с неизвестным `id` отбрасывается с записью в журнал. Совпавший id панели заменяется, привязанные к нему файлы копируются под новый id.
+- На время активации окна экранов закрыты. Возврат к прежней теме восстанавливает её экраны, страницы и обои.
+- `formatVersion` остаётся `1`: старые версии пропускают неизвестный раздел.
 
 ### Иконки и фоны плиток (два уровня путей)
 
@@ -425,6 +456,7 @@ files/themes/{cacheKey}/
   runtime.json          ← per-theme живое состояние (может отсутствовать до первого seed)
   wallpaper/light/
   wallpaper/dark/
+  floating_screen_wallpaper/{screenId}/light|dark/
   icons/
   ui_icons/
   tile_backgrounds/
@@ -511,6 +543,7 @@ files/themes/{cacheKey}/
 | `ThemeMaterialization` | Materialize, `activateFromCacheLocked`, sync в `runtime.json` |
 | `ThemeRuntimeState` | Чтение/запись/patch `runtime.json`, `applyActivationOverrides`, seed |
 | `ThemeLayoutExport` | `importJson` / `exportJson` для `theme.json` |
+| `FloatingScreenTheme` | Раздел `floatingScreens` и обои плавающих экранов |
 | `ThemeApply` | `applyFromUri`, `materializeDriveModeThemeFromUri`, `activateFromCache` |
 | `DriveModeThemeWatcher` | CAN → activate из кэша |
 | `ThemeSettingsValidator` | Санация при старте |
@@ -530,6 +563,8 @@ files/themes/{cacheKey}/
 | `main_screen_wallpaper_dark_folder_uri` | `file://…/wallpaper/dark` |
 | `main_screen_wallpaper_selection_by_page` | JSON: выбор файла обоев per page / light|dark |
 | `main_screen_current_page` | Текущая страница (1-based) |
+| `floating_screens` | JSON пяти плавающих экранов |
+| `floating_screens_runtime` | Страница и обои плавающих экранов |
 
 Ревизия обоев `mainScreenWallpaperRevisionFlow` — **в памяти** (координатор), не в DataStore; bump при смене папок/активации.
 
@@ -551,6 +586,7 @@ files/themes/{cacheKey}/
 | `MainScreenWallpaperSelectionsMergeTest` | `applyPendingWallpaperPatches` |
 | `ThemeActivationCoordinatorTest` | UI-ready, начальное состояние флага |
 | `DriveModeThemeKeyTest` | Резолв режима CAN → cache key |
+| `FloatingScreenThemeTest` | Раздел `floatingScreens`, совместимость, возврат к прежней теме |
 
 ### Известные ограничения / возможные доработки
 

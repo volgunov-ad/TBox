@@ -39,6 +39,10 @@ object ThemeApplyTargetAvailability {
             }
         }
 
+        if (FloatingScreenTheme.section(root) != null) {
+            out.add(ThemeApplyTarget.FLOATING_SCREENS)
+        }
+
         if (ThemeSection.APP_ICONS in sections) {
             val appIcons = root.optJSONObject(ThemeSection.APP_ICONS.jsonKey)
             if (
@@ -94,6 +98,7 @@ object ThemeApplyTargetAvailability {
                 return true
             }
         }
+        if (FloatingScreenTheme.panelArrays(root).any { panelsReferenceTileBackgrounds(it) }) return true
         return false
     }
 

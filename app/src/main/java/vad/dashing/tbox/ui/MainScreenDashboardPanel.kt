@@ -1,5 +1,9 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.MainActivityIntentHelper
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import vad.dashing.tbox.FloatingScreenController
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -140,15 +144,16 @@ fun MainScreenDashboardPanel(
     onTripFinishAndStart: () -> Unit,
     windowMode: Boolean = false,
 ) {
+    val screenSource = currentScreenSource(settingsViewModel)
     val context = LocalContext.current
     val density = LocalDensity.current
     val minPanelPx = with(density) { 25.dp.toPx() }
     val mainScreenPanelsLayoutSnapDp by
-        settingsViewModel.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val mainScreenPanelsLayoutSnapEnabled by
-        settingsViewModel.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
     val mainScreenPanelsLiveEditEnabled by
-        settingsViewModel.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val layoutSnapDp = normalizePanelLayoutSnapDp(mainScreenPanelsLayoutSnapDp)
     val layoutSnapStepPx = with(density) { layoutSnapDp.dp.toPx() }
     val effectiveLayoutSnapStepPx =
@@ -171,11 +176,14 @@ fun MainScreenDashboardPanel(
     val widgetConfigs = panel.widgetsConfig
     val dashboardRows = panel.rows
     val dashboardCols = panel.cols
-    val mediaSourceId = remember(panel.id, windowMode) {
-        MainScreenPanelInterestIds.mediaSourceId(panel.id, windowMode)
+    val floatingScreenId = screenSource.floatingScreenId
+    val floatingChrome = LocalFloatingScreenChrome.current
+    val chromeKey = remember { Any() }
+    val mediaSourceId = remember(panel.id, windowMode, floatingScreenId) {
+        MainScreenPanelInterestIds.mediaSourceId(panel.id, windowMode, floatingScreenId)
     }
-    val mbCanInterestSourceId = remember(panel.id, windowMode) {
-        MainScreenPanelInterestIds.mbCanInterestSourceId(panel.id, windowMode)
+    val mbCanInterestSourceId = remember(panel.id, windowMode, floatingScreenId) {
+        MainScreenPanelInterestIds.mbCanInterestSourceId(panel.id, windowMode, floatingScreenId)
     }
     val requestedMediaPlayers = remember(widgetConfigs) {
         collectMediaPlayersFromWidgetConfigs(widgetConfigs)
@@ -189,13 +197,31 @@ fun MainScreenDashboardPanel(
 
     val tboxConnected by tboxViewModel.tboxConnected.collectAsStateWithLifecycle()
     val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
-    val themeActivating by settingsViewModel.themeActivationInProgress.collectAsStateWithLifecycle()
-    val panelCollapseStates by settingsViewModel.panelCollapseStates.collectAsStateWithLifecycle()
+    val themeActivating by screenSource.themeActivationInProgress.collectAsStateWithLifecycle()
+    val panelCollapseStates by screenSource.panelCollapseStates.collectAsStateWithLifecycle()
 
     var isEditMode by remember { mutableStateOf(false) }
     var showDialogForIndex by remember { mutableStateOf<Int?>(null) }
+    if (floatingChrome != null) {
+        DisposableEffect(floatingChrome, isEditMode) {
+            floatingChrome.setPanelEditing(chromeKey, isEditMode)
+            onDispose { floatingChrome.setPanelEditing(chromeKey, false) }
+        }
+        DisposableEffect(floatingChrome) {
+            onDispose { floatingChrome.setPanelBounds(chromeKey, null) }
+        }
+    }
     var isDraggingMode by remember { mutableStateOf(false) }
     var isResizingMode by remember { mutableStateOf(false) }
+    if (floatingChrome != null) {
+        LaunchedEffect(floatingChrome.frameEditing) {
+            if (floatingChrome.frameEditing) {
+                isEditMode = false
+                isDraggingMode = false
+                isResizingMode = false
+            }
+        }
+    }
     var pendingMusicSelection by remember(panel.id) { mutableStateOf<Pair<Int, String>?>(null) }
     var pendingSeatHeatVentVariant by remember(panel.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     val canManipulatePanel = isEditMode && mainScreenPanelsLiveEditEnabled && showDialogForIndex == null
@@ -261,7 +287,7 @@ fun MainScreenDashboardPanel(
             widgetIndex = pending.first,
             selectedPackage = pending.second,
             saveConfigs = { configs ->
-                settingsViewModel.saveMainScreenDashboardWidgets(panel.id, configs)
+                screenSource.saveMainScreenDashboardWidgets(panel.id, configs)
             }
         )
         if (pendingMusicSelection == pending) {
@@ -277,7 +303,7 @@ fun MainScreenDashboardPanel(
             widgetIndex = pending.first,
             selectedVariant = pending.second,
             saveConfigs = { configs ->
-                settingsViewModel.saveMainScreenDashboardWidgets(panel.id, configs)
+                screenSource.saveMainScreenDashboardWidgets(panel.id, configs)
             }
         )
         if (pendingSeatHeatVentVariant == pending) {
@@ -343,7 +369,7 @@ fun MainScreenDashboardPanel(
     val collapseDelaySecLatest by rememberUpdatedState(panel.collapseOnTileTapDelaySec)
     val isEditModeLatest by rememberUpdatedState(isEditMode)
     val mainScreenPanelsLiveEditEnabledLatest by rememberUpdatedState(mainScreenPanelsLiveEditEnabled)
-    val notifyPanelTileTap = remember(panel.id, settingsViewModel, collapseAfterTapScope) {
+    val notifyPanelTileTap = remember(panel.id, screenSource, collapseAfterTapScope) {
         {
             if (!isEditModeLatest &&
                 collapseOnTileTapLatest &&
@@ -353,7 +379,7 @@ fun MainScreenDashboardPanel(
                 val delaySec = normalizePanelCollapseOnTileTapDelaySec(collapseDelaySecLatest)
                 collapseAfterTapJob = collapseAfterTapScope.launch {
                     delay(delaySec * 1_000L)
-                    settingsViewModel.setPanelCollapsed(panel.id, true)
+                    screenSource.setPanelCollapsed(panel.id, true)
                 }
             }
         }
@@ -408,6 +434,13 @@ fun MainScreenDashboardPanel(
             )
             .background(Color.Transparent)
             .then(
+                if (floatingChrome != null) {
+                    Modifier.onGloballyPositioned { floatingChrome.setPanelBounds(chromeKey, it.boundsInRoot()) }
+                } else {
+                    Modifier
+                }
+            )
+            .then(
                 if (canManipulatePanel) {
                     // Do not use layoutPx width/height as keys — they change during resize and cancel the gesture.
                     Modifier.pointerInput(panel.id, cw, ch, minPanelPx, effectiveLayoutSnapStepPx) {
@@ -458,7 +491,7 @@ fun MainScreenDashboardPanel(
                             },
                             onDragEnd = {
                                 val rel = panelPxToRel(layoutPx, cw, ch)
-                                settingsViewModel.saveMainScreenPanelLayout(
+                                screenSource.saveMainScreenPanelLayout(
                                     panel.id,
                                     rel.relX,
                                     rel.relY,
@@ -521,7 +554,7 @@ fun MainScreenDashboardPanel(
                 collapseOnStripTap = panel.collapseOnStripTap,
                 collapseOnStripDoubleTap = panel.collapseOnStripDoubleTap,
                 isEditMode = isEditMode,
-                onCollapsedChange = { settingsViewModel.setPanelCollapsed(panel.id, it) },
+                onCollapsedChange = { screenSource.setPanelCollapsed(panel.id, it) },
                 stripLengthPercent = if (effectiveCollapsed) {
                     panel.collapseStripLengthPercentCollapsed
                 } else {
@@ -562,7 +595,9 @@ fun MainScreenDashboardPanel(
                 val cfg = widgetConfigs.getOrNull(index)
                     ?: FloatingDashboardWidgetConfig(dataKey = "")
                 if (isEditMode && mainScreenPanelsLiveEditEnabledLatest && !isDraggingMode && !isResizingMode) {
-                    if (windowMode) {
+                    if (floatingScreenId != null) {
+                        FloatingScreenController.openEditor(context, floatingScreenId, panel.id, index)
+                    } else if (windowMode) {
                         WindowModeUiGuard.toastEditingBlocked(context)
                     } else {
                         showDialogForIndex = index
@@ -578,6 +613,7 @@ fun MainScreenDashboardPanel(
                     && isActiveTripWidgetDataKey(cfg.dataKey)
                 ) {
                     settingsViewModel.saveSelectedTab(SettingsManager.TRIPS_TAB_KEY)
+                    if (floatingScreenId != null) MainActivityIntentHelper.bringToFront(context)
                 }
             },
             onWidgetLongClick = {
@@ -607,7 +643,7 @@ fun MainScreenDashboardPanel(
                     widgetIndex = index,
                     headingUp = headingUp,
                     saveConfigs = { configs ->
-                        settingsViewModel.saveMainScreenDashboardWidgets(panel.id, configs)
+                        screenSource.saveMainScreenDashboardWidgets(panel.id, configs)
                     },
                 )
             },
@@ -662,7 +698,7 @@ fun MainScreenDashboardPanel(
         }
     }
 
-    if (!windowMode) {
+    if (!windowMode && floatingScreenId == null) {
         showDialogForIndex?.let { index ->
             MainScreenPanelWidgetSelectionDialog(
                 dashboardManager = dashboardViewModel.dashboardManager,
@@ -673,7 +709,7 @@ fun MainScreenDashboardPanel(
                 currentWidgetConfigs = widgetConfigs,
                 currentTheme = currentTheme,
                 onDismiss = { showDialogForIndex = null },
-                onDeletePanel = { settingsViewModel.deleteMainScreenDashboard(panel.id) }
+                onDeletePanel = { screenSource.deleteMainScreenDashboard(panel.id) }
             )
         }
     }

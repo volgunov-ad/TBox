@@ -1,5 +1,6 @@
 package vad.dashing.tbox
 
+import android.app.PendingIntent
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -1017,7 +1018,7 @@ class BackgroundService : Service() {
         }
         dashboardWidgets = settingsManager.dashboardWidgetsFlow
             .stateIn(scope, eager, emptyList())
-        mainScreenDashboards = settingsManager.mainScreenDashboardsFlow
+        mainScreenDashboards = settingsManager.allScreenPanelsFlow
             .stateIn(scope, eager, emptyList())
         roadMatchDemand = combine(
             combine(mockRoadMatchEnabled, mockRoadMatchMode) { toggleOn, mode ->
@@ -1563,6 +1564,7 @@ class BackgroundService : Service() {
                 val hex = intent.getStringExtra(EXTRA_CRT_CMD_HEX).orEmpty().trim()
                 crtRawSend(hex)
             }
+            BackgroundServiceContract.ACTION_HIDE_FLOATING_SCREENS -> FloatingScreenController.hideAll()
             ACTION_SUSPEND_OVERLAYS -> overlayController.suspendOverlays()
             ACTION_RESUME_OVERLAYS -> {
                 overlayController.resumeOverlays()
@@ -2963,6 +2965,17 @@ class BackgroundService : Service() {
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(
+                0,
+                getString(R.string.floating_screens_hide_all),
+                PendingIntent.getService(
+                    this,
+                    0,
+                    Intent(this, BackgroundService::class.java)
+                        .setAction(BackgroundServiceContract.ACTION_HIDE_FLOATING_SCREENS),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
             .build()
     }
 
@@ -4965,6 +4978,10 @@ class BackgroundService : Service() {
                 val migratedMain = EspBleRelayTargetMigration.mainScreenDashboards(main, ids)
                 if (migratedMain !== main) {
                     settingsManager.saveMainScreenDashboards(migratedMain)
+                }
+                val screens = settingsManager.floatingScreensFlow.first()
+                if (EspBleRelayTargetMigration.floatingScreens(screens, ids) !== screens) {
+                    settingsManager.updateFloatingScreens { EspBleRelayTargetMigration.floatingScreens(it, ids) }
                 }
                 val store = AutomationStore(this@BackgroundService)
                 val document = store.snapshots.first().document

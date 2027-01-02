@@ -14,6 +14,7 @@ enum class ThemeApplyTarget(val jsonKey: String) {
     UI_ICONS("uiIcons"),
     MAIN_SCREEN_PANELS("mainScreenPanels"),
     FLOATING_PANELS("floatingPanels"),
+    FLOATING_SCREENS("floatingScreens"),
     ;
 
     companion object {
@@ -48,6 +49,10 @@ enum class ThemeApplyTarget(val jsonKey: String) {
                 add(FLOATING_PANELS)
                 add(TILE_BACKGROUNDS)
             }
+            if (ThemeSection.FLOATING_SCREENS in sections) {
+                add(FLOATING_SCREENS)
+                add(TILE_BACKGROUNDS)
+            }
             if (ThemeSection.APP_ICONS in sections) {
                 add(APP_ICONS)
             }
@@ -67,6 +72,7 @@ enum class ThemeApplyTarget(val jsonKey: String) {
                 add(ThemeSection.MAIN_SCREEN)
             }
             if (FLOATING_PANELS in targets) add(ThemeSection.FLOATING_PANELS)
+            if (FLOATING_SCREENS in targets) add(ThemeSection.FLOATING_SCREENS)
             if (APP_ICONS in targets) add(ThemeSection.APP_ICONS)
             if (UI_ICONS in targets) add(ThemeSection.UI_ICONS)
         }

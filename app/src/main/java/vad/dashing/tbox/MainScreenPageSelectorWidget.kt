@@ -21,6 +21,10 @@ fun isMainScreenPageSelectorWidgetDataKey(dataKey: String): Boolean =
  * whether a tap should change page / clear a freeform overlay pin.
  */
 object MainScreenPageSelectorLogic {
+    /** Only the main screen follows the freeform window mode. */
+    fun followsWindowMode(freeformSessionActive: Boolean, floatingScreenId: String?): Boolean =
+        freeformSessionActive && floatingScreenId == null
+
     fun resolveDisplayedPage(
         windowModeActive: Boolean,
         pinnedOverlayPage: Int?,

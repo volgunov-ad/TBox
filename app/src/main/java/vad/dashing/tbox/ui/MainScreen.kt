@@ -1,5 +1,11 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FloatingScreenController
+import vad.dashing.tbox.FloatingScreenSource
+import vad.dashing.tbox.ScreenBackgroundMode
+import vad.dashing.tbox.TileEditOwner
+import vad.dashing.tbox.ScreenButton
+import vad.dashing.tbox.ScreenButtons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -71,12 +77,17 @@ fun MainScreen(
     /** Close window mode and restore MainActivity fullscreen (square). */
     onExitWindowModeToFullscreen: (() -> Unit)? = null,
 ) {
+    val screenSource = currentScreenSource(settingsViewModel)
+    val buttons = ScreenButtons.of(screenSource, windowMode)
+    val floatingChrome = LocalFloatingScreenChrome.current
+    val floatingConfig = (screenSource as? FloatingScreenSource)?.config?.collectAsStateWithLifecycle()?.value
+    val backgroundMode = floatingConfig?.backgroundMode ?: ScreenBackgroundMode.WALLPAPER
     val context = LocalContext.current
-    val mainPanels by settingsViewModel.mainScreenDashboards.collectAsStateWithLifecycle()
-    val pageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
-    val normalCurrentPage by settingsViewModel.mainScreenCurrentPage.collectAsStateWithLifecycle()
+    val mainPanels by screenSource.mainScreenDashboards.collectAsStateWithLifecycle()
+    val pageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
+    val normalCurrentPage by screenSource.mainScreenCurrentPage.collectAsStateWithLifecycle()
     val windowModeCurrentPage by
-        settingsViewModel.mainScreenWindowModeCurrentPage.collectAsStateWithLifecycle()
+        screenSource.mainScreenWindowModeCurrentPage.collectAsStateWithLifecycle()
     val freeformSession by FreeformCompanionSession.state.collectAsStateWithLifecycle()
     val pinnedOverlayPage = if (windowMode) {
         freeformSession?.pinnedOverlayPage?.let {
@@ -91,25 +102,29 @@ fun MainScreen(
         normalCurrentPage
     }
     val settingsBtnPos by settingsViewModel.mainScreenSettingsButtonPosition.collectAsStateWithLifecycle()
-    val addBtnPos by settingsViewModel.mainScreenAddButtonPosition.collectAsStateWithLifecycle()
-    val pagePrevBtnPos by settingsViewModel.mainScreenPagePrevButtonPosition.collectAsStateWithLifecycle()
-    val pageNextBtnPos by settingsViewModel.mainScreenPageNextButtonPosition.collectAsStateWithLifecycle()
-    val exitWindowBtnPos by settingsViewModel.mainScreenWindowModeExitButtonPosition.collectAsStateWithLifecycle()
+    val addBtnPos by screenSource.mainScreenAddButtonPosition.collectAsStateWithLifecycle()
+    val pagePrevBtnPos by screenSource.mainScreenPagePrevButtonPosition.collectAsStateWithLifecycle()
+    val pageNextBtnPos by screenSource.mainScreenPageNextButtonPosition.collectAsStateWithLifecycle()
+    val exitWindowBtnPos by screenSource.mainScreenWindowModeExitButtonPosition.collectAsStateWithLifecycle()
     val restoreWindowBtnPos by
         settingsViewModel.mainScreenWindowModeRestoreButtonPosition.collectAsStateWithLifecycle()
-    val cornerBtnSizeDp by settingsViewModel.mainScreenCornerButtonSizeDp.collectAsStateWithLifecycle()
-    val cornerBtnBgLight by settingsViewModel.mainScreenCornerButtonBackgroundLight.collectAsStateWithLifecycle()
-    val cornerBtnBgDark by settingsViewModel.mainScreenCornerButtonBackgroundDark.collectAsStateWithLifecycle()
-    val cornerBtnIconLight by settingsViewModel.mainScreenCornerButtonIconLight.collectAsStateWithLifecycle()
-    val cornerBtnIconDark by settingsViewModel.mainScreenCornerButtonIconDark.collectAsStateWithLifecycle()
-    val layoutSnapDp by settingsViewModel.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
-    val layoutSnapEnabled by settingsViewModel.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
-    val showLayoutGrid by settingsViewModel.mainScreenShowLayoutGrid.collectAsStateWithLifecycle()
-    val folderLight by settingsViewModel.mainScreenWallpaperLightFolderUri.collectAsStateWithLifecycle()
-    val folderDark by settingsViewModel.mainScreenWallpaperDarkFolderUri.collectAsStateWithLifecycle()
+    val cornerBtnSizeDp by screenSource.mainScreenCornerButtonSizeDp.collectAsStateWithLifecycle()
+    val cornerBtnBgLight by screenSource.mainScreenCornerButtonBackgroundLight.collectAsStateWithLifecycle()
+    val cornerBtnBgDark by screenSource.mainScreenCornerButtonBackgroundDark.collectAsStateWithLifecycle()
+    val cornerBtnIconLight by screenSource.mainScreenCornerButtonIconLight.collectAsStateWithLifecycle()
+    val cornerBtnIconDark by screenSource.mainScreenCornerButtonIconDark.collectAsStateWithLifecycle()
+    val layoutSnapDp by screenSource.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
+    val layoutSnapEnabled by screenSource.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
+    val showLayoutGrid by screenSource.mainScreenShowLayoutGrid.collectAsStateWithLifecycle()
+    val folderLight by screenSource.mainScreenWallpaperLightFolderUri.collectAsStateWithLifecycle()
+    val folderDark by screenSource.mainScreenWallpaperDarkFolderUri.collectAsStateWithLifecycle()
     val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
     val forLightTheme = currentTheme != 2
-    val activeFolderUriStr = if (forLightTheme) folderLight else folderDark
+    val activeFolderUriStr = when {
+        backgroundMode != ScreenBackgroundMode.WALLPAPER -> ""
+        forLightTheme -> folderLight
+        else -> folderDark
+    }
     val cornerIconSize = cornerBtnSizeDp.dp
     val cornerBackgroundColor = Color(
         if (currentTheme == 2) cornerBtnBgDark else cornerBtnBgLight
@@ -130,17 +145,19 @@ fun MainScreen(
     var wallpaperWorkEnabled by remember { mutableStateOf(false) }
     var themeActivationReadyMarked by remember { mutableStateOf(false) }
     val multiPage = pageCount > 1
-    val showWallpaperNavButtons = multiPage && wallpaperCount > 1
+    val showWallpaperNavButtons =
+        ScreenButton.WALLPAPER_ARROWS in buttons && multiPage && wallpaperCount > 1 &&
+            backgroundMode == ScreenBackgroundMode.WALLPAPER
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        settingsViewModel.flushMainScreenCurrentPage(windowMode)
-        settingsViewModel.flushMainScreenWallpaperSelection()
+        screenSource.flushMainScreenCurrentPage(windowMode)
+        screenSource.flushMainScreenWallpaperSelection()
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            settingsViewModel.flushMainScreenCurrentPage(windowMode)
-            settingsViewModel.flushMainScreenWallpaperSelection()
+            screenSource.flushMainScreenCurrentPage(windowMode)
+            screenSource.flushMainScreenWallpaperSelection()
         }
     }
 
@@ -161,7 +178,7 @@ fun MainScreen(
             .onGloballyPositioned {
                 if (!themeActivationReadyMarked) {
                     themeActivationReadyMarked = true
-                    settingsViewModel.markMainScreenUiReadyForThemeActivation()
+                    if (floatingChrome == null) settingsViewModel.markMainScreenUiReadyForThemeActivation()
                 }
                 if (!wallpaperWorkEnabled) {
                     wallpaperWorkEnabled = true
@@ -170,7 +187,7 @@ fun MainScreen(
     ) {
         MainScreenWallpaperBackground(
             theme = currentTheme,
-            settingsViewModel = settingsViewModel,
+            screenSource = screenSource,
             currentMainScreenPage = currentPage,
             userScrollEnabled = !multiPage,
             wallpaperController = wallpaperController,
@@ -179,6 +196,8 @@ fun MainScreen(
             forLightTheme = forLightTheme,
             wallpaperWorkEnabled = wallpaperWorkEnabled,
             modifier = Modifier.fillMaxSize(),
+            transparent = backgroundMode == ScreenBackgroundMode.TRANSPARENT,
+            cacheNeighbors = floatingChrome?.cacheNeighborWallpapers?.invoke() ?: true,
         )
         val maxWpx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val maxHpx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
@@ -223,7 +242,7 @@ fun MainScreen(
                                     // Persist it as this theme's normal window-mode page.
                                     FreeformCompanionSession.clearPinnedOverlayPage()
                                 }
-                                settingsViewModel.scheduleSaveMainScreenCurrentPage(page, windowMode)
+                                screenSource.scheduleSaveMainScreenCurrentPage(page, windowMode)
                             }
                         }
                 }
@@ -276,6 +295,7 @@ fun MainScreen(
             )
         }
 
+        if (ScreenButton.SETTINGS in buttons) {
         MainScreenDraggableCornerButton(
             iconKey = UiIconCatalog.MAIN_SCREEN_SETTINGS,
             drawableRes = R.drawable.ic_main_open_console,
@@ -293,8 +313,9 @@ fun MainScreen(
             onClick = onOpenConsole,
             layoutSnapStepPx = effectiveLayoutSnapStepPx,
         )
+        }
 
-        if (!windowMode) {
+        if (ScreenButton.ADD in buttons) {
             MainScreenDraggableCornerButton(
                 iconKey = UiIconCatalog.MAIN_SCREEN_ADD,
                 drawableRes = R.drawable.ic_main_screen_add,
@@ -307,10 +328,10 @@ fun MainScreen(
                 normalizedX = addBtnPos.x,
                 normalizedY = addBtnPos.y,
                 onSaveNormalized = { x, y ->
-                    settingsViewModel.saveMainScreenAddButton(MainScreenAddButtonPosition(x, y))
+                    screenSource.saveMainScreenAddButton(MainScreenAddButtonPosition(x, y))
                 },
                 onClick = {
-                    settingsViewModel.addMainScreenDashboard(newMainPanelDefaultName, currentPage)
+                    screenSource.addMainScreenDashboard(newMainPanelDefaultName, currentPage)
                 },
                 layoutSnapStepPx = effectiveLayoutSnapStepPx,
             )
@@ -329,7 +350,7 @@ fun MainScreen(
                 normalizedX = pagePrevBtnPos.x,
                 normalizedY = pagePrevBtnPos.y,
                 onSaveNormalized = { x, y ->
-                    settingsViewModel.saveMainScreenPagePrevButton(MainScreenPagePrevButtonPosition(x, y))
+                    screenSource.saveMainScreenPagePrevButton(MainScreenPagePrevButtonPosition(x, y))
                 },
                 onClick = { wallpaperController.step(-1) },
                 onHorizontalSwipe = wallpaperController::step,
@@ -347,7 +368,7 @@ fun MainScreen(
                 normalizedX = pageNextBtnPos.x,
                 normalizedY = pageNextBtnPos.y,
                 onSaveNormalized = { x, y ->
-                    settingsViewModel.saveMainScreenPageNextButton(MainScreenPageNextButtonPosition(x, y))
+                    screenSource.saveMainScreenPageNextButton(MainScreenPageNextButtonPosition(x, y))
                 },
                 onClick = { wallpaperController.step(1) },
                 onHorizontalSwipe = wallpaperController::step,
@@ -355,11 +376,18 @@ fun MainScreen(
             )
         }
 
-        if (windowMode && onExitWindowMode != null) {
+        val closeVisible = floatingChrome == null || floatingConfig == null || isFloatingScreenCloseVisible(
+            showClose = floatingConfig.showClose,
+            panelEditing = floatingChrome.panelEditing,
+            revealed = floatingChrome.closeRevealed,
+        ) && !floatingChrome.frameEditing
+        if (ScreenButton.CLOSE in buttons && onExitWindowMode != null && closeVisible) {
             MainScreenDraggableCornerButton(
                 iconKey = UiIconCatalog.MAIN_SCREEN_WINDOW_EXIT,
                 drawableRes = R.drawable.ic_main_screen_close,
-                contentDescription = stringResource(R.string.main_screen_window_mode_exit_cd),
+                contentDescription = stringResource(
+                    if (floatingChrome != null) R.string.floating_screen_close_cd else R.string.main_screen_window_mode_exit_cd,
+                ),
                 iconSize = cornerIconSize,
                 backgroundColor = cornerBackgroundColor,
                 iconTint = cornerIconTint,
@@ -368,7 +396,7 @@ fun MainScreen(
                 normalizedX = exitWindowBtnPos.x,
                 normalizedY = exitWindowBtnPos.y,
                 onSaveNormalized = { x, y ->
-                    settingsViewModel.saveMainScreenWindowModeExitButton(
+                    screenSource.saveMainScreenWindowModeExitButton(
                         MainScreenWindowModeExitButtonPosition(x, y),
                     )
                 },
@@ -377,7 +405,7 @@ fun MainScreen(
             )
         }
 
-        if (windowMode && onExitWindowModeToFullscreen != null) {
+        if (ScreenButton.RESTORE in buttons && onExitWindowModeToFullscreen != null) {
             MainScreenDraggableCornerButton(
                 iconKey = UiIconCatalog.MAIN_SCREEN_WINDOW_RESTORE,
                 drawableRes = R.drawable.ic_main_screen_window_restore,
@@ -399,16 +427,30 @@ fun MainScreen(
             )
         }
 
-        if (!windowMode) {
-            pendingFloatingTileEdit?.let { (panelId, widgetIndex) ->
-                key(panelId, widgetIndex) {
-                    MainScreenFloatingOverlayEdit(
-                        panelId = panelId,
-                        widgetIndex = widgetIndex,
-                        settingsViewModel = settingsViewModel,
-                        currentTheme = currentTheme,
-                        onDismiss = { FloatingDashboardTileEditRequestBus.clear() },
-                    )
+        if (!windowMode && floatingChrome == null) {
+            pendingFloatingTileEdit?.let { request ->
+                val (panelId, widgetIndex, floatingScreenId) = request
+                key(request) {
+                    when (request.owner) {
+                        TileEditOwner.FLOATING_PANEL -> MainScreenFloatingOverlayEdit(
+                            panelId = panelId,
+                            widgetIndex = widgetIndex,
+                            settingsViewModel = settingsViewModel,
+                            currentTheme = currentTheme,
+                            onDismiss = { FloatingDashboardTileEditRequestBus.clear() },
+                        )
+                        TileEditOwner.FLOATING_SCREEN -> MainScreenFloatingScreenEdit(
+                            screenId = floatingScreenId.orEmpty(),
+                            panelId = panelId,
+                            widgetIndex = widgetIndex,
+                            settingsViewModel = settingsViewModel,
+                            currentTheme = currentTheme,
+                            onDismiss = {
+                                FloatingDashboardTileEditRequestBus.clear()
+                                FloatingScreenController.onEditorClosed()
+                            },
+                        )
+                    }
                 }
             }
         }

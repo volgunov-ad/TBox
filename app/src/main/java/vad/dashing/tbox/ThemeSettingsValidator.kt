@@ -39,6 +39,8 @@ object ThemeSettingsValidator {
     }
 
     private suspend fun normalizePagingState(settingsManager: SettingsManager) {
+        // Clamps stored pages of floating screens to their page counts.
+        settingsManager.editFloatingScreens { screens, runtime -> screens to runtime }
         val pageCount = settingsManager.mainScreenPageCountFlow.first()
         val current = settingsManager.mainScreenCurrentPageFlow.first()
         val normalizedCurrent = PagingStateNormalizer.normalizeCurrentPage(current, pageCount)

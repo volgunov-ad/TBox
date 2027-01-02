@@ -686,7 +686,9 @@ fun MainScreenPanelWidgetSelectionDialog(
     onDismiss: () -> Unit,
     onDeletePanel: () -> Unit,
 ) {
-    val snapshot by settingsViewModel.mainScreenPanelConfig(panelId)
+    val screenSource = currentScreenSource(settingsViewModel)
+    val floatingScreen = screenSource.floatingScreenId != null
+    val snapshot by screenSource.mainScreenPanelConfig(panelId)
         .collectAsStateWithLifecycle()
     val state = rememberWidgetSelectionDialogState(
         widgetIndex = widgetIndex,
@@ -700,10 +702,14 @@ fun MainScreenPanelWidgetSelectionDialog(
         state = state,
         dashboardManager = dashboardManager,
         settingsViewModel = settingsViewModel,
-        surface = WidgetEditorSurface.MAIN_SCREEN_PANEL,
-        inWindow = false,
+        surface = if (floatingScreen) WidgetEditorSurface.FLOATING_SCREEN_PANEL else WidgetEditorSurface.MAIN_SCREEN_PANEL,
+        inWindow = floatingScreen,
         tileStorageId = panelId,
-        saveTarget = WidgetPickerActivity.SAVE_TARGET_MAIN_SCREEN,
+        saveTarget = if (floatingScreen) {
+            WidgetPickerActivity.SAVE_TARGET_FLOATING_SCREEN
+        } else {
+            WidgetPickerActivity.SAVE_TARGET_MAIN_SCREEN
+        },
         panelId = panelId,
         panelName = snapshot.name,
         currentWidgets = currentWidgets,
@@ -722,7 +728,7 @@ fun MainScreenPanelWidgetSelectionDialog(
             state.markWholePanelDraftSeeded()
         },
         saveConfigs = { configs ->
-            settingsViewModel.saveMainScreenDashboardWidgets(
+            screenSource.saveMainScreenDashboardWidgets(
                 panelId,
                 configs,
                 wholePanelFromWidgetDialog = mainScreenWholePanelSavePayloadIfSeeded(state)

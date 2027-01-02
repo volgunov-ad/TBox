@@ -101,7 +101,7 @@ class ContactsSyncAutomationTest {
 
     @Test
     fun contactsSync_isDangerousAndCatalogIs24() {
-        assertEquals(24, ExternalApiConstants.CATALOG_VERSION)
+        assertEquals(25, ExternalApiConstants.CATALOG_VERSION)
         assertEquals(
             ExternalApiActionSafety.DANGEROUS,
             ExternalApiActionSafetyRules.builtinSafety(AutomationBuiltinActionType.CONTACTS_SYNC),

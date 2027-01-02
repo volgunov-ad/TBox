@@ -1,5 +1,6 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.FloatingScreenConfig
 import vad.dashing.tbox.FloatingDashboardConfig
 import vad.dashing.tbox.FloatingDashboardWidgetConfig
 import vad.dashing.tbox.MainScreenPanelConfig
@@ -50,6 +51,14 @@ internal object EspBleRelayTargetMigration {
         val widgets = widgets(panel.widgetsConfig, relayIds)
         if (widgets === panel.widgetsConfig) panel else panel.copy(widgetsConfig = widgets)
     }.preserving(panels)
+
+    fun floatingScreens(
+        screens: List<FloatingScreenConfig>,
+        relayIds: List<String>,
+    ): List<FloatingScreenConfig> = screens.map { screen ->
+        val panels = mainScreenDashboards(screen.panels, relayIds)
+        if (panels === screen.panels) screen else screen.copy(panels = panels)
+    }.preserving(screens)
 
     fun document(document: AutomationDocument, relayIds: List<String>): AutomationDocument {
         val automations = document.automations.map { definition ->

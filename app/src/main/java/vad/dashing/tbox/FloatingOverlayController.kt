@@ -185,6 +185,27 @@ internal class FloatingOverlayController(
      */
     private var mainScreenLifecycleOwner: MyLifecycleOwner? = null
 
+    private val floatingScreens = FloatingScreenOverlayHost(
+        context = service,
+        settingsManager = settingsManager,
+        appDataManager = appDataManager,
+        scope = overlayScope,
+        canDraw = { accessibilityWindowManager != null || Settings.canDrawOverlays(service) },
+        layer = {
+            ensureWindowManager()
+            windowManager?.let {
+                FloatingScreenLayer(it, panelWindowType(), floatingOverlayWindowFlags(allowBeyondScreen = false))
+            }
+        },
+        displaySize = { displaySizePx() },
+        onWindowsAdded = {
+            raisePanelsAboveFloatingScreens()
+            ensureOverlaysAbovePanelsIfNeeded()
+        },
+        onRebootTbox = onRebootTbox,
+        onTripFinishAndStart = onTripFinishAndStart,
+    )
+
     companion object {
         private const val TAG = "Floating Dashboard"
         private const val MAX_OVERLAY_RETRIES = 3
@@ -256,6 +277,11 @@ internal class FloatingOverlayController(
      */
     fun armFirstShowGate(allowedAfterElapsedRealtimeMs: Long) {
         firstShowAllowedAfterElapsedMs.set(allowedAfterElapsedRealtimeMs)
+        onMain { floatingScreens.start(allowedAfterElapsedRealtimeMs) }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        overlayScope.launch(Dispatchers.Main.immediate) { block() }
     }
 
     /** Resets the gate to blocked (e.g. service stop) until the next [armFirstShowGate]. */
@@ -263,6 +289,7 @@ internal class FloatingOverlayController(
         firstShowAllowedAfterElapsedMs.set(
             FloatingPanelsShowOnServiceStartDelay.UNARMED_ALLOWED_AFTER_ELAPSED_MS,
         )
+        onMain { floatingScreens.stop() }
     }
 
     fun isFirstShowAllowed(
@@ -285,6 +312,7 @@ internal class FloatingOverlayController(
             overlaysSuspended = true
             hiddenFloatingPanelIds.clear()
             usageStatsOverlayRules = UsageStatsOverlayRulesState.EMPTY
+            floatingScreens.setSuspended(true)
             closeAllOverlays()
         } catch (e: Exception) {
             Log.e(TAG, "suspendOverlays failed", e)
@@ -294,6 +322,7 @@ internal class FloatingOverlayController(
 
     fun resumeOverlays() {
         overlaysSuspended = false
+        floatingScreens.setSuspended(false)
     }
 
     /** Clears temporary hide list (e.g. after persisted floating `enabled` toggles). */
@@ -316,6 +345,7 @@ internal class FloatingOverlayController(
                 }
             }
             finishClosingOverlays()
+            floatingScreens.closeAll()
             try {
                 removeMainScreenWindowImmediate()
             } catch (e: Exception) {
@@ -332,6 +362,7 @@ internal class FloatingOverlayController(
             hiddenFloatingPanelIds.clear()
             usageStatsOverlayRules = UsageStatsOverlayRulesState.EMPTY
             closeAllOverlays()
+            floatingScreens.stop()
             lifecycleOwner.setCurrentState(Lifecycle.State.DESTROYED)
             lifecycleOwner.clear()
             overlayRetryCounts.clear()
@@ -655,6 +686,7 @@ internal class FloatingOverlayController(
         ensureWindowManager()
         val newWm = windowManager ?: return
         finishClosingOverlays()
+        floatingScreens.remount()
         val type = panelWindowType()
         for ((panelId, view) in overlayViews.toList()) {
             val params = overlayParams[panelId] ?: continue
@@ -679,6 +711,23 @@ internal class FloatingOverlayController(
             TAG,
             "Panel layer: ${if (a11yWm != null) "accessibility overlay" else "application overlay"}",
         )
+    }
+
+    /** A newly added floating screen window lands on top; panels belong above it. */
+    private fun raisePanelsAboveFloatingScreens() {
+        val wm = windowManager ?: return
+        if (overlayViews.isEmpty()) return
+        finishClosingOverlays()
+        for ((panelId, view) in overlayViews.toList()) {
+            val params = overlayParams[panelId] ?: continue
+            try {
+                wm.removeViewImmediate(view)
+                wm.addView(view, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "raise above floating screens failed for $panelId", e)
+                closeOverlay(panelId, immediate = true)
+            }
+        }
     }
 
     /**

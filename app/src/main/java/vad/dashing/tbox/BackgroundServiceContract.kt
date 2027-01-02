@@ -74,6 +74,7 @@ object BackgroundServiceContract {
     const val EXTRA_CRT_CMD_HEX = "vad.dashing.tbox.EXTRA_CRT_CMD_HEX"
     const val ACTION_SUSPEND_OVERLAYS = "vad.dashing.tbox.SUSPEND_OVERLAYS"
     const val ACTION_RESUME_OVERLAYS = "vad.dashing.tbox.RESUME_OVERLAYS"
+    const val ACTION_HIDE_FLOATING_SCREENS = "vad.dashing.tbox.HIDE_FLOATING_SCREENS"
     const val ACTION_READ_ALL_SMS = "vad.dashing.tbox.READ_ALL_SMS"
     /** End current active trip and start a new one (same as manual "finish" in UI). */
     const val ACTION_TRIP_FINISH_AND_START = "vad.dashing.tbox.TRIP_FINISH_AND_START"

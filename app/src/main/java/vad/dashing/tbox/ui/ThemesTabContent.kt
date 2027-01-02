@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FloatingScreens
 import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxButton
@@ -96,6 +97,7 @@ fun ThemesTabContent(
     var includeMainScreenWallpapers by remember { mutableStateOf(true) }
     var includeTileBackgrounds by remember { mutableStateOf(true) }
     var includeFloatingPanels by remember { mutableStateOf(true) }
+    var includeFloatingScreens by remember { mutableStateOf(false) }
     var includeAppIcons by remember { mutableStateOf(true) }
     var includeUiIcons by remember { mutableStateOf(true) }
     var themeExportBaseName by remember { mutableStateOf("") }
@@ -112,6 +114,8 @@ fun ThemesTabContent(
     LaunchedEffect(showCreateDialog) {
         if (showCreateDialog) {
             themeExportBaseName = ThemeBundleExport.defaultThemeExportBaseName()
+            // Applying this section replaces every screen, so untouched screens stay out by default.
+            includeFloatingScreens = settingsViewModel.floatingScreens.screens.value != FloatingScreens.defaults()
         }
     }
 
@@ -165,6 +169,7 @@ fun ThemesTabContent(
             mainScreenWallpapers = includeMainScreenWallpapers,
             tileBackgrounds = includeTileBackgrounds,
             floatingPanels = includeFloatingPanels,
+            floatingScreens = includeFloatingScreens,
             appIcons = includeAppIcons,
             uiIcons = includeUiIcons,
         )
@@ -609,6 +614,7 @@ fun ThemesTabContent(
                             mainScreenWallpapers = includeMainScreenWallpapers,
                             tileBackgrounds = includeTileBackgrounds,
                             floatingPanels = includeFloatingPanels,
+                            floatingScreens = includeFloatingScreens,
                             appIcons = includeAppIcons,
                             uiIcons = includeUiIcons,
                         ),
@@ -618,6 +624,7 @@ fun ThemesTabContent(
                                 ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS -> includeMainScreenWallpapers = checked
                                 ThemeApplyTarget.TILE_BACKGROUNDS -> includeTileBackgrounds = checked
                                 ThemeApplyTarget.FLOATING_PANELS -> includeFloatingPanels = checked
+                                ThemeApplyTarget.FLOATING_SCREENS -> includeFloatingScreens = checked
                                 ThemeApplyTarget.APP_ICONS -> includeAppIcons = checked
                                 ThemeApplyTarget.UI_ICONS -> includeUiIcons = checked
                             }
@@ -1011,6 +1018,7 @@ private fun buildApplyTargets(
     mainScreenWallpapers: Boolean,
     tileBackgrounds: Boolean,
     floatingPanels: Boolean,
+    floatingScreens: Boolean,
     appIcons: Boolean,
     uiIcons: Boolean,
 ): Set<ThemeApplyTarget> = buildSet {
@@ -1018,6 +1026,7 @@ private fun buildApplyTargets(
     if (mainScreenWallpapers) add(ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS)
     if (tileBackgrounds) add(ThemeApplyTarget.TILE_BACKGROUNDS)
     if (floatingPanels) add(ThemeApplyTarget.FLOATING_PANELS)
+    if (floatingScreens) add(ThemeApplyTarget.FLOATING_SCREENS)
     if (appIcons) add(ThemeApplyTarget.APP_ICONS)
     if (uiIcons) add(ThemeApplyTarget.UI_ICONS)
 }

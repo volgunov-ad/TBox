@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vad.dashing.tbox.MainActivityLoadTimings
-import vad.dashing.tbox.SettingsViewModel
+import vad.dashing.tbox.ScreenSource
 import vad.dashing.tbox.adjacentMainScreenPages
 import vad.dashing.tbox.decodeImageBitmapFromUri
 import vad.dashing.tbox.effectiveWallpaperFileName
@@ -75,7 +75,7 @@ internal class MainScreenWallpaperController {
 @Composable
 internal fun MainScreenWallpaperBackground(
     theme: Int,
-    settingsViewModel: SettingsViewModel,
+    screenSource: ScreenSource,
     currentMainScreenPage: Int,
     userScrollEnabled: Boolean,
     wallpaperController: MainScreenWallpaperController,
@@ -84,21 +84,25 @@ internal fun MainScreenWallpaperBackground(
     forLightTheme: Boolean,
     wallpaperWorkEnabled: Boolean,
     modifier: Modifier = Modifier,
+    transparent: Boolean = false,
+    cacheNeighbors: Boolean = true,
 ) {
     val density = LocalDensity.current
-    val canvasBgLight by settingsViewModel.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
-    val canvasBgDark by settingsViewModel.mainScreenCanvasBackgroundDark.collectAsStateWithLifecycle()
+    val canvasBgLight by screenSource.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
+    val canvasBgDark by screenSource.mainScreenCanvasBackgroundDark.collectAsStateWithLifecycle()
     val canvasColor = Color(if (theme == 2) canvasBgDark else canvasBgLight)
     val hasWallpaperFolder = folderUriStr.isNotBlank()
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(canvasColor)
-        )
+        if (!transparent) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(canvasColor)
+            )
+        }
         if (hasWallpaperFolder && wallpaperWorkEnabled) {
             MainScreenWallpaperFolderContent(
-                settingsViewModel = settingsViewModel,
+                screenSource = screenSource,
                 currentMainScreenPage = currentMainScreenPage,
                 userScrollEnabled = userScrollEnabled,
                 wallpaperController = wallpaperController,
@@ -107,6 +111,7 @@ internal fun MainScreenWallpaperBackground(
                 forLightTheme = forLightTheme,
                 maxWidthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) },
                 maxHeightPx = with(density) { maxHeight.roundToPx().coerceAtLeast(1) },
+                cacheNeighbors = cacheNeighbors,
             )
         } else {
             LaunchedEffect(Unit) {
@@ -119,7 +124,7 @@ internal fun MainScreenWallpaperBackground(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MainScreenWallpaperFolderContent(
-    settingsViewModel: SettingsViewModel,
+    screenSource: ScreenSource,
     currentMainScreenPage: Int,
     userScrollEnabled: Boolean,
     wallpaperController: MainScreenWallpaperController,
@@ -128,23 +133,25 @@ private fun MainScreenWallpaperFolderContent(
     forLightTheme: Boolean,
     maxWidthPx: Int,
     maxHeightPx: Int,
+    cacheNeighbors: Boolean,
 ) {
     val context = LocalContext.current
     val folderUri = remember(folderUriStr) { folderUriStr.toUri() }
-    val wallpaperSelections by settingsViewModel.mainScreenWallpaperSelectionsByPage.collectAsStateWithLifecycle()
-    val activeThemeUri by settingsViewModel.activeThemeUri.collectAsStateWithLifecycle()
-    val epoch by settingsViewModel.mainScreenWallpaperEpoch.collectAsStateWithLifecycle()
-    val wallpaperCrop by settingsViewModel.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
-    val themeActivating by settingsViewModel.themeActivationInProgress.collectAsStateWithLifecycle()
-    val mainScreenPageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
+    val wallpaperSelections by screenSource.mainScreenWallpaperSelectionsByPage.collectAsStateWithLifecycle()
+    val activeThemeUri by screenSource.activeThemeUri.collectAsStateWithLifecycle()
+    val epoch by screenSource.mainScreenWallpaperEpoch.collectAsStateWithLifecycle()
+    val wallpaperCrop by screenSource.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
+    val themeActivating by screenSource.themeActivationInProgress.collectAsStateWithLifecycle()
+    val mainScreenPageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
     var displayedFileName by remember(folderUriStr, forLightTheme, epoch, activeThemeUri) {
         mutableStateOf<String?>(null)
     }
     var sortedPairs by remember(folderUriStr) { mutableStateOf<List<Pair<String, Uri>>>(emptyList()) }
     LaunchedEffect(folderUriStr, epoch) {
-        MainActivityLoadTimings.mark("main_wallpaper_list_begin")
+        val timed = screenSource.floatingScreenId == null
+        if (timed) MainActivityLoadTimings.mark("main_wallpaper_list_begin")
         sortedPairs = listSortedWallpaperImagesInFolder(context, folderUri)
-        MainActivityLoadTimings.mark("main_wallpaper_list_done")
+        if (timed) MainActivityLoadTimings.mark("main_wallpaper_list_done")
     }
     val sortedNames = remember(sortedPairs) { sortedPairs.map { it.first } }
     val uriByFileName = remember(sortedPairs) { sortedPairs.toMap() }
@@ -204,6 +211,7 @@ private fun MainScreenWallpaperFolderContent(
                 .mapNotNull { wallpaperSelections.fileNameForCurrentOrAnyPage(it, forLightTheme) }
                 .distinct()
             val adjacentPageNamesState by rememberUpdatedState(adjacentPageNames)
+            val cacheNeighborsState by rememberUpdatedState(cacheNeighbors)
             // Full-screen bitmaps are not worth holding while the main screen is hidden.
             var trimmedInBackground by remember { mutableStateOf(false) }
             var restoreTick by remember { mutableIntStateOf(0) }
@@ -221,7 +229,7 @@ private fun MainScreenWallpaperFolderContent(
                     restoreTick += 1
                 }
             }
-            LaunchedEffect(targetIdx, sortedNames, uriByFileName, decodeTargetWidthPx, decodeTargetHeightPx, themeActivating, adjacentPageNames, restoreTick) {
+            LaunchedEffect(targetIdx, sortedNames, uriByFileName, decodeTargetWidthPx, decodeTargetHeightPx, themeActivating, adjacentPageNames, restoreTick, cacheNeighbors) {
                 if (themeActivating) return@LaunchedEffect
                 prefetchGeneration += 1
                 val generation = prefetchGeneration
@@ -239,7 +247,8 @@ private fun MainScreenWallpaperFolderContent(
                     generation = generation,
                     currentGeneration = { prefetchGeneration },
                     prefetchMutex = prefetchMutex,
-                    isThemeActivating = { settingsViewModel.themeActivationInProgress.value },
+                    cacheNeighbors = cacheNeighborsState,
+                    isThemeActivating = { screenSource.themeActivationInProgress.value },
                 )
             }
             if (!userScrollEnabled) {
@@ -256,7 +265,7 @@ private fun MainScreenWallpaperFolderContent(
                                 else -> logical + direction
                             }
                             val newName = sortedNames[newLogical]
-                            settingsViewModel.scheduleSaveMainScreenWallpaperSelection(
+                            screenSource.scheduleSaveMainScreenWallpaperSelection(
                                 forLightTheme = forLightTheme,
                                 fileName = newName,
                                 page = currentMainScreenPageState,
@@ -355,7 +364,7 @@ private fun MainScreenWallpaperFolderContent(
                     var previousSettled = pagerState.settledPage
                     snapshotFlow { Triple(pagerState.targetPage, pagerState.currentPage, pagerState.settledPage) }
                         .collectLatest { (targetPage, currentPage, settledPage) ->
-                            if (settingsViewModel.themeActivationInProgress.value) return@collectLatest
+                            if (screenSource.themeActivationInProgress.value) return@collectLatest
                             val pageForPrefetch = when {
                                 targetPage != previousTarget -> targetPage
                                 currentPage != previousTarget -> currentPage
@@ -387,7 +396,8 @@ private fun MainScreenWallpaperFolderContent(
                                 generation = generation,
                                 currentGeneration = { prefetchGeneration },
                                 prefetchMutex = prefetchMutex,
-                                isThemeActivating = { settingsViewModel.themeActivationInProgress.value },
+                                cacheNeighbors = cacheNeighborsState,
+                                isThemeActivating = { screenSource.themeActivationInProgress.value },
                             )
                         }
                 }
@@ -428,7 +438,7 @@ private fun MainScreenWallpaperFolderContent(
                             if (!shouldSave) return@collectLatest
                             saveWallpaperOnNextSettle = false
                             userDraggedWallpaper = false
-                            settingsViewModel.scheduleSaveMainScreenWallpaperSelection(
+                            screenSource.scheduleSaveMainScreenWallpaperSelection(
                                 forLightTheme = forLightTheme,
                                 fileName = name,
                                 page = currentMainScreenPageState,
@@ -539,6 +549,7 @@ private suspend fun prefetchMainScreenWallpaperWindow(
     currentGeneration: () -> Int,
     prefetchMutex: Mutex,
     isThemeActivating: suspend () -> Boolean,
+    cacheNeighbors: Boolean = true,
 ) {
     if (sortedNames.isEmpty()) {
         bitmapCache.clear()
@@ -553,6 +564,7 @@ private suspend fun prefetchMainScreenWallpaperWindow(
             sortedNames = sortedNames,
             swipeDirection = swipeDirection,
             extraNames = extraNames,
+            includeNeighbours = cacheNeighbors,
         )
         val keepNames = orderedNames.toSet()
         for (name in orderedNames) {

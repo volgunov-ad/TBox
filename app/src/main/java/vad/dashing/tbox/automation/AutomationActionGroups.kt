@@ -50,6 +50,8 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
         listOf("панели", "плавающие", "виджет", "скрыть", "показать")
     AutomationBuiltinActionType.TOGGLE_FLOATING_PANELS_ENABLED ->
         listOf("панели", "плавающие", "виджет", "включить", "выключить")
+    AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY ->
+        listOf("экран", "плавающий", "плавающие", "скрыть", "показать")
     AutomationBuiltinActionType.ESP_RELAY_SET -> emptyList()
     AutomationBuiltinActionType.ESP_RELAY_TOGGLE -> listOf("реле", "канал", "эсп")
     AutomationBuiltinActionType.ESP_RELAY_PULSE -> listOf("реле", "канал", "импульс", "эсп")
@@ -394,6 +396,7 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
 
     AutomationBuiltinActionType.TOGGLE_HIDE_FLOATING_PANELS,
     AutomationBuiltinActionType.TOGGLE_FLOATING_PANELS_ENABLED,
+    AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY,
     AutomationBuiltinActionType.NAV_HOME,
     AutomationBuiltinActionType.NAV_BACK,
     AutomationBuiltinActionType.SCREENSAVER_SHOW,

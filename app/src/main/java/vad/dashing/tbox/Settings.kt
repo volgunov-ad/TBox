@@ -1,5 +1,6 @@
 package vad.dashing.tbox
 
+import kotlinx.coroutines.flow.combine
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -196,6 +197,9 @@ data class FloatingDashboardWidgetConfig(
     val dialConfirmBeforeCall: Boolean = false,
     /** Trigger id for `automationTriggerWidget`; blank keeps the tile always inactive. */
     val automationTriggerId: String = "",
+    /** Target of [FLOATING_SCREEN_WIDGET_DATA_KEY]; blank when none is chosen. */
+    val floatingScreenId: String = "",
+    val floatingScreenOp: FloatingScreenOp = FloatingScreenOp.TOGGLE,
     /** Camera input for [CAMD_WINDOW_WIDGET_DATA_KEY]. Ignored for OPEN in preset frame mode. */
     val camdWindowCameraId: Int = CAMD_WINDOW_DEFAULT_CAMERA,
     /** Window origin and size for [CAMD_WINDOW_WIDGET_DATA_KEY], percent of the screen. */
@@ -1356,6 +1360,10 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
         val MAIN_SCREEN_PAGE_COUNT_OPTIONS: List<Int> =
             (MIN_MAIN_SCREEN_PAGE_COUNT..MAX_MAIN_SCREEN_PAGE_COUNT).toList()
 
+        private val FLOATING_SCREENS_KEY = stringPreferencesKey("${KEY_PREFIX}floating_screens")
+        private val FLOATING_SCREENS_RUNTIME_KEY =
+            stringPreferencesKey("${KEY_PREFIX}floating_screens_runtime")
+
         private val MAIN_SCREEN_PAGE_COUNT_KEY =
             intPreferencesKey("${KEY_PREFIX}main_screen_page_count")
         private val MAIN_SCREEN_CURRENT_PAGE_KEY =
@@ -1412,19 +1420,19 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
             FloatingPanelsShowOnServiceStartDelay.MAX_SECONDS
         const val DEFAULT_FLOATING_PANELS_SHOW_ON_SERVICE_START_DELAY_SECONDS =
             FloatingPanelsShowOnServiceStartDelay.DEFAULT_SECONDS
-        private const val MIN_MAIN_SCREEN_CORNER_BUTTON_SIZE_DP = 10
-        private const val DEFAULT_MAIN_SCREEN_CORNER_BUTTON_SIZE_DP = 50
+        const val MIN_MAIN_SCREEN_CORNER_BUTTON_SIZE_DP = 10
+        const val DEFAULT_MAIN_SCREEN_CORNER_BUTTON_SIZE_DP = 50
         /** Fully transparent — only the icon is visible over the main-screen canvas. */
-        private const val DEFAULT_MAIN_SCREEN_CORNER_BTN_BG_LIGHT = 0x00000000
-        private const val DEFAULT_MAIN_SCREEN_CORNER_BTN_BG_DARK = 0x00000000
-        private const val DEFAULT_MAIN_SCREEN_CORNER_BTN_ICON_LIGHT =
+        const val DEFAULT_MAIN_SCREEN_CORNER_BTN_BG_LIGHT = 0x00000000
+        const val DEFAULT_MAIN_SCREEN_CORNER_BTN_BG_DARK = 0x00000000
+        const val DEFAULT_MAIN_SCREEN_CORNER_BTN_ICON_LIGHT =
             DEFAULT_WIDGET_TEXT_COLOR_LIGHT
-        private const val DEFAULT_MAIN_SCREEN_CORNER_BTN_ICON_DARK =
+        const val DEFAULT_MAIN_SCREEN_CORNER_BTN_ICON_DARK =
             DEFAULT_WIDGET_TEXT_COLOR_DARK
 
         /** Default main-screen canvas behind panels (matches app theme background). */
-        private const val DEFAULT_MAIN_SCREEN_CANVAS_BG_LIGHT = LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
-        private const val DEFAULT_MAIN_SCREEN_CANVAS_BG_DARK = DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
+        const val DEFAULT_MAIN_SCREEN_CANVAS_BG_LIGHT = LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
+        const val DEFAULT_MAIN_SCREEN_CANVAS_BG_DARK = DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
 
         /** Default ARGB for each preset slot when nothing is stored yet in DataStore. */
         val DEFAULT_WIDGET_COLOR_PRESET_SLOTS: List<Int> = listOf(
@@ -1520,6 +1528,32 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
             },
             parse = { (rawJson, pageCount) -> parseMainScreenDashboardsJson(rawJson, pageCount) },
         )
+
+    private val floatingScreenPanelCodec = object : FloatingScreenPanelCodec {
+        override fun encode(panels: List<MainScreenPanelConfig>): JSONArray =
+            JSONArray(serializeMainScreenDashboards(normalizeMainScreenDashboards(panels)))
+
+        override fun decode(array: JSONArray, pageCount: Int): List<MainScreenPanelConfig> =
+            parseMainScreenDashboardsJson(array.toString(), pageCount)
+    }
+
+    val floatingScreensFlow: Flow<List<FloatingScreenConfig>> = context.settingsDataStore.data
+        .parsedOnChange(
+            raw = { preferences -> preferences[FLOATING_SCREENS_KEY] ?: "" },
+            parse = { raw -> FloatingScreenCodec.decode(raw, floatingScreenPanelCodec) },
+        )
+
+    val floatingScreensRuntimeFlow: Flow<Map<String, FloatingScreenRuntime>> =
+        context.settingsDataStore.data.parsedOnChange(
+            raw = { preferences -> preferences[FLOATING_SCREENS_RUNTIME_KEY] ?: "" },
+            parse = { raw -> FloatingScreenCodec.decodeRuntime(raw) },
+        )
+
+    /** Panels of the main screen and of all floating screens, for consumers that scan tiles. */
+    val allScreenPanelsFlow: Flow<List<MainScreenPanelConfig>> =
+        combine(mainScreenDashboardsFlow, floatingScreensFlow) { main, screens ->
+            main + FloatingScreens.allPanels(screens)
+        }.distinctUntilChanged()
 
     /** JSON for [vad.dashing.tbox.trip.ActiveTripCustomWidgetLayout]; empty string means defaults. */
     val activeTripCustomWidgetLayoutJsonFlow: Flow<String> = context.settingsDataStore.data
@@ -4054,6 +4088,81 @@ class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.Can
         obj.put("x", position.x.coerceIn(0f, 1f).toDouble())
         obj.put("y", position.y.coerceIn(0f, 1f).toDouble())
         saveCustomString(MAIN_SCREEN_ADD_BUTTON_KEY, obj.toString())
+    }
+
+    private fun Preferences.readFloatingScreens(): List<FloatingScreenConfig> =
+        FloatingScreenCodec.decode(this[FLOATING_SCREENS_KEY], floatingScreenPanelCodec)
+
+    private fun Preferences.readFloatingScreensRuntime(): Map<String, FloatingScreenRuntime> =
+        FloatingScreenCodec.decodeRuntime(this[FLOATING_SCREENS_RUNTIME_KEY])
+
+    private fun MutablePreferences.writeFloatingScreens(screens: List<FloatingScreenConfig>) {
+        this[FLOATING_SCREENS_KEY] = FloatingScreenCodec.encode(
+            FloatingScreens.normalize(screens),
+            floatingScreenPanelCodec,
+        )
+    }
+
+    private fun MutablePreferences.writeFloatingScreensRuntime(runtime: Map<String, FloatingScreenRuntime>) {
+        val json = FloatingScreenCodec.encodeRuntime(runtime)
+        if (json.length() == 0) {
+            remove(FLOATING_SCREENS_RUNTIME_KEY)
+        } else {
+            this[FLOATING_SCREENS_RUNTIME_KEY] = json.toString()
+        }
+    }
+
+    /** Read-modify-write of all floating screens and their runtime state in one transaction. */
+    suspend fun editFloatingScreens(
+        transform: (List<FloatingScreenConfig>, Map<String, FloatingScreenRuntime>) ->
+        Pair<List<FloatingScreenConfig>, Map<String, FloatingScreenRuntime>>,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val screens = preferences.readFloatingScreens()
+            val runtime = preferences.readFloatingScreensRuntime()
+            val (nextScreens, nextRuntime) = transform(screens, runtime)
+            if (nextScreens != screens) preferences.writeFloatingScreens(nextScreens)
+            val clamped = nextRuntime.mapValues { (id, state) ->
+                val count = nextScreens.firstOrNull { it.id == id }?.settings?.pageCount
+                    ?: MAX_MAIN_SCREEN_PAGE_COUNT
+                state.copy(currentPage = PagingStateNormalizer.normalizeCurrentPage(state.currentPage, count))
+            }
+            if (clamped != runtime) preferences.writeFloatingScreensRuntime(clamped)
+        }
+    }
+
+    suspend fun updateFloatingScreens(transform: (List<FloatingScreenConfig>) -> List<FloatingScreenConfig>) {
+        editFloatingScreens { screens, runtime -> transform(screens) to runtime }
+    }
+
+    suspend fun updateFloatingScreen(id: String, transform: (FloatingScreenConfig) -> FloatingScreenConfig) {
+        updateFloatingScreens { screens ->
+            screens.map { if (it.id == id) transform(it).copy(id = id) else it }
+        }
+    }
+
+    suspend fun updateFloatingScreenRuntime(
+        id: String,
+        transform: (FloatingScreenRuntime) -> FloatingScreenRuntime,
+    ) {
+        if (!FloatingScreens.isKnownId(id)) return
+        context.settingsDataStore.edit { preferences ->
+            val runtime = preferences.readFloatingScreensRuntime()
+            val current = runtime[id] ?: FloatingScreenRuntime()
+            val next = transform(current)
+            if (next != current) preferences.writeFloatingScreensRuntime(runtime + (id to next))
+        }
+    }
+
+    /** Returns the removed screen so the caller can release its widgets and files. */
+    suspend fun resetFloatingScreen(id: String): FloatingScreenConfig? {
+        var removed: FloatingScreenConfig? = null
+        editFloatingScreens { screens, runtime ->
+            removed = screens.firstOrNull { it.id == id }
+            screens.map { if (it.id == id) FloatingScreenConfig(id = id) else it } to (runtime - id)
+        }
+        removed?.panels?.forEach { setPanelCollapsed(it.id, false) }
+        return removed
     }
 
     suspend fun saveMainScreenPageCount(pageCount: Int) {

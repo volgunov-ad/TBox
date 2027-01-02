@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FLOATING_SCREEN_WIDGET_DATA_KEY
+import vad.dashing.tbox.FloatingScreenController
 import vad.dashing.tbox.backgroundServiceIntent
 import android.appwidget.AppWidgetHost
 import android.content.Intent
@@ -1444,6 +1446,28 @@ fun DashboardWidgetRenderer(
                 showTitle = widgetConfig.showTitle,
                 titleOverride = titleOverride,
                 iconScale = widgetConfig.iconScale,
+            )
+        }
+
+        FLOATING_SCREEN_WIDGET_DATA_KEY -> {
+            val screens by settingsViewModel.floatingScreens.screens.collectAsStateWithLifecycle()
+            val visibility by FloatingScreenController.policy.collectAsStateWithLifecycle()
+            val target = screens.firstOrNull { it.id == widgetConfig.floatingScreenId }
+            DashboardAndroidNavWidgetItem(
+                iconRes = R.drawable.ic_widget_floating_screen,
+                defaultTitleRes = R.string.data_title_floating_screen_widget,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onDoubleClick = onClick,
+                elevation = elevation,
+                shape = shape,
+                textColor = widgetTextColor,
+                backgroundColor = widgetBackgroundColor,
+                showTitle = widgetConfig.showTitle,
+                titleOverride = titleOverride.trim().ifBlank { target?.displayName.orEmpty() },
+                iconScale = widgetConfig.iconScale,
+                active = target != null && visibility.isRequested(target.id),
+                centerLabel = if (target == null) stringResource(R.string.floating_screen_choose) else null,
             )
         }
 

@@ -1,5 +1,9 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FloatingScreenOp
+import vad.dashing.tbox.FloatingScreens
+import vad.dashing.tbox.SettingsManager
+import vad.dashing.tbox.label
 import vad.dashing.tbox.automation.builtinActionLabel
 import vad.dashing.tbox.ruEn
 
@@ -764,6 +768,7 @@ internal fun defaultBuiltinAction(
         type == AutomationBuiltinActionType.DCL_SET_SMART_ACC ||
         type == AutomationBuiltinActionType.ESP_BLE_RELAY_SET,
     stringValue = when {
+        type == AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY -> FloatingScreens.idOf(1)
         type == AutomationBuiltinActionType.ADB_FORCE_STOP ->
             apps.firstOrNull()?.packageName.orEmpty()
         type == AutomationBuiltinActionType.WIFI_CONNECT -> savedWifiSsid
@@ -834,6 +839,9 @@ private fun BuiltinActionFields(
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY ->
+            FloatingScreenVisibilityActionFields(action, onChange)
 
         AutomationBuiltinActionType.TOGGLE_HIDE_FLOATING_PANELS ->
             FloatingPanelVisibilityActionFields(action, floatingPanels, onChange)
@@ -2070,6 +2078,41 @@ private fun FloatingPanelVisibilityActionFields(
             ruEn("После перезапуска приложения или службы панели снова появятся, если для них ", "After the app or service restarts, panels appear again if ") +
             ruEn("включено «Показывать плавающую панель» и нет других ограничений (правила ", "“Show floating panel” is on and there are no other limits (rules ") +
             ruEn("скрытия по приложениям, разрешение «Поверх других окон»).", "for hiding by app, the “Display over other apps” permission)."),
+        style = MaterialTheme.typography.tboxCaption,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun FloatingScreenVisibilityActionFields(
+    action: AutomationAction.Builtin,
+    onChange: (AutomationAction) -> Unit,
+) {
+    val context = LocalContext.current
+    val screensFlow = remember(context) { SettingsManager(context.applicationContext).floatingScreensFlow }
+    val screens by screensFlow.collectAsStateWithLifecycle(initialValue = FloatingScreens.defaults())
+    AutomationDropdown(
+        label = ruEn("Экран", "Screen"),
+        value = screens.firstOrNull { it.id == action.stringValue.trim() } ?: screens.first(),
+        options = screens,
+        optionLabel = { it.displayName },
+        onValueChange = { screen -> onChange(action.copy(stringValue = screen.id)) },
+    )
+    AutomationDropdown(
+        label = ruEn("Операция", "Operation"),
+        value = FloatingScreenOp.fromCode(action.intValue) ?: FloatingScreenOp.TOGGLE,
+        options = FloatingScreenOp.entries.toList(),
+        optionLabel = { it.label() },
+        onValueChange = { op -> onChange(action.copy(intValue = op.code)) },
+    )
+    Text(
+        text = ruEn(
+            "Скрытие и показ временные: настройку «Показывать плавающий экран» не меняют. " +
+                "Показать можно и выключенный экран.",
+            "Hide and show are temporary: they do not change the “Show floating screen” setting. " +
+                "A disabled screen can be shown too.",
+        ),
         style = MaterialTheme.typography.tboxCaption,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth(),

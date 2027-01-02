@@ -18,6 +18,7 @@ class LeftMenuLayoutTest {
                 LeftMenuTabField.FLOATING_PANELS_SETTINGS.id,
                 LeftMenuTabField.THEMES.id,
                 LeftMenuTabField.MAIN_SCREEN_SETTINGS.id,
+                LeftMenuTabField.FLOATING_SCREENS_SETTINGS.id,
             ),
             enabled,
         )

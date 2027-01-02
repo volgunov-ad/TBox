@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FLOATING_SCREEN_WIDGET_DATA_KEY
+import vad.dashing.tbox.FloatingScreenOp
 import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxButton
 import vad.dashing.tbox.ui.theme.tboxBody
@@ -793,6 +795,8 @@ internal class WidgetSelectionDialogState(
             false
         },
     )
+    var floatingScreenId by mutableStateOf(initialConfig.floatingScreenId)
+    var floatingScreenOp by mutableStateOf(initialConfig.floatingScreenOp)
     var automationTriggerId by mutableStateOf(
         if (initialConfig.dataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY) {
             normalizeAutomationTriggerId(initialConfig.automationTriggerId)
@@ -1570,6 +1574,8 @@ internal class WidgetSelectionDialogState(
             } else {
                 false
             },
+            floatingScreenId = if (selectedDataKey == FLOATING_SCREEN_WIDGET_DATA_KEY) floatingScreenId else "",
+            floatingScreenOp = if (selectedDataKey == FLOATING_SCREEN_WIDGET_DATA_KEY) floatingScreenOp else FloatingScreenOp.TOGGLE,
             automationTriggerId = if (selectedDataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY) {
                 normalizeAutomationTriggerId(automationTriggerId)
             } else {
@@ -2127,6 +2133,9 @@ internal class WidgetSelectionDialogState(
         } else {
             false
         }
+        floatingScreenId = cfg.floatingScreenId
+        floatingScreenOp = cfg.floatingScreenOp
+
         automationTriggerId = if (selectedDataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY) {
             normalizeAutomationTriggerId(cfg.automationTriggerId)
         } else {

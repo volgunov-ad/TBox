@@ -46,6 +46,7 @@ enum class LeftMenuTabField(
     CAN("can", R.string.tab_can),
     WIDGETS("widgets", R.string.tab_widgets),
     MAIN_SCREEN_SETTINGS("main_screen_settings", R.string.tab_main_screen_settings, locked = true),
+    FLOATING_SCREENS_SETTINGS("floating_screens_settings", R.string.tab_floating_screens_settings),
     CAR_SETTINGS("car_settings", R.string.tab_car_settings),
     EXPERIMENTS("experiments", R.string.tab_experiments),
     ;
@@ -73,6 +74,7 @@ enum class LeftMenuTabField(
             FLOATING_PANELS_SETTINGS,
             THEMES,
             MAIN_SCREEN_SETTINGS,
+            FLOATING_SCREENS_SETTINGS,
             CAR_SETTINGS,
             LOGS,
             INFO,
@@ -95,6 +97,7 @@ data class LeftMenuLayout(
         fun defaultEnabled(field: LeftMenuTabField): Boolean =
             field.locked ||
                 field == LeftMenuTabField.FLOATING_PANELS_SETTINGS ||
+                field == LeftMenuTabField.FLOATING_SCREENS_SETTINGS ||
                 field == LeftMenuTabField.THEMES
 
         fun default(): LeftMenuLayout =

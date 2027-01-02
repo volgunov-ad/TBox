@@ -59,6 +59,8 @@ object ThemeBundleExport {
         val screensaverBackgrounds: Map<String, ByteArray> = emptyMap(),
         val lightWallpapers: Map<String, ByteArray>,
         val darkWallpapers: Map<String, ByteArray>,
+        /** Keyed by `<screenId>/<light|dark>/<file name>`. */
+        val floatingScreenWallpapers: Map<String, ByteArray> = emptyMap(),
     )
 
     fun parseBundleBytes(bytes: ByteArray): Result<ParsedThemeBundle> {
@@ -86,6 +88,7 @@ object ThemeBundleExport {
                 screensaverBackgrounds = state.screensaverBackgrounds,
                 lightWallpapers = state.lightWallpapers,
                 darkWallpapers = state.darkWallpapers,
+                floatingScreenWallpapers = state.floatingScreenWallpapers,
             )
         }
     }
@@ -123,6 +126,7 @@ object ThemeBundleExport {
         val screensaverBackgrounds: MutableMap<String, ByteArray> = linkedMapOf(),
         val lightWallpapers: MutableMap<String, ByteArray> = linkedMapOf(),
         val darkWallpapers: MutableMap<String, ByteArray> = linkedMapOf(),
+        val floatingScreenWallpapers: MutableMap<String, ByteArray> = linkedMapOf(),
         var totalBytes: Long = 0L,
     )
 
@@ -199,6 +203,12 @@ object ThemeBundleExport {
             }
             return
         }
+        zipAssetSuffix(normalized, FloatingScreenTheme.ASSETS_WALLPAPER_DIR)?.let { suffix ->
+            FloatingScreenTheme.parseWallpaperAssetPath(suffix)?.let { key ->
+                state.floatingScreenWallpapers[key] = state.readEntry(zis)
+            }
+            return
+        }
         zipAssetSuffix(normalized, ASSETS_WALLPAPER_LIGHT_DIR)?.let { filename ->
             state.lightWallpapers[filename] = state.readEntry(zis)
             return
@@ -243,19 +253,25 @@ object ThemeBundleExport {
             }
             if (
                 ThemeApplyTarget.TILE_BACKGROUNDS in applyTargets &&
-                (ThemeApplyTarget.MAIN_SCREEN_PANELS in applyTargets || ThemeApplyTarget.FLOATING_PANELS in applyTargets)
+                (ThemeApplyTarget.MAIN_SCREEN_PANELS in applyTargets ||
+                    ThemeApplyTarget.FLOATING_PANELS in applyTargets ||
+                    ThemeApplyTarget.FLOATING_SCREENS in applyTargets)
             ) {
                 addTileBackgroundsToZip(context, settingsManager, sections, zos)
             }
             if (
                 ThemeApplyTarget.MAIN_SCREEN_PANELS in applyTargets ||
-                ThemeApplyTarget.FLOATING_PANELS in applyTargets
+                ThemeApplyTarget.FLOATING_PANELS in applyTargets ||
+                ThemeApplyTarget.FLOATING_SCREENS in applyTargets
             ) {
                 addPanelBackgroundsToZip(context, settingsManager, sections, zos)
                 addScreensaverBackgroundsToZip(context, settingsManager, sections, zos)
             }
             if (ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS in applyTargets) {
                 addWallpaperFoldersToZip(context, settingsManager, zos)
+            }
+            if (ThemeApplyTarget.FLOATING_SCREENS in applyTargets) {
+                addFloatingScreenWallpapersToZip(context, settingsManager, zos)
             }
         }
     }
@@ -472,6 +488,9 @@ object ThemeBundleExport {
                 keys.addAll(ThemeLayoutExport.collectHttpRequestIconKeys(panel.id, panel.widgetsConfig))
             }
         }
+        FloatingScreenTheme.panels(settingsManager, sections).forEach { panel ->
+            keys.addAll(ThemeLayoutExport.collectHttpRequestIconKeys(panel.id, panel.widgetsConfig))
+        }
         if (ThemeSection.FLOATING_PANELS in sections) {
             settingsManager.floatingDashboardsFlow.first().forEach { panel ->
                 keys.addAll(ThemeLayoutExport.collectHttpRequestIconKeys(panel.id, panel.widgetsConfig))
@@ -512,6 +531,9 @@ object ThemeBundleExport {
                 relPaths.addAll(ThemeLayoutExport.collectTileBackgroundPaths(panel.widgetsConfig))
             }
         }
+        FloatingScreenTheme.panels(settingsManager, sections).forEach { panel ->
+            relPaths.addAll(ThemeLayoutExport.collectTileBackgroundPaths(panel.widgetsConfig))
+        }
         if (ThemeSection.FLOATING_PANELS in sections) {
             settingsManager.floatingDashboardsFlow.first().forEach { panel ->
                 relPaths.addAll(ThemeLayoutExport.collectTileBackgroundPaths(panel.widgetsConfig))
@@ -541,6 +563,9 @@ object ThemeBundleExport {
             settingsManager.mainScreenDashboardsFlow.first().forEach { panel ->
                 relPaths.addAll(ThemeLayoutExport.collectPanelBackgroundPathsFromMain(panel))
             }
+        }
+        FloatingScreenTheme.panels(settingsManager, sections).forEach { panel ->
+            relPaths.addAll(ThemeLayoutExport.collectPanelBackgroundPathsFromMain(panel))
         }
         if (ThemeSection.FLOATING_PANELS in sections) {
             settingsManager.floatingDashboardsFlow.first().forEach { panel ->
@@ -572,6 +597,9 @@ object ThemeBundleExport {
                 relPaths.addAll(ThemeLayoutExport.collectScreensaverBackgroundPaths(panel.widgetsConfig))
             }
         }
+        FloatingScreenTheme.panels(settingsManager, sections).forEach { panel ->
+            relPaths.addAll(ThemeLayoutExport.collectScreensaverBackgroundPaths(panel.widgetsConfig))
+        }
         if (ThemeSection.FLOATING_PANELS in sections) {
             settingsManager.floatingDashboardsFlow.first().forEach { panel ->
                 relPaths.addAll(ThemeLayoutExport.collectScreensaverBackgroundPaths(panel.widgetsConfig))
@@ -587,6 +615,23 @@ object ThemeBundleExport {
             if (!file.isFile) return@forEach
             val zipRel = relPath.removePrefix("${ScreensaverBackgroundImageStorage.DIR_NAME}/")
             putFileEntry(zos, "$ASSETS_SCREENSAVER_BG_DIR$zipRel", file)
+        }
+    }
+
+    private suspend fun addFloatingScreenWallpapersToZip(
+        context: Context,
+        settingsManager: SettingsManager,
+        zos: ZipOutputStream,
+    ) {
+        settingsManager.floatingScreensFlow.first().forEach { screen ->
+            listOf(true, false).forEach { light ->
+                val folder = screen.settings.wallpaperFolderUri(light)
+                if (folder.isBlank()) return@forEach
+                val zipDir = "assets/${FloatingScreenTheme.wallpaperSubDir(screen.id, light)}/"
+                listSortedWallpaperImagesInFolder(context, folder.toUri()).forEach { (name, fileUri) ->
+                    putUriEntry(context, zos, "$zipDir$name", fileUri)
+                }
+            }
         }
     }
 
