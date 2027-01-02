@@ -244,7 +244,11 @@ internal fun applyPendingWallpaperPatches(
     return current
 }
 
-class SettingsViewModel(private val settingsManager: SettingsManager) : ViewModel() {
+class SettingsViewModel(
+    private val settingsManager: SettingsManager,
+    /** False for extra overlay windows: they must not take over the theme flush hook. */
+    private val ownsThemeFlushHook: Boolean = true,
+) : ViewModel(), ScreenSource {
 
     companion object {
         private const val DEFAULT_LOG_LEVEL = "INFO"
@@ -305,7 +309,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         mutableMapOf<String, StateFlow<MainScreenPanelConfig>>()
     private val selectedMainScreenPanelIdState = MutableStateFlow(DEFAULT_MAIN_SCREEN_PANEL_ID)
     private val _mainScreenPanelDeleteInProgressId = MutableStateFlow<String?>(null)
-    val mainScreenPanelDeleteInProgressId: StateFlow<String?> =
+    override val mainScreenPanelDeleteInProgressId: StateFlow<String?> =
         _mainScreenPanelDeleteInProgressId.asStateFlow()
     private var latestDashboardWidgetsConfig: List<FloatingDashboardWidgetConfig> = emptyList()
 
@@ -726,14 +730,14 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = emptyList()
         )
 
-    val panelCollapseStates = settingsManager.panelCollapseStatesFlow
+    override val panelCollapseStates = settingsManager.panelCollapseStatesFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyMap(),
         )
 
-    fun setPanelCollapsed(panelId: String, collapsed: Boolean) {
+    override fun setPanelCollapsed(panelId: String, collapsed: Boolean) {
         viewModelScope.launch {
             settingsManager.setPanelCollapsed(panelId, collapsed)
         }
@@ -1029,7 +1033,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = MainScreenSettingsButtonPosition.Default
         )
 
-    val mainScreenAddButtonPosition = settingsManager.mainScreenAddButtonFlow
+    override val mainScreenAddButtonPosition = settingsManager.mainScreenAddButtonFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -1043,7 +1047,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = null,
         )
 
-    val mainScreenWindowModeExitButtonPosition = settingsManager.mainScreenWindowModeExitButtonFlow
+    override val mainScreenWindowModeExitButtonPosition = settingsManager.mainScreenWindowModeExitButtonFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -1065,7 +1069,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = true,
         )
 
-    val mainScreenPageCount = settingsManager.mainScreenPageCountFlow
+    override val mainScreenPageCount = settingsManager.mainScreenPageCountFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -1074,28 +1078,28 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
 
     private val liveMainScreenCurrentPage = MutableStateFlow(SettingsManager.DEFAULT_MAIN_SCREEN_CURRENT_PAGE)
 
-    val mainScreenCurrentPage: StateFlow<Int> = liveMainScreenCurrentPage.asStateFlow()
+    override val mainScreenCurrentPage: StateFlow<Int> = liveMainScreenCurrentPage.asStateFlow()
 
     private val liveMainScreenWindowModeCurrentPage = MutableStateFlow<Int?>(null)
 
-    val mainScreenWindowModeCurrentPage: StateFlow<Int?> =
+    override val mainScreenWindowModeCurrentPage: StateFlow<Int?> =
         liveMainScreenWindowModeCurrentPage.asStateFlow()
 
-    val mainScreenPagePrevButtonPosition = settingsManager.mainScreenPagePrevButtonFlow
+    override val mainScreenPagePrevButtonPosition = settingsManager.mainScreenPagePrevButtonFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = MainScreenPagePrevButtonPosition.Default,
         )
 
-    val mainScreenPageNextButtonPosition = settingsManager.mainScreenPageNextButtonFlow
+    override val mainScreenPageNextButtonPosition = settingsManager.mainScreenPageNextButtonFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = MainScreenPageNextButtonPosition.Default,
         )
 
-    val activeThemeUri = settingsManager.activeThemeUriFlow
+    override val activeThemeUri = settingsManager.activeThemeUriFlow
         .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = "")
 
     val activeThemeFingerprint = settingsManager.activeThemeFingerprintFlow
@@ -1105,7 +1109,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     val activeThemeApplyTargets = settingsManager.activeThemeApplyTargetsFlow
         .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptySet())
 
-    val themeActivationInProgress = settingsManager.themeActivationInProgressFlow
+    override val themeActivationInProgress = settingsManager.themeActivationInProgressFlow
         .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = false)
 
     val driveModeThemePaths = settingsManager.driveModeThemePathsFlow
@@ -1139,7 +1143,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    val mainScreenWallpaperSelectionsByPage: StateFlow<MainScreenWallpaperSelectionsByPage> =
+    override val mainScreenWallpaperSelectionsByPage: StateFlow<MainScreenWallpaperSelectionsByPage> =
         combine(
             settingsManager.mainScreenWallpaperSelectionByPageFlow,
             pendingWallpaperPatchesFlow,
@@ -1156,49 +1160,49 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         ThemeActivationCoordinator.markMainScreenUiReady()
     }
 
-    val mainScreenCornerButtonSizeDp = settingsManager.mainScreenCornerButtonSizeDpFlow
+    override val mainScreenCornerButtonSizeDp = settingsManager.mainScreenCornerButtonSizeDpFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = 50
         )
 
-    val mainScreenCanvasBackgroundLight = settingsManager.mainScreenCanvasBackgroundLightFlow
+    override val mainScreenCanvasBackgroundLight = settingsManager.mainScreenCanvasBackgroundLightFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
         )
 
-    val mainScreenCanvasBackgroundDark = settingsManager.mainScreenCanvasBackgroundDarkFlow
+    override val mainScreenCanvasBackgroundDark = settingsManager.mainScreenCanvasBackgroundDarkFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
         )
 
-    val mainScreenCornerButtonBackgroundLight = settingsManager.mainScreenCornerButtonBackgroundLightFlow
+    override val mainScreenCornerButtonBackgroundLight = settingsManager.mainScreenCornerButtonBackgroundLightFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = DEFAULT_WIDGET_BACKGROUND_COLOR_LIGHT_MAIN
         )
 
-    val mainScreenCornerButtonBackgroundDark = settingsManager.mainScreenCornerButtonBackgroundDarkFlow
+    override val mainScreenCornerButtonBackgroundDark = settingsManager.mainScreenCornerButtonBackgroundDarkFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = DEFAULT_WIDGET_BACKGROUND_COLOR_DARK_MAIN
         )
 
-    val mainScreenCornerButtonIconLight = settingsManager.mainScreenCornerButtonIconLightFlow
+    override val mainScreenCornerButtonIconLight = settingsManager.mainScreenCornerButtonIconLightFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = DEFAULT_WIDGET_TEXT_COLOR_LIGHT
         )
 
-    val mainScreenCornerButtonIconDark = settingsManager.mainScreenCornerButtonIconDarkFlow
+    override val mainScreenCornerButtonIconDark = settingsManager.mainScreenCornerButtonIconDarkFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -1225,56 +1229,56 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    val isMainScreenOpenOnBootEnabled = settingsManager.mainScreenOpenOnBootFlow
+    override val isMainScreenOpenOnBootEnabled = settingsManager.mainScreenOpenOnBootFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = false
         )
 
-    val mainScreenOpenOnBootDelaySeconds = settingsManager.mainScreenOpenOnBootDelaySecondsFlow
+    override val mainScreenOpenOnBootDelaySeconds = settingsManager.mainScreenOpenOnBootDelaySecondsFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = SettingsManager.DEFAULT_MAIN_SCREEN_OPEN_ON_BOOT_DELAY_SECONDS
         )
 
-    val mainScreenWallpaperLightFolderUri = settingsManager.mainScreenWallpaperLightFolderUriFlow
+    override val mainScreenWallpaperLightFolderUri = settingsManager.mainScreenWallpaperLightFolderUriFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = ""
         )
 
-    val mainScreenWallpaperDarkFolderUri = settingsManager.mainScreenWallpaperDarkFolderUriFlow
+    override val mainScreenWallpaperDarkFolderUri = settingsManager.mainScreenWallpaperDarkFolderUriFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = ""
         )
 
-    val isMainScreenWallpaperCrop = settingsManager.mainScreenWallpaperCropFlow
+    override val isMainScreenWallpaperCrop = settingsManager.mainScreenWallpaperCropFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = false
         )
 
-    val mainScreenWallpaperEpoch = settingsManager.mainScreenWallpaperRevisionFlow
+    override val mainScreenWallpaperEpoch = settingsManager.mainScreenWallpaperRevisionFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = 0L,
         )
 
-    val mainScreenDashboards = settingsManager.mainScreenDashboardsFlow
+    override val mainScreenDashboards = settingsManager.mainScreenDashboardsFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList<MainScreenPanelConfig>()
         )
 
-    val activeMainScreenPanelId = combine(mainScreenDashboards, selectedMainScreenPanelIdState) {
+    override val activeMainScreenPanelId = combine(mainScreenDashboards, selectedMainScreenPanelIdState) {
             configs, selected ->
         configs.firstOrNull { it.id == selected }?.id
             ?: configs.firstOrNull()?.id
@@ -1296,7 +1300,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         initialValue = fallbackMainScreenPanel(DEFAULT_MAIN_SCREEN_PANEL_ID)
     )
 
-    val isMainScreenPanelEnabled = activeMainScreenPanelConfig
+    override val isMainScreenPanelEnabled = activeMainScreenPanelConfig
         .map { it.enabled }
         .stateIn(
             scope = viewModelScope,
@@ -1304,7 +1308,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = DEFAULT_MAIN_SCREEN_PANEL_ENABLED
         )
 
-    val isMainScreenPanelClickAction = activeMainScreenPanelConfig
+    override val isMainScreenPanelClickAction = activeMainScreenPanelConfig
         .map { it.clickAction }
         .stateIn(
             scope = viewModelScope,
@@ -1312,7 +1316,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = DEFAULT_MAIN_SCREEN_PANEL_CLICK_ACTION
         )
 
-    val isMainScreenPanelShowTboxDisconnectIndicator = activeMainScreenPanelConfig
+    override val isMainScreenPanelShowTboxDisconnectIndicator = activeMainScreenPanelConfig
         .map { it.showTboxDisconnectIndicator }
         .stateIn(
             scope = viewModelScope,
@@ -1320,7 +1324,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = DEFAULT_MAIN_SCREEN_PANEL_SHOW_TBOX_DISCONNECT
         )
 
-    val mainScreenPanelRows = activeMainScreenPanelConfig
+    override val mainScreenPanelRows = activeMainScreenPanelConfig
         .map { it.rows }
         .stateIn(
             scope = viewModelScope,
@@ -1328,7 +1332,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = DEFAULT_MAIN_SCREEN_PANEL_ROWS
         )
 
-    val mainScreenPanelCols = activeMainScreenPanelConfig
+    override val mainScreenPanelCols = activeMainScreenPanelConfig
         .map { it.cols }
         .stateIn(
             scope = viewModelScope,
@@ -1336,7 +1340,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = DEFAULT_MAIN_SCREEN_PANEL_COLS
         )
 
-    val mainScreenPanelGridSpacingDp = activeMainScreenPanelConfig
+    override val mainScreenPanelGridSpacingDp = activeMainScreenPanelConfig
         .map { normalizePanelGridSpacingDp(it.gridSpacingDp) }
         .stateIn(
             scope = viewModelScope,
@@ -1344,35 +1348,35 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = DEFAULT_PANEL_GRID_SPACING_DP
         )
 
-    val mainScreenPanelsLayoutSnapDp = settingsManager.mainScreenPanelsLayoutSnapDpFlow
+    override val mainScreenPanelsLayoutSnapDp = settingsManager.mainScreenPanelsLayoutSnapDpFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = DEFAULT_PANEL_LAYOUT_SNAP_DP
         )
 
-    val mainScreenPanelsLayoutSnapEnabled = settingsManager.mainScreenPanelsLayoutSnapEnabledFlow
+    override val mainScreenPanelsLayoutSnapEnabled = settingsManager.mainScreenPanelsLayoutSnapEnabledFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = false
         )
 
-    val mainScreenShowLayoutGrid = settingsManager.mainScreenShowLayoutGridFlow
+    override val mainScreenShowLayoutGrid = settingsManager.mainScreenShowLayoutGridFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = false
         )
 
-    val mainScreenPanelsLiveEditEnabled = settingsManager.mainScreenPanelsLiveEditEnabledFlow
+    override val mainScreenPanelsLiveEditEnabled = settingsManager.mainScreenPanelsLiveEditEnabledFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = true
         )
 
-    val mainScreenPanelPageNumber = activeMainScreenPanelConfig
+    override val mainScreenPanelPageNumber = activeMainScreenPanelConfig
         .map { it.pageNumber }
         .stateIn(
             scope = viewModelScope,
@@ -1380,7 +1384,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = SettingsManager.DEFAULT_MAIN_SCREEN_PANEL_PAGE_NUMBER,
         )
 
-    val mainScreenPanelRelXPercent = activeMainScreenPanelConfig
+    override val mainScreenPanelRelXPercent = activeMainScreenPanelConfig
         .map { (it.relX * 100f).toInt().coerceIn(0, 100) }
         .stateIn(
             scope = viewModelScope,
@@ -1388,7 +1392,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = (DEFAULT_MAIN_SCREEN_PANEL_REL_X * 100f).toInt()
         )
 
-    val mainScreenPanelRelYPercent = activeMainScreenPanelConfig
+    override val mainScreenPanelRelYPercent = activeMainScreenPanelConfig
         .map { (it.relY * 100f).toInt().coerceIn(0, 100) }
         .stateIn(
             scope = viewModelScope,
@@ -1396,7 +1400,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = (DEFAULT_MAIN_SCREEN_PANEL_REL_Y * 100f).toInt()
         )
 
-    val mainScreenPanelRelWidthPercent = activeMainScreenPanelConfig
+    override val mainScreenPanelRelWidthPercent = activeMainScreenPanelConfig
         .map { (it.relWidth * 100f).toInt().coerceIn(MIN_MAIN_SCREEN_PANEL_REL_PERCENT, 100) }
         .stateIn(
             scope = viewModelScope,
@@ -1404,7 +1408,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = (DEFAULT_MAIN_SCREEN_PANEL_REL_WIDTH * 100f).toInt()
         )
 
-    val mainScreenPanelRelHeightPercent = activeMainScreenPanelConfig
+    override val mainScreenPanelRelHeightPercent = activeMainScreenPanelConfig
         .map { (it.relHeight * 100f).toInt().coerceIn(MIN_MAIN_SCREEN_PANEL_REL_PERCENT, 100) }
         .stateIn(
             scope = viewModelScope,
@@ -1658,7 +1662,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         )
 
     init {
-        settingsManager.preThemeActivationFlush = preThemeActivationFlushHook
+        if (ownsThemeFlushHook) settingsManager.preThemeActivationFlush = preThemeActivationFlushHook
         ThemeActivationCoordinator.markMainScreenUiReady()
         viewModelScope.launch {
             if (!settingsManager.permissionsIntroSeenFlow.first()) {
@@ -1792,7 +1796,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     fun storedFloatingPanelsAllowBeyondScreen(): Flow<Boolean> =
         settingsManager.floatingPanelsAllowBeyondScreenFlow
 
-    fun mainScreenPanelConfig(panelId: String): StateFlow<MainScreenPanelConfig> {
+    override fun mainScreenPanelConfig(panelId: String): StateFlow<MainScreenPanelConfig> {
         val resolvedId = panelId.ifBlank { DEFAULT_MAIN_SCREEN_PANEL_ID }
         return mainScreenPanelConfigStates.getOrPut(resolvedId) {
             mainScreenDashboards
@@ -2714,7 +2718,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         selectedFloatingDashboardIdState.value = list.first().id
     }
 
-    fun saveSelectedMainScreenPanelId(panelId: String) {
+    override fun saveSelectedMainScreenPanelId(panelId: String) {
         val resolvedId = panelId.ifBlank { DEFAULT_MAIN_SCREEN_PANEL_ID }
         selectedMainScreenPanelIdState.value = resolvedId
     }
@@ -2770,7 +2774,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenAddButton(position: MainScreenAddButtonPosition) {
+    override fun saveMainScreenAddButton(position: MainScreenAddButtonPosition) {
         viewModelScope.launch {
             settingsManager.saveMainScreenAddButton(position)
         }
@@ -2782,7 +2786,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenWindowModeExitButton(position: MainScreenWindowModeExitButtonPosition) {
+    override fun saveMainScreenWindowModeExitButton(position: MainScreenWindowModeExitButtonPosition) {
         viewModelScope.launch {
             settingsManager.saveMainScreenWindowModeExitButton(position)
         }
@@ -2800,7 +2804,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenOpenOnBoot(enabled: Boolean) {
+    override fun saveMainScreenOpenOnBoot(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveMainScreenOpenOnBoot(enabled)
             TboxRepository.addLog(
@@ -2811,62 +2815,62 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenOpenOnBootDelaySeconds(delaySeconds: Int) {
+    override fun saveMainScreenOpenOnBootDelaySeconds(delaySeconds: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenOpenOnBootDelaySeconds(delaySeconds)
         }
     }
 
-    fun saveMainScreenCornerButtonSizeDp(sizeDp: Int) {
+    override fun saveMainScreenCornerButtonSizeDp(sizeDp: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCornerButtonSizeDp(sizeDp)
         }
     }
 
-    fun saveMainScreenCornerButtonBackgroundLight(color: Int) {
+    override fun saveMainScreenCornerButtonBackgroundLight(color: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCornerButtonBackgroundLight(color)
         }
     }
 
-    fun saveMainScreenCornerButtonBackgroundDark(color: Int) {
+    override fun saveMainScreenCornerButtonBackgroundDark(color: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCornerButtonBackgroundDark(color)
         }
     }
 
-    fun saveMainScreenCornerButtonIconLight(color: Int) {
+    override fun saveMainScreenCornerButtonIconLight(color: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCornerButtonIconLight(color)
         }
     }
 
-    fun saveMainScreenCornerButtonIconDark(color: Int) {
+    override fun saveMainScreenCornerButtonIconDark(color: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCornerButtonIconDark(color)
         }
     }
 
-    fun saveMainScreenCanvasBackgroundLight(color: Int) {
+    override fun saveMainScreenCanvasBackgroundLight(color: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCanvasBackgroundLight(color)
         }
     }
 
-    fun saveMainScreenCanvasBackgroundDark(color: Int) {
+    override fun saveMainScreenCanvasBackgroundDark(color: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenCanvasBackgroundDark(color)
         }
     }
 
-    fun saveMainScreenWallpaperLightFolderUri(uriString: String?) {
+    override fun saveMainScreenWallpaperLightFolderUri(uriString: String?) {
         viewModelScope.launch {
             settingsManager.saveMainScreenWallpaperLightFolderUri(uriString)
             settingsManager.bumpMainScreenWallpaperRevision()
         }
     }
 
-    fun saveMainScreenWallpaperDarkFolderUri(uriString: String?) {
+    override fun saveMainScreenWallpaperDarkFolderUri(uriString: String?) {
         viewModelScope.launch {
             settingsManager.saveMainScreenWallpaperDarkFolderUri(uriString)
             settingsManager.bumpMainScreenWallpaperRevision()
@@ -2877,7 +2881,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
      * Picks one image via [GetContent]; copies into the active theme wallpaper folder when
      * wallpapers are part of the active theme, otherwise uses the parent folder URI for carousel.
      */
-    fun applyMainScreenWallpaperFromPickedImage(context: Context, pickedUri: Uri, forLightTheme: Boolean) {
+    override fun applyMainScreenWallpaperFromPickedImage(context: Context, pickedUri: Uri, forLightTheme: Boolean) {
         viewModelScope.launch {
             val res = resolveWallpaperSourceFromPickedImageUri(context, pickedUri)
             if (res == null) {
@@ -2954,7 +2958,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     }
 
     /** When [Environment.isExternalStorageManager] is true: set folder from absolute path or `file://` (validated). */
-    fun applyMainScreenWallpaperFilesystemFolderPath(rawPath: String, forLightTheme: Boolean) {
+    override fun applyMainScreenWallpaperFilesystemFolderPath(rawPath: String, forLightTheme: Boolean) {
         viewModelScope.launch {
             val normalized = normalizeFilesystemWallpaperFolderPath(rawPath) ?: return@launch
             if (forLightTheme) {
@@ -2966,7 +2970,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun scheduleSaveMainScreenWallpaperSelection(forLightTheme: Boolean, fileName: String, page: Int) {
+    override fun scheduleSaveMainScreenWallpaperSelection(forLightTheme: Boolean, fileName: String, page: Int) {
         if (settingsManager.themeActivationInProgressFlow.value) return
         viewModelScope.launch {
             val stored = settingsManager.mainScreenWallpaperSelectionByPageFlow.first()
@@ -2981,7 +2985,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun flushMainScreenWallpaperSelection() {
+    override fun flushMainScreenWallpaperSelection() {
         saveWallpaperSelectionJob?.cancel()
         saveWallpaperSelectionJob = null
         viewModelScope.launch {
@@ -3015,7 +3019,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenWallpaperCrop(crop: Boolean) {
+    override fun saveMainScreenWallpaperCrop(crop: Boolean) {
         viewModelScope.launch {
             settingsManager.saveMainScreenWallpaperCrop(crop)
         }
@@ -3205,10 +3209,10 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenDashboardWidgets(
+    override fun saveMainScreenDashboardWidgets(
         panelId: String,
         config: List<FloatingDashboardWidgetConfig>,
-        wholePanelFromWidgetDialog: MainScreenWholePanelFieldsForWidgetDialogSave? = null
+        wholePanelFromWidgetDialog: MainScreenWholePanelFieldsForWidgetDialogSave?
     ) {
         viewModelScope.launch {
             applyMainScreenPanelUpdate(panelId) { cur ->
@@ -3217,7 +3221,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelLayout(
+    override fun saveMainScreenPanelLayout(
         panelId: String,
         relX: Float,
         relY: Float,
@@ -3234,7 +3238,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun addMainScreenDashboard(defaultName: String, pageNumber: Int? = null) {
+    override fun addMainScreenDashboard(defaultName: String, pageNumber: Int?) {
         viewModelScope.launch {
             val base = mainScreenDashboards.value.toMutableList()
             val newId = "main-screen-" + java.util.UUID.randomUUID().toString().take(8)
@@ -3247,7 +3251,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     }
 
     /** Removes a main-screen panel immediately (e.g. from the widget dialog). */
-    fun deleteMainScreenDashboard(panelId: String) {
+    override fun deleteMainScreenDashboard(panelId: String) {
         viewModelScope.launch {
             val remaining = mainScreenDashboards.value.toMutableList()
             val idx = remaining.indexOfFirst { it.id == panelId }
@@ -3262,7 +3266,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     }
 
     /** Same delayed delete as floating panels when removing from settings. */
-    fun deleteMainScreenPanelFromSettings(panelId: String) {
+    override fun deleteMainScreenPanelFromSettings(panelId: String) {
         viewModelScope.launch {
             if (_mainScreenPanelDeleteInProgressId.value != null) return@launch
             val base = mainScreenDashboards.value
@@ -3289,11 +3293,11 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelSetting(enabled: Boolean) {
+    override fun saveMainScreenPanelSetting(enabled: Boolean) {
         updateSelectedMainScreenPanel { it.copy(enabled = enabled) }
     }
 
-    fun saveMainScreenPanelClickAction(enabled: Boolean, panelId: String? = null) {
+    override fun saveMainScreenPanelClickAction(enabled: Boolean, panelId: String?) {
         val update: (MainScreenPanelConfig) -> MainScreenPanelConfig =
             { it.copy(clickAction = enabled) }
         if (panelId != null) {
@@ -3303,9 +3307,9 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelShowTboxDisconnectIndicator(
+    override fun saveMainScreenPanelShowTboxDisconnectIndicator(
         enabled: Boolean,
-        panelId: String? = null
+        panelId: String?
     ) {
         val update: (MainScreenPanelConfig) -> MainScreenPanelConfig =
             { it.copy(showTboxDisconnectIndicator = enabled) }
@@ -3316,7 +3320,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelRows(rows: Int, panelId: String? = null) {
+    override fun saveMainScreenPanelRows(rows: Int, panelId: String?) {
         if (rows !in 1..SettingsManager.DASHBOARD_PANEL_MAX_GRID_DIMENSION) return
         val update: (MainScreenPanelConfig) -> MainScreenPanelConfig =
             { it.copy(rows = rows) }
@@ -3327,7 +3331,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelCols(cols: Int, panelId: String? = null) {
+    override fun saveMainScreenPanelCols(cols: Int, panelId: String?) {
         if (cols !in 1..SettingsManager.DASHBOARD_PANEL_MAX_GRID_DIMENSION) return
         val update: (MainScreenPanelConfig) -> MainScreenPanelConfig =
             { it.copy(cols = cols) }
@@ -3338,7 +3342,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelGridSpacingDp(spacingDp: Int, panelId: String? = null) {
+    override fun saveMainScreenPanelGridSpacingDp(spacingDp: Int, panelId: String?) {
         val normalized = normalizePanelGridSpacingDp(spacingDp)
         val update: (MainScreenPanelConfig) -> MainScreenPanelConfig =
             { it.copy(gridSpacingDp = normalized) }
@@ -3349,13 +3353,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelBackgroundStyle(
+    override fun saveMainScreenPanelBackgroundStyle(
         backgroundColorLight: Int?,
         backgroundColorDark: Int?,
         backgroundImageRelPathLight: String?,
         backgroundImageRelPathDark: String?,
         panelShape: Int,
-        panelId: String? = null,
+        panelId: String?,
     ) {
         val update: (MainScreenPanelConfig) -> MainScreenPanelConfig = {
             it.copy(
@@ -3375,25 +3379,25 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelsLayoutSnapDp(snapDp: Int) {
+    override fun saveMainScreenPanelsLayoutSnapDp(snapDp: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenPanelsLayoutSnapDp(snapDp)
         }
     }
 
-    fun saveMainScreenPanelsLayoutSnapEnabled(enabled: Boolean) {
+    override fun saveMainScreenPanelsLayoutSnapEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveMainScreenPanelsLayoutSnapEnabled(enabled)
         }
     }
 
-    fun saveMainScreenPanelsLiveEditEnabled(enabled: Boolean) {
+    override fun saveMainScreenPanelsLiveEditEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveMainScreenPanelsLiveEditEnabled(enabled)
         }
     }
 
-    fun saveMainScreenShowLayoutGrid(enabled: Boolean) {
+    override fun saveMainScreenShowLayoutGrid(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveMainScreenShowLayoutGrid(enabled)
         }
@@ -3423,7 +3427,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveSelectedMainScreenPanelRelLayoutPercent(
+    override fun saveSelectedMainScreenPanelRelLayoutPercent(
         xPercent: Int,
         yPercent: Int,
         widthPercent: Int,
@@ -3439,7 +3443,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPanelName(panelId: String, name: String) {
+    override fun saveMainScreenPanelName(panelId: String, name: String) {
         updateMainScreenPanel(panelId) { it.copy(name = name) }
     }
 
@@ -3664,7 +3668,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenDashboards(configs: List<MainScreenPanelConfig>) {
+    override fun saveMainScreenDashboards(configs: List<MainScreenPanelConfig>) {
         viewModelScope.launch {
             settingsManager.saveMainScreenDashboards(configs)
         }
@@ -3971,7 +3975,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPageCount(pageCount: Int) {
+    override fun saveMainScreenPageCount(pageCount: Int) {
         viewModelScope.launch {
             settingsManager.saveMainScreenPageCount(pageCount)
             val normalized = PagingStateNormalizer.normalizePageCount(pageCount)
@@ -3986,7 +3990,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun scheduleSaveMainScreenCurrentPage(page: Int, windowMode: Boolean = false) {
+    override fun scheduleSaveMainScreenCurrentPage(page: Int, windowMode: Boolean) {
         if (settingsManager.themeActivationInProgressFlow.value) return
         if (windowMode) {
             liveMainScreenWindowModeCurrentPage.value = page
@@ -4022,7 +4026,7 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun flushMainScreenCurrentPage(windowMode: Boolean = false) {
+    override fun flushMainScreenCurrentPage(windowMode: Boolean) {
         if (windowMode) {
             saveWindowModeCurrentPageJob?.cancel()
             saveWindowModeCurrentPageJob = null
@@ -4068,15 +4072,15 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
         }
     }
 
-    fun saveMainScreenPagePrevButton(position: MainScreenPagePrevButtonPosition) {
+    override fun saveMainScreenPagePrevButton(position: MainScreenPagePrevButtonPosition) {
         viewModelScope.launch { settingsManager.saveMainScreenPagePrevButton(position) }
     }
 
-    fun saveMainScreenPageNextButton(position: MainScreenPageNextButtonPosition) {
+    override fun saveMainScreenPageNextButton(position: MainScreenPageNextButtonPosition) {
         viewModelScope.launch { settingsManager.saveMainScreenPageNextButton(position) }
     }
 
-    fun saveMainScreenPanelPageNumber(pageNumber: Int, panelId: String? = null) {
+    override fun saveMainScreenPanelPageNumber(pageNumber: Int, panelId: String?) {
         viewModelScope.launch {
             val pageCount = settingsManager.mainScreenPageCountFlow.first()
             val normalized = PagingStateNormalizer.normalizePanelPageNumber(pageNumber, pageCount)
@@ -4199,12 +4203,15 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     }
 }
 
-class SettingsViewModelFactory(private val settingsManager: SettingsManager) :
+class SettingsViewModelFactory(
+    private val settingsManager: SettingsManager,
+    private val ownsThemeFlushHook: Boolean = true,
+) :
     ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return SettingsViewModel(settingsManager) as T
+            return SettingsViewModel(settingsManager, ownsThemeFlushHook) as T
         }
         throw IllegalArgumentException("Unknown Settings ViewModel class")
     }

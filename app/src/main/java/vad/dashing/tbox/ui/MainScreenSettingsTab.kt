@@ -76,57 +76,58 @@ fun MainScreenSettingsTab(
     modifier: Modifier = Modifier,
     onRequestWallpaperStorageAccess: ((() -> Unit) -> Unit)? = null,
 ) {
+    val screenSource = currentScreenSource(settingsViewModel)
     val context = LocalContext.current
-    val mainScreenPanelsList by settingsViewModel.mainScreenDashboards.collectAsStateWithLifecycle()
+    val mainScreenPanelsList by screenSource.mainScreenDashboards.collectAsStateWithLifecycle()
     val hasMainScreenPanels = mainScreenPanelsList.isNotEmpty()
-    val activeMainScreenPanelId by settingsViewModel.activeMainScreenPanelId.collectAsStateWithLifecycle()
+    val activeMainScreenPanelId by screenSource.activeMainScreenPanelId.collectAsStateWithLifecycle()
     val mainScreenPanelDeleteInProgressId by
-        settingsViewModel.mainScreenPanelDeleteInProgressId.collectAsStateWithLifecycle()
-    val isMainScreenPanelEnabled by settingsViewModel.isMainScreenPanelEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelDeleteInProgressId.collectAsStateWithLifecycle()
+    val isMainScreenPanelEnabled by screenSource.isMainScreenPanelEnabled.collectAsStateWithLifecycle()
     val isMainScreenPanelClickAction by
-        settingsViewModel.isMainScreenPanelClickAction.collectAsStateWithLifecycle()
+        screenSource.isMainScreenPanelClickAction.collectAsStateWithLifecycle()
     val isMainScreenPanelShowTboxDisconnectIndicator by
-        settingsViewModel.isMainScreenPanelShowTboxDisconnectIndicator.collectAsStateWithLifecycle()
-    val mainScreenPanelRows by settingsViewModel.mainScreenPanelRows.collectAsStateWithLifecycle()
-    val mainScreenPanelCols by settingsViewModel.mainScreenPanelCols.collectAsStateWithLifecycle()
+        screenSource.isMainScreenPanelShowTboxDisconnectIndicator.collectAsStateWithLifecycle()
+    val mainScreenPanelRows by screenSource.mainScreenPanelRows.collectAsStateWithLifecycle()
+    val mainScreenPanelCols by screenSource.mainScreenPanelCols.collectAsStateWithLifecycle()
     val mainScreenPanelGridSpacingDp by
-        settingsViewModel.mainScreenPanelGridSpacingDp.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelGridSpacingDp.collectAsStateWithLifecycle()
     val mainScreenPanelsLayoutSnapDp by
-        settingsViewModel.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val mainScreenPanelsLayoutSnapEnabled by
-        settingsViewModel.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
     val mainScreenShowLayoutGrid by
-        settingsViewModel.mainScreenShowLayoutGrid.collectAsStateWithLifecycle()
+        screenSource.mainScreenShowLayoutGrid.collectAsStateWithLifecycle()
     val mainScreenPanelsLiveEditEnabled by
-        settingsViewModel.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val isMainScreenOpenOnBootEnabled by
-        settingsViewModel.isMainScreenOpenOnBootEnabled.collectAsStateWithLifecycle()
+        screenSource.isMainScreenOpenOnBootEnabled.collectAsStateWithLifecycle()
     val mainScreenOpenOnBootDelaySeconds by
-        settingsViewModel.mainScreenOpenOnBootDelaySeconds.collectAsStateWithLifecycle()
+        screenSource.mainScreenOpenOnBootDelaySeconds.collectAsStateWithLifecycle()
     val mainScreenWindowModeGeometry by
         settingsViewModel.mainScreenWindowModeGeometry.collectAsStateWithLifecycle()
     val mainScreenWallpaperLightFolderUri by
-        settingsViewModel.mainScreenWallpaperLightFolderUri.collectAsStateWithLifecycle()
+        screenSource.mainScreenWallpaperLightFolderUri.collectAsStateWithLifecycle()
     val mainScreenWallpaperDarkFolderUri by
-        settingsViewModel.mainScreenWallpaperDarkFolderUri.collectAsStateWithLifecycle()
+        screenSource.mainScreenWallpaperDarkFolderUri.collectAsStateWithLifecycle()
     val isMainScreenWallpaperCrop by
-        settingsViewModel.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
+        screenSource.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
     val mainScreenCornerButtonSizeDp by
-        settingsViewModel.mainScreenCornerButtonSizeDp.collectAsStateWithLifecycle()
+        screenSource.mainScreenCornerButtonSizeDp.collectAsStateWithLifecycle()
     val mainScreenCornerBtnBgLight by
-        settingsViewModel.mainScreenCornerButtonBackgroundLight.collectAsStateWithLifecycle()
+        screenSource.mainScreenCornerButtonBackgroundLight.collectAsStateWithLifecycle()
     val mainScreenCornerBtnBgDark by
-        settingsViewModel.mainScreenCornerButtonBackgroundDark.collectAsStateWithLifecycle()
+        screenSource.mainScreenCornerButtonBackgroundDark.collectAsStateWithLifecycle()
     val mainScreenCornerBtnIconLight by
-        settingsViewModel.mainScreenCornerButtonIconLight.collectAsStateWithLifecycle()
+        screenSource.mainScreenCornerButtonIconLight.collectAsStateWithLifecycle()
     val mainScreenCornerBtnIconDark by
-        settingsViewModel.mainScreenCornerButtonIconDark.collectAsStateWithLifecycle()
-    val mainScreenPageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
-    val mainScreenPanelPageNumber by settingsViewModel.mainScreenPanelPageNumber.collectAsStateWithLifecycle()
+        screenSource.mainScreenCornerButtonIconDark.collectAsStateWithLifecycle()
+    val mainScreenPageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
+    val mainScreenPanelPageNumber by screenSource.mainScreenPanelPageNumber.collectAsStateWithLifecycle()
     val mainScreenCanvasBgLight by
-        settingsViewModel.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
+        screenSource.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
     val mainScreenCanvasBgDark by
-        settingsViewModel.mainScreenCanvasBackgroundDark.collectAsStateWithLifecycle()
+        screenSource.mainScreenCanvasBackgroundDark.collectAsStateWithLifecycle()
     val widgetColorPresetSlots by settingsViewModel.widgetColorPresetSlots.collectAsStateWithLifecycle()
     var cornerColorSegment by remember { mutableIntStateOf(0) }
     var mainScreenBgSegment by remember { mutableIntStateOf(0) }
@@ -184,7 +185,7 @@ fun MainScreenSettingsTab(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            settingsViewModel.saveMainScreenWallpaperLightFolderUri(uri.toString())
+            screenSource.saveMainScreenWallpaperLightFolderUri(uri.toString())
         }
     }
     val pickWallpaperDarkFolder = rememberLauncherForActivityResult(
@@ -197,7 +198,7 @@ fun MainScreenSettingsTab(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            settingsViewModel.saveMainScreenWallpaperDarkFolderUri(uri.toString())
+            screenSource.saveMainScreenWallpaperDarkFolderUri(uri.toString())
         }
     }
     val pickWallpaperLightImage = rememberLauncherForActivityResult(
@@ -210,7 +211,7 @@ fun MainScreenSettingsTab(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            settingsViewModel.applyMainScreenWallpaperFromPickedImage(context, uri, forLightTheme = true)
+            screenSource.applyMainScreenWallpaperFromPickedImage(context, uri, forLightTheme = true)
         }
     }
     val pickWallpaperDarkImage = rememberLauncherForActivityResult(
@@ -223,7 +224,7 @@ fun MainScreenSettingsTab(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            settingsViewModel.applyMainScreenWallpaperFromPickedImage(context, uri, forLightTheme = false)
+            screenSource.applyMainScreenWallpaperFromPickedImage(context, uri, forLightTheme = false)
         }
     }
     val openDocumentTreeIntent = remember {
@@ -326,7 +327,7 @@ fun MainScreenSettingsTab(
                 MainScreenSettingsSection.COMMON -> {
         SettingSwitch(
             mainScreenPanelsLiveEditEnabled,
-            { enabled -> settingsViewModel.saveMainScreenPanelsLiveEditEnabled(enabled) },
+            { enabled -> screenSource.saveMainScreenPanelsLiveEditEnabled(enabled) },
             stringResource(R.string.settings_panels_live_edit_title),
             stringResource(R.string.settings_panels_live_edit_desc),
             true,
@@ -334,7 +335,7 @@ fun MainScreenSettingsTab(
         SettingSwitch(
             isMainScreenOpenOnBootEnabled,
             { enabled ->
-                settingsViewModel.saveMainScreenOpenOnBoot(enabled)
+                screenSource.saveMainScreenOpenOnBoot(enabled)
             },
             stringResource(R.string.settings_main_screen_open_on_boot_title),
             stringResource(R.string.settings_main_screen_open_on_boot_desc),
@@ -355,7 +356,7 @@ fun MainScreenSettingsTab(
             minValue = SettingsManager.MIN_MAIN_SCREEN_OPEN_ON_BOOT_DELAY_SECONDS,
             maxValue = SettingsManager.MAX_MAIN_SCREEN_OPEN_ON_BOOT_DELAY_SECONDS,
             onCommit = { value ->
-                settingsViewModel.saveMainScreenOpenOnBootDelaySeconds(value)
+                screenSource.saveMainScreenOpenOnBootDelaySeconds(value)
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -413,7 +414,7 @@ fun MainScreenSettingsTab(
         SettingsTitle(stringResource(R.string.settings_main_screen_page_count_title))
         SettingDropdownGeneric(
             selectedValue = mainScreenPageCount,
-            onValueChange = { settingsViewModel.saveMainScreenPageCount(it) },
+            onValueChange = { screenSource.saveMainScreenPageCount(it) },
             text = "",
             description = stringResource(R.string.settings_main_screen_page_count_hint),
             enabled = true,
@@ -481,7 +482,7 @@ fun MainScreenSettingsTab(
                 Text(stringResource(R.string.settings_main_screen_wallpaper_pick_source), style = MaterialTheme.typography.tboxButton)
             }
             OutlinedButton(
-                onClick = rememberWrappedOnClick { settingsViewModel.saveMainScreenWallpaperLightFolderUri(null) },
+                onClick = rememberWrappedOnClick { screenSource.saveMainScreenWallpaperLightFolderUri(null) },
                 enabled = mainScreenWallpaperLightFolderUri.isNotBlank(),
                 modifier = Modifier.weight(1f)
             ) {
@@ -506,7 +507,7 @@ fun MainScreenSettingsTab(
             OutlinedButton(
                 onClick = rememberWrappedOnClick {
                     if (normalizeFilesystemWallpaperFolderPath(lightFolderPathInput) != null) {
-                        settingsViewModel.applyMainScreenWallpaperFilesystemFolderPath(
+                        screenSource.applyMainScreenWallpaperFilesystemFolderPath(
                             lightFolderPathInput,
                             forLightTheme = true
                         )
@@ -555,7 +556,7 @@ fun MainScreenSettingsTab(
                 Text(stringResource(R.string.settings_main_screen_wallpaper_pick_source), style = MaterialTheme.typography.tboxButton)
             }
             OutlinedButton(
-                onClick = rememberWrappedOnClick { settingsViewModel.saveMainScreenWallpaperDarkFolderUri(null) },
+                onClick = rememberWrappedOnClick { screenSource.saveMainScreenWallpaperDarkFolderUri(null) },
                 enabled = mainScreenWallpaperDarkFolderUri.isNotBlank(),
                 modifier = Modifier.weight(1f)
             ) {
@@ -580,7 +581,7 @@ fun MainScreenSettingsTab(
             OutlinedButton(
                 onClick = rememberWrappedOnClick {
                     if (normalizeFilesystemWallpaperFolderPath(darkFolderPathInput) != null) {
-                        settingsViewModel.applyMainScreenWallpaperFilesystemFolderPath(
+                        screenSource.applyMainScreenWallpaperFilesystemFolderPath(
                             darkFolderPathInput,
                             forLightTheme = false
                         )
@@ -601,7 +602,7 @@ fun MainScreenSettingsTab(
         }
         SettingSwitch(
             isMainScreenWallpaperCrop,
-            { crop -> settingsViewModel.saveMainScreenWallpaperCrop(crop) },
+            { crop -> screenSource.saveMainScreenWallpaperCrop(crop) },
             stringResource(R.string.settings_main_screen_wallpaper_scale_crop_title),
             stringResource(R.string.settings_main_screen_wallpaper_scale_crop_desc),
             true
@@ -625,7 +626,7 @@ fun MainScreenSettingsTab(
                 title = stringResource(R.string.settings_main_screen_canvas_bg_light),
                 colorValue = mainScreenCanvasBgLight,
                 enabled = true,
-                onColorChange = { settingsViewModel.saveMainScreenCanvasBackgroundLight(it) },
+                onColorChange = { screenSource.saveMainScreenCanvasBackgroundLight(it) },
                 presetSlots = widgetColorPresetSlots,
                 onPresetSlotColorSave = settingsViewModel::saveWidgetColorPresetSlot,
             )
@@ -634,15 +635,15 @@ fun MainScreenSettingsTab(
                 title = stringResource(R.string.settings_main_screen_canvas_bg_dark),
                 colorValue = mainScreenCanvasBgDark,
                 enabled = true,
-                onColorChange = { settingsViewModel.saveMainScreenCanvasBackgroundDark(it) },
+                onColorChange = { screenSource.saveMainScreenCanvasBackgroundDark(it) },
                 presetSlots = widgetColorPresetSlots,
                 onPresetSlotColorSave = settingsViewModel::saveWidgetColorPresetSlot,
             )
         }
         OutlinedButton(
             onClick = rememberWrappedOnClick {
-                settingsViewModel.saveMainScreenCanvasBackgroundLight(LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT)
-                settingsViewModel.saveMainScreenCanvasBackgroundDark(DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT)
+                screenSource.saveMainScreenCanvasBackgroundLight(LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT)
+                screenSource.saveMainScreenCanvasBackgroundDark(DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT)
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -654,7 +655,7 @@ fun MainScreenSettingsTab(
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         SettingSliderInt(
             value = mainScreenPanelsLayoutSnapDp,
-            onValueChange = { settingsViewModel.saveMainScreenPanelsLayoutSnapDp(it) },
+            onValueChange = { screenSource.saveMainScreenPanelsLayoutSnapDp(it) },
             text = stringResource(
                 R.string.settings_main_screen_layout_snap_step_title,
                 mainScreenPanelsLayoutSnapDp,
@@ -665,14 +666,14 @@ fun MainScreenSettingsTab(
         )
         SettingSwitch(
             mainScreenPanelsLayoutSnapEnabled,
-            { enabled -> settingsViewModel.saveMainScreenPanelsLayoutSnapEnabled(enabled) },
+            { enabled -> screenSource.saveMainScreenPanelsLayoutSnapEnabled(enabled) },
             stringResource(R.string.settings_main_screen_layout_snap_enabled_title),
             stringResource(R.string.settings_main_screen_layout_snap_enabled_desc),
             true,
         )
         SettingSwitch(
             mainScreenShowLayoutGrid,
-            { enabled -> settingsViewModel.saveMainScreenShowLayoutGrid(enabled) },
+            { enabled -> screenSource.saveMainScreenShowLayoutGrid(enabled) },
             stringResource(R.string.settings_main_screen_show_layout_grid_title),
             stringResource(R.string.settings_main_screen_show_layout_grid_desc),
             true,
@@ -686,16 +687,16 @@ fun MainScreenSettingsTab(
                 panels = mainScreenPanelsList,
                 selectedPanelId = activeMainScreenPanelId,
                 onSelectPanelId = { panelId ->
-                    settingsViewModel.saveSelectedMainScreenPanelId(panelId)
+                    screenSource.saveSelectedMainScreenPanelId(panelId)
                 },
                 onRenamePanel = { panelId, name ->
-                    settingsViewModel.saveMainScreenPanelName(panelId, name)
+                    screenSource.saveMainScreenPanelName(panelId, name)
                 },
                 onAddPanel = {
-                    settingsViewModel.addMainScreenDashboard(newMainPanelDefaultName)
+                    screenSource.addMainScreenDashboard(newMainPanelDefaultName)
                 },
                 onDeletePanel = { panelId ->
-                    settingsViewModel.deleteMainScreenPanelFromSettings(panelId)
+                    screenSource.deleteMainScreenPanelFromSettings(panelId)
                 },
                 deleteInProgressPanelId = mainScreenPanelDeleteInProgressId,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -714,7 +715,7 @@ fun MainScreenSettingsTab(
         } else {
             Button(
                 onClick = rememberWrappedOnClick {
-                    settingsViewModel.addMainScreenDashboard(newMainPanelDefaultName)
+                    screenSource.addMainScreenDashboard(newMainPanelDefaultName)
                 },
                 modifier = Modifier.padding(bottom = 8.dp)
             ) {
@@ -724,7 +725,7 @@ fun MainScreenSettingsTab(
         SettingSwitch(
             isMainScreenPanelEnabled,
             { enabled ->
-                settingsViewModel.saveMainScreenPanelSetting(enabled)
+                screenSource.saveMainScreenPanelSetting(enabled)
             },
             stringResource(R.string.settings_show_main_screen_panel_title),
             "",
@@ -733,7 +734,7 @@ fun MainScreenSettingsTab(
         SettingSwitch(
             isMainScreenPanelClickAction,
             { enabled ->
-                settingsViewModel.saveMainScreenPanelClickAction(enabled)
+                screenSource.saveMainScreenPanelClickAction(enabled)
             },
             stringResource(R.string.settings_open_app_on_main_screen_panel_click_title),
             "",
@@ -742,7 +743,7 @@ fun MainScreenSettingsTab(
         SettingSwitch(
             isMainScreenPanelShowTboxDisconnectIndicator,
             { enabled ->
-                settingsViewModel.saveMainScreenPanelShowTboxDisconnectIndicator(enabled)
+                screenSource.saveMainScreenPanelShowTboxDisconnectIndicator(enabled)
             },
             stringResource(R.string.settings_floating_tbox_disconnect_indicator_title),
             "",
@@ -751,7 +752,7 @@ fun MainScreenSettingsTab(
         SettingDropdownGeneric(
             mainScreenPanelRows,
             { rows ->
-                settingsViewModel.saveMainScreenPanelRows(rows)
+                screenSource.saveMainScreenPanelRows(rows)
             },
             stringResource(R.string.settings_main_screen_panel_rows_title),
             "",
@@ -761,7 +762,7 @@ fun MainScreenSettingsTab(
         SettingDropdownGeneric(
             mainScreenPanelCols,
             { cols ->
-                settingsViewModel.saveMainScreenPanelCols(cols)
+                screenSource.saveMainScreenPanelCols(cols)
             },
             stringResource(R.string.settings_main_screen_panel_cols_title),
             "",
@@ -770,7 +771,7 @@ fun MainScreenSettingsTab(
         )
         SettingSliderInt(
             value = mainScreenPanelGridSpacingDp,
-            onValueChange = { settingsViewModel.saveMainScreenPanelGridSpacingDp(it) },
+            onValueChange = { screenSource.saveMainScreenPanelGridSpacingDp(it) },
             text = stringResource(
                 R.string.settings_panel_grid_spacing_title,
                 mainScreenPanelGridSpacingDp,
@@ -795,7 +796,7 @@ fun MainScreenSettingsTab(
                     backgroundColorLight = selectedMainPanel.panelBackgroundColorLight,
                     backgroundColorDark = selectedMainPanel.panelBackgroundColorDark,
                     onBackgroundColorLightChange = { color ->
-                        settingsViewModel.saveMainScreenPanelBackgroundStyle(
+                        screenSource.saveMainScreenPanelBackgroundStyle(
                             backgroundColorLight = color,
                             backgroundColorDark = selectedMainPanel.panelBackgroundColorDark,
                             backgroundImageRelPathLight = selectedMainPanel.panelBackgroundImageRelPathLight,
@@ -805,7 +806,7 @@ fun MainScreenSettingsTab(
                         )
                     },
                     onBackgroundColorDarkChange = { color ->
-                        settingsViewModel.saveMainScreenPanelBackgroundStyle(
+                        screenSource.saveMainScreenPanelBackgroundStyle(
                             backgroundColorLight = selectedMainPanel.panelBackgroundColorLight,
                             backgroundColorDark = color,
                             backgroundImageRelPathLight = selectedMainPanel.panelBackgroundImageRelPathLight,
@@ -817,7 +818,7 @@ fun MainScreenSettingsTab(
                     backgroundImageRelPathLight = selectedMainPanel.panelBackgroundImageRelPathLight,
                     backgroundImageRelPathDark = selectedMainPanel.panelBackgroundImageRelPathDark,
                     onBackgroundImageRelPathLightChange = { path ->
-                        settingsViewModel.saveMainScreenPanelBackgroundStyle(
+                        screenSource.saveMainScreenPanelBackgroundStyle(
                             backgroundColorLight = selectedMainPanel.panelBackgroundColorLight,
                             backgroundColorDark = selectedMainPanel.panelBackgroundColorDark,
                             backgroundImageRelPathLight = path,
@@ -827,7 +828,7 @@ fun MainScreenSettingsTab(
                         )
                     },
                     onBackgroundImageRelPathDarkChange = { path ->
-                        settingsViewModel.saveMainScreenPanelBackgroundStyle(
+                        screenSource.saveMainScreenPanelBackgroundStyle(
                             backgroundColorLight = selectedMainPanel.panelBackgroundColorLight,
                             backgroundColorDark = selectedMainPanel.panelBackgroundColorDark,
                             backgroundImageRelPathLight = selectedMainPanel.panelBackgroundImageRelPathLight,
@@ -838,7 +839,7 @@ fun MainScreenSettingsTab(
                     },
                     panelShape = selectedMainPanel.panelShape,
                     onPanelShapeChange = { shape ->
-                        settingsViewModel.saveMainScreenPanelBackgroundStyle(
+                        screenSource.saveMainScreenPanelBackgroundStyle(
                             backgroundColorLight = selectedMainPanel.panelBackgroundColorLight,
                             backgroundColorDark = selectedMainPanel.panelBackgroundColorDark,
                             backgroundImageRelPathLight = selectedMainPanel.panelBackgroundImageRelPathLight,
@@ -854,14 +855,14 @@ fun MainScreenSettingsTab(
         }
         SettingDropdownGeneric(
             mainScreenPanelPageNumber,
-            { page -> settingsViewModel.saveMainScreenPanelPageNumber(page) },
+            { page -> screenSource.saveMainScreenPanelPageNumber(page) },
             stringResource(R.string.settings_main_screen_panel_page_title),
             stringResource(R.string.settings_main_screen_panel_page_desc),
             hasMainScreenPanels,
             (1..mainScreenPageCount).toList(),
         )
         MainScreenPanelRelativeLayoutSettings(
-            settingsViewModel = settingsViewModel,
+            screenSource = screenSource,
             modifier = Modifier.padding(top = 8.dp),
             enabled = hasMainScreenPanels
         )
@@ -889,7 +890,7 @@ fun MainScreenSettingsTab(
         Slider(
             value = mainScreenCornerButtonSizeDp.toFloat(),
             onValueChange = { v ->
-                settingsViewModel.saveMainScreenCornerButtonSizeDp(v.roundToInt().coerceIn(10, 100))
+                screenSource.saveMainScreenCornerButtonSizeDp(v.roundToInt().coerceIn(10, 100))
             },
             valueRange = 10f..100f,
             steps = 89,
@@ -905,7 +906,7 @@ fun MainScreenSettingsTab(
                 title = stringResource(R.string.settings_main_screen_corner_buttons_bg_light),
                 colorValue = mainScreenCornerBtnBgLight,
                 enabled = true,
-                onColorChange = { settingsViewModel.saveMainScreenCornerButtonBackgroundLight(it) },
+                onColorChange = { screenSource.saveMainScreenCornerButtonBackgroundLight(it) },
                 presetSlots = widgetColorPresetSlots,
                 onPresetSlotColorSave = settingsViewModel::saveWidgetColorPresetSlot,
             )
@@ -913,7 +914,7 @@ fun MainScreenSettingsTab(
                 title = stringResource(R.string.settings_main_screen_corner_buttons_icon_light),
                 colorValue = mainScreenCornerBtnIconLight,
                 enabled = true,
-                onColorChange = { settingsViewModel.saveMainScreenCornerButtonIconLight(it) },
+                onColorChange = { screenSource.saveMainScreenCornerButtonIconLight(it) },
                 presetSlots = widgetColorPresetSlots,
                 onPresetSlotColorSave = settingsViewModel::saveWidgetColorPresetSlot,
             )
@@ -922,7 +923,7 @@ fun MainScreenSettingsTab(
                 title = stringResource(R.string.settings_main_screen_corner_buttons_bg_dark),
                 colorValue = mainScreenCornerBtnBgDark,
                 enabled = true,
-                onColorChange = { settingsViewModel.saveMainScreenCornerButtonBackgroundDark(it) },
+                onColorChange = { screenSource.saveMainScreenCornerButtonBackgroundDark(it) },
                 presetSlots = widgetColorPresetSlots,
                 onPresetSlotColorSave = settingsViewModel::saveWidgetColorPresetSlot,
             )
@@ -930,7 +931,7 @@ fun MainScreenSettingsTab(
                 title = stringResource(R.string.settings_main_screen_corner_buttons_icon_dark),
                 colorValue = mainScreenCornerBtnIconDark,
                 enabled = true,
-                onColorChange = { settingsViewModel.saveMainScreenCornerButtonIconDark(it) },
+                onColorChange = { screenSource.saveMainScreenCornerButtonIconDark(it) },
                 presetSlots = widgetColorPresetSlots,
                 onPresetSlotColorSave = settingsViewModel::saveWidgetColorPresetSlot,
             )
@@ -943,13 +944,13 @@ fun MainScreenSettingsTab(
         ) {
             OutlinedButton(
                 onClick = rememberWrappedOnClick {
-                    settingsViewModel.saveMainScreenCornerButtonSizeDp(32)
-                    settingsViewModel.saveMainScreenCornerButtonBackgroundLight(0x00000000)
-                    settingsViewModel.saveMainScreenCornerButtonBackgroundDark(0x00000000)
-                    settingsViewModel.saveMainScreenCornerButtonIconLight(
+                    screenSource.saveMainScreenCornerButtonSizeDp(32)
+                    screenSource.saveMainScreenCornerButtonBackgroundLight(0x00000000)
+                    screenSource.saveMainScreenCornerButtonBackgroundDark(0x00000000)
+                    screenSource.saveMainScreenCornerButtonIconLight(
                         DEFAULT_WIDGET_TEXT_COLOR_LIGHT
                     )
-                    settingsViewModel.saveMainScreenCornerButtonIconDark(
+                    screenSource.saveMainScreenCornerButtonIconDark(
                         DEFAULT_WIDGET_TEXT_COLOR_DARK
                     )
                 },
@@ -990,7 +991,7 @@ fun MainScreenSettingsTab(
                             if (orderedIds.none { it == panel.id }) add(panel)
                         }
                     }
-                    settingsViewModel.saveMainScreenDashboards(reordered)
+                    screenSource.saveMainScreenDashboards(reordered)
                 },
             )
         }

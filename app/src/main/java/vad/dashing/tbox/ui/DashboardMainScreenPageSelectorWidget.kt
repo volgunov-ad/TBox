@@ -42,14 +42,18 @@ fun DashboardMainScreenPageSelectorWidgetItem(
     showTitle: Boolean = true,
     titleOverride: String = "",
 ) {
-    val pageCountRaw by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
-    val normalCurrentPage by settingsViewModel.mainScreenCurrentPage.collectAsStateWithLifecycle()
+    val screenSource = currentScreenSource(settingsViewModel)
+    val pageCountRaw by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
+    val normalCurrentPage by screenSource.mainScreenCurrentPage.collectAsStateWithLifecycle()
     val windowModeCurrentPage by
-        settingsViewModel.mainScreenWindowModeCurrentPage.collectAsStateWithLifecycle()
+        screenSource.mainScreenWindowModeCurrentPage.collectAsStateWithLifecycle()
     val freeformSession by FreeformCompanionSession.state.collectAsStateWithLifecycle()
 
     val pageCount = PagingStateNormalizer.normalizePageCount(pageCountRaw)
-    val windowModeActive = freeformSession != null
+    val windowModeActive = MainScreenPageSelectorLogic.followsWindowMode(
+        freeformSessionActive = freeformSession != null,
+        floatingScreenId = screenSource.floatingScreenId,
+    )
     val pinnedOverlayPage = freeformSession?.pinnedOverlayPage
     val currentPage = MainScreenPageSelectorLogic.resolveDisplayedPage(
         windowModeActive = windowModeActive,
@@ -77,7 +81,7 @@ fun DashboardMainScreenPageSelectorWidgetItem(
         if (plan.clearPinnedOverlayPage) {
             FreeformCompanionSession.clearPinnedOverlayPage()
         }
-        settingsViewModel.scheduleSaveMainScreenCurrentPage(plan.page, plan.windowMode)
+        screenSource.scheduleSaveMainScreenCurrentPage(plan.page, plan.windowMode)
     }
 
     DashboardWidgetScaffold(

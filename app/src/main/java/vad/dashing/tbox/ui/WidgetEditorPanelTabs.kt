@@ -70,7 +70,8 @@ internal fun PanelGeneralTab(
     surface: WidgetEditorSurface,
     settingsViewModel: SettingsViewModel,
 ) {
-    val pageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
+    val screenSource = currentScreenSource(settingsViewModel)
+    val pageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
     Column(
         modifier = Modifier
             .fillMaxSize()

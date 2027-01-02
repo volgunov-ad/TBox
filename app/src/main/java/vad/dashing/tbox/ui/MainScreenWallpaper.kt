@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vad.dashing.tbox.MainActivityLoadTimings
-import vad.dashing.tbox.SettingsViewModel
+import vad.dashing.tbox.ScreenSource
 import vad.dashing.tbox.adjacentMainScreenPages
 import vad.dashing.tbox.decodeImageBitmapFromUri
 import vad.dashing.tbox.effectiveWallpaperFileName
@@ -75,7 +75,7 @@ internal class MainScreenWallpaperController {
 @Composable
 internal fun MainScreenWallpaperBackground(
     theme: Int,
-    settingsViewModel: SettingsViewModel,
+    screenSource: ScreenSource,
     currentMainScreenPage: Int,
     userScrollEnabled: Boolean,
     wallpaperController: MainScreenWallpaperController,
@@ -86,8 +86,8 @@ internal fun MainScreenWallpaperBackground(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val canvasBgLight by settingsViewModel.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
-    val canvasBgDark by settingsViewModel.mainScreenCanvasBackgroundDark.collectAsStateWithLifecycle()
+    val canvasBgLight by screenSource.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
+    val canvasBgDark by screenSource.mainScreenCanvasBackgroundDark.collectAsStateWithLifecycle()
     val canvasColor = Color(if (theme == 2) canvasBgDark else canvasBgLight)
     val hasWallpaperFolder = folderUriStr.isNotBlank()
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -98,7 +98,7 @@ internal fun MainScreenWallpaperBackground(
         )
         if (hasWallpaperFolder && wallpaperWorkEnabled) {
             MainScreenWallpaperFolderContent(
-                settingsViewModel = settingsViewModel,
+                screenSource = screenSource,
                 currentMainScreenPage = currentMainScreenPage,
                 userScrollEnabled = userScrollEnabled,
                 wallpaperController = wallpaperController,
@@ -119,7 +119,7 @@ internal fun MainScreenWallpaperBackground(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MainScreenWallpaperFolderContent(
-    settingsViewModel: SettingsViewModel,
+    screenSource: ScreenSource,
     currentMainScreenPage: Int,
     userScrollEnabled: Boolean,
     wallpaperController: MainScreenWallpaperController,
@@ -131,12 +131,12 @@ private fun MainScreenWallpaperFolderContent(
 ) {
     val context = LocalContext.current
     val folderUri = remember(folderUriStr) { folderUriStr.toUri() }
-    val wallpaperSelections by settingsViewModel.mainScreenWallpaperSelectionsByPage.collectAsStateWithLifecycle()
-    val activeThemeUri by settingsViewModel.activeThemeUri.collectAsStateWithLifecycle()
-    val epoch by settingsViewModel.mainScreenWallpaperEpoch.collectAsStateWithLifecycle()
-    val wallpaperCrop by settingsViewModel.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
-    val themeActivating by settingsViewModel.themeActivationInProgress.collectAsStateWithLifecycle()
-    val mainScreenPageCount by settingsViewModel.mainScreenPageCount.collectAsStateWithLifecycle()
+    val wallpaperSelections by screenSource.mainScreenWallpaperSelectionsByPage.collectAsStateWithLifecycle()
+    val activeThemeUri by screenSource.activeThemeUri.collectAsStateWithLifecycle()
+    val epoch by screenSource.mainScreenWallpaperEpoch.collectAsStateWithLifecycle()
+    val wallpaperCrop by screenSource.isMainScreenWallpaperCrop.collectAsStateWithLifecycle()
+    val themeActivating by screenSource.themeActivationInProgress.collectAsStateWithLifecycle()
+    val mainScreenPageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
     var displayedFileName by remember(folderUriStr, forLightTheme, epoch, activeThemeUri) {
         mutableStateOf<String?>(null)
     }
@@ -239,7 +239,7 @@ private fun MainScreenWallpaperFolderContent(
                     generation = generation,
                     currentGeneration = { prefetchGeneration },
                     prefetchMutex = prefetchMutex,
-                    isThemeActivating = { settingsViewModel.themeActivationInProgress.value },
+                    isThemeActivating = { screenSource.themeActivationInProgress.value },
                 )
             }
             if (!userScrollEnabled) {
@@ -256,7 +256,7 @@ private fun MainScreenWallpaperFolderContent(
                                 else -> logical + direction
                             }
                             val newName = sortedNames[newLogical]
-                            settingsViewModel.scheduleSaveMainScreenWallpaperSelection(
+                            screenSource.scheduleSaveMainScreenWallpaperSelection(
                                 forLightTheme = forLightTheme,
                                 fileName = newName,
                                 page = currentMainScreenPageState,
@@ -355,7 +355,7 @@ private fun MainScreenWallpaperFolderContent(
                     var previousSettled = pagerState.settledPage
                     snapshotFlow { Triple(pagerState.targetPage, pagerState.currentPage, pagerState.settledPage) }
                         .collectLatest { (targetPage, currentPage, settledPage) ->
-                            if (settingsViewModel.themeActivationInProgress.value) return@collectLatest
+                            if (screenSource.themeActivationInProgress.value) return@collectLatest
                             val pageForPrefetch = when {
                                 targetPage != previousTarget -> targetPage
                                 currentPage != previousTarget -> currentPage
@@ -387,7 +387,7 @@ private fun MainScreenWallpaperFolderContent(
                                 generation = generation,
                                 currentGeneration = { prefetchGeneration },
                                 prefetchMutex = prefetchMutex,
-                                isThemeActivating = { settingsViewModel.themeActivationInProgress.value },
+                                isThemeActivating = { screenSource.themeActivationInProgress.value },
                             )
                         }
                 }
@@ -428,7 +428,7 @@ private fun MainScreenWallpaperFolderContent(
                             if (!shouldSave) return@collectLatest
                             saveWallpaperOnNextSettle = false
                             userDraggedWallpaper = false
-                            settingsViewModel.scheduleSaveMainScreenWallpaperSelection(
+                            screenSource.scheduleSaveMainScreenWallpaperSelection(
                                 forLightTheme = forLightTheme,
                                 fileName = name,
                                 page = currentMainScreenPageState,

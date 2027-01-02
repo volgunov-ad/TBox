@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.ScreenSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -1597,15 +1598,15 @@ fun MainScreenPanelEditor(
 
 @Composable
 fun MainScreenPanelRelativeLayoutSettings(
-    settingsViewModel: SettingsViewModel,
+    screenSource: ScreenSource,
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val activePanelId by settingsViewModel.activeMainScreenPanelId.collectAsStateWithLifecycle()
-    val relX by settingsViewModel.mainScreenPanelRelXPercent.collectAsStateWithLifecycle()
-    val relY by settingsViewModel.mainScreenPanelRelYPercent.collectAsStateWithLifecycle()
-    val relW by settingsViewModel.mainScreenPanelRelWidthPercent.collectAsStateWithLifecycle()
-    val relH by settingsViewModel.mainScreenPanelRelHeightPercent.collectAsStateWithLifecycle()
+    val activePanelId by screenSource.activeMainScreenPanelId.collectAsStateWithLifecycle()
+    val relX by screenSource.mainScreenPanelRelXPercent.collectAsStateWithLifecycle()
+    val relY by screenSource.mainScreenPanelRelYPercent.collectAsStateWithLifecycle()
+    val relW by screenSource.mainScreenPanelRelWidthPercent.collectAsStateWithLifecycle()
+    val relH by screenSource.mainScreenPanelRelHeightPercent.collectAsStateWithLifecycle()
 
     key(activePanelId) {
         GeometryWhxyCommitBlock(
@@ -1629,7 +1630,7 @@ fun MainScreenPanelRelativeLayoutSettings(
             modifier = modifier,
             resetKey = activePanelId,
             onCommit = { w, h, x, y ->
-                settingsViewModel.saveSelectedMainScreenPanelRelLayoutPercent(
+                screenSource.saveSelectedMainScreenPanelRelLayoutPercent(
                     xPercent = x,
                     yPercent = y,
                     widthPercent = w,

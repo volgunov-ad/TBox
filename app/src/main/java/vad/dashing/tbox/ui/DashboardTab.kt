@@ -686,7 +686,8 @@ fun MainScreenPanelWidgetSelectionDialog(
     onDismiss: () -> Unit,
     onDeletePanel: () -> Unit,
 ) {
-    val snapshot by settingsViewModel.mainScreenPanelConfig(panelId)
+    val screenSource = currentScreenSource(settingsViewModel)
+    val snapshot by screenSource.mainScreenPanelConfig(panelId)
         .collectAsStateWithLifecycle()
     val state = rememberWidgetSelectionDialogState(
         widgetIndex = widgetIndex,
@@ -722,7 +723,7 @@ fun MainScreenPanelWidgetSelectionDialog(
             state.markWholePanelDraftSeeded()
         },
         saveConfigs = { configs ->
-            settingsViewModel.saveMainScreenDashboardWidgets(
+            screenSource.saveMainScreenDashboardWidgets(
                 panelId,
                 configs,
                 wholePanelFromWidgetDialog = mainScreenWholePanelSavePayloadIfSeeded(state)

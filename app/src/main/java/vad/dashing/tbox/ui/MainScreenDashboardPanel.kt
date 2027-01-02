@@ -140,15 +140,16 @@ fun MainScreenDashboardPanel(
     onTripFinishAndStart: () -> Unit,
     windowMode: Boolean = false,
 ) {
+    val screenSource = currentScreenSource(settingsViewModel)
     val context = LocalContext.current
     val density = LocalDensity.current
     val minPanelPx = with(density) { 25.dp.toPx() }
     val mainScreenPanelsLayoutSnapDp by
-        settingsViewModel.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val mainScreenPanelsLayoutSnapEnabled by
-        settingsViewModel.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLayoutSnapEnabled.collectAsStateWithLifecycle()
     val mainScreenPanelsLiveEditEnabled by
-        settingsViewModel.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
+        screenSource.mainScreenPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val layoutSnapDp = normalizePanelLayoutSnapDp(mainScreenPanelsLayoutSnapDp)
     val layoutSnapStepPx = with(density) { layoutSnapDp.dp.toPx() }
     val effectiveLayoutSnapStepPx =
@@ -171,11 +172,12 @@ fun MainScreenDashboardPanel(
     val widgetConfigs = panel.widgetsConfig
     val dashboardRows = panel.rows
     val dashboardCols = panel.cols
-    val mediaSourceId = remember(panel.id, windowMode) {
-        MainScreenPanelInterestIds.mediaSourceId(panel.id, windowMode)
+    val floatingScreenId = screenSource.floatingScreenId
+    val mediaSourceId = remember(panel.id, windowMode, floatingScreenId) {
+        MainScreenPanelInterestIds.mediaSourceId(panel.id, windowMode, floatingScreenId)
     }
-    val mbCanInterestSourceId = remember(panel.id, windowMode) {
-        MainScreenPanelInterestIds.mbCanInterestSourceId(panel.id, windowMode)
+    val mbCanInterestSourceId = remember(panel.id, windowMode, floatingScreenId) {
+        MainScreenPanelInterestIds.mbCanInterestSourceId(panel.id, windowMode, floatingScreenId)
     }
     val requestedMediaPlayers = remember(widgetConfigs) {
         collectMediaPlayersFromWidgetConfigs(widgetConfigs)
@@ -189,8 +191,8 @@ fun MainScreenDashboardPanel(
 
     val tboxConnected by tboxViewModel.tboxConnected.collectAsStateWithLifecycle()
     val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
-    val themeActivating by settingsViewModel.themeActivationInProgress.collectAsStateWithLifecycle()
-    val panelCollapseStates by settingsViewModel.panelCollapseStates.collectAsStateWithLifecycle()
+    val themeActivating by screenSource.themeActivationInProgress.collectAsStateWithLifecycle()
+    val panelCollapseStates by screenSource.panelCollapseStates.collectAsStateWithLifecycle()
 
     var isEditMode by remember { mutableStateOf(false) }
     var showDialogForIndex by remember { mutableStateOf<Int?>(null) }
@@ -261,7 +263,7 @@ fun MainScreenDashboardPanel(
             widgetIndex = pending.first,
             selectedPackage = pending.second,
             saveConfigs = { configs ->
-                settingsViewModel.saveMainScreenDashboardWidgets(panel.id, configs)
+                screenSource.saveMainScreenDashboardWidgets(panel.id, configs)
             }
         )
         if (pendingMusicSelection == pending) {
@@ -277,7 +279,7 @@ fun MainScreenDashboardPanel(
             widgetIndex = pending.first,
             selectedVariant = pending.second,
             saveConfigs = { configs ->
-                settingsViewModel.saveMainScreenDashboardWidgets(panel.id, configs)
+                screenSource.saveMainScreenDashboardWidgets(panel.id, configs)
             }
         )
         if (pendingSeatHeatVentVariant == pending) {
@@ -343,7 +345,7 @@ fun MainScreenDashboardPanel(
     val collapseDelaySecLatest by rememberUpdatedState(panel.collapseOnTileTapDelaySec)
     val isEditModeLatest by rememberUpdatedState(isEditMode)
     val mainScreenPanelsLiveEditEnabledLatest by rememberUpdatedState(mainScreenPanelsLiveEditEnabled)
-    val notifyPanelTileTap = remember(panel.id, settingsViewModel, collapseAfterTapScope) {
+    val notifyPanelTileTap = remember(panel.id, screenSource, collapseAfterTapScope) {
         {
             if (!isEditModeLatest &&
                 collapseOnTileTapLatest &&
@@ -353,7 +355,7 @@ fun MainScreenDashboardPanel(
                 val delaySec = normalizePanelCollapseOnTileTapDelaySec(collapseDelaySecLatest)
                 collapseAfterTapJob = collapseAfterTapScope.launch {
                     delay(delaySec * 1_000L)
-                    settingsViewModel.setPanelCollapsed(panel.id, true)
+                    screenSource.setPanelCollapsed(panel.id, true)
                 }
             }
         }
@@ -458,7 +460,7 @@ fun MainScreenDashboardPanel(
                             },
                             onDragEnd = {
                                 val rel = panelPxToRel(layoutPx, cw, ch)
-                                settingsViewModel.saveMainScreenPanelLayout(
+                                screenSource.saveMainScreenPanelLayout(
                                     panel.id,
                                     rel.relX,
                                     rel.relY,
@@ -521,7 +523,7 @@ fun MainScreenDashboardPanel(
                 collapseOnStripTap = panel.collapseOnStripTap,
                 collapseOnStripDoubleTap = panel.collapseOnStripDoubleTap,
                 isEditMode = isEditMode,
-                onCollapsedChange = { settingsViewModel.setPanelCollapsed(panel.id, it) },
+                onCollapsedChange = { screenSource.setPanelCollapsed(panel.id, it) },
                 stripLengthPercent = if (effectiveCollapsed) {
                     panel.collapseStripLengthPercentCollapsed
                 } else {
@@ -607,7 +609,7 @@ fun MainScreenDashboardPanel(
                     widgetIndex = index,
                     headingUp = headingUp,
                     saveConfigs = { configs ->
-                        settingsViewModel.saveMainScreenDashboardWidgets(panel.id, configs)
+                        screenSource.saveMainScreenDashboardWidgets(panel.id, configs)
                     },
                 )
             },
@@ -673,7 +675,7 @@ fun MainScreenDashboardPanel(
                 currentWidgetConfigs = widgetConfigs,
                 currentTheme = currentTheme,
                 onDismiss = { showDialogForIndex = null },
-                onDeletePanel = { settingsViewModel.deleteMainScreenDashboard(panel.id) }
+                onDeletePanel = { screenSource.deleteMainScreenDashboard(panel.id) }
             )
         }
     }
