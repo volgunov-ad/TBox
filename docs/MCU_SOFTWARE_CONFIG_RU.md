@@ -6,7 +6,7 @@
 
 Вопрос: можно ли сменить код конфигурации IHU (кодировку автомобиля) прямо из Android? Короткий ответ: **прямого пути из Android нет** (нет ни транспорта, ни mbCAN-propertyId), но механизм в прошивке есть и полностью разобран ниже — вход через UDS `WriteDataByIdentifier` на DID SoftwareConfiguration с security access level 2.
 
-Связанные документы: [прошивка MCU/IHU 97/101](MCU_OTA_FLASH_97_101_RU.md), [JETOUR_ELM327_RU.md](JETOUR_ELM327_RU.md) (адресация), [разбор MCU V101.21.009](../../../D:/Dashing/Android9-mbCan/mcu_analysis/SUMMARY.md) (`D:\Dashing\Android9-mbCan\mcu_analysis\`).
+Связанные документы: [прошивка MCU/IHU 97/101](MCU_OTA_FLASH_97_101_RU.md), [JETOUR_ELM327_RU.md](JETOUR_ELM327_RU.md) (адресация), [каталог UDS Dashing](JETOUR_UDS_DASHING_RU.md) (блоки, параметры, сервисные действия), [разбор MCU V101.21.009](../../../D:/Dashing/Android9-mbCan/mcu_analysis/SUMMARY.md) (`D:\Dashing\Android9-mbCan\mcu_analysis\`).
 
 ## 1. Где живёт конфиг и как он используется
 

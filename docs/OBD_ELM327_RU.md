@@ -2,7 +2,7 @@
 
 Подключение классического Bluetooth-адаптера **ELM327** (RFCOMM/SPP) для чтения live-параметров OBD-II Mode 01, freeze frame (Mode 02) и кодов ошибок (Mode 03 / 07).
 
-Платформенный справочник Jetour (адреса ECU, UDS-PID, CVT25): [JETOUR_ELM327_RU.md](JETOUR_ELM327_RU.md). **IHU** (= MCU ГУ, Infotainment) — diag-пара `74A→75A`; конфиг блока — [MCU_SOFTWARE_CONFIG_RU.md](MCU_SOFTWARE_CONFIG_RU.md).
+Платформенный справочник Jetour (адреса ECU, UDS-PID, CVT25): [JETOUR_ELM327_RU.md](JETOUR_ELM327_RU.md). Полный каталог блоков, параметров и сервисных действий: [JETOUR_UDS_DASHING_RU.md](JETOUR_UDS_DASHING_RU.md). **IHU** (= MCU ГУ, Infotainment) — diag-пара `74A→75A`; конфиг блока — [MCU_SOFTWARE_CONFIG_RU.md](MCU_SOFTWARE_CONFIG_RU.md).
 
 ## Возможности
 
