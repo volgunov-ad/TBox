@@ -92,6 +92,7 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/USER_GUIDE_RU.md](docs/USER_GUIDE_RU.md) / [PDF](docs/USER_GUIDE_RU.pdf) | Руководство пользователя (единый документ: интерфейс, панели, шаги) |
 | [docs/ADB_TBOX_MONITOR_RU.md](docs/ADB_TBOX_MONITOR_RU.md) | Вкладка ADB: локальный TCP, USB к TBox, logcat, скрипты, `pm hide` |
 | [docs/STOCK_APPS_USER_RU.md](docs/STOCK_APPS_USER_RU.md) | Штатные приложения A9 и A10: зачем нужны и что можно скрыть |
+| [docs/DOWNLOAD_AND_STORE_RU.md](docs/DOWNLOAD_AND_STORE_RU.md) | Где скачать TBox Monitor и как впервые поставить Dashing Store |
 | [docs/ESP32_COMPANION_FLASH_PC_RU.md](docs/ESP32_COMPANION_FLASH_PC_RU.md) | Прошивка компаньона ESP32-S3 с компьютера |
 | [docs/ESP32_COMPANION_WIRING_RU.md](docs/ESP32_COMPANION_WIRING_RU.md) | Схема подключений устройств компаньона (GNSS, компас, CAN, GPIO) |
 | [docs/TBOX_PROXY_RU.md](docs/TBOX_PROXY_RU.md) | Обмен с TBox по UDP через tbox-proxy; оболочка через ADB ГУ; USIM, eSIM нет |
