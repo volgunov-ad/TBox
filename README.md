@@ -106,6 +106,7 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/RAW_VALUE_FORMULAS_RU.md](docs/RAW_VALUE_FORMULAS_RU.md) | Формулы пересчёта сырых значений TBox / mbCAN / VHAL |
 | [docs/PANELS_AND_WIDGETS_RU.md](docs/PANELS_AND_WIDGETS_RU.md) | Плитки: вкладка «Плитки», главный экран, плавающие панели, новый виджет |
 | [docs/OBD_ELM327_RU.md](docs/OBD_ELM327_RU.md) | Bluetooth ELM327: Mode 01 виджет, Mode 03 DTC во вкладке |
+| [docs/JETOUR_UDS_DASHING_RU.md](docs/JETOUR_UDS_DASHING_RU.md) | UDS Dashing: все блоки, DID, live-параметры и сервисные действия |
 | [docs/AUTOMATIONS_RU.md](docs/AUTOMATIONS_RU.md) | Пользовательские автоматизации: триггеры, условия, действия и CAN-безопасность |
 | [docs/EXTERNAL_API_RU.md](docs/EXTERNAL_API_RU.md) | Внешний HTTP API: контракт (LAN, pairing, signals/invoke/RunNow) |
 | [docs/EXTERNAL_API_USER_GUIDE_RU.md](docs/EXTERNAL_API_USER_GUIDE_RU.md) | Инструкция API: включение, ручной токен, curl / телефон / Tasker |
