@@ -181,7 +181,17 @@ fun FloatingScreensSettingsTab(
                                 SettingSwitch(config.enabled, onToggle, title, desc, true)
                             }
                         },
-                        geometry = { FloatingScreenGeometrySettings(config, ::edit) },
+                        geometry = {
+                            FloatingScreenGeometrySettings(config, ::edit)
+                            OutlinedButton(
+                                onClick = rememberWrappedOnClick { FloatingScreenController.requestFrameEdit(id) },
+                                enabled = visible,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            ) {
+                                AppAlertDialogButtonLabel(stringResource(R.string.floating_screen_edit_on_screen))
+                            }
+                            SettingsCaption(stringResource(R.string.floating_screen_edit_on_screen_desc))
+                        },
                         backgroundMode = {
                             SettingsCaption(stringResource(R.string.floating_screen_bg_mode_title))
                             HorizontalSectionTabRow(

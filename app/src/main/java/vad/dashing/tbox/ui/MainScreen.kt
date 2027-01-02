@@ -380,7 +380,7 @@ fun MainScreen(
             showClose = floatingConfig.showClose,
             panelEditing = floatingChrome.panelEditing,
             revealed = floatingChrome.closeRevealed,
-        )
+        ) && !floatingChrome.frameEditing
         if (ScreenButton.CLOSE in buttons && onExitWindowMode != null && closeVisible) {
             MainScreenDraggableCornerButton(
                 iconKey = UiIconCatalog.MAIN_SCREEN_WINDOW_EXIT,

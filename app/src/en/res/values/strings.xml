@@ -3908,4 +3908,8 @@
     <string name="widget_floating_screen_action">Action</string>
     <string name="floating_screen_frame_edit">Screen</string>
     <string name="floating_screen_frame_done">Done</string>
+    <string name="floating_screen_frame_edit_title">Screen editing by hold</string>
+    <string name="floating_screen_frame_edit_desc">Holding an empty spot turns on moving and resizing this screen. When off, the screen stays in place; the Change on screen button in these settings still works. Not included in themes</string>
+    <string name="floating_screen_edit_on_screen">Change on screen</string>
+    <string name="floating_screen_edit_on_screen_desc">Shows the frame on the visible screen. Drag the screen by any spot or by a corner. The new place is saved when you lift your finger. Works even when editing by hold is off.</string>
 </resources>

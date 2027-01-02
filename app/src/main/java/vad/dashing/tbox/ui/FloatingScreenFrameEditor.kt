@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -27,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -34,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.FloatingScreenFrameEdit
 import vad.dashing.tbox.FloatingScreenFrameHandle
 import vad.dashing.tbox.PanelPxBounds
@@ -41,6 +45,7 @@ import vad.dashing.tbox.R
 import vad.dashing.tbox.ui.theme.tboxCaption
 
 private val HandleTouchSize = 72.dp
+private val EditFrameColor = Color(0xFF00BCD4)
 
 @Composable
 internal fun Modifier.atPxBounds(bounds: PanelPxBounds): Modifier {
@@ -62,55 +67,114 @@ internal fun floatingScreenHandleAt(bounds: PanelPxBounds, point: Offset, reach:
     }
 }
 
+/** What the finger does after touching down during frame edit. */
+internal enum class FloatingScreenFrameTouch { OUTSIDE, HOLD_EXIT, DRAG }
+
 /**
- * Frame over a full-display window. [edit] changes only on release, so the content below is
- * laid out once per gesture.
+ * Follows the finger that went down. A hold in place ends edit; otherwise the screen moves or resizes,
+ * and [onLive] gets every intermediate geometry.
+ */
+internal suspend fun AwaitPointerEventScope.trackFloatingScreenFrameTouch(
+    pointerId: PointerId,
+    downPosition: Offset,
+    start: FloatingScreenFrameEdit,
+    handle: FloatingScreenFrameHandle?,
+    holdExitMs: Long,
+    onLive: (FloatingScreenFrameEdit) -> Unit,
+): Pair<FloatingScreenFrameTouch, FloatingScreenFrameEdit> {
+    val from = start.bounds
+    var dragged: FloatingScreenFrameEdit? = null
+    val held = withTimeoutOrNull(holdExitMs) {
+        drag(pointerId) { change ->
+            if (dragged == null && (change.position - downPosition).getDistance() <= viewConfiguration.touchSlop) {
+                return@drag
+            }
+            change.consume()
+            val delta = change.position - downPosition
+            val dx = delta.x.roundToInt()
+            val dy = delta.y.roundToInt()
+            val next = if (handle == null) start.moved(from, dx, dy) else start.resized(from, handle, dx, dy)
+            dragged = next
+            onLive(next)
+        }
+        true
+    }
+    val result = dragged
+    return when {
+        held == null && result == null -> FloatingScreenFrameTouch.HOLD_EXIT to start
+        result != null -> FloatingScreenFrameTouch.DRAG to result
+        else -> FloatingScreenFrameTouch.DRAG to start
+    }
+}
+
+/**
+ * Frame over a full-display window. A tap outside the frame, a hold in place or «Готово» ends edit.
+ * [onPreview] shows geometry during a gesture; [onCommit] saves it when the finger lifts.
  */
 @Composable
 internal fun FloatingScreenFrameEditor(
     edit: FloatingScreenFrameEdit,
-    onChange: (FloatingScreenFrameEdit) -> Unit,
+    holdExitMs: Long,
+    onPreview: (FloatingScreenFrameEdit?) -> Unit,
+    onCommit: (FloatingScreenFrameEdit) -> Unit,
     onDone: () -> Unit,
-    onCancel: () -> Unit,
 ) {
     val latest by rememberUpdatedState(edit)
-    val latestOnChange by rememberUpdatedState(onChange)
-    var dragged by remember { mutableStateOf<FloatingScreenFrameEdit?>(null) }
-    val frame = (dragged ?: edit).bounds
-    val accent = MaterialTheme.colorScheme.primary
+    val latestPreview by rememberUpdatedState(onPreview)
+    val latestCommit by rememberUpdatedState(onCommit)
+    val latestDone by rememberUpdatedState(onDone)
+    var live by remember { mutableStateOf<FloatingScreenFrameEdit?>(null) }
+    val shown = live ?: edit
+    val frame = shown.bounds
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(holdExitMs) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    down.consume()
                     val start = latest
                     val from = start.bounds
                     val inside = down.position.x >= from.x && down.position.x <= from.x + from.width &&
                         down.position.y >= from.y && down.position.y <= from.y + from.height
-                    if (!inside) return@awaitEachGesture
-                    down.consume()
+                    if (!inside) {
+                        // Swallow the rest of the tap so it does not reach the app under the screen.
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            event.changes.forEach { it.consume() }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                        latestDone()
+                        return@awaitEachGesture
+                    }
                     val reach = minOf(HandleTouchSize.toPx(), minOf(from.width, from.height) / 3f)
                     val handle = floatingScreenHandleAt(from, down.position, reach)
-                    val finished = drag(down.id) { change ->
-                        change.consume()
-                        val delta = change.position - down.position
-                        val dx = delta.x.roundToInt()
-                        val dy = delta.y.roundToInt()
-                        dragged = if (handle == null) start.moved(from, dx, dy) else start.resized(from, handle, dx, dy)
+                    val (touch, result) = trackFloatingScreenFrameTouch(
+                        pointerId = down.id,
+                        downPosition = down.position,
+                        start = start,
+                        handle = handle,
+                        holdExitMs = holdExitMs,
+                        onLive = {
+                            live = it
+                            latestPreview(it)
+                        },
+                    )
+                    live = null
+                    latestPreview(null)
+                    when (touch) {
+                        FloatingScreenFrameTouch.HOLD_EXIT -> latestDone()
+                        FloatingScreenFrameTouch.DRAG -> if (result != start) latestCommit(result)
+                        FloatingScreenFrameTouch.OUTSIDE -> Unit
                     }
-                    val result = dragged
-                    dragged = null
-                    if (finished && result != null) latestOnChange(result)
                 }
             },
     ) {
         Box(
             modifier = Modifier
                 .atPxBounds(frame)
-                .background(Color.Black.copy(alpha = 0.35f))
-                .border(3.dp, accent),
+                .border(2.dp, EditFrameColor),
         ) {
             FloatingScreenFrameHandle.entries.forEach { handle ->
                 Box(
@@ -125,7 +189,7 @@ internal fun FloatingScreenFrameEditor(
                         )
                         .padding(6.dp)
                         .size(28.dp)
-                        .background(accent, CircleShape)
+                        .background(EditFrameColor, CircleShape)
                         .border(2.dp, Color.White, CircleShape),
                 )
             }
@@ -133,14 +197,25 @@ internal fun FloatingScreenFrameEditor(
                 text = "${frame.width}×${frame.height}  (${frame.x}, ${frame.y})",
                 style = MaterialTheme.typography.tboxCaption,
                 color = Color.White,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             )
             Row(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                FloatingScreenFrameButton(
+                    text = stringResource(R.string.floating_screen_fullscreen_title),
+                    primary = shown.fullscreen,
+                    onClick = {
+                        val next = latest.withFullscreen(!latest.fullscreen)
+                        if (next != latest) latestCommit(next)
+                    },
+                )
                 FloatingScreenFrameButton(stringResource(R.string.floating_screen_frame_done), primary = true, onClick = onDone)
-                FloatingScreenFrameButton(stringResource(R.string.action_cancel), primary = false, onClick = onCancel)
             }
         }
     }

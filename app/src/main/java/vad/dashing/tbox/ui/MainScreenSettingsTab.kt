@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FloatingScreenSource
 import vad.dashing.tbox.ScreenBackgroundMode
 import vad.dashing.tbox.LeftMenuTabField
 import vad.dashing.tbox.ui.theme.tboxTitle
@@ -341,6 +342,17 @@ internal fun ScreenSettingsContent(
             when (selectedSection) {
                 MainScreenSettingsSection.COMMON -> {
         floating?.commonTop?.invoke()
+        if (floating != null) {
+            val frameSource = LocalScreenSource.current as FloatingScreenSource
+            val frameConfig by frameSource.config.collectAsStateWithLifecycle()
+            SettingSwitch(
+                frameConfig.settings.frameEditEnabled,
+                { enabled -> frameSource.saveFrameEditEnabled(enabled) },
+                stringResource(R.string.floating_screen_frame_edit_title),
+                stringResource(R.string.floating_screen_frame_edit_desc),
+                true,
+            )
+        }
         SettingSwitch(
             mainScreenPanelsLiveEditEnabled,
             { enabled -> screenSource.saveMainScreenPanelsLiveEditEnabled(enabled) },

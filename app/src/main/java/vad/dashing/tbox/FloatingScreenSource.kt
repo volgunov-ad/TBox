@@ -173,6 +173,8 @@ class FloatingScreenSource internal constructor(
 
     fun saveFrame(edit: FloatingScreenFrameEdit) = edit(edit::applyTo)
 
+    fun saveFrameEditEnabled(enabled: Boolean) = editSettings { it.copy(frameEditEnabled = enabled) }
+
     private fun editSettings(transform: (ScreenSettings) -> ScreenSettings) =
         edit { it.copy(settings = transform(it.settings)) }
 

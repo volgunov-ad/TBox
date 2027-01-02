@@ -6,7 +6,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import vad.dashing.tbox.ui.FloatingScreenHoldAction
 import vad.dashing.tbox.ui.floatingScreenHandleAt
+import vad.dashing.tbox.ui.floatingScreenHoldAction
 import vad.dashing.tbox.ui.isFloatingScreenFrameButtonVisible
 
 class FloatingScreenFrameEditTest {
@@ -21,12 +23,25 @@ class FloatingScreenFrameEditTest {
     }
 
     @Test
+    fun move_snapsFromGestureStart() {
+        val snapped = edit.copy(snapStepPx = 20f)
+        assertEquals(PanelPxBounds(140, 100, 800, 600), snapped.moved(from, 44, 9).bounds)
+        assertEquals(from, snapped.moved(from, 9, -9).bounds)
+    }
+
+    @Test
     fun resize_keepsOppositeCornerAndMinimum() {
         assertEquals(PanelPxBounds(200, 150, 700, 550), edit.resized(from, FloatingScreenFrameHandle.TOP_LEFT, 100, 50).bounds)
         assertEquals(PanelPxBounds(100, 100, 320, 240), edit.resized(from, FloatingScreenFrameHandle.BOTTOM_RIGHT, -5000, -5000).bounds)
         assertEquals(PanelPxBounds(580, 460, 320, 240), edit.resized(from, FloatingScreenFrameHandle.TOP_LEFT, 5000, 5000).bounds)
         assertEquals(PanelPxBounds(100, 0, 1820, 700), edit.resized(from, FloatingScreenFrameHandle.TOP_RIGHT, 5000, -5000).bounds)
         assertEquals(PanelPxBounds(0, 100, 900, 980), edit.resized(from, FloatingScreenFrameHandle.BOTTOM_LEFT, -5000, 5000).bounds)
+    }
+
+    @Test
+    fun release_savesBounds() {
+        val moved = edit.moved(from, 50, -20)
+        assertEquals(config.withBounds(moved.bounds), moved.applyTo(config))
     }
 
     @Test
@@ -41,6 +56,27 @@ class FloatingScreenFrameEditTest {
     }
 
     @Test
+    fun fullscreenSwitch_restoresWindowedBounds() {
+        val full = config.copy(fullscreen = true)
+        val start = FloatingScreenFrameEdit.start(full, 1920, 1080)
+        assertEquals(PanelPxBounds(0, 0, 1920, 1080), start.bounds)
+        val windowed = start.withFullscreen(false)
+        assertEquals(from, windowed.bounds)
+        assertEquals(full.copy(fullscreen = false), windowed.applyTo(full))
+        val back = windowed.moved(from, 10, 10).withFullscreen(true)
+        assertEquals(PanelPxBounds(0, 0, 1920, 1080), back.bounds)
+        assertEquals(full.withBounds(PanelPxBounds(110, 110, 800, 600)), back.applyTo(full))
+        assertEquals(start, start.withFullscreen(true))
+    }
+
+    @Test
+    fun fullscreenSwitch_withoutStoredSize_usesHalfDisplay() {
+        val full = FloatingScreenConfig("floating-screen-2")
+        val windowed = FloatingScreenFrameEdit.start(full, 1920, 1080).withFullscreen(false)
+        assertEquals(PanelPxBounds(0, 0, 960, 540), windowed.bounds)
+    }
+
+    @Test
     fun handles_areAtCorners() {
         assertEquals(FloatingScreenFrameHandle.TOP_LEFT, floatingScreenHandleAt(from, Offset(110f, 110f), 60f))
         assertEquals(FloatingScreenFrameHandle.BOTTOM_RIGHT, floatingScreenHandleAt(from, Offset(890f, 690f), 60f))
@@ -49,10 +85,36 @@ class FloatingScreenFrameEditTest {
     }
 
     @Test
-    fun button_needsLiveEdit() {
-        assertTrue(isFloatingScreenFrameButtonVisible(true, panelEditing = true, revealed = false))
-        assertTrue(isFloatingScreenFrameButtonVisible(true, panelEditing = false, revealed = true))
-        assertFalse(isFloatingScreenFrameButtonVisible(true, panelEditing = false, revealed = false))
-        assertFalse(isFloatingScreenFrameButtonVisible(false, panelEditing = true, revealed = true))
+    fun hold_startsOrEndsFrameEdit() {
+        assertEquals(FloatingScreenHoldAction.START_FRAME_EDIT, floatingScreenHoldAction(frameEditEnabled = true, frameEditing = false))
+        assertEquals(FloatingScreenHoldAction.NONE, floatingScreenHoldAction(frameEditEnabled = false, frameEditing = false))
+        assertEquals(FloatingScreenHoldAction.END_FRAME_EDIT, floatingScreenHoldAction(frameEditEnabled = false, frameEditing = true))
+        assertEquals(FloatingScreenHoldAction.END_FRAME_EDIT, floatingScreenHoldAction(frameEditEnabled = true, frameEditing = true))
+    }
+
+    @Test
+    fun button_showsOnlyInPanelEdit() {
+        assertTrue(isFloatingScreenFrameButtonVisible(panelEditing = true, frameEditing = false))
+        assertFalse(isFloatingScreenFrameButtonVisible(panelEditing = false, frameEditing = false))
+        assertFalse(isFloatingScreenFrameButtonVisible(panelEditing = true, frameEditing = true))
+    }
+
+    @Test
+    fun settingsRequest_needsShownScreen() {
+        FloatingScreenController.detach()
+        assertFalse(FloatingScreenController.requestFrameEdit("floating-screen-1"))
+        FloatingScreenController.attach { true }
+        try {
+            assertFalse(FloatingScreenController.requestFrameEdit("floating-screen-1"))
+            FloatingScreenController.apply("floating-screen-1", FloatingScreenOp.SHOW)
+            assertTrue(FloatingScreenController.requestFrameEdit("floating-screen-1"))
+            assertTrue("floating-screen-1" in FloatingScreenController.frameEditRequests.value)
+            FloatingScreenController.consumeFrameEditRequest("floating-screen-1")
+            assertTrue(FloatingScreenController.frameEditRequests.value.isEmpty())
+            FloatingScreenController.update { it.copy(suspended = true) }
+            assertFalse(FloatingScreenController.requestFrameEdit("floating-screen-1"))
+        } finally {
+            FloatingScreenController.detach()
+        }
     }
 }

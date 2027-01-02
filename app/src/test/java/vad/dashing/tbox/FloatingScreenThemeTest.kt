@@ -126,9 +126,9 @@ class FloatingScreenThemeTest {
         seed()
         val json = export()
         val settings = JSONObject(json).getJSONObject("floatingScreens").getJSONArray("screens").getJSONObject(1).getJSONObject("settings")
-        listOf("liveEditEnabled", "openOnStart", "openOnStartDelaySeconds", "layoutSnapDp", "layoutSnapEnabled", "showLayoutGrid")
+        listOf("liveEditEnabled", "openOnStart", "openOnStartDelaySeconds", "layoutSnapDp", "layoutSnapEnabled", "showLayoutGrid", "frameEditEnabled")
             .forEach { assertFalse(it, settings.has(it)) }
-        val local = ScreenSettings(liveEditEnabled = false, openOnStartDelaySeconds = 9, layoutSnapDp = 7, showLayoutGrid = true)
+        val local = ScreenSettings(liveEditEnabled = false, frameEditEnabled = false, openOnStartDelaySeconds = 9, layoutSnapDp = 7, showLayoutGrid = true)
         manager.editFloatingScreens { _, _ -> FloatingScreens.defaults().map { it.copy(settings = local) } to emptyMap() }
         ThemeLayoutExport.importJson(context, manager, json, targets).getOrThrow()
         assertEquals(themed(customScreenSettings()).withThemeIndependentFrom(local), stored().settings)

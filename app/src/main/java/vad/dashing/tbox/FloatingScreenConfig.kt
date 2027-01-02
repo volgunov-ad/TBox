@@ -22,6 +22,8 @@ enum class ScreenBackgroundMode(val storageKey: String) {
  */
 data class ScreenSettings(
     val liveEditEnabled: Boolean = true,
+    /** Hold on an empty spot starts editing the screen frame. */
+    val frameEditEnabled: Boolean = true,
     val openOnStart: Boolean = true,
     val openOnStartDelaySeconds: Int = SettingsManager.DEFAULT_MAIN_SCREEN_OPEN_ON_BOOT_DELAY_SECONDS,
     val pageCount: Int = SettingsManager.DEFAULT_MAIN_SCREEN_PAGE_COUNT,
@@ -56,6 +58,7 @@ data class ScreenSettings(
     /** Takes over the values a theme never carries. */
     fun withThemeIndependentFrom(other: ScreenSettings): ScreenSettings = copy(
         liveEditEnabled = other.liveEditEnabled,
+        frameEditEnabled = other.frameEditEnabled,
         openOnStart = other.openOnStart,
         openOnStartDelaySeconds = other.openOnStartDelaySeconds,
         layoutSnapDp = other.layoutSnapDp,
@@ -366,6 +369,7 @@ object FloatingScreenCodec {
         val o = JSONObject()
         if (!forTheme) {
             o.put("liveEditEnabled", s.liveEditEnabled)
+            o.put("frameEditEnabled", s.frameEditEnabled)
             o.put("openOnStart", s.openOnStart)
             o.put("openOnStartDelaySeconds", s.openOnStartDelaySeconds)
             o.put("layoutSnapDp", s.layoutSnapDp)
@@ -398,6 +402,7 @@ object FloatingScreenCodec {
         } else {
             d.copy(
                 liveEditEnabled = o.optBoolean("liveEditEnabled", d.liveEditEnabled),
+                frameEditEnabled = o.optBoolean("frameEditEnabled", d.frameEditEnabled),
                 openOnStart = o.optBoolean("openOnStart", d.openOnStart),
                 openOnStartDelaySeconds = o.optInt("openOnStartDelaySeconds", d.openOnStartDelaySeconds),
                 layoutSnapDp = o.optInt("layoutSnapDp", d.layoutSnapDp),

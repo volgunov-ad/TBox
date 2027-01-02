@@ -84,6 +84,7 @@ object FloatingScreenController {
         editor = FloatingScreenEditorSession()
         _editorDeadlineMs.value = 0L
         _policy.value = FloatingScreenVisibilityPolicy()
+        _frameEditRequests.value = emptyMap()
     }
 
     @Synchronized
@@ -93,6 +94,7 @@ object FloatingScreenController {
         _editorDeadlineMs.value = 0L
         _policy.value = FloatingScreenVisibilityPolicy()
         _lastTouched.value = null
+        _frameEditRequests.value = emptyMap()
     }
 
     internal fun update(transform: (FloatingScreenVisibilityPolicy) -> FloatingScreenVisibilityPolicy) {
@@ -110,6 +112,26 @@ object FloatingScreenController {
     }
 
     fun hideAll() = update { it.hideAll() }
+
+    private val _frameEditRequests = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** Screens asked from settings to start frame edit, with a counter so a repeat is seen. */
+    val frameEditRequests: StateFlow<Map<String, Long>> = _frameEditRequests.asStateFlow()
+
+    private var frameEditRequestSeq = 0L
+
+    /** «Изменить на экране»: works whatever the hold switches say. False if the screen is not shown. */
+    @Synchronized
+    fun requestFrameEdit(id: String): Boolean {
+        if (canDraw == null || id !in _policy.value.visible) return false
+        frameEditRequestSeq += 1
+        _frameEditRequests.update { it + (id to frameEditRequestSeq) }
+        return true
+    }
+
+    fun consumeFrameEditRequest(id: String) {
+        _frameEditRequests.update { it - id }
+    }
 
     fun markTouched(id: String) {
         _lastTouched.value = id

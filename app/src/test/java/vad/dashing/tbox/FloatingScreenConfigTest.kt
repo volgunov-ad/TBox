@@ -13,6 +13,7 @@ import org.junit.Test
 
 internal fun customScreenSettings() = ScreenSettings(
     liveEditEnabled = false,
+    frameEditEnabled = false,
     openOnStart = false,
     openOnStartDelaySeconds = 17,
     pageCount = 3,
@@ -86,6 +87,7 @@ class FloatingScreenConfigTest {
             assertTrue(it.showClose)
             assertTrue(it.panels.isEmpty())
             assertTrue(it.settings.liveEditEnabled)
+            assertTrue(it.settings.frameEditEnabled)
             assertTrue(it.settings.openOnStart)
             assertEquals(2, it.settings.openOnStartDelaySeconds)
         }

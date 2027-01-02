@@ -3910,4 +3910,8 @@
     <string name="widget_floating_screen_action">Действие</string>
     <string name="floating_screen_frame_edit">Экран</string>
     <string name="floating_screen_frame_done">Готово</string>
+    <string name="floating_screen_frame_edit_title">Редактирование экрана удержанием</string>
+    <string name="floating_screen_frame_edit_desc">Удержание пустого места включает перемещение и изменение размера этого экрана. Если выключено, экран остаётся на месте; кнопка «Изменить на экране» в этих настройках по-прежнему работает. В темы не входит</string>
+    <string name="floating_screen_edit_on_screen">Изменить на экране</string>
+    <string name="floating_screen_edit_on_screen_desc">Показывает рамку на видимом экране. Тяните экран за любое место или за угол. Новое место сохраняется, когда вы отпускаете палец. Работает и при выключенном редактировании удержанием.</string>
 </resources>

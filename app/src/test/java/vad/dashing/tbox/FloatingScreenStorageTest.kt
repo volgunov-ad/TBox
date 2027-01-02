@@ -97,6 +97,7 @@ class FloatingScreenStorageTest {
     private fun read(source: ScreenSource) = with(source) {
         ScreenSettings(
             mainScreenPanelsLiveEditEnabled.value,
+            (source as FloatingScreenSource).config.value.settings.frameEditEnabled,
             isMainScreenOpenOnBootEnabled.value,
             mainScreenOpenOnBootDelaySeconds.value,
             mainScreenPageCount.value,
@@ -130,12 +131,13 @@ class FloatingScreenStorageTest {
         val mainBefore = mainSettings()
         val custom = customScreenSettings()
         write(first, custom)
+        first.saveFrameEditEnabled(custom.frameEditEnabled)
         first.addMainScreenDashboard("New", 2)
         FloatingScreenWrites.awaitIdle()
 
         assertEquals(custom, stored(0).settings)
         withTimeout(5000) { first.config.first { it.panels.isNotEmpty() } }
-        assertEquals(custom, read(first))
+        assertEquals(custom, read(first).copy(frameEditEnabled = custom.frameEditEnabled))
         assertEquals(FloatingScreens.defaults().drop(1), manager.floatingScreensFlow.first().drop(1))
         assertEquals(mainBefore, mainSettings())
         assertTrue(manager.mainScreenDashboardsFlow.first().isEmpty())
@@ -169,7 +171,8 @@ class FloatingScreenStorageTest {
             saveMainScreenWindowModeExitButton(s.closeButton)
             saveMainScreenDashboards(listOf(FloatingScreens.newPanel("main", "Main", 1)))
         }
-        assertEquals(s, mainSettings())
+        // The main screen has no frame edit switch; it reads as the default.
+        assertEquals(s.copy(frameEditEnabled = true), mainSettings())
         assertEquals(FloatingScreens.defaults(), manager.floatingScreensFlow.first())
         assertEquals(ScreenSettings(), read(first))
     }
@@ -226,5 +229,20 @@ class FloatingScreenStorageTest {
         manager.resetFloatingScreen(first.id)
         PreferenceStoreBackup.importEntries(context.settingsDataStore, exported).getOrThrow()
         assertEquals("Saved", stored(0).name)
+    }
+
+    @Test
+    fun frameEditSwitch_isOwnAndSeparateFromPanels() = runBlocking {
+        assertTrue(stored(0).settings.frameEditEnabled)
+        first.saveFrameEditEnabled(false)
+        FloatingScreenWrites.awaitIdle()
+        assertFalse(stored(0).settings.frameEditEnabled)
+        assertTrue(stored(0).settings.liveEditEnabled)
+        assertTrue(stored(1).settings.frameEditEnabled)
+        first.saveMainScreenPanelsLiveEditEnabled(false)
+        FloatingScreenWrites.awaitIdle()
+        assertFalse(stored(0).settings.frameEditEnabled)
+        assertTrue(stored(1).settings.liveEditEnabled)
+        assertTrue(mainSettings().liveEditEnabled)
     }
 }
