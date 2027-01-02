@@ -2516,7 +2516,7 @@ private fun showLocationRequirementsDialog(context: Context) {
         .showSafely()
 }
 
-private fun showOverlayRequirementsDialog(context: Context) {
+internal fun showOverlayRequirementsDialog(context: Context) {
     android.app.AlertDialog.Builder(context)
         .setTitle(context.getString(R.string.dialog_overlay_permission_required_title))
         .setMessage(context.getString(R.string.dialog_overlay_permission_required_message))

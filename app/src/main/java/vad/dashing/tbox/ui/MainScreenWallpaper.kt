@@ -84,6 +84,8 @@ internal fun MainScreenWallpaperBackground(
     forLightTheme: Boolean,
     wallpaperWorkEnabled: Boolean,
     modifier: Modifier = Modifier,
+    transparent: Boolean = false,
+    cacheNeighbors: Boolean = true,
 ) {
     val density = LocalDensity.current
     val canvasBgLight by screenSource.mainScreenCanvasBackgroundLight.collectAsStateWithLifecycle()
@@ -91,11 +93,13 @@ internal fun MainScreenWallpaperBackground(
     val canvasColor = Color(if (theme == 2) canvasBgDark else canvasBgLight)
     val hasWallpaperFolder = folderUriStr.isNotBlank()
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(canvasColor)
-        )
+        if (!transparent) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(canvasColor)
+            )
+        }
         if (hasWallpaperFolder && wallpaperWorkEnabled) {
             MainScreenWallpaperFolderContent(
                 screenSource = screenSource,
@@ -107,6 +111,7 @@ internal fun MainScreenWallpaperBackground(
                 forLightTheme = forLightTheme,
                 maxWidthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) },
                 maxHeightPx = with(density) { maxHeight.roundToPx().coerceAtLeast(1) },
+                cacheNeighbors = cacheNeighbors,
             )
         } else {
             LaunchedEffect(Unit) {
@@ -128,6 +133,7 @@ private fun MainScreenWallpaperFolderContent(
     forLightTheme: Boolean,
     maxWidthPx: Int,
     maxHeightPx: Int,
+    cacheNeighbors: Boolean,
 ) {
     val context = LocalContext.current
     val folderUri = remember(folderUriStr) { folderUriStr.toUri() }
@@ -142,9 +148,10 @@ private fun MainScreenWallpaperFolderContent(
     }
     var sortedPairs by remember(folderUriStr) { mutableStateOf<List<Pair<String, Uri>>>(emptyList()) }
     LaunchedEffect(folderUriStr, epoch) {
-        MainActivityLoadTimings.mark("main_wallpaper_list_begin")
+        val timed = screenSource.floatingScreenId == null
+        if (timed) MainActivityLoadTimings.mark("main_wallpaper_list_begin")
         sortedPairs = listSortedWallpaperImagesInFolder(context, folderUri)
-        MainActivityLoadTimings.mark("main_wallpaper_list_done")
+        if (timed) MainActivityLoadTimings.mark("main_wallpaper_list_done")
     }
     val sortedNames = remember(sortedPairs) { sortedPairs.map { it.first } }
     val uriByFileName = remember(sortedPairs) { sortedPairs.toMap() }
@@ -204,6 +211,7 @@ private fun MainScreenWallpaperFolderContent(
                 .mapNotNull { wallpaperSelections.fileNameForCurrentOrAnyPage(it, forLightTheme) }
                 .distinct()
             val adjacentPageNamesState by rememberUpdatedState(adjacentPageNames)
+            val cacheNeighborsState by rememberUpdatedState(cacheNeighbors)
             // Full-screen bitmaps are not worth holding while the main screen is hidden.
             var trimmedInBackground by remember { mutableStateOf(false) }
             var restoreTick by remember { mutableIntStateOf(0) }
@@ -221,7 +229,7 @@ private fun MainScreenWallpaperFolderContent(
                     restoreTick += 1
                 }
             }
-            LaunchedEffect(targetIdx, sortedNames, uriByFileName, decodeTargetWidthPx, decodeTargetHeightPx, themeActivating, adjacentPageNames, restoreTick) {
+            LaunchedEffect(targetIdx, sortedNames, uriByFileName, decodeTargetWidthPx, decodeTargetHeightPx, themeActivating, adjacentPageNames, restoreTick, cacheNeighbors) {
                 if (themeActivating) return@LaunchedEffect
                 prefetchGeneration += 1
                 val generation = prefetchGeneration
@@ -239,6 +247,7 @@ private fun MainScreenWallpaperFolderContent(
                     generation = generation,
                     currentGeneration = { prefetchGeneration },
                     prefetchMutex = prefetchMutex,
+                    cacheNeighbors = cacheNeighborsState,
                     isThemeActivating = { screenSource.themeActivationInProgress.value },
                 )
             }
@@ -387,6 +396,7 @@ private fun MainScreenWallpaperFolderContent(
                                 generation = generation,
                                 currentGeneration = { prefetchGeneration },
                                 prefetchMutex = prefetchMutex,
+                                cacheNeighbors = cacheNeighborsState,
                                 isThemeActivating = { screenSource.themeActivationInProgress.value },
                             )
                         }
@@ -539,6 +549,7 @@ private suspend fun prefetchMainScreenWallpaperWindow(
     currentGeneration: () -> Int,
     prefetchMutex: Mutex,
     isThemeActivating: suspend () -> Boolean,
+    cacheNeighbors: Boolean = true,
 ) {
     if (sortedNames.isEmpty()) {
         bitmapCache.clear()
@@ -553,6 +564,7 @@ private suspend fun prefetchMainScreenWallpaperWindow(
             sortedNames = sortedNames,
             swipeDirection = swipeDirection,
             extraNames = extraNames,
+            includeNeighbours = cacheNeighbors,
         )
         val keepNames = orderedNames.toSet()
         for (name in orderedNames) {

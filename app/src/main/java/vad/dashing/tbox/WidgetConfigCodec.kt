@@ -275,6 +275,14 @@ fun serializeWidgetConfigsToJsonArray(
                 obj.put("dialConfirmBeforeCall", true)
             }
         }
+        if (config.dataKey == FLOATING_SCREEN_WIDGET_DATA_KEY) {
+            if (FloatingScreens.isKnownId(config.floatingScreenId)) {
+                obj.put("floatingScreenId", config.floatingScreenId)
+            }
+            if (config.floatingScreenOp != FloatingScreenOp.TOGGLE) {
+                obj.put("floatingScreenOp", config.floatingScreenOp.storageKey)
+            }
+        }
         if (config.dataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY) {
             val automationTriggerId = normalizeAutomationTriggerId(config.automationTriggerId)
             if (automationTriggerId.isNotBlank()) {
@@ -921,6 +929,16 @@ private fun parseWidgetConfigsFromJsonArray(
                             item.optBoolean("dialConfirmBeforeCall", false)
                         } else {
                             false
+                        },
+                        floatingScreenId = if (dataKey == FLOATING_SCREEN_WIDGET_DATA_KEY) {
+                            item.optString("floatingScreenId", "").takeIf { FloatingScreens.isKnownId(it) }.orEmpty()
+                        } else {
+                            ""
+                        },
+                        floatingScreenOp = if (dataKey == FLOATING_SCREEN_WIDGET_DATA_KEY) {
+                            FloatingScreenOp.fromStorageKey(item.optString("floatingScreenOp", ""))
+                        } else {
+                            FloatingScreenOp.TOGGLE
                         },
                         automationTriggerId = if (dataKey == AUTOMATION_TRIGGER_WIDGET_DATA_KEY) {
                             normalizeAutomationTriggerId(item.optString("automationTriggerId", ""))

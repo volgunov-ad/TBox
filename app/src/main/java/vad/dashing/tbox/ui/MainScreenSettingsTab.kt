@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.ScreenBackgroundMode
 import vad.dashing.tbox.LeftMenuTabField
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxTabLabel
@@ -75,6 +76,18 @@ fun MainScreenSettingsTab(
     currentTheme: Int,
     modifier: Modifier = Modifier,
     onRequestWallpaperStorageAccess: ((() -> Unit) -> Unit)? = null,
+) {
+    ScreenSettingsContent(settingsViewModel, currentTheme, modifier, onRequestWallpaperStorageAccess, null)
+}
+
+/** Settings shared by the main screen and, with [floating], by one floating screen. */
+@Composable
+internal fun ScreenSettingsContent(
+    settingsViewModel: SettingsViewModel,
+    currentTheme: Int,
+    modifier: Modifier,
+    onRequestWallpaperStorageAccess: ((() -> Unit) -> Unit)?,
+    floating: FloatingScreenSettingsSlots?,
 ) {
     val screenSource = currentScreenSource(settingsViewModel)
     val context = LocalContext.current
@@ -287,7 +300,7 @@ fun MainScreenSettingsTab(
 
     val sections = MainScreenSettingsSection.entries
     val sectionKeys = remember(sections) { sections.map { it.name } }
-    var selectedSectionIndex by rememberPersistedHorizontalSectionIndex(
+    var selectedSectionIndex by floating?.sectionIndex ?: rememberPersistedHorizontalSectionIndex(
         tabKey = LeftMenuTabField.MAIN_SCREEN_SETTINGS.id,
         sectionKeys = sectionKeys,
         settingsViewModel = settingsViewModel,
@@ -297,14 +310,16 @@ fun MainScreenSettingsTab(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(18.dp)
+            .padding(if (floating != null) 0.dp else 18.dp)
     ) {
+        if (floating == null) {
         Text(
             text = stringResource(R.string.tab_main_screen_settings),
             style = MaterialTheme.typography.tboxHeadline,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 8.dp),
         )
+        }
         HorizontalSectionTabRow(
             tabs = sections.map { section ->
                 stringResource(
@@ -325,6 +340,7 @@ fun MainScreenSettingsTab(
         ) {
             when (selectedSection) {
                 MainScreenSettingsSection.COMMON -> {
+        floating?.commonTop?.invoke()
         SettingSwitch(
             mainScreenPanelsLiveEditEnabled,
             { enabled -> screenSource.saveMainScreenPanelsLiveEditEnabled(enabled) },
@@ -337,8 +353,8 @@ fun MainScreenSettingsTab(
             { enabled ->
                 screenSource.saveMainScreenOpenOnBoot(enabled)
             },
-            stringResource(R.string.settings_main_screen_open_on_boot_title),
-            stringResource(R.string.settings_main_screen_open_on_boot_desc),
+            stringResource(if (floating != null) R.string.floating_screen_open_on_boot_title else R.string.settings_main_screen_open_on_boot_title),
+            stringResource(if (floating != null) R.string.floating_screen_open_on_boot_desc else R.string.settings_main_screen_open_on_boot_desc),
             true
         )
         var bootOpenDelayDraft by remember {
@@ -348,8 +364,8 @@ fun MainScreenSettingsTab(
             bootOpenDelayDraft = mainScreenOpenOnBootDelaySeconds.toString()
         }
         CalibrationIntCommitField(
-            title = stringResource(R.string.settings_main_screen_open_on_boot_delay_title),
-            description = stringResource(R.string.settings_main_screen_open_on_boot_delay_desc),
+            title = stringResource(if (floating != null) R.string.floating_screen_open_on_boot_delay_title else R.string.settings_main_screen_open_on_boot_delay_title),
+            description = stringResource(if (floating != null) R.string.floating_screen_open_on_boot_delay_desc else R.string.settings_main_screen_open_on_boot_delay_desc),
             draft = bootOpenDelayDraft,
             onDraftChange = { bootOpenDelayDraft = it },
             savedValue = mainScreenOpenOnBootDelaySeconds,
@@ -360,6 +376,9 @@ fun MainScreenSettingsTab(
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        if (floating != null) {
+            floating.geometry()
+        } else {
         SettingsTitle(stringResource(R.string.settings_main_screen_window_mode_title))
         Text(
             text = stringResource(R.string.settings_main_screen_window_mode_desc),
@@ -410,6 +429,7 @@ fun MainScreenSettingsTab(
                 },
             )
         }
+        }
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         SettingsTitle(stringResource(R.string.settings_main_screen_page_count_title))
         SettingDropdownGeneric(
@@ -421,9 +441,12 @@ fun MainScreenSettingsTab(
             options = SettingsManager.MAIN_SCREEN_PAGE_COUNT_OPTIONS,
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        SettingsTitle(stringResource(R.string.settings_main_screen_wallpaper_title))
+        SettingsTitle(stringResource(if (floating != null) R.string.floating_screen_wallpaper_title else R.string.settings_main_screen_wallpaper_title))
+        floating?.backgroundMode?.invoke()
+        val backgroundMode = floating?.mode ?: ScreenBackgroundMode.WALLPAPER
+        if (backgroundMode == ScreenBackgroundMode.WALLPAPER) {
         Text(
-            text = stringResource(R.string.settings_main_screen_wallpaper_folder_hint),
+            text = stringResource(if (floating != null) R.string.floating_screen_wallpaper_folder_hint else R.string.settings_main_screen_wallpaper_folder_hint),
             style = MaterialTheme.typography.tboxCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 10.dp)
@@ -609,7 +632,9 @@ fun MainScreenSettingsTab(
         )
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        SettingsTitle(stringResource(R.string.settings_main_screen_canvas_bg_title))
+        }
+        if (backgroundMode != ScreenBackgroundMode.TRANSPARENT) {
+        SettingsTitle(stringResource(if (floating != null) R.string.floating_screen_canvas_bg_title else R.string.settings_main_screen_canvas_bg_title))
         Text(
             text = stringResource(R.string.settings_main_screen_canvas_bg_desc),
             style = MaterialTheme.typography.tboxBody,
@@ -651,6 +676,7 @@ fun MainScreenSettingsTab(
         ) {
             Text(stringResource(R.string.settings_main_screen_canvas_bg_reset), style = MaterialTheme.typography.tboxBody)
         }
+        }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         SettingSliderInt(
@@ -675,13 +701,14 @@ fun MainScreenSettingsTab(
             mainScreenShowLayoutGrid,
             { enabled -> screenSource.saveMainScreenShowLayoutGrid(enabled) },
             stringResource(R.string.settings_main_screen_show_layout_grid_title),
-            stringResource(R.string.settings_main_screen_show_layout_grid_desc),
+            stringResource(if (floating != null) R.string.floating_screen_show_layout_grid_desc else R.string.settings_main_screen_show_layout_grid_desc),
             true,
         )
+        floating?.commonBottom?.invoke()
                 }
 
                 MainScreenSettingsSection.PANELS -> {
-        SettingsTitle(stringResource(R.string.settings_main_screen_panels_title))
+        SettingsTitle(stringResource(if (floating != null) R.string.floating_screen_panels_title else R.string.settings_main_screen_panels_title))
         if (hasMainScreenPanels) {
             MainScreenPanelEditor(
                 panels = mainScreenPanelsList,
@@ -727,7 +754,7 @@ fun MainScreenSettingsTab(
             { enabled ->
                 screenSource.saveMainScreenPanelSetting(enabled)
             },
-            stringResource(R.string.settings_show_main_screen_panel_title),
+            stringResource(if (floating != null) R.string.floating_screen_show_panel_title else R.string.settings_show_main_screen_panel_title),
             "",
             hasMainScreenPanels
         )
@@ -736,7 +763,7 @@ fun MainScreenSettingsTab(
             { enabled ->
                 screenSource.saveMainScreenPanelClickAction(enabled)
             },
-            stringResource(R.string.settings_open_app_on_main_screen_panel_click_title),
+            stringResource(if (floating != null) R.string.floating_screen_open_app_on_click_title else R.string.settings_open_app_on_main_screen_panel_click_title),
             "",
             hasMainScreenPanels
         )
@@ -754,7 +781,7 @@ fun MainScreenSettingsTab(
             { rows ->
                 screenSource.saveMainScreenPanelRows(rows)
             },
-            stringResource(R.string.settings_main_screen_panel_rows_title),
+            stringResource(if (floating != null) R.string.floating_screen_panel_rows_title else R.string.settings_main_screen_panel_rows_title),
             "",
             hasMainScreenPanels,
             SettingsManager.DASHBOARD_PANEL_GRID_OPTIONS
@@ -764,7 +791,7 @@ fun MainScreenSettingsTab(
             { cols ->
                 screenSource.saveMainScreenPanelCols(cols)
             },
-            stringResource(R.string.settings_main_screen_panel_cols_title),
+            stringResource(if (floating != null) R.string.floating_screen_panel_cols_title else R.string.settings_main_screen_panel_cols_title),
             "",
             hasMainScreenPanels,
             SettingsManager.DASHBOARD_PANEL_GRID_OPTIONS
@@ -869,6 +896,7 @@ fun MainScreenSettingsTab(
                 }
 
                 MainScreenSettingsSection.BUTTONS -> {
+        floating?.buttonsTop?.invoke()
         Text(
             text = stringResource(R.string.settings_main_screen_corner_buttons_size, mainScreenCornerButtonSizeDp),
             style = MaterialTheme.typography.tboxTitle,
@@ -876,13 +904,13 @@ fun MainScreenSettingsTab(
             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
         )
         Text(
-            text = stringResource(R.string.settings_main_screen_corner_buttons_size_hint),
+            text = stringResource(if (floating != null) R.string.floating_screen_corner_buttons_size_hint else R.string.settings_main_screen_corner_buttons_size_hint),
             style = MaterialTheme.typography.tboxBody,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 6.dp)
         )
         Text(
-            text = stringResource(R.string.settings_main_screen_corner_buttons_applies_desc),
+            text = stringResource(if (floating != null) R.string.floating_screen_corner_buttons_applies_desc else R.string.settings_main_screen_corner_buttons_applies_desc),
             style = MaterialTheme.typography.tboxBody,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 6.dp)
@@ -972,7 +1000,7 @@ fun MainScreenSettingsTab(
         if (showMainScreenPanelOrderDialog) {
             PanelOrderConfigDialog(
                 visible = true,
-                title = stringResource(R.string.settings_main_screen_panels_order_dialog_title),
+                title = stringResource(if (floating != null) R.string.floating_screen_panels_order_dialog_title else R.string.settings_main_screen_panels_order_dialog_title),
                 hint = stringResource(R.string.settings_panels_order_dialog_hint),
                 items = mainScreenPanelsList.map { panel ->
                     PanelOrderItem(

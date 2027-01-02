@@ -42,6 +42,9 @@ class WidgetPickerActivity : ComponentActivity() {
         /** Update the in-app main tab dashboard ([SettingsManager.saveDashboardWidgets]). */
         const val SAVE_TARGET_MAIN_DASHBOARD = 2
 
+        /** Update a panel of a floating screen; panel ids are unique across screens. */
+        const val SAVE_TARGET_FLOATING_SCREEN = 3
+
         fun start(
             context: Context,
             saveTarget: Int,
@@ -59,8 +62,10 @@ class WidgetPickerActivity : ComponentActivity() {
                     putExtra(EXTRA_SHOW_TITLE, showTitle)
                     putExtra(EXTRA_SHOW_UNIT, showUnit)
                 }
+                if (saveTarget == SAVE_TARGET_FLOATING_SCREEN) FloatingScreenController.onPickerStarted()
                 context.startActivity(intent)
             } catch (_: Exception) {
+                if (saveTarget == SAVE_TARGET_FLOATING_SCREEN) FloatingScreenController.onPickerFinished()
             }
         }
     }
@@ -169,6 +174,7 @@ class WidgetPickerActivity : ComponentActivity() {
         if (isFinishing && !selectionSaved) {
             releaseAppWidgetId()
         }
+        if (isFinishing && saveTarget == SAVE_TARGET_FLOATING_SCREEN) FloatingScreenController.onPickerFinished()
         super.onDestroy()
     }
 
@@ -335,6 +341,7 @@ class WidgetPickerActivity : ComponentActivity() {
                     when (saveTarget) {
                         SAVE_TARGET_FLOATING -> saveFloating(settingsManager)
                         SAVE_TARGET_MAIN_SCREEN -> saveMainScreen(settingsManager)
+                        SAVE_TARGET_FLOATING_SCREEN -> saveFloatingScreen(settingsManager)
                         SAVE_TARGET_MAIN_DASHBOARD -> saveMainDashboard(settingsManager)
                     }
                     selectionSaved = true
@@ -363,6 +370,23 @@ class WidgetPickerActivity : ComponentActivity() {
             panel.copy(widgetsConfig = mergeWidgetAt(panel.widgetsConfig))
         }
         settingsManager.saveMainScreenDashboards(updated)
+    }
+
+    private suspend fun saveFloatingScreen(settingsManager: SettingsManager) {
+        FloatingScreenWrites.awaitIdle()
+        var found = false
+        settingsManager.updateFloatingScreens { screens ->
+            screens.map { screen ->
+                screen.copy(
+                    panels = screen.panels.map { panel ->
+                        if (panel.id != panelId) return@map panel
+                        found = true
+                        panel.copy(widgetsConfig = mergeWidgetAt(panel.widgetsConfig))
+                    },
+                )
+            }
+        }
+        check(found) { "panel $panelId is gone" }
     }
 
     private suspend fun saveMainDashboard(settingsManager: SettingsManager) {

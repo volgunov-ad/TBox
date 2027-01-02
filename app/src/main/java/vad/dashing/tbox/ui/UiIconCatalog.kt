@@ -107,6 +107,12 @@ object UiIconCatalog {
             R.drawable.ic_tab_main_screen_settings,
         )
         addIcon(
+            "menu.tab.floating_screens_settings",
+            UiIconCategory.NAVIGATION,
+            R.string.tab_floating_screens_settings,
+            R.drawable.ic_tab_floating_screens_settings,
+        )
+        addIcon(
             "menu.tab.car_settings",
             UiIconCategory.NAVIGATION,
             R.string.tab_car_settings,
@@ -201,6 +207,12 @@ object UiIconCatalog {
             UiIconCategory.NAVIGATION,
             R.string.data_title_ambient_effect_widget,
             R.drawable.ic_widget_ambient_effect,
+        )
+        addIcon(
+            "dashboard.system.floating_screen",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_floating_screen_widget,
+            R.drawable.ic_widget_floating_screen,
         )
         addIcon("dashboard.vehicle.avh", UiIconCategory.VEHICLE, R.string.data_title_avh_widget, R.drawable.ic_widget_avh)
         addIcon("dashboard.vehicle.hdc", UiIconCategory.VEHICLE, R.string.data_title_hdc_widget, R.drawable.ic_widget_hdc)

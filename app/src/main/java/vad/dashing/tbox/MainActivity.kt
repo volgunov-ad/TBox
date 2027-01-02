@@ -311,7 +311,13 @@ class MainActivity : ComponentActivity() {
             -1
         )
         if (panelId.isBlank() || widgetIndex < 0) return
-        FloatingDashboardTileEditRequestBus.post(panelId, widgetIndex)
+        val floatingScreenId = i.getStringExtra(MainActivityIntentHelper.EXTRA_FLOATING_SCREEN_ID)
+        if (floatingScreenId == null) {
+            FloatingDashboardTileEditRequestBus.post(panelId, widgetIndex)
+        } else if (!FloatingScreenController.policy.value.editorOpen) {
+            // The request is already on the bus; a late or replayed intent must not reopen it.
+            return
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             settingsManager.saveSelectedTab(SettingsManager.MAIN_SCREEN_TAB_KEY)
         }
@@ -346,8 +352,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        FloatingScreenController.onEditorLeft()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (requestCode >= 0) FloatingScreenController.onResultRequested()
+        try {
+            @Suppress("DEPRECATION")
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (e: RuntimeException) {
+            FloatingScreenController.onResultReturned()
+            throw e
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        FloatingScreenController.onResultReturned()
     }
 
     override fun onDestroy() {

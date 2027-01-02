@@ -509,6 +509,11 @@ fun TboxScreen(
                         currentTheme = currentTheme,
                         onRequestWallpaperStorageAccess = onRequestWallpaperStorageAccess,
                     )
+                    LeftMenuTabField.FLOATING_SCREENS_SETTINGS.id -> FloatingScreensSettingsTab(
+                        settingsViewModel = settingsViewModel,
+                        currentTheme = currentTheme,
+                        onRequestWallpaperStorageAccess = onRequestWallpaperStorageAccess,
+                    )
                     LeftMenuTabField.CAR_SETTINGS.id -> CarSettingsTab(
                         settingsViewModel = settingsViewModel,
                     )

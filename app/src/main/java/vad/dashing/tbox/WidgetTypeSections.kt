@@ -227,6 +227,7 @@ object WidgetTypeSections {
             WidgetsRepository.EXTERNAL_WIDGET_DATA_KEY,
             HIDE_FLOATING_PANELS_WIDGET_DATA_KEY,
             TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY,
+            FLOATING_SCREEN_WIDGET_DATA_KEY,
         )
 
         putAll(

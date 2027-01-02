@@ -76,6 +76,7 @@ class WidgetTypeSectionsTest {
             WidgetTypeSectionId.System,
             WidgetTypeSections.sectionFor(MAIN_SCREEN_PAGE_SELECTOR_WIDGET_VERTICAL_DATA_KEY),
         )
+        assertEquals(WidgetTypeSectionId.System, WidgetTypeSections.sectionFor(FLOATING_SCREEN_WIDGET_DATA_KEY))
         assertEquals(WidgetTypeSectionId.Trips, WidgetTypeSections.sectionFor("activeTripWidget"))
         assertEquals(WidgetTypeSectionId.Trips, WidgetTypeSections.sectionFor("motorHours"))
         assertEquals(

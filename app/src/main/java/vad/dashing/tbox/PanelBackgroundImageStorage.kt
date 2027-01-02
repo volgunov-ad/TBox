@@ -56,7 +56,8 @@ object PanelBackgroundImageStorage {
     fun themeTargetsIncludePanelBackgrounds(lookup: LauncherAppIconPaths.Lookup): Boolean {
         val targets = lookup.activeThemeApplyTargets
         return ThemeApplyTarget.MAIN_SCREEN_PANELS in targets ||
-            ThemeApplyTarget.FLOATING_PANELS in targets
+            ThemeApplyTarget.FLOATING_PANELS in targets ||
+            ThemeApplyTarget.FLOATING_SCREENS in targets
     }
 
     /**

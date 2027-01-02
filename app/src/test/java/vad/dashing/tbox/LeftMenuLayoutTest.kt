@@ -18,6 +18,7 @@ class LeftMenuLayoutTest {
                 LeftMenuTabField.FLOATING_PANELS_SETTINGS.id,
                 LeftMenuTabField.THEMES.id,
                 LeftMenuTabField.MAIN_SCREEN_SETTINGS.id,
+                LeftMenuTabField.FLOATING_SCREENS_SETTINGS.id,
             ),
             enabled,
         )
@@ -45,6 +46,17 @@ class LeftMenuLayoutTest {
 
         val row = parsed.rows.first { it.field == LeftMenuTabField.AUTOMATIONS }
         assertFalse(row.enabled)
+    }
+
+    @Test
+    fun parse_legacyLayout_appendsFloatingScreensSettingsEnabled() {
+        val old = LeftMenuLayout(
+            LeftMenuLayout.default().rows.filter { it.field != LeftMenuTabField.FLOATING_SCREENS_SETTINGS },
+        )
+        val parsed = LeftMenuLayout.parse(LeftMenuLayout.serialize(old))
+
+        assertEquals(old.rows, parsed.rows.dropLast(1))
+        assertEquals(LeftMenuLayout.Row(LeftMenuTabField.FLOATING_SCREENS_SETTINGS, true), parsed.rows.last())
     }
 
     @Test

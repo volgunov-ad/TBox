@@ -1,5 +1,7 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FloatingScreenSource
+import vad.dashing.tbox.FloatingScreenGeometry
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
@@ -65,8 +67,17 @@ internal fun PanelPlacementTab(
     }
     val screenAspect = when (units) {
         is PanelPlacementUnits.Pixels -> units.screenWidth.toFloat() / units.screenHeight.coerceAtLeast(1)
-        PanelPlacementUnits.MainScreenPercent ->
-            configuration.screenWidthDp.toFloat() / configuration.screenHeightDp.coerceAtLeast(1)
+        PanelPlacementUnits.MainScreenPercent -> {
+            val floating = LocalScreenSource.current as? FloatingScreenSource
+            if (surface == WidgetEditorSurface.FLOATING_SCREEN_PANEL && floating != null) {
+                val bounds = FloatingScreenGeometry.resolve(
+                    floating.config.value, floatingScreenPx.first, floatingScreenPx.second,
+                )
+                bounds.width.toFloat() / bounds.height.coerceAtLeast(1)
+            } else {
+                configuration.screenWidthDp.toFloat() / configuration.screenHeightDp.coerceAtLeast(1)
+            }
+        }
     }.coerceIn(0.5f, 4f)
     val update: (PanelPlacement) -> Unit = { state.wholePanelPlacement = it }
 
@@ -314,7 +325,7 @@ private fun PlacementDiagram(
 
 /** Physical size of the default display: floating panel coordinates are px of that display. */
 @Suppress("DEPRECATION")
-private fun defaultDisplaySizePx(context: Context): Pair<Int, Int> {
+internal fun defaultDisplaySizePx(context: Context): Pair<Int, Int> {
     val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
     if (display == null) {
         val metrics = context.resources.displayMetrics

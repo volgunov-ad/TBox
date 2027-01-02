@@ -991,6 +991,8 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
     TOGGLE_MIRROR_ADJUST_MODE("toggle_mirror_adjust_mode"),
     TOGGLE_HIDE_FLOATING_PANELS("toggle_hide_floating_panels"),
     TOGGLE_FLOATING_PANELS_ENABLED("toggle_floating_panels_enabled"),
+    /** `stringValue` = floating screen id; `intValue` = 0 toggle, 1 show, 2 hide. */
+    SET_FLOATING_SCREEN_VISIBILITY("set_floating_screen_visibility"),
     ESP_RELAY_SET("esp_relay_set"),
     ESP_RELAY_TOGGLE("esp_relay_toggle"),
     ESP_RELAY_PULSE("esp_relay_pulse"),

@@ -1,5 +1,9 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FloatingScreenController
+import vad.dashing.tbox.FloatingScreenSource
+import vad.dashing.tbox.ScreenBackgroundMode
+import vad.dashing.tbox.TileEditOwner
 import vad.dashing.tbox.ScreenButton
 import vad.dashing.tbox.ScreenButtons
 import androidx.compose.animation.core.animateFloatAsState
@@ -75,6 +79,9 @@ fun MainScreen(
 ) {
     val screenSource = currentScreenSource(settingsViewModel)
     val buttons = ScreenButtons.of(screenSource, windowMode)
+    val floatingChrome = LocalFloatingScreenChrome.current
+    val floatingConfig = (screenSource as? FloatingScreenSource)?.config?.collectAsStateWithLifecycle()?.value
+    val backgroundMode = floatingConfig?.backgroundMode ?: ScreenBackgroundMode.WALLPAPER
     val context = LocalContext.current
     val mainPanels by screenSource.mainScreenDashboards.collectAsStateWithLifecycle()
     val pageCount by screenSource.mainScreenPageCount.collectAsStateWithLifecycle()
@@ -113,7 +120,11 @@ fun MainScreen(
     val folderDark by screenSource.mainScreenWallpaperDarkFolderUri.collectAsStateWithLifecycle()
     val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
     val forLightTheme = currentTheme != 2
-    val activeFolderUriStr = if (forLightTheme) folderLight else folderDark
+    val activeFolderUriStr = when {
+        backgroundMode != ScreenBackgroundMode.WALLPAPER -> ""
+        forLightTheme -> folderLight
+        else -> folderDark
+    }
     val cornerIconSize = cornerBtnSizeDp.dp
     val cornerBackgroundColor = Color(
         if (currentTheme == 2) cornerBtnBgDark else cornerBtnBgLight
@@ -135,7 +146,8 @@ fun MainScreen(
     var themeActivationReadyMarked by remember { mutableStateOf(false) }
     val multiPage = pageCount > 1
     val showWallpaperNavButtons =
-        ScreenButton.WALLPAPER_ARROWS in buttons && multiPage && wallpaperCount > 1
+        ScreenButton.WALLPAPER_ARROWS in buttons && multiPage && wallpaperCount > 1 &&
+            backgroundMode == ScreenBackgroundMode.WALLPAPER
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         screenSource.flushMainScreenCurrentPage(windowMode)
@@ -166,7 +178,7 @@ fun MainScreen(
             .onGloballyPositioned {
                 if (!themeActivationReadyMarked) {
                     themeActivationReadyMarked = true
-                    settingsViewModel.markMainScreenUiReadyForThemeActivation()
+                    if (floatingChrome == null) settingsViewModel.markMainScreenUiReadyForThemeActivation()
                 }
                 if (!wallpaperWorkEnabled) {
                     wallpaperWorkEnabled = true
@@ -184,6 +196,8 @@ fun MainScreen(
             forLightTheme = forLightTheme,
             wallpaperWorkEnabled = wallpaperWorkEnabled,
             modifier = Modifier.fillMaxSize(),
+            transparent = backgroundMode == ScreenBackgroundMode.TRANSPARENT,
+            cacheNeighbors = floatingChrome?.cacheNeighborWallpapers?.invoke() ?: true,
         )
         val maxWpx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val maxHpx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
@@ -362,11 +376,18 @@ fun MainScreen(
             )
         }
 
-        if (ScreenButton.CLOSE in buttons && onExitWindowMode != null) {
+        val closeVisible = floatingChrome == null || floatingConfig == null || isFloatingScreenCloseVisible(
+            showClose = floatingConfig.showClose,
+            panelEditing = floatingChrome.panelEditing,
+            revealed = floatingChrome.closeRevealed,
+        )
+        if (ScreenButton.CLOSE in buttons && onExitWindowMode != null && closeVisible) {
             MainScreenDraggableCornerButton(
                 iconKey = UiIconCatalog.MAIN_SCREEN_WINDOW_EXIT,
                 drawableRes = R.drawable.ic_main_screen_close,
-                contentDescription = stringResource(R.string.main_screen_window_mode_exit_cd),
+                contentDescription = stringResource(
+                    if (floatingChrome != null) R.string.floating_screen_close_cd else R.string.main_screen_window_mode_exit_cd,
+                ),
                 iconSize = cornerIconSize,
                 backgroundColor = cornerBackgroundColor,
                 iconTint = cornerIconTint,
@@ -406,16 +427,30 @@ fun MainScreen(
             )
         }
 
-        if (!windowMode) {
-            pendingFloatingTileEdit?.let { (panelId, widgetIndex) ->
-                key(panelId, widgetIndex) {
-                    MainScreenFloatingOverlayEdit(
-                        panelId = panelId,
-                        widgetIndex = widgetIndex,
-                        settingsViewModel = settingsViewModel,
-                        currentTheme = currentTheme,
-                        onDismiss = { FloatingDashboardTileEditRequestBus.clear() },
-                    )
+        if (!windowMode && floatingChrome == null) {
+            pendingFloatingTileEdit?.let { request ->
+                val (panelId, widgetIndex, floatingScreenId) = request
+                key(request) {
+                    when (request.owner) {
+                        TileEditOwner.FLOATING_PANEL -> MainScreenFloatingOverlayEdit(
+                            panelId = panelId,
+                            widgetIndex = widgetIndex,
+                            settingsViewModel = settingsViewModel,
+                            currentTheme = currentTheme,
+                            onDismiss = { FloatingDashboardTileEditRequestBus.clear() },
+                        )
+                        TileEditOwner.FLOATING_SCREEN -> MainScreenFloatingScreenEdit(
+                            screenId = floatingScreenId.orEmpty(),
+                            panelId = panelId,
+                            widgetIndex = widgetIndex,
+                            settingsViewModel = settingsViewModel,
+                            currentTheme = currentTheme,
+                            onDismiss = {
+                                FloatingDashboardTileEditRequestBus.clear()
+                                FloatingScreenController.onEditorClosed()
+                            },
+                        )
+                    }
                 }
             }
         }

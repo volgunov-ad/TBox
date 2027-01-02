@@ -595,6 +595,7 @@ object WidgetsRepository {
         "espBleRelay0" to DataTitle(R.string.data_title_esp_ble_relay),
         "espBleRelay1" to DataTitle(R.string.data_title_esp_ble_relay),
         EXTERNAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_external_app_widget),
+        FLOATING_SCREEN_WIDGET_DATA_KEY to DataTitle(R.string.data_title_floating_screen_widget),
         HIDE_FLOATING_PANELS_WIDGET_DATA_KEY to DataTitle(R.string.data_title_hide_floating_panels_widget),
         TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY to DataTitle(
             R.string.data_title_toggle_floating_panels_enabled_widget
@@ -1082,6 +1083,10 @@ object WidgetsRepository {
             R.string.widget_desc_external_app,
             R.string.widget_actions_external_app,
         ),
+        FLOATING_SCREEN_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_floating_screen,
+            R.string.widget_actions_floating_screen,
+        ),
         HIDE_FLOATING_PANELS_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_hide_floating_panels,
             R.string.widget_actions_hide_floating_panels,
@@ -1246,6 +1251,7 @@ object WidgetsRepository {
             MEDIA_VOLUME_WIDGET_HORIZONTAL_DATA_KEY,
             MEDIA_VOLUME_WIDGET_VERTICAL_DATA_KEY,
             HIDE_FLOATING_PANELS_WIDGET_DATA_KEY,
+            FLOATING_SCREEN_WIDGET_DATA_KEY,
             TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
@@ -1311,6 +1317,7 @@ object WidgetsRepository {
             MEDIA_VOLUME_WIDGET_HORIZONTAL_DATA_KEY,
             MEDIA_VOLUME_WIDGET_VERTICAL_DATA_KEY,
             HIDE_FLOATING_PANELS_WIDGET_DATA_KEY,
+            FLOATING_SCREEN_WIDGET_DATA_KEY,
             TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY,
             "timeWidget",
             "dateWidget",

@@ -87,6 +87,8 @@ fun LeftMenuTabField.menuIcon(): ImageVector = when (this) {
     LeftMenuTabField.WIDGETS -> ImageVector.vectorResource(R.drawable.menu_icon_widgets)
     LeftMenuTabField.MAIN_SCREEN_SETTINGS ->
         ImageVector.vectorResource(R.drawable.ic_tab_main_screen_settings)
+    LeftMenuTabField.FLOATING_SCREENS_SETTINGS ->
+        ImageVector.vectorResource(R.drawable.ic_tab_floating_screens_settings)
     LeftMenuTabField.CAR_SETTINGS ->
         ImageVector.vectorResource(R.drawable.ic_tab_car_settings)
     LeftMenuTabField.EXPERIMENTS -> Icons.Filled.Warning

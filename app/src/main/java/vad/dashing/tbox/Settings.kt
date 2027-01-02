@@ -197,6 +197,9 @@ data class FloatingDashboardWidgetConfig(
     val dialConfirmBeforeCall: Boolean = false,
     /** Trigger id for `automationTriggerWidget`; blank keeps the tile always inactive. */
     val automationTriggerId: String = "",
+    /** Target of [FLOATING_SCREEN_WIDGET_DATA_KEY]; blank when none is chosen. */
+    val floatingScreenId: String = "",
+    val floatingScreenOp: FloatingScreenOp = FloatingScreenOp.TOGGLE,
     /** Camera input for [CAMD_WINDOW_WIDGET_DATA_KEY]. Ignored for OPEN in preset frame mode. */
     val camdWindowCameraId: Int = CAMD_WINDOW_DEFAULT_CAMERA,
     /** Window origin and size for [CAMD_WINDOW_WIDGET_DATA_KEY], percent of the screen. */

@@ -687,6 +687,7 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.TOGGLE_MIRROR_ADJUST_MODE to "Режим настройки зеркал",
         AutomationBuiltinActionType.TOGGLE_HIDE_FLOATING_PANELS to "Скрыть плавающие панели",
         AutomationBuiltinActionType.TOGGLE_FLOATING_PANELS_ENABLED to "Плавающие панели",
+        AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY to "Плавающий экран",
         AutomationBuiltinActionType.ESP_RELAY_SET to "Реле ESP установить",
         AutomationBuiltinActionType.ESP_RELAY_TOGGLE to "Реле ESP переключить",
         AutomationBuiltinActionType.ESP_RELAY_PULSE to "Реле ESP импульс",
@@ -758,6 +759,13 @@ object ExternalApiVoiceAliasesRu {
             "назад",
             "кнопка назад",
             "вернись назад",
+        ),
+        AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY to listOf(
+            "плавающие экраны",
+            "покажи плавающий экран",
+            "скрой плавающий экран",
+            "открой плавающий экран",
+            "закрой плавающий экран",
         ),
         AutomationBuiltinActionType.SCREENSAVER_SHOW to listOf(
             "заставка",

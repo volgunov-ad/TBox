@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FLOATING_SCREEN_WIDGET_DATA_KEY
 import android.content.Context
 import vad.dashing.tbox.AMBIENT_EFFECT_WIDGET_DATA_KEY
 import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
@@ -111,6 +112,7 @@ internal fun performDashboardTileClick(
         APP_LIST_WIDGET_DATA_KEY -> openAppListDialog(context)
         SCREENSAVER_WIDGET_DATA_KEY ->
             ScreensaverActions.show(context, screensaverDisplaySnapshotOf(cfg))
+        FLOATING_SCREEN_WIDGET_DATA_KEY -> performFloatingScreenTileClick(context, cfg)
         AMBIENT_EFFECT_WIDGET_DATA_KEY ->
             AmbientEffectActions.toggle(context, ambientEffectDisplaySnapshotOf(cfg), ambientSourceKey)
         else -> {

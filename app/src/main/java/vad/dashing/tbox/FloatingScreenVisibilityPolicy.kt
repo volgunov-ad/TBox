@@ -27,6 +27,8 @@ data class FloatingScreenVisibilityPolicy(
     /** Screens whose startup show is still waiting, with the time it is due. */
     val pendingStart: Map<String, Long> = emptyMap(),
     private val enabledAtLastSync: Map<String, Boolean>? = null,
+    /** Commands given before the first [sync] win over the startup show. */
+    private val commandedBeforeSync: Set<String> = emptySet(),
 ) {
     val visible: List<String>
         get() = if (editorOpen || suspended || themeApplying) emptyList() else requested
@@ -45,10 +47,15 @@ data class FloatingScreenVisibilityPolicy(
             id in requested -> requested
             else -> requested + id
         }
-        return copy(requested = next, pendingStart = pendingStart - id)
+        val early = if (enabledAtLastSync == null) commandedBeforeSync + id else commandedBeforeSync
+        return copy(requested = next, pendingStart = pendingStart - id, commandedBeforeSync = early)
     }
 
-    fun hideAll(): FloatingScreenVisibilityPolicy = copy(requested = emptyList(), pendingStart = emptyMap())
+    fun hideAll(): FloatingScreenVisibilityPolicy = copy(
+        requested = emptyList(),
+        pendingStart = emptyMap(),
+        commandedBeforeSync = if (enabledAtLastSync == null) FloatingScreens.IDS.toSet() else emptySet(),
+    )
 
     /**
      * First call schedules the startup show. Later calls react only to changes of `enabled`:
@@ -63,7 +70,8 @@ data class FloatingScreenVisibilityPolicy(
         val previous = enabledAtLastSync
             ?: return copy(
                 enabledAtLastSync = enabled,
-                pendingStart = startupSchedule(screens, nowMs, firstShowAllowedAtMs),
+                pendingStart = startupSchedule(screens, nowMs, firstShowAllowedAtMs) - commandedBeforeSync,
+                commandedBeforeSync = emptySet(),
             )
         var next = copy(enabledAtLastSync = enabled)
         FloatingScreens.IDS.forEach { id ->

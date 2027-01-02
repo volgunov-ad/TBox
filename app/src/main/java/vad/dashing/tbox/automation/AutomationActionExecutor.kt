@@ -702,6 +702,9 @@ class AutomationActionExecutor(
         AutomationBuiltinActionType.TOGGLE_FLOATING_PANELS_ENABLED ->
             serviceActions.applyFloatingPanelEnabled(action)
 
+        AutomationBuiltinActionType.SET_FLOATING_SCREEN_VISIBILITY ->
+            executeFloatingScreenVisibility(action)
+
         AutomationBuiltinActionType.ESP_RELAY_SET ->
             serviceActions.setEspRelayMask(action.intValue)
 
@@ -1084,7 +1087,7 @@ class AutomationActionExecutor(
         val snapshot = resolveScreensaverDisplaySnapshot(
             dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
             floatingPanels = settingsManager.floatingDashboardsFlow.first(),
-            mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
+            mainScreenPanels = settingsManager.allScreenPanelsFlow.first(),
         )
         return when (ScreensaverActions.showAwaitResult(appContext, snapshot)) {
             ScreensaverShowResult.Shown,
@@ -1121,7 +1124,7 @@ class AutomationActionExecutor(
             AmbientEffectStartPayload.FromTile -> resolveAmbientEffectDisplaySnapshot(
                 dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
                 floatingPanels = settingsManager.floatingDashboardsFlow.first(),
-                mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
+                mainScreenPanels = settingsManager.allScreenPanelsFlow.first(),
             )
             AmbientEffectStartPayload.Invalid -> {
                 return AutomationActionResult.failure(

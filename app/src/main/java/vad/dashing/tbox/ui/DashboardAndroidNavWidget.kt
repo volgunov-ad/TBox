@@ -1,5 +1,8 @@
 package vad.dashing.tbox.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
@@ -32,6 +35,8 @@ fun DashboardAndroidNavWidgetItem(
     onDoubleClick: (() -> Unit)? = null,
     /** When true, paints climate-style active content/background (ambient tile on). */
     active: Boolean = false,
+    /** Replaces the icon when set. */
+    centerLabel: String? = null,
 ) {
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(defaultTitleRes)
@@ -62,6 +67,21 @@ fun DashboardAndroidNavWidgetItem(
                 shapeDp = controls.shapeDp,
                 modifier = contentModifier.fillMaxWidth(),
             ) {
+                if (centerLabel != null) {
+                    Text(
+                        text = centerLabel,
+                        style = calculateResponsiveTextStyle(
+                            containerHeight = availableHeight,
+                            textType = TextType.TITLE,
+                            forWidgetTitle = true,
+                        ),
+                        color = contentColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    return@WidgetControlChrome
+                }
                 Image(
                     painter = customizableUiPainter(id = iconRes),
                     contentDescription = titleText,

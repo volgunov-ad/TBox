@@ -1,5 +1,6 @@
 package vad.dashing.tbox
 
+import vad.dashing.tbox.dcl.DclLauncherEnvironmentRouting
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -279,6 +280,8 @@ class SettingsViewModel(
         private const val DEFAULT_MAIN_SCREEN_PANEL_SHOW_TBOX_DISCONNECT = false
         private val DEFAULT_MAIN_SCREEN_PANEL_WIDGETS = emptyList<FloatingDashboardWidgetConfig>()
     }
+
+    val floatingScreens by lazy { FloatingScreensStore(settingsManager, viewModelScope) }
 
     private fun createDefaultMainScreenPanel(id: String, name: String, pageNumber: Int): MainScreenPanelConfig {
         return MainScreenPanelConfig(
@@ -2295,6 +2298,11 @@ class SettingsViewModel(
             panel.copy(widgetsConfig = panel.widgetsConfig.withMbCanOn())
         }
         settingsManager.saveMainScreenDashboards(main)
+        settingsManager.updateFloatingScreens { screens ->
+            FloatingScreens.mapPanels(screens) { panels ->
+                panels.map { panel -> panel.copy(widgetsConfig = panel.widgetsConfig.withMbCanOn()) }
+            }
+        }
     }
 
     fun saveGetCycleSignalSetting(enabled: Boolean) {
@@ -3916,10 +3924,20 @@ class SettingsViewModel(
                 settingsManager.saveMainScreenDashboards(result.mainScreenPanels)
                 settingsManager.saveFloatingDashboards(result.floatingPanels)
             }
+            var floatingScreenCount = 0
+            settingsManager.updateFloatingScreens { screens ->
+                floatingScreenCount = 0
+                FloatingScreens.mapPanels(screens) { panels ->
+                    val (next, count) =
+                        DclLauncherEnvironmentRouting.remapMainScreenPanelsToOrdinary(panels)
+                    floatingScreenCount += count
+                    next
+                }
+            }
             if (result.automationActionCount > 0) {
                 store.save(result.document)
             }
-            onDone(result.shortcutCount, result.automationActionCount)
+            onDone(result.shortcutCount + floatingScreenCount, result.automationActionCount)
         }
     }
 
@@ -3927,7 +3945,7 @@ class SettingsViewModel(
         vad.dashing.tbox.dcl.DclLauncherEnvironmentRouting.BulkRemapPreview {
         val appContext = requireNotNull(AppContextHolder.appContextOrNull)
         val dashboard = settingsManager.dashboardWidgetsFlow.first()
-        val mainPanels = settingsManager.mainScreenDashboardsFlow.first()
+        val mainPanels = settingsManager.allScreenPanelsFlow.first()
         val floating = settingsManager.floatingDashboardsFlow.first()
         val store = vad.dashing.tbox.automation.AutomationStore(appContext)
         val snapshot = store.snapshots.first()

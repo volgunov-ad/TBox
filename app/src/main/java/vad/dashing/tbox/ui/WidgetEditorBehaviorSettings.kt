@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FLOATING_SCREEN_WIDGET_DATA_KEY
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -269,6 +270,11 @@ internal fun TileBehaviorSettings(
             )
             PhoneDialWidgetSettingsSection(
                 state = state,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            FloatingScreenWidgetSettingsSection(
+                state = state,
+                settingsViewModel = settingsViewModel,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
             AutomationTriggerWidgetSettingsSection(
@@ -952,6 +958,7 @@ internal fun tileHasBehaviorSettings(dataKey: String): Boolean =
         dataKey == CAMD_WINDOW_WIDGET_DATA_KEY ||
         dataKey == SCREENSAVER_WIDGET_DATA_KEY ||
         dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY ||
+        dataKey == FLOATING_SCREEN_WIDGET_DATA_KEY ||
         supportsWidgetButtonBinding(dataKey) ||
         WidgetsRepository.supportsUseMbCanVhal(dataKey) ||
         isAverageFuelConsumptionWidgetDataKey(dataKey) ||

@@ -16,15 +16,27 @@ import vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting
 import vad.dashing.tbox.freeform.WindowModeUiGuard
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 
+enum class TileEditOwner { FLOATING_PANEL, FLOATING_SCREEN }
+
+/** Tile to edit on the main screen; [floatingScreenId] is set for panels of a floating screen. */
+data class TileEditRequest(
+    val panelId: String,
+    val widgetIndex: Int,
+    val floatingScreenId: String? = null,
+) {
+    val owner: TileEditOwner
+        get() = if (floatingScreenId == null) TileEditOwner.FLOATING_PANEL else TileEditOwner.FLOATING_SCREEN
+}
+
 /**
  * Delivers a «edit floating dashboard tile» request from [MainActivity] into Compose (main screen).
  */
 object FloatingDashboardTileEditRequestBus {
-    private val _pending = MutableStateFlow<Pair<String, Int>?>(null)
-    val pending: StateFlow<Pair<String, Int>?> = _pending.asStateFlow()
+    private val _pending = MutableStateFlow<TileEditRequest?>(null)
+    val pending: StateFlow<TileEditRequest?> = _pending.asStateFlow()
 
-    fun post(panelId: String, widgetIndex: Int) {
-        _pending.value = panelId to widgetIndex
+    fun post(panelId: String, widgetIndex: Int, floatingScreenId: String? = null) {
+        _pending.value = TileEditRequest(panelId, widgetIndex, floatingScreenId)
     }
 
     fun clear() {
@@ -62,6 +74,7 @@ object MainActivityIntentHelper {
 
     const val EXTRA_FLOATING_DASHBOARD_PANEL_ID = "extra_floating_dashboard_panel_id"
     const val EXTRA_FLOATING_DASHBOARD_WIDGET_INDEX = "extra_floating_dashboard_widget_index"
+    const val EXTRA_FLOATING_SCREEN_ID = "extra_floating_screen_id"
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -110,8 +123,10 @@ object MainActivityIntentHelper {
         context: Context,
         panelId: String,
         widgetIndex: Int,
+        floatingScreenId: String? = null,
     ): Intent =
         createBringToFrontIntent(context).apply {
+            if (floatingScreenId != null) putExtra(EXTRA_FLOATING_SCREEN_ID, floatingScreenId)
             putExtra(EXTRA_FLOATING_DASHBOARD_PANEL_ID, panelId)
             putExtra(EXTRA_FLOATING_DASHBOARD_WIDGET_INDEX, widgetIndex)
         }
@@ -131,10 +146,11 @@ object MainActivityIntentHelper {
         context: Context,
         panelId: String,
         widgetIndex: Int,
+        floatingScreenId: String? = null,
     ): Boolean {
         if (panelId.isBlank() || widgetIndex < 0) return false
         if (WindowModeUiGuard.blockEditingIfActive(context)) return false
-        FloatingDashboardTileEditRequestBus.post(panelId, widgetIndex)
+        FloatingDashboardTileEditRequestBus.post(panelId, widgetIndex, floatingScreenId)
         ioScope.launch {
             runCatching {
                 SettingsManager(context.applicationContext)
@@ -143,7 +159,7 @@ object MainActivityIntentHelper {
         }
         return launchMain(
             context,
-            createFloatingDashboardTileEditIntent(context, panelId, widgetIndex),
+            createFloatingDashboardTileEditIntent(context, panelId, widgetIndex, floatingScreenId),
         )
     }
 

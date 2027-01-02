@@ -15,6 +15,7 @@ object ThemeRuntimeState {
     const val KEY_WALLPAPER_SELECTION_BY_PAGE = MainScreenWallpaperSelectionsByPage.JSON_KEY
     const val KEY_CURRENT_PAGE = "currentPage"
     const val KEY_CURRENT_PAGE_WINDOW_MODE = "currentPageWindowMode"
+    const val KEY_FLOATING_SCREENS = "floatingScreens"
 
     data class State(
         val wallpaperSelections: MainScreenWallpaperSelectionsByPage? = null,
@@ -23,9 +24,12 @@ object ThemeRuntimeState {
         val hasCurrentPage: Boolean = false,
         val currentPageWindowMode: Int? = null,
         val hasCurrentPageWindowMode: Boolean = false,
+        /** Page and wallpapers of each floating screen; null when never stored. */
+        val floatingScreens: Map<String, FloatingScreenRuntime>? = null,
     ) {
         val isEmpty: Boolean
-            get() = !hasWallpaperSelections && !hasCurrentPage && !hasCurrentPageWindowMode
+            get() = !hasWallpaperSelections && !hasCurrentPage && !hasCurrentPageWindowMode &&
+                floatingScreens == null
     }
 
     fun readRawText(cacheDir: File): String? {
@@ -56,6 +60,7 @@ object ThemeRuntimeState {
                 null
             },
             hasCurrentPageWindowMode = obj.has(KEY_CURRENT_PAGE_WINDOW_MODE),
+            floatingScreens = obj.optJSONObject(KEY_FLOATING_SCREENS)?.let { FloatingScreenCodec.decodeRuntime(it) },
         )
     }
 
@@ -81,6 +86,7 @@ object ThemeRuntimeState {
                 state.currentPageWindowMode ?: SettingsManager.DEFAULT_MAIN_SCREEN_CURRENT_PAGE,
             )
         }
+        state.floatingScreens?.let { json.put(KEY_FLOATING_SCREENS, FloatingScreenCodec.encodeRuntime(it)) }
         file.writeText(json.toString(2))
     }
 
@@ -103,9 +109,14 @@ object ThemeRuntimeState {
             hasCurrentPage = currentPage != null || existing.hasCurrentPage,
             currentPageWindowMode = currentPageWindowMode ?: existing.currentPageWindowMode,
             hasCurrentPageWindowMode = currentPageWindowMode != null || existing.hasCurrentPageWindowMode,
+            floatingScreens = existing.floatingScreens,
         )
         write(cacheDir, merged)
         return merged
+    }
+
+    fun patchFloatingScreens(cacheDir: File, runtime: Map<String, FloatingScreenRuntime>) {
+        write(cacheDir, read(cacheDir).copy(floatingScreens = runtime))
     }
 
     suspend fun applyOverrides(settingsManager: SettingsManager, state: State) {
@@ -137,6 +148,11 @@ object ThemeRuntimeState {
         themeJson: String,
         applyTargets: Set<ThemeApplyTarget>,
     ): MainScreenWallpaperSelectionsByPage {
+        if (ThemeApplyTarget.FLOATING_SCREENS in applyTargets && FloatingScreenTheme.section(themeJson) != null) {
+            read(cacheDir).floatingScreens?.let { stored ->
+                settingsManager.editFloatingScreens { screens, _ -> screens to stored }
+            }
+        }
         if (ThemeApplyTarget.MAIN_SCREEN_WALLPAPERS !in applyTargets) {
             return settingsManager.mainScreenWallpaperSelectionsSnapshot()
         }

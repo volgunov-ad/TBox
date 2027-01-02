@@ -10,10 +10,12 @@ internal fun mainScreenWallpaperWindow(
     sortedNames: List<String>,
     swipeDirection: Int = 0,
     extraNames: List<String> = emptyList(),
+    includeNeighbours: Boolean = true,
 ): List<String> {
     val count = sortedNames.size
     if (count == 0) return emptyList()
     val current = logicalIndex.mod(count)
+    if (!includeNeighbours) return listOf(sortedNames[current])
     val previous = sortedNames[(current - 1).mod(count)]
     val next = sortedNames[(current + 1).mod(count)]
     val neighbours = if (swipeDirection > 0) listOf(next, previous) else listOf(previous, next)

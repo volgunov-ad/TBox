@@ -1,5 +1,9 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.MainActivityIntentHelper
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import vad.dashing.tbox.FloatingScreenController
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -173,6 +177,8 @@ fun MainScreenDashboardPanel(
     val dashboardRows = panel.rows
     val dashboardCols = panel.cols
     val floatingScreenId = screenSource.floatingScreenId
+    val floatingChrome = LocalFloatingScreenChrome.current
+    val chromeKey = remember { Any() }
     val mediaSourceId = remember(panel.id, windowMode, floatingScreenId) {
         MainScreenPanelInterestIds.mediaSourceId(panel.id, windowMode, floatingScreenId)
     }
@@ -196,6 +202,15 @@ fun MainScreenDashboardPanel(
 
     var isEditMode by remember { mutableStateOf(false) }
     var showDialogForIndex by remember { mutableStateOf<Int?>(null) }
+    if (floatingChrome != null) {
+        DisposableEffect(floatingChrome, isEditMode) {
+            floatingChrome.setPanelEditing(chromeKey, isEditMode)
+            onDispose { floatingChrome.setPanelEditing(chromeKey, false) }
+        }
+        DisposableEffect(floatingChrome) {
+            onDispose { floatingChrome.setPanelBounds(chromeKey, null) }
+        }
+    }
     var isDraggingMode by remember { mutableStateOf(false) }
     var isResizingMode by remember { mutableStateOf(false) }
     var pendingMusicSelection by remember(panel.id) { mutableStateOf<Pair<Int, String>?>(null) }
@@ -410,6 +425,13 @@ fun MainScreenDashboardPanel(
             )
             .background(Color.Transparent)
             .then(
+                if (floatingChrome != null) {
+                    Modifier.onGloballyPositioned { floatingChrome.setPanelBounds(chromeKey, it.boundsInRoot()) }
+                } else {
+                    Modifier
+                }
+            )
+            .then(
                 if (canManipulatePanel) {
                     // Do not use layoutPx width/height as keys — they change during resize and cancel the gesture.
                     Modifier.pointerInput(panel.id, cw, ch, minPanelPx, effectiveLayoutSnapStepPx) {
@@ -564,7 +586,9 @@ fun MainScreenDashboardPanel(
                 val cfg = widgetConfigs.getOrNull(index)
                     ?: FloatingDashboardWidgetConfig(dataKey = "")
                 if (isEditMode && mainScreenPanelsLiveEditEnabledLatest && !isDraggingMode && !isResizingMode) {
-                    if (windowMode) {
+                    if (floatingScreenId != null) {
+                        FloatingScreenController.openEditor(context, floatingScreenId, panel.id, index)
+                    } else if (windowMode) {
                         WindowModeUiGuard.toastEditingBlocked(context)
                     } else {
                         showDialogForIndex = index
@@ -580,6 +604,7 @@ fun MainScreenDashboardPanel(
                     && isActiveTripWidgetDataKey(cfg.dataKey)
                 ) {
                     settingsViewModel.saveSelectedTab(SettingsManager.TRIPS_TAB_KEY)
+                    if (floatingScreenId != null) MainActivityIntentHelper.bringToFront(context)
                 }
             },
             onWidgetLongClick = {
@@ -664,7 +689,7 @@ fun MainScreenDashboardPanel(
         }
     }
 
-    if (!windowMode) {
+    if (!windowMode && floatingScreenId == null) {
         showDialogForIndex?.let { index ->
             MainScreenPanelWidgetSelectionDialog(
                 dashboardManager = dashboardViewModel.dashboardManager,

@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.FLOATING_SCREEN_WIDGET_DATA_KEY
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -186,6 +187,7 @@ fun controlAppearanceKindForDataKey(dataKey: String): ControlAppearanceKind {
         ANDROID_NAV_HOME_WIDGET_DATA_KEY,
         SCREENSAVER_WIDGET_DATA_KEY,
         AMBIENT_EFFECT_WIDGET_DATA_KEY,
+        FLOATING_SCREEN_WIDGET_DATA_KEY,
         ACC_CRUISE_WIDGET_DATA_KEY,
         CRUISE_STATUS_WIDGET_DATA_KEY,
         ROAD_MATCH_MAP_WIDGET_DATA_KEY,

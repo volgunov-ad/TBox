@@ -189,6 +189,11 @@ object FloatingScreens {
     fun allPanels(screens: List<FloatingScreenConfig>): List<MainScreenPanelConfig> =
         screens.flatMap { it.panels }
 
+    fun mapPanels(
+        screens: List<FloatingScreenConfig>,
+        transform: (List<MainScreenPanelConfig>) -> List<MainScreenPanelConfig>,
+    ): List<FloatingScreenConfig> = screens.map { it.copy(panels = transform(it.panels)) }
+
     fun ownerOfPanel(screens: List<FloatingScreenConfig>, panelId: String): FloatingScreenConfig? =
         screens.firstOrNull { screen -> screen.panels.any { it.id == panelId } }
 
@@ -211,7 +216,13 @@ object FloatingScreens {
                     if (used.add(panel.id)) {
                         panel
                     } else {
-                        val renamed = panel.copy(id = newPanelId(id))
+                        // Stable, so reactivating the same theme reuses the same files.
+                        var attempt = 0
+                        var newId: String
+                        do {
+                            newId = "$id-panel-" + Integer.toHexString("${panel.id}#${attempt++}".hashCode())
+                        } while (newId in used)
+                        val renamed = panel.copy(id = newId)
                         used.add(renamed.id)
                         onPanelRenamed(panel.id, renamed)
                     }
