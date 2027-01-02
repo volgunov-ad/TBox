@@ -113,9 +113,20 @@ def find_chrome() -> str:
         path = Path("/usr/bin") / name
         if path.exists():
             return str(path)
-        which = subprocess.run(["which", name], capture_output=True, text=True)
-        if which.returncode == 0 and which.stdout.strip():
+        try:
+            which = subprocess.run(["which", name], capture_output=True, text=True)
+        except FileNotFoundError:
+            which = None
+        if which is not None and which.returncode == 0 and which.stdout.strip():
             return which.stdout.strip()
+    for path in (
+        Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+        Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+        Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+    ):
+        if path.exists():
+            return str(path)
     raise SystemExit("Не найден Chrome/Chromium для печати PDF")
 
 
