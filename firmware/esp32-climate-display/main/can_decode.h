@@ -8,12 +8,6 @@
 /* True when this standard id has a decoder. Unknown ids are only counted. */
 bool can_decode_known(uint32_t id);
 
-/* Climate picture source. false (boot default): status frame 0x470 = CGW_CEM_IPM,
- * same as the head-unit MCU. true: outgoing command 0x52F = IHU_5.
- * Commands are always packed/sent as IHU_5 (0x52F) either way. */
-void can_decode_read_setpoint(bool enabled);
-bool can_decode_reading_setpoint(void);
-
 typedef struct {
     uint8_t hour;
     uint8_t minute;
@@ -27,9 +21,9 @@ typedef struct {
 bool can_decode_ihu7_clock(const uint8_t *data, uint8_t dlc, can_ihu7_clock_t *out);
 
 /* Merge one CAN payload into st.
- * Climate: 0x52F IHU_5 / 0x470 CGW_CEM_IPM (MCU IlPutTx / DWARF).
- * Vehicle: MCU CanRx IDs only; DWARF bitfields in LE 16-bit containers (S32K144).
- * No TBox CanFramesProcess map. dlc too short → skip field.
+ * Climate: sticky IHU_5 TX (0x52F) and vehicle status 0x51A (empirical HVAC map;
+ * MCU DWARF labels 0x51A as CGW_FRM_3). Idle/absent fields leave the model.
+ * Vehicle: TBox CanFramesProcess IDs/formulas. dlc too short → skip field.
  * Returns true when IHU_7 (0x453) wall-clock fields were accepted (stamp RX). */
 bool can_decode_apply(climate_state_t *st, uint32_t id, const uint8_t *data, uint8_t dlc);
 
@@ -49,6 +43,8 @@ typedef enum {
     IHU5_DELTA_REAR,
     IHU5_DELTA_TEMP_LEFT,
     IHU5_DELTA_TEMP_RIGHT,
+    IHU5_DELTA_FRONT_OFF,
+    IHU5_DELTA_TEMP_KNOB,
 } ihu5_delta_field_t;
 
 /* Build a sparse IHU_5 request like the stock HU: zeros everywhere except the
@@ -56,3 +52,20 @@ typedef enum {
  * not the subject of the pulse. */
 void can_decode_pack_ihu5_delta(uint8_t frame[8], ihu5_delta_field_t field,
                                 const climate_state_t *state);
+
+/* IHU_15 (0x57F) front seat heat/vent. left=true → FL, false → FR. level 1..7.
+ * Background MirrorCtrl idle E0/38 as in HU fingerprints. */
+void can_decode_pack_ihu15_seat(uint8_t frame[8], bool left, uint8_t level);
+
+typedef enum {
+    RBCM_DELTA_SEAT_REAR_L = 0,
+    RBCM_DELTA_SEAT_REAR_R,
+    RBCM_DELTA_WS_HEAT,
+} rbcm_delta_field_t;
+
+/* Sparse IHU_RBCM (0x52A): rear seats 1..4 or windscreen heat 1=off/2=on. */
+void can_decode_pack_rbcm_delta(uint8_t frame[8], rbcm_delta_field_t field,
+                                const climate_state_t *state);
+
+/* TempknobRollingCounterReq wire from setpoint °C×10 (16.0→1 … 30.0→29). */
+uint8_t can_decode_temp_to_knob(int16_t temp_c10);

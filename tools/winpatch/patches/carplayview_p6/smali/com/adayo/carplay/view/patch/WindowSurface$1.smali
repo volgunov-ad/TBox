@@ -1,11 +1,14 @@
 .class Lcom/adayo/carplay/view/patch/WindowSurface$1;
-.super Landroid/content/BroadcastReceiver;
+.super Ljava/lang/Object;
 .source "WindowSurface.java"
+
+# interfaces
+.implements Ljava/lang/Runnable;
 
 
 # annotations
-.annotation system Ldalvik/annotation/EnclosingMethod;
-    value = Lcom/adayo/carplay/view/patch/WindowSurface;->watchAccOff(Landroid/content/Context;)V
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Lcom/adayo/carplay/view/patch/WindowSurface;
 .end annotation
 
 .annotation system Ldalvik/annotation/InnerClass;
@@ -19,121 +22,108 @@
     .locals 0
 
     .line 53
-    invoke-direct {p0}, Landroid/content/BroadcastReceiver;-><init>()V
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
 .end method
 
 
 # virtual methods
-.method public onReceive(Landroid/content/Context;Landroid/content/Intent;)V
+.method public run()V
     .locals 3
 
     .line 56
-    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$000()Z
+    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$000()Ljava/lang/ref/WeakReference;
 
-    move-result v0
+    move-result-object v0
 
-    if-nez v0, :cond_0
+    invoke-virtual {v0}, Ljava/lang/ref/WeakReference;->get()Ljava/lang/Object;
 
-    return-void
+    move-result-object v0
+
+    check-cast v0, Lcom/adayo/carplay/view/ui/activity/MainActivity;
 
     .line 57
-    :cond_0
-    if-nez p2, :cond_1
+    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$100()Landroid/view/Surface;
 
-    const/4 p2, 0x0
-
-    goto :goto_0
-
-    :cond_1
-    invoke-virtual {p2}, Landroid/content/Intent;->getAction()Ljava/lang/String;
-
-    move-result-object p2
+    move-result-object v1
 
     .line 58
-    :goto_0
-    const-string v0, "com.device.accon"
+    if-eqz v0, :cond_3
 
-    invoke-virtual {v0, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0}, Lcom/adayo/carplay/view/ui/activity/MainActivity;->isDestroyed()Z
+
+    move-result v2
+
+    if-nez v2, :cond_3
+
+    if-eqz v1, :cond_3
+
+    invoke-virtual {v1}, Landroid/view/Surface;->isValid()Z
+
+    move-result v2
+
+    if-nez v2, :cond_0
+
+    goto :goto_1
+
+    .line 59
+    :cond_0
+    invoke-virtual {v0, v1}, Lcom/adayo/carplay/view/ui/activity/MainActivity;->pushSurface(Landroid/view/Surface;)Z
 
     move-result v0
 
     const-string v1, "CPViewPatch"
 
-    if-nez v0, :cond_3
+    if-eqz v0, :cond_1
 
-    const-string v0, "com.device.poweron"
+    .line 60
+    const-string v0, "surface bound to session"
 
-    invoke-virtual {v0, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-static {v1, v0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+
+    .line 61
+    const/4 v0, 0x0
+
+    invoke-static {v0}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$202(I)I
+
+    .line 62
+    return-void
+
+    .line 64
+    :cond_1
+    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$210()I
+
+    .line 65
+    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$200()I
 
     move-result v0
 
-    if-eqz v0, :cond_2
+    if-lez v0, :cond_2
 
-    goto :goto_1
-
-    .line 63
-    :cond_2
-    const/4 v0, 0x1
-
-    invoke-static {v0}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$102(Z)Z
-
-    .line 64
-    new-instance v0, Ljava/lang/StringBuilder;
-
-    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v2, "release ui "
-
-    invoke-virtual {v0, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    .line 66
+    invoke-static {}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$300()Landroid/os/Handler;
 
     move-result-object v0
 
-    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    const-wide/16 v1, 0x190
 
-    move-result-object p2
+    invoke-virtual {v0, p0, v1, v2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
 
-    invoke-virtual {p2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    goto :goto_0
 
-    move-result-object p2
+    .line 68
+    :cond_2
+    const-string v0, "surface still without session"
 
-    invoke-static {v1, p2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {v1, v0}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    .line 65
-    invoke-static {p1}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$200(Landroid/content/Context;)V
-
-    .line 66
+    .line 70
+    :goto_0
     return-void
 
-    .line 59
+    .line 58
     :cond_3
     :goto_1
-    const/4 p1, 0x0
-
-    invoke-static {p1}, Lcom/adayo/carplay/view/patch/WindowSurface;->access$102(Z)Z
-
-    .line 60
-    new-instance p1, Ljava/lang/StringBuilder;
-
-    invoke-direct {p1}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v0, "ui allowed "
-
-    invoke-virtual {p1, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1, p2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    move-result-object p1
-
-    invoke-virtual {p1}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-
-    .line 61
     return-void
 .end method

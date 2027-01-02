@@ -37,7 +37,7 @@
 
 Выбор бэкенда ключей в TBM: режим ГУ `HeadUnitCanMode.Android10Vhal` (и/или `SDK_INT >= Q` как запасной признак). Код: `HeadUnitDayNightMapping`, `HeadUnitDayNightRepository`, `ThemeObserver`.
 
-Спутниковые приложения `:camd`, `:mqtt`, `:store` читают те же ключи через shared `shared/daynight/` (`HeadUnitDayNightReader` + Compose `rememberIsHeadUnitDarkTheme`): только follow, без записи Settings и без переключателя «своя тема». Стек A9/A10 там определяется по наличию ключей (`getString != null`), с приоритетом Adayo и запасным `SDK_INT >= Q` — без `UniversalCanRepository`. `HeadUnitDayNightReader` при создании синхронно читает Settings и сразу кладёт нормализованную тему в `StateFlow` (immediate `start` на main тоже публикует in-place), чтобы первый Compose-кадр не мигал светлой палитрой на тёмном ГУ.
+Спутниковые приложения `:camd`, `:mqtt`, `:store` читают те же ключи через модуль `:monitor-shared` (исходники в `shared/daynight/`) (`HeadUnitDayNightReader` + Compose `rememberIsHeadUnitDarkTheme`): только follow, без записи Settings и без переключателя «своя тема». Стек A9/A10 там определяется по наличию ключей (`getString != null`), с приоритетом Adayo и запасным `SDK_INT >= Q` — без `UniversalCanRepository`. `HeadUnitDayNightReader` при создании синхронно читает Settings и сразу кладёт нормализованную тему в `StateFlow` (immediate `start` на main тоже публикует in-place), чтобы первый Compose-кадр не мигал светлой палитрой на тёмном ГУ.
 
 На A10 (часто API 28) `ThemeObserver` может стартовать раньше, чем `UniversalCanRepository.mode` станет `Android10Vhal`, и первый deliver читает A9 `DAY_NIGHT_STATUS` (дефолт light). После смены CAN mode и перед первым показом плавающих панелей вызывается `ThemeObserver.resyncFromHeadUnit()` (сброс `lastDeliveredTheme` + повторное чтение `adayo_skin`), чтобы прозрачные floating-плитки не оставались с «чёрным» текстом light-темы на тёмной шкуре ГУ.
 
@@ -166,7 +166,7 @@ assets/screensaver_backgrounds/
 
 #### 3. `appIcons`
 
-PNG для виджетов «Ярлык приложения» и «HTTP-запрос».
+PNG (или исходный XML `vector` / `shape` / `layer-list`, который при materialize растеризуется в PNG) для виджетов «Ярлык приложения» и «HTTP-запрос».
 
 - Ярлыки приложений: `packages[]`, zip-папка `assets/icons/`, кэш `files/themes/{cacheKey}/icons/{packageName}`.
 - HTTP-запросы: `httpRequestIconKeys[]`, zip-папка `assets/http_request_icons/`, кэш `files/themes/{cacheKey}/http_request_icons/{panelId}-{widgetIndex}`.
@@ -178,6 +178,9 @@ PNG для виджетов «Ярлык приложения» и «HTTP-зап
 Пользовательские иконки встроенных виджетов, левого меню и угловых кнопок главного экрана.
 Идентификаторы стабильны и не зависят от числовых Android resource id. Файлы находятся в
 `assets/ui_icons/{iconKey}`, после materialize — в `files/themes/{cacheKey}/ui_icons/{iconKey}`.
+Допустимы растр и XML `vector` / `shape` / `layer-list` без ссылок `@`/`?`; XML при materialize
+записывается как PNG. Числа вида `.3` принимаются; битые числа и обрезанный `pathData` отклоняются.
+`android:tint` с hex-цветом и `android:autoMirrored` игнорируются. То же для варианта `{iconKey}.dark`.
 
 Ключи угловых кнопок главного экрана: `main_screen.button.settings`, `main_screen.button.add`,
 `main_screen.button.wallpaper.prev` / `.next`, `main_screen.button.window.exit` / `.restore`.
@@ -204,7 +207,7 @@ drawable/Material Icons. Дисковый кэш темы при этом не �
 
 **Иконки приложений** — приоритет: кэш активной темы → `files/launcher_app_icons/` → системная.
 
-**Иконки HTTP-запросов** — приоритет: кэш активной темы → `files/http_request_icons/` → заглушка `?`.
+**Иконки HTTP-запросов** — приоритет: кэш активной темы → `files/http_request_icons/`. Если файла нет или он не читается: при включённом заголовке плитка показывает только заголовок по центру на всю площадь; при выключенном заголовке рисуется `?`. С иконкой раскладка прежняя: заголовок сверху или снизу и картинка.
 
 **Иконки виджетов и меню** — приоритет при включённой области `uiIcons`: кэш активной темы →
 `files/ui_icons/` → встроенная иконка. При выключенной области кэш темы пропускается, а новые

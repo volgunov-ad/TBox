@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.R
 import vad.dashing.tbox.esp.EspCompanionProtocol
 import vad.dashing.tbox.ui.theme.tboxBody
@@ -65,10 +66,10 @@ internal fun EspBleRemoteKeyEditor(
     val normalized = EspCompanionProtocol.normalizeBleKey(draft)
     fun send(key: String) {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_ESP_BLE_KEY_SET
-                putExtra(BackgroundService.EXTRA_ESP_BLE_MAC, mac)
-                putExtra(BackgroundService.EXTRA_ESP_BLE_KEY, key)
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_ESP_BLE_KEY_SET
+                putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_MAC, mac)
+                putExtra(BackgroundServiceContract.EXTRA_ESP_BLE_KEY, key)
             },
         )
         draft = ""

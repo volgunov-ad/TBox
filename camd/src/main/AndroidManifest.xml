@@ -47,6 +47,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PresetEditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
         <service
             android:name=".CamdService"
             android:exported="true"
@@ -90,6 +96,14 @@
             android:permission="vad.dashing.camd.permission.START">
             <intent-filter>
                 <action android:name="vad.dashing.camd.START" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".WakeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="vad.dashing.camd.WAKE" />
             </intent-filter>
         </receiver>
     </application>

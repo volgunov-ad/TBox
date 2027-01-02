@@ -52,7 +52,8 @@ public final class FallbackContract {
         }
         if (RootSvcProtocol.CMD_HELPER_ENSURE.equals(cmd)
                 || RootSvcProtocol.CMD_WALLPAPER_SET.equals(cmd)
-                || RootSvcProtocol.CMD_ADMIN_UPGRADE.equals(cmd)) {
+                || RootSvcProtocol.CMD_ADMIN_UPGRADE.equals(cmd)
+                || RootSvcProtocol.CMD_VD_ENSURE_AGENT.equals(cmd)) {
             return Math.max(requestedMs, RootSvcProtocol.HELPER_TIMEOUT_MS);
         }
         if (requestedMs <= 0L) {

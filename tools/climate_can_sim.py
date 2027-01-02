@@ -3,13 +3,15 @@
 esp32-climate-display (Waveshare ESP32-S3-Touch-LCD-7, CAN платы через
 трансивер SN65HVD230).
 
-Статус блока климата уходит кадром 0x470 (CGW_CEM_IPM), как в MCU ГУ (DWARF):
-  b0[2:7] правая °C×2, b0[1:0]+b1[7:4] левая °C×2, b1[3:0] вентилятор 0..7;
-  b2[6:7] рециркуляция 1 внутри / 2 снаружи, b2[2:4] обдув VHAL 0..4;
-  b3[6] задний обогрев; b5[5] A/C display, b5[4] SYNC, b5[3] авто.
+Картинка климата на панели — sticky IHU_5 (0x52F). Стенд шлёт полный 0x52F
+(все поля заданы), чтобы UI сразу видел уставки/флаги:
+  b0[0:2] ModeAdjust 0..4, b0[4:7] BlowSpeed 0..7;
+  b1[0:1] рецирк 1 in/2 out, b1[4:5] AC 2 on/1 off, b1[6:7] зад 2 on/1 off;
+  b4[3:4] AutoState 2 on/1 off;
+  b5[1:7] L °C×2, b5[0]+b6[2:7] R °C×2, b6[0:1] Sync 2 on/1 off.
 
-Команды панели — IHU_5 (0x52F), те же битовые поля, что IlPutTxIHU_5_* MCU.
-После первой команды качание останавливается и 0x470 повторяет уставку.
+Команды панели — разреженный IHU_5 (ModeAdjust=7 / BlowSpeed=0xF = idle).
+После первой sparse-команды качание останавливается и 0x52F повторяет уставку.
 
 --discovery один раз шлёт пример каждого разобранного ID (страница CAR на экране)
 и неизвестный 0x5EE, чтобы в логе появился "new CAN id".
@@ -35,7 +37,6 @@ import threading
 import time
 
 CAN_ID_CLIMATE_SET = 0x52F
-CAN_ID_CLIMATE_STATUS = 0x470
 CAN_DLC = 8
 CAN_ERR_FLAG = 0x20000000
 CAN_ERR_ACK = 0x00000020
@@ -764,26 +765,20 @@ def _c10_to_raw2(c10):
 
 
 def build_climate_status(left_c10, right_c10, fan, auto, ac, recirc, rear, sync, blow):
-    """CEM_IPM (0x470) layout from MCU DWARF _c_CGW_CEM_IPM_msgTypeTag."""
+    """Full IHU_5 (0x52F) status — all fields present for sticky panel decode."""
     data = bytearray(CAN_DLC)
-    left = _c10_to_raw2(left_c10) & 0x3F
-    right = _c10_to_raw2(right_c10) & 0x3F
-    data[0] = ((right & 0x3F) << 2) | (left & 0x03)
-    data[1] = ((left >> 2) << 4) | (fan & 0x0F)
-    data[2] = ((1 if recirc else 2) << 6) | ((blow & 0x07) << 2)
-    if rear:
-        data[3] |= 0x40
-    if auto:
-        data[5] |= 0x08
-    if sync:
-        data[5] |= 0x10
-    if ac:
-        data[5] |= 0x20
+    left = _c10_to_raw2(left_c10)
+    right = _c10_to_raw2(right_c10)
+    data[0] = ((fan & 0x0F) << 4) | (blow & 0x07)
+    data[1] = ((2 if rear else 1) << 6) | ((2 if ac else 1) << 4) | (1 if recirc else 2)
+    data[4] = (2 if auto else 1) << 3
+    data[5] = ((left & 0x7F) << 1) | ((right >> 6) & 0x01)
+    data[6] = ((right & 0x3F) << 2) | (2 if sync else 1)
     return bytes(data)
 
 
 class ClimateStatus:
-    """Status the climate unit would publish on 0x470. A panel 0x52F freezes the sweep."""
+    """Publishes full IHU_5 on 0x52F. A sparse panel 0x52F freezes the sweep."""
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -820,17 +815,17 @@ class ClimateStatus:
         with self._lock:
             fan = (data[0] >> 4) & 0x0F
             mode = data[0] & 0x07
+            # Full status we TX has ModeAdjust 0..4 and BlowSpeed 0..7.
+            # Panel pulses always mark one nibble idle (7 or 0xF) — ignore our echo.
+            if mode != 7 and fan != 0x0F:
+                return
             if mode <= 4:
                 self.blow = mode
             auto_st = (data[4] >> 3) & 0x03
             if auto_st == 1 or auto_st == 2:
                 self.auto = auto_st == 2
-            elif fan == 0x0F:
-                self.auto = True
             if fan <= 7:
                 self.fan = fan
-                if auto_st not in (1, 2) and fan != 0x0F:
-                    self.auto = False
             flags = data[1]
             recirc = flags & 0x03
             if recirc in (1, 2):
@@ -896,7 +891,7 @@ class ClimateStatus:
 
 def parse_args():
     p = argparse.ArgumentParser(
-        description="Фиктивный CAN-климат для стенда esp32-climate-display (статус 0x470)",
+        description="Фиктивный CAN-климат для стенда esp32-climate-display (статус 0x52F)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     g = p.add_mutually_exclusive_group()
@@ -906,12 +901,12 @@ def parse_args():
     g.add_argument("--socketcan", metavar="IFACE", help="Linux SocketCAN: can0")
     p.add_argument("--can-bitrate", type=int, default=500000, help="скорость CAN для gs_usb (500000)")
     p.add_argument("--baud", type=int, default=115200, help="скорость COM slcan (115200)")
-    p.add_argument("--interval", type=float, default=1.0, help="период кадров 0x470, с")
+    p.add_argument("--interval", type=float, default=1.0, help="период кадров 0x52F, с")
     p.add_argument("--start", type=float, default=16.0, help="низ качания, °C")
     p.add_argument("--stop", type=float, default=30.0, help="верх качания, °C")
     p.add_argument("--step", type=float, default=0.5, help="шаг качания, °C")
     p.add_argument("--value", type=float, help="фиксированное значение °C, без качания")
-    p.add_argument("--frames", type=int, default=0, help="число кадров 0x470 (0 = бесконечно)")
+    p.add_argument("--frames", type=int, default=0, help="число кадров 0x52F (0 = бесконечно)")
     p.add_argument("--discovery", action="store_true", help="разово послать прочие известные ID")
     return p.parse_args()
 
@@ -961,9 +956,9 @@ def main():
         while args.frames <= 0 or sent < args.frames:
             data, snap = BUS.frame()
             left, right, fan, auto, ac, recirc, rear, sync, blow, hold = snap
-            if can.send(CAN_ID_CLIMATE_STATUS, data):
+            if can.send(CAN_ID_CLIMATE_SET, data):
                 emit(
-                    "TX 0x470 лев %.1f прав %.1f вент %d авто %s A/C %s рецирк %s зад %s sync %s обдув %d%s"
+                    "TX 0x52F лев %.1f прав %.1f вент %d авто %s A/C %s рецирк %s зад %s sync %s обдув %d%s"
                     % (
                         left / 10.0, right / 10.0, fan, _on_off(auto), _on_off(ac),
                         _on_off(recirc), _on_off(rear), _on_off(sync), blow,

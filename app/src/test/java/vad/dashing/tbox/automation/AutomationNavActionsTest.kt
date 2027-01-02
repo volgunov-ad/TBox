@@ -14,7 +14,7 @@ import vad.dashing.tbox.externalapi.ExternalApiActionSafetyRules
 import vad.dashing.tbox.externalapi.ExternalApiVoiceAliasesRu
 import vad.dashing.tbox.globalActionForAndroidNavWidget
 import vad.dashing.tbox.ruEn
-import vad.dashing.tbox.ui.builtinActionLabel
+import vad.dashing.tbox.automation.builtinActionLabel
 
 class AutomationNavActionsTest {
 

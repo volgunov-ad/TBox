@@ -21,6 +21,7 @@ final class InstallPlan {
     static final String VOICE = "com.iflytek.cutefly.speechclient.hmi";
     static final String SPEECH_CLIENT = "com.mengbo.speechclient";
     static final String MANUAL = "com.mengbo.electronicmanual";
+    static final String DIALER = "com.autopai.car.dialer";
     static final String USB_HANDLER = "android.car.usb.handler";
     /** Legacy spare package; installer uninstalls it and no longer ships it. */
     static final String USB_MOUNT = "vad.dashing.usbmount";
@@ -57,6 +58,9 @@ final class InstallPlan {
     static final String PERM_MANAGE_STACKS = "android.permission.MANAGE_ACTIVITY_STACKS";
     static final String PERM_EMBEDDING = "android.permission.ACTIVITY_EMBEDDING";
     static final String PERM_READ_LOGS = "android.permission.READ_LOGS";
+    static final String PERM_CALL_PHONE = "android.permission.CALL_PHONE";
+    static final String PERM_ANSWER_CALLS = "android.permission.ANSWER_PHONE_CALLS";
+    static final String PERM_BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT";
 
     final String dclApkPath;
     final boolean uninstallExisting;
@@ -65,6 +69,7 @@ final class InstallPlan {
     final boolean hideVoice;
     final boolean hideSpeechClient;
     final boolean hideManual;
+    final boolean hideDialer;
     /** Launcher 0.8.2+ releases the vold USB gate and mounts sticks itself. */
     final boolean launcherHasNativeUnlock;
 
@@ -76,6 +81,7 @@ final class InstallPlan {
             boolean hideVoice,
             boolean hideSpeechClient,
             boolean hideManual,
+            boolean hideDialer,
             boolean launcherHasNativeUnlock) {
         this.dclApkPath = dclApkPath;
         this.uninstallExisting = uninstallExisting;
@@ -84,6 +90,7 @@ final class InstallPlan {
         this.hideVoice = hideVoice;
         this.hideSpeechClient = hideSpeechClient;
         this.hideManual = hideManual;
+        this.hideDialer = hideDialer;
         this.launcherHasNativeUnlock = launcherHasNativeUnlock;
     }
 
@@ -99,6 +106,7 @@ final class InstallPlan {
             boolean hideVoice,
             boolean hideSpeechClient,
             boolean hideManual,
+            boolean hideDialer,
             String fileVersionName) {
         return new InstallPlan(
                 dclApkPath,
@@ -108,6 +116,7 @@ final class InstallPlan {
                 hideVoice,
                 hideSpeechClient,
                 hideManual,
+                hideDialer,
                 hasNativeUnlock(fileVersionName));
     }
 
@@ -283,6 +292,7 @@ final class InstallPlan {
         recordIfHidden(sh, VOICE);
         recordIfHidden(sh, SPEECH_CLIENT);
         recordIfHidden(sh, MANUAL);
+        recordIfHidden(sh, DIALER);
         sh.append("mv ").append(q(DEALER_FLAG_TMP)).append(' ').append(q(DEALER_FLAG)).append(" || fail dealer_flag\n");
         sh.append("echo STEP dealer_stock\n");
         unhide(sh, SYSTEMUI);
@@ -291,6 +301,7 @@ final class InstallPlan {
         unhide(sh, VOICE);
         unhide(sh, SPEECH_CLIENT);
         unhide(sh, MANUAL);
+        unhide(sh, DIALER);
         sh.append("cmd package set-home-activity ").append(q(LAUNCHER_HOME)).append(" || fail home\n");
         sh.append("CLASSPATH=").append(q(PAYLOAD_DIR + "/setwallpaper.dex"));
         sh.append(" app_process /system/bin SetWallpaper default || echo WARN wallpaper\n");
@@ -441,7 +452,7 @@ final class InstallPlan {
      * wallpaper.set already ran through the service.
      */
     static String bootListenersOnlyScript() {
-        StringBuilder sh = new InstallPlan("", false, false, false, false, false, false, true)
+        StringBuilder sh = new InstallPlan("", false, false, false, false, false, false, false, true)
                 .scriptHeader(BOOT_LOG_FILE, BOOT_RESULT_FILE);
         appendBootListeners(sh);
         sh.append("echo OK\n");
@@ -479,6 +490,7 @@ final class InstallPlan {
         unhide(sh, VOICE);
         unhide(sh, SPEECH_CLIENT);
         unhide(sh, MANUAL);
+        unhide(sh, DIALER);
         unhide(sh, USB_HANDLER);
         sh.append("cmd package set-home-activity ").append(q(LAUNCHER_HOME)).append(" || echo WARN home\n");
         sh.append("CLASSPATH=").append(q(PAYLOAD_DIR + "/setwallpaper.dex"));
@@ -566,6 +578,9 @@ final class InstallPlan {
         grant(sh, PERM_COARSE_LOCATION, true);
         grant(sh, PERM_READ_STORAGE, true);
         grant(sh, PERM_WRITE_STORAGE, true);
+        grantIfRequested(sh, PERM_CALL_PHONE, true);
+        grantIfRequested(sh, PERM_ANSWER_CALLS, true);
+        grantIfRequested(sh, PERM_BLUETOOTH_CONNECT, false);
         grant(sh, PERM_WRITE_SECURE, true);
         grant(sh, PERM_MANAGE_STACKS, false);
         grant(sh, PERM_EMBEDDING, false);
@@ -615,6 +630,7 @@ final class InstallPlan {
         hideIf(sh, hideVoice, VOICE);
         hideIf(sh, hideSpeechClient, SPEECH_CLIENT);
         hideIf(sh, hideManual, MANUAL);
+        hideIf(sh, hideDialer, DIALER);
     }
 
     private void finishScript(StringBuilder sh, boolean reboot) {
@@ -640,6 +656,28 @@ final class InstallPlan {
         String name = permission.substring(permission.lastIndexOf('.') + 1);
         sh.append("pm grant ").append(DCL_PACKAGE).append(' ').append(permission).append(" || ");
         sh.append(required ? "fail grant_" : "echo WARN grant_").append(name).append("\n");
+    }
+
+    /**
+     * Skip when this launcher APK did not request the permission, so an older DCL still installs.
+     * When {@code required} is false, also skip a permission this firmware does not define
+     * ({@code BLUETOOTH_CONNECT} on Android 9) and only warn if the grant itself fails.
+     */
+    private static void grantIfRequested(StringBuilder sh, String permission, boolean required) {
+        String name = permission.substring(permission.lastIndexOf('.') + 1);
+        sh.append("if dumpsys package ").append(DCL_PACKAGE);
+        sh.append(" | grep -F ").append(q(permission)).append(" >/dev/null; then\n");
+        if (!required) {
+            sh.append("if pm list permissions -g | grep -F ").append(q(permission)).append(" >/dev/null; then\n");
+        }
+        sh.append("pm grant ").append(DCL_PACKAGE).append(' ').append(permission).append(" || ");
+        sh.append(required ? "fail grant_" : "echo WARN grant_").append(name).append("\n");
+        if (!required) {
+            sh.append("else echo skip grant_").append(name).append("\n");
+            sh.append("fi\n");
+        }
+        sh.append("else echo skip grant_").append(name).append("\n");
+        sh.append("fi\n");
     }
 
     private static void appops(StringBuilder sh, String op, boolean required) {

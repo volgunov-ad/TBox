@@ -1,6 +1,14 @@
 package vad.dashing.tbox.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import vad.dashing.tbox.DARK_THEME_BACKGROUND_COLOR_PRESET_1_INT
+import vad.dashing.tbox.DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
+import vad.dashing.tbox.DARK_THEME_ON_SURFACE_COLOR_INT
+import vad.dashing.tbox.DARK_THEME_TEXT_COLOR_PRESET_1_INT
+import vad.dashing.tbox.LIGHT_THEME_BACKGROUND_COLOR_PRESET_1_INT
+import vad.dashing.tbox.LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
+import vad.dashing.tbox.LIGHT_THEME_ON_SURFACE_COLOR_INT
+import vad.dashing.tbox.LIGHT_THEME_TEXT_COLOR_PRESET_1_INT
 
 // Shared with the phone app so both look the same.
 

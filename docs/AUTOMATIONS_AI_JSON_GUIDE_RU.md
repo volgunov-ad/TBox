@@ -8,7 +8,7 @@
 **TBox Monitor → Автоматизации → Импорт**.
 
 Та же схема сигналов и действий используется внешним HTTP API TBox Monitor
-(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 15):
+(`GET /v1/catalog`, `GET /v1/signals`, `POST /v1/actions/invoke`; `catalogVersion` 24):
 форма элементов `actions[]` совпадает с JSON автоматизаций. Подключение и токены —
 в пользовательской инструкции API; здесь — только канонический JSON. Не выдумывай
 отдельные id «для API»: каталог один.
@@ -323,14 +323,21 @@
   "signal": "gear_mode",
   "source": "head_unit",
   "expectedState": "P",
+  "negate": false,
   "holdMillis": 0,
   "startupBehavior": "initialize_only"
 }
 ```
 
 `holdMillis` и `startupBehavior` имеют тот же смысл, что у числового порога. Используй только
-сигналы и значения из каталога состояний. Для `wifi_ssid` и `foreground_app` допустимы
+сигналы и значения из каталога состояний. Для `wifi_ssid`, `bluetooth_device` и `foreground_app` допустимы
 динамические строки, указанные пользователем.
+
+`negate`: `false` — текущее состояние равно `expectedState`; `true` — не равно. Нет поля —
+как `false`. Для `bluetooth_device` равенство — вхождение адреса в список подключённых;
+`negate: true` — этого адреса среди подключённых нет.
+Недоступный сигнал не выполняет триггер. `negate: true` при недоступном значении тоже ложь.
+Обёртка группы `not` вокруг равенства при недоступном сигнале даёт истину — это не то же самое, что `negate: true`.
 
 ### Геозона
 
@@ -436,9 +443,18 @@
   "type": "state",
   "signal": "gear_mode",
   "source": "head_unit",
-  "expectedState": "P"
+  "expectedState": "P",
+  "negate": false
 }
 ```
+
+`negate`: `false` — состояние равно `expectedState`; `true` — не равно. Нет поля —
+как `false` (старые правила не меняются). Недоступный сигнал условие не выполняет
+и при `negate: true` (результат ложь). Обёртка `{"type":"not","condition":{…равенство…}}`
+при недоступном сигнале даёт истину: `not` инвертирует ложь. Это не то же самое, что
+`negate: true`. Для `bluetooth_device` равенство — вхождение адреса; `negate: true` —
+этого устройства среди подключённых нет. Нет адаптера Bluetooth / Wi-Fi или сбой чтения
+списка — `Unavailable`, не `none`. Выключенное радио по-прежнему `none` / `off`.
 
 ### Какой триггер сработал
 
@@ -607,7 +623,8 @@
     "type": "state",
     "signal": "gear_mode",
     "source": "head_unit",
-    "expectedState": "P"
+    "expectedState": "P",
+    "negate": false
   },
   "thenActions": [
     {"type":"delay","durationMillis":1000}
@@ -765,6 +782,10 @@
 | Wi-Fi радио | `wifi_set_enabled` | `boolValue`: включить/выключить |
 | Подключиться к сохранённой Wi-Fi-сети | `wifi_connect` | `stringValue`: точный SSID без кавычек |
 | Отключиться от текущей Wi-Fi-сети | `wifi_disconnect` | значения по умолчанию; радио остаётся включённым |
+| Bluetooth радио | `bluetooth_set_enabled` | `boolValue`: включить/выключить |
+| Подключить Bluetooth-устройство | `bluetooth_connect` | `stringValue`: MAC сопряжённого устройства. Успех только когда связь реально появилась |
+| Отключить Bluetooth-устройство | `bluetooth_disconnect` | `stringValue`: MAC. Отключает только выбранное устройство. Успех, когда оба профиля disconnected и связи нет либо её держит прямая связь Monitor с этим адресом. Ошибка «связь осталась» останавливает сценарий. ГУ или телефон могут сразу подключиться снова |
+| Синхронизировать контакты | `contacts_sync` | без параметров. A9: `setAutoSyncPhoneBook(true)` из процесса Monitor, без локального ADB. A10: localhost ADB и `startDownload(1)`. Контакты в штатном хранилище Bluetooth, не в ContactsContract. Класс `dangerous` |
 | Wi‑Fi модем: данные | `wifi_modem_set_data` | `boolValue`: включить/выключить mobile data; нужен источник модема Wi‑Fi HTTP |
 | Wi‑Fi модем: перезагрузка | `wifi_modem_reboot` | значения по умолчанию; нужен источник модема Wi‑Fi HTTP |
 | ADB TCP | `adb_set_tcp` | `boolValue`: включить/выключить ADB TCP на порту 5555 (перезапуск adbd) |
@@ -772,8 +793,10 @@
 | ADB force-stop | `adb_force_stop` | `stringValue`: имя пакета. Выполняет `am force-stop <package>` через localhost ADB с той же семантикой восстановления TCP, что `adb_shell`. Гарантии остановки нет |
 | Домой | `nav_home` | без параметров. `GLOBAL_ACTION_HOME` через службу доступности, тот же путь, что плитка «Домой». Если служба не подключена, действие включает её и ждёт до 3 с. Класс `confirm` |
 | Назад | `nav_back` | без параметров. `GLOBAL_ACTION_BACK`, тот же путь, что плитка «Назад». Класс `confirm` |
-| Заставка — показать | `screensaver_show` | без параметров. Fullscreen `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget` (настройки с первой такой плитки или дефолты). Повторный show при уже открытой — no-op. Класс `confirm` |
-| Заставка — скрыть | `screensaver_hide` | без параметров. Снимает overlay заставки. Класс `confirm` |
+| Заставка — показать | `screensaver_show` | без параметров. Fullscreen `TYPE_ACCESSIBILITY_OVERLAY` как плитка `screensaverWidget`: фон, часы и жест снятия с первой кастомной такой плитки (dashboard → floating → main), иначе с первой любой или дефолты. Жест снятия — одиночный или двойной тап; сохранённый `long_press` читается как одиночный тап. Повторный show при уже открытой — no-op. Класс `confirm` |
+| Заставка — скрыть | `screensaver_hide` | без параметров. Снимает overlay заставки (`removeViewImmediate`) независимо от жеста снятия; если окно ещё attached, состояние «показана» не сбрасывается. Класс `confirm` |
+| Анимация экрана — включить | `ambient_effect_start` | `stringValue`: пустой (дефолт UI, как `screensaver_show`) — настройки первой плитки `ambientEffectWidget` или дефолты; либо `kind=<эффект>;opacity=<0.15..1.0>;density=<40..120 шаг 10>;fps=<10\|15\|20\|30>;speed=<40..160 шаг 10>;size=<50..150 шаг 10>`. Эффекты: `snow`, `butterflies`, `rain`, `leaves`, `fireflies`, `bubbles`, `sparks`, `fog`, `stars`, `petals`, `hearts`. Дефолты плитки/завода: снег, opacity 0.75, плотность 80, 15 кадр/с, скорость 100, размер 100. Если `speed` или `size` нет, берётся 100. Fullscreen `TYPE_APPLICATION_OVERLAY` с пропуском касаний, без службы доступности; заменяет уже показанный эффект. Класс `confirm` |
+| Анимация экрана — выключить | `ambient_effect_stop` | без параметров. Снимает overlay анимации. Класс `confirm` |
 | Яркость экрана ГУ | `set_hu_screen_brightness` | `intValue`: `1..10` (как Car Settings → Экраны; не HUD/ICM) |
 | Автояркость экрана ГУ | `set_hu_screen_auto_brightness` | `boolValue`: включить/выключить |
 | Короткий Toast | `show_toast` | `stringValue`: непустой текст до 1000 символов |
@@ -805,6 +828,10 @@ Wi-Fi-команды работают с клиентским Wi-Fi головн
 менять системные настройки, дополнительно включается системный флаг Wi-Fi. На обычном
 Android 10 и новее стороннее приложение обычно не может само включить Wi-Fi; на головном
 устройстве с API 28 (в том числе Adayo с надписью «Android 10») — может.
+Проба 24.12.2026 на обоих стендовых ГУ подтвердила выключение и включение Wi-Fi из
+обычного приложения. Когда телефон не был подключён, скрытое Bluetooth-подключение фактической
+связи не дало. Когда приложение видело телефон фактически подключённым, на A9 и на A10
+отключение и обратное подключение сработали. Наблюдения: [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md).
 
 **Плавающие панели:** `toggle_hide_floating_panels` / `toggle_floating_panels_enabled` —
 это действия автоматизаций (временное скрытие или сохранённый флаг панелей). Не путай их с
@@ -813,6 +840,9 @@ Android 10 и новее стороннее приложение обычно н
 тип триггера, условия или действия автоматизации. Для «скрыть панели, пока открыто
 приложение X» в автоматизациях используй триггер/условие `foreground_app` плюс
 `toggle_hide_floating_panels`, а не sticky-hide.
+
+`contacts_sync` — синхронизация телефонной книги. На A9 Monitor вызывает `wt.bluetooth` из своего процесса и локальный ADB не поднимает. На A10 путь тот же, что у `adb_shell`.
+На A9 команда A10 `startDownload` не вызывается. Контакты пишутся в штатное хранилище Bluetooth ГУ. Чтение `/v1/phone/contacts` синхронизацию не запускает.
 
 `adb_shell` — произвольная shell-команда через localhost ADB (тот же уровень, что вкладка ADB).
 TCP :5555 включают только если порт ещё не слушает; после команды возвращают только если
@@ -930,7 +960,9 @@ TCP :5555 включают только если порт ещё не слуша
 ### Сигналы состояния
 
 В `expectedState` используй ровно одно значение из таблицы. Сравнение без учёта регистра,
-но предпочтительны показанные значения.
+но предпочтительны показанные значения. У триггера `state_equals` и условия `state`
+поле `negate` выбирает «равно» (`false`) или «не равно» (`true`); отсутствие поля —
+равенство.
 
 | `signal` | Источники | Разрешённые значения |
 |---|---|---|
@@ -984,7 +1016,10 @@ TCP :5555 включают только если порт ещё не слуша
 | `audio_volume_speed_mode` | `head_unit` | `off`, `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_radar_alarm_volume` | `head_unit` | `low`, `medium`, `high`; только A9/mbCAN |
 | `audio_eq_mode` | `head_unit` | `pop`, `rock`, `jazz`, `classic`, `voice`, `custom`; только A9/mbCAN |
-| `wifi_ssid` | `app` | точный SSID или `none` |
+| `wifi_ssid` | `app` | точный SSID или `none`. Нет Wi-Fi, сбой чтения или скрытый SSID при связи — значения нет, не `none`. Выключенное радио — `none`. Сбой `connectionInfo` не делает `wifi_enabled` недоступным |
+| `bluetooth_enabled` | `app` | `off`, `on`. Нет адаптера или сбой чтения радио — значения нет. Сбой списка устройств радио не скрывает |
+| `bluetooth_connected` | `app` | `off`, `on` — хотя бы одно подключённое устройство. Нет адаптера или сбой чтения списка — значения нет |
+| `bluetooth_device` | `app` | адреса подключённых устройств через запятую или `none`; сравнение по вхождению. `negate: true` у триггера `state_equals` и условия `state` — адрес не среди подключённых. Нет адаптера или сбой чтения списка — значения нет, не `none`. Выключенное радио — `none` |
 | `hu_internet_status` | `app` | `unknown`, `checking`, `online`, `offline` (см. вкладку «Модем»; offline после 2 fail подряд) |
 | `wifi_modem_link_status` | `app` | `idle`, `ok`, `auth_failed`, `unreachable`, `error` (HTTP к Wi‑Fi модему; idle без поллера / источник TBox) |
 | `modem_net_type` | `app` | `none`, `2g`, `3g`, `4g` |
@@ -1038,7 +1073,7 @@ TCP :5555 включают только если порт ещё не слуша
 | Источник | `signal` |
 |---|---|
 | `head_unit` | `steering_wheel_heat`, `wiper_maintenance`, `rain_detected`, `parking_radar`, `rear_fog`, `avh`, `hdc`, `esp_off`, `tja_ica`, `hma`, `high_beam`, `hazard`, `drl`, `epb_park_lamp`, `engine_oil_pressure`, `brake_fluid`, `hvac_ac_max`, `hvac_power`, `hvac_auto`, `hvac_recirculation`, `hvac_sync`, `reverse_gear`, `door_auto_lock`, `door_ignoff_unlock`, `rear_wiper`, `mirror_auto_fold`, `blind_spot_detection`, `door_open_warning`, `fcw`, `front_windscreen_heat`, `hvac_rear_defroster`, `hvac_ac_clean_when_locked`, `hvac_anion_purify`, `fragrance`, `hvac_first_blowing`, `bt_reduce_fan`, `hvac_auto_ventilation`, `hvac_front_off`, `hud`, `hud_auto_brightness`, `tsr_switch` |
-| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_overlay_open`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
+| `app` | `esp_gpio_in_0`, `esp_gpio_in_1`, `esp_gpio_in_2`, `esp_gpio_in_3`, `esp_relay_0`, `esp_relay_1`, `esp_ble_bound`, `wifi_enabled`, `wifi_associated`, `bluetooth_enabled`, `bluetooth_connected`, `modem_mobile_data`, `tbox_connected`, `locate_status`, `geo_fix_valid`, `modem_registered`, `road_tunnel`, `road_settlement`, `phone_hfp_connected`, `dcl_adas_panel_visible`, `dcl_top_bar_visible`, `dcl_bottom_bar_visible`, `dcl_notification_shade_expanded`, `dcl_overlay_open`, `dcl_smart_acc_active`, `dcl_smart_acc_config_enabled`, `camd_recorder_enabled`, `camd_recording_active`, `camd_service_listening`, `camd_keep_avm_enabled`, `camd_window_8`, `camd_window_9`, `camd_window_4`, `camd_window_5`, `camd_window_0`, `camd_window_1`, `camd_window_3` |
 
 `foreground_app` требует разрешение на статистику использования. Состояния ESP доступны только
 при подключённом USB-компаньоне. `fragrance`, `fragrance_smell` и
@@ -1362,6 +1397,7 @@ Legacy `"value": 2` (A9 on) тоже валиден и на A10 перекоди
           "signal": "foreground_app",
           "source": "app",
           "expectedState": "com.mengbo.avm",
+          "negate": false,
           "holdMillis": 0,
           "startupBehavior": "initialize_only"
         }

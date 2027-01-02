@@ -134,7 +134,12 @@ object AutomationRunTraceCapture {
                 condition.relayId,
                 condition.relayChannel,
             )
-            condition.expectedState to signalValueText(snapshot[key])
+            val expected = if (condition.negate) {
+                "≠ ${condition.expectedState}"
+            } else {
+                condition.expectedState
+            }
+            expected to signalValueText(snapshot[key])
         }
         is AutomationCondition.TriggeredBy -> {
             condition.triggerIds.sorted().joinToString(",") to context.triggerId

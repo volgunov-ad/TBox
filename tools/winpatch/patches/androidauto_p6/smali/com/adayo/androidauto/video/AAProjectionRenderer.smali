@@ -330,324 +330,39 @@
 .end method
 
 .method private getKeyFrameData([B)V
-    .locals 14
+    .locals 2
 
     .line 534
-    iget v0, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->mFrameCount:I
+    iget-boolean v0, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->isKeyFrameData:Z
 
-    const/4 v1, 0x1
+    if-eqz v0, :cond_check
 
-    if-ne v0, v1, :cond_2
+    return-void
 
-    add-int/2addr v0, v1
+    :cond_check
+    invoke-static {p1}, Lcom/adayo/androidauto/patch/AAWindowPatch;->isVideoKeyframe([B)Z
 
-    .line 536
-    iput v0, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->mFrameCount:I
+    move-result v0
 
-    if-eqz p1, :cond_2
+    if-eqz v0, :cond_done
 
-    .line 538
-    array-length v0, p1
+    const/4 v0, 0x1
 
-    if-lez v0, :cond_2
-
-    const/4 v0, 0x0
-
-    .line 539
-    aget-byte v2, p1, v0
-
-    and-int/lit16 v2, v2, 0xff
-
-    invoke-static {v2}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v2
-
-    .line 540
-    aget-byte v3, p1, v1
-
-    and-int/lit16 v3, v3, 0xff
-
-    invoke-static {v3}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v3
-
-    const/4 v4, 0x2
-
-    .line 541
-    aget-byte v4, p1, v4
-
-    and-int/lit16 v4, v4, 0xff
-
-    invoke-static {v4}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v4
-
-    const/4 v5, 0x3
-
-    .line 542
-    aget-byte v5, p1, v5
-
-    and-int/lit16 v5, v5, 0xff
-
-    invoke-static {v5}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v5
-
-    const/4 v6, 0x4
-
-    .line 543
-    aget-byte v6, p1, v6
-
-    and-int/lit16 v6, v6, 0xff
-
-    invoke-static {v6}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v6
-
-    const/4 v7, 0x5
-
-    .line 545
-    aget-byte v7, p1, v7
-
-    and-int/lit16 v7, v7, 0xff
-
-    invoke-static {v7}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v7
-
-    const/4 v8, 0x6
-
-    .line 546
-    aget-byte v8, p1, v8
-
-    and-int/lit16 v8, v8, 0xff
-
-    invoke-static {v8}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v8
-
-    const/4 v9, 0x7
-
-    .line 547
-    aget-byte v9, p1, v9
-
-    and-int/lit16 v9, v9, 0xff
-
-    invoke-static {v9}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v9
-
-    const/16 v10, 0x8
-
-    .line 548
-    aget-byte v10, p1, v10
-
-    and-int/lit16 v10, v10, 0xff
-
-    invoke-static {v10}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object v10
-
-    const/16 v11, 0x9
-
-    .line 549
-    aget-byte p1, p1, v11
-
-    and-int/lit16 p1, p1, 0xff
-
-    invoke-static {p1}, Ljava/lang/Integer;->toHexString(I)Ljava/lang/String;
-
-    move-result-object p1
-
-    .line 551
-    new-instance v11, Ljava/lang/StringBuilder;
-
-    invoke-direct {v11}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v12, "isCurrFrameSpsPps_num1-5 -- "
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    iget v12, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->mFrameCount:I
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-
-    const-string v12, " num1:"
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v12, " num2:"
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v12, " num3:"
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v12, " num4:"
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v5}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v12, " num5:"
-
-    invoke-virtual {v11, v12}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v6}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v11
-
-    const-string v12, "AHU.VIDEO"
-
-    invoke-static {v12, v11}, Lcom/adayo/androidauto/utils/AALog;->d(Ljava/lang/String;Ljava/lang/String;)V
-
-    .line 552
-    new-instance v11, Ljava/lang/StringBuilder;
-
-    invoke-direct {v11}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v13, "isCurrFrameSpsPps_num6-10 -- "
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    iget v13, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->mFrameCount:I
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-
-    const-string v13, " num6:"
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v13, " num7:"
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v8}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v13, " num8:"
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v9}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v13, " num9:"
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, v10}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v13, " num10:"
-
-    invoke-virtual {v11, v13}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v11}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object p1
-
-    invoke-static {v12, p1}, Lcom/adayo/androidauto/utils/AALog;->d(Ljava/lang/String;Ljava/lang/String;)V
-
-    const-string p1, "0"
-
-    .line 555
-    invoke-virtual {p1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    const-string v11, "67"
-
-    const-string v13, "1"
-
-    if-eqz v2, :cond_0
-
-    invoke-virtual {p1, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_0
-
-    invoke-virtual {p1, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_0
-
-    invoke-virtual {v13, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_0
-
-    invoke-virtual {v11, v6}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_0
-
-    .line 556
-    iput-boolean v1, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->isKeyFrameData:Z
-
-    const-string p1, "isCurrFrameSpsPps 1..."
-
-    .line 557
-    invoke-static {v12, p1}, Lcom/adayo/androidauto/utils/AALog;->d(Ljava/lang/String;Ljava/lang/String;)V
-
-    goto :goto_0
-
-    .line 558
-    :cond_0
-    invoke-virtual {p1, v7}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v2
-
-    if-eqz v2, :cond_1
-
-    invoke-virtual {p1, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result p1
-
-    if-eqz p1, :cond_1
-
-    invoke-virtual {v13, v9}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result p1
-
-    if-eqz p1, :cond_1
-
-    invoke-virtual {v11, v10}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result p1
-
-    if-eqz p1, :cond_1
-
-    .line 560
-    iput-boolean v1, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->isKeyFrameData:Z
-
-    const-string p1, "isCurrFrameSpsPps 2..."
-
-    .line 561
-    invoke-static {v12, p1}, Lcom/adayo/androidauto/utils/AALog;->d(Ljava/lang/String;Ljava/lang/String;)V
-
-    goto :goto_0
-
-    .line 563
-    :cond_1
     iput-boolean v0, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->isKeyFrameData:Z
 
-    :cond_2
-    :goto_0
+    iget v1, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->mFrameCount:I
+
+    add-int/2addr v1, v0
+
+    iput v1, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->mFrameCount:I
+
+    const-string v0, "AHU.VIDEO"
+
+    const-string v1, "isCurrFrameSpsPps keyframe detected"
+
+    invoke-static {v0, v1}, Lcom/adayo/androidauto/utils/AALog;->d(Ljava/lang/String;Ljava/lang/String;)V
+
+    :cond_done
     return-void
 .end method
 
@@ -1982,6 +1697,13 @@
     :try_start_1
     array-length v0, p1
 
+    if-lez v0, :cond_cc_empty
+
+    const/4 v1, 0x1
+
+    iput-boolean v1, p0, Lcom/adayo/androidauto/video/AAProjectionRenderer;->isKeyFrameData:Z
+
+    :cond_cc_empty
     invoke-static {v0}, Ljava/nio/ByteBuffer;->allocate(I)Ljava/nio/ByteBuffer;
 
     move-result-object v0

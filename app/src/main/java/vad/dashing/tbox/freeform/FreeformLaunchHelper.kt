@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,7 +37,6 @@ object FreeformLaunchHelper {
      */
     private const val AFTER_FULL_EXIT_RELAUNCH_DELAY_MS = 700L
 
-    private const val FREEFORM_STACK_ID = 2
     private const val WINDOWING_MODE_FREEFORM = 5
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -567,11 +565,9 @@ object FreeformLaunchHelper {
         }
     }
 
-    private fun freeformWindowingModeId(): Int =
-        if (Build.VERSION.SDK_INT >= 28) WINDOWING_MODE_FREEFORM else FREEFORM_STACK_ID
+    private fun freeformWindowingModeId(): Int = WINDOWING_MODE_FREEFORM
 
-    private fun windowingModeMethodName(): String =
-        if (Build.VERSION.SDK_INT >= 28) "setLaunchWindowingMode" else "setLaunchStackId"
+    private fun windowingModeMethodName(): String = "setLaunchWindowingMode"
 
     /**
      * @param launchDisplayId when non-null, sets [ActivityOptions.setLaunchDisplayId] (inset VD).
@@ -605,7 +601,7 @@ object FreeformLaunchHelper {
             Log.w(TAG, "setLaunchBounds failed", e)
             return null
         }
-        if (launchDisplayId != null && Build.VERSION.SDK_INT >= 26) {
+        if (launchDisplayId != null) {
             try {
                 options.launchDisplayId = launchDisplayId
             } catch (e: Exception) {

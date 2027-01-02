@@ -18,11 +18,10 @@ typedef enum {
 } climate_mode_t;
 
 /* Snapshot of climate + vehicle fields the firmware shows.
- * Climate temps are 0.1 °C (c10) from MCU IHU_5 / CEM_IPM (°C×2).
- * Vehicle fields follow HU MCU CanRx + DWARF bitfields only (same bus as the
- * head unit). Where the MCU IL has no physical scale, the value is the raw
- * signal (see climate_view labels). Fields stay unchanged until their frame
- * arrives. front_defrost has no bit in the decoded frames. */
+ * Climate temps are 0.1 °C (c10) from sticky IHU_5 TX (0x52F) and status
+ * 0x51A (°C×2). Vehicle telemetry follows TBox CanFramesProcess scales.
+ * Fields stay unchanged until their frame arrives. front_defrost has no bit
+ * in the decoded climate frames. */
 typedef struct {
     int16_t temp_left_c10;
     bool temp_left_known;
@@ -33,8 +32,14 @@ typedef struct {
     bool fan_auto;
     bool ac_on;
     bool sync_on;
+    /* Front zone power: true = climate on (FrontOFF_Req=2 / FrontOFFSts=0). */
+    bool climate_on;
+    bool climate_on_known;
     bool front_defrost;
     bool rear_defrost;
+    /* Electrical front windscreen heat (0x52A), not blow Mode=4. */
+    bool ws_heat_on;
+    bool ws_heat_known;
     bool recirc_on;
     climate_mode_t mode;
     uint8_t blow_direction;
@@ -57,12 +62,20 @@ typedef struct {
     int32_t rpm;
     bool cool_known;
     int16_t cool_c10;
+    bool gas_known;
+    int16_t gas_pct_c10;
+    bool torque_known;
+    int16_t torque_nm;
+    bool throttle_known;
+    int16_t throttle_pct_c10;
+    bool param3_known;
+    int16_t param3_c10; /* 0x200 wheel-based speed hypothesis, km/h×10 */
     bool fuel_known;
     uint8_t fuel_pct;
     bool range_known;
     uint16_t range_km;
     bool volt_known;
-    uint8_t volt_c10;
+    uint16_t volt_c10;
     bool odo_known;
     uint32_t odo_km;
     bool cons_known;
@@ -119,8 +132,11 @@ typedef struct {
     uint8_t atmo_color;
 
     bool seat_known;
-    uint8_t seat_left;
-    uint8_t seat_right;
+    uint8_t seat_left;  /* FL heat/vent 1..7 */
+    uint8_t seat_right; /* FR heat/vent 1..7 */
+    bool seat_rear_known;
+    uint8_t seat_rear_left;  /* RL heat 1..4 */
+    uint8_t seat_rear_right; /* RR heat 1..4 */
     bool win_known;
     bool win_locked;
 
@@ -148,8 +164,18 @@ void climate_model_set(const climate_state_t *state);
  * notify=false updates the snapshot without waking the UI (vehicle telemetry). */
 void climate_model_edit(climate_edit_fn fn, void *user, bool notify);
 
+/* Climate-panel fields only (temps / fan / mode / flags). Ignores vehicle
+ * telemetry so a climate RX does not wake LVGL when only SPD/odo/… flipped. */
+bool climate_model_climate_ui_changed(const climate_state_t *before,
+                                      const climate_state_t *after);
+
+/* Wake the UI change callback without mutating state (after a quiet edit). */
+void climate_model_notify_ui(void);
+
 void climate_model_set_change_cb(climate_change_cb_t cb);
 
+/* Adjust only the pressed side (left=true / false=right). SYNC does not
+ * mirror the other zone here — TX is a single-side IHU_5 delta. */
 void climate_model_adjust_temp(bool left, int delta_c10);
 
 void climate_model_set_fan(uint8_t speed);
@@ -162,8 +188,15 @@ void climate_model_toggle_ac(void);
 
 void climate_model_toggle_sync(void);
 
+void climate_model_toggle_climate_on(void);
+
 void climate_model_toggle_recirc(void);
 
 void climate_model_toggle_defrost(bool front);
 
+void climate_model_toggle_ws_heat(void);
+
 void climate_model_cycle_mode(void);
+
+/* seat: 0=FL 1=FR (1..7), 2=RL 3=RR (1..4). Cycles off→heat→(vent)→off. */
+void climate_model_cycle_seat(uint8_t seat);

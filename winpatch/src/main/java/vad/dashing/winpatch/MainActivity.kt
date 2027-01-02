@@ -24,9 +24,15 @@ class MainActivity : ComponentActivity() {
                     onApply = viewModel::apply,
                     onRestore = viewModel::restore,
                     onLayout = viewModel::setLayout,
+                    onToggleFloatingButton = viewModel::toggleFloatingButton,
                     onReboot = viewModel::reboot,
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.syncOverlayState()
     }
 }

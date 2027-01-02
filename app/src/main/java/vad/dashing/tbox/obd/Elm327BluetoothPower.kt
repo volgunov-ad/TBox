@@ -15,10 +15,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import vad.dashing.tbox.bluetooth.BluetoothController
 
 /**
  * Helpers to read / enable classic Bluetooth for ELM327 on the HU (API 28 primarily).
@@ -62,19 +63,6 @@ object Elm327BluetoothPower {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    fun setEnabled(context: Context, enabled: Boolean): Boolean {
-        val adapter = adapterOrNull() ?: return false
-        if (!canToggleBluetooth(context)) return false
-        return if (enabled) {
-            if (adapter.isEnabled) true
-            else runCatching { adapter.enable() }.getOrDefault(false)
-        } else {
-            if (!adapter.isEnabled) true
-            else runCatching { adapter.disable() }.getOrDefault(false)
-        }
-    }
-
     fun canToggleBluetooth(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ContextCompat.checkSelfPermission(
@@ -86,35 +74,9 @@ object Elm327BluetoothPower {
         }
     }
 
-    fun enabledFlow(context: Context): Flow<Boolean> = callbackFlow {
-        val adapter = adapterOrNull()
-        trySend(adapter?.isEnabled == true)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
-                val state = intent.getIntExtra(
-                    BluetoothAdapter.EXTRA_STATE,
-                    BluetoothAdapter.ERROR,
-                )
-                when (state) {
-                    BluetoothAdapter.STATE_ON -> trySend(true)
-                    BluetoothAdapter.STATE_OFF -> trySend(false)
-                    BluetoothAdapter.STATE_TURNING_ON,
-                    BluetoothAdapter.STATE_TURNING_OFF,
-                    -> Unit
-                }
-            }
-        }
-        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        awaitClose {
-            runCatching { context.unregisterReceiver(receiver) }
-        }
+    fun enabledFlow(context: Context): Flow<Boolean> {
+        BluetoothController.start(context)
+        return BluetoothController.snapshot.map { it.enabled }.distinctUntilChanged()
     }
 
     private suspend fun waitUntilState(

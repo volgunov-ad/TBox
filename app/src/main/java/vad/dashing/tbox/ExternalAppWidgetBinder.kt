@@ -105,9 +105,7 @@ object ExternalAppWidgetBinder {
         return Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, providerInfo.profile)
-            }
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, providerInfo.profile)
         }
     }
 
@@ -128,10 +126,9 @@ object ExternalAppWidgetBinder {
         appWidgetManager: AppWidgetManager,
         profile: UserHandle?,
     ): List<AppWidgetProviderInfo> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && profile != null) {
+        return if (profile != null) {
             appWidgetManager.getInstalledProvidersForProfile(profile)
         } else {
-            @Suppress("DEPRECATION")
             appWidgetManager.installedProviders
         }
     }
@@ -141,19 +138,12 @@ object ExternalAppWidgetBinder {
         appWidgetId: Int,
         providerInfo: AppWidgetProviderInfo,
     ): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            appWidgetManager.bindAppWidgetIdIfAllowed(
-                appWidgetId,
-                providerInfo.profile,
-                providerInfo.provider,
-                null,
-            )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId, providerInfo.provider, null)
-        } else {
-            @Suppress("DEPRECATION")
-            appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId, providerInfo.provider)
-        }
+        return appWidgetManager.bindAppWidgetIdIfAllowed(
+            appWidgetId,
+            providerInfo.profile,
+            providerInfo.provider,
+            null,
+        )
     }
 
     private fun Intent.providerComponent(): ComponentName? {
@@ -166,9 +156,6 @@ object ExternalAppWidgetBinder {
     }
 
     private fun Intent.providerProfile(): UserHandle? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-            return null
-        }
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getParcelableExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, UserHandle::class.java)
         } else {

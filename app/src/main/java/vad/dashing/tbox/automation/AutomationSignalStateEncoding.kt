@@ -84,6 +84,8 @@ object AutomationSignalStateEncoding {
             signal in windowSignals -> BodyComfortDomain.windowStateMatches(actual, expected)
             signal == AutomationSignalId.CAMD_OPEN_WINDOWS ->
                 camdOpenWindowsStateMatches(actual, expected)
+            signal == AutomationSignalId.BLUETOOTH_DEVICE ->
+                vad.dashing.tbox.bluetooth.BluetoothDeviceMatch.stateMatches(actual, expected)
             else -> actual.equals(expected.trim(), ignoreCase = true)
         }
 

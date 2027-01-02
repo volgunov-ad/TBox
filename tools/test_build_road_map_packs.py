@@ -56,6 +56,8 @@ class BuildPassesTest(unittest.TestCase):
                         interval_s=1.0,
                         retry_interval_s=2.0,
                         skip_existing=False,
+                        workers=1,
+                        max_inflight=1,
                     )
 
         self.assertEqual(ok, ["ru-altai-republic", "ru-adygea"])
@@ -98,6 +100,8 @@ class BuildPassesTest(unittest.TestCase):
                         interval_s=0,
                         retry_interval_s=0,
                         skip_existing=True,
+                        workers=1,
+                        max_inflight=1,
                     )
                 build.assert_not_called()
             self.assertEqual(ok, ["ru-adygea"])
@@ -153,6 +157,8 @@ class BuildPassesTest(unittest.TestCase):
                         interval_s=0,
                         retry_interval_s=0,
                         skip_existing=True,
+                        workers=1,
+                        max_inflight=1,
                     )
                 build.assert_called_once()
             self.assertEqual(ok, ["ru-adygea"])

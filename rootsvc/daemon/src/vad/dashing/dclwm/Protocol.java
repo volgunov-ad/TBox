@@ -43,6 +43,8 @@ public final class Protocol {
     public static final String LOG_FILE = ROOTSVC_DIR + "/dclwm.log";
     public static final String VD_PID_FILE = ROOTSVC_DIR + "/dclwm_vd.pid";
     public static final String VD_LOG_FILE = ROOTSVC_DIR + "/dclwm_vd.log";
+    /** boot_id of the kernel boot in which VdAgent was successfully ensured. */
+    public static final String VD_WANTED_FILE = ROOTSVC_DIR + "/dclwm_vd.wanted";
     public static final String ROOTSVC_DEX = ROOTSVC_DIR + "/rootsvc.dex";
     public static final String ARM_MARKER = "/data/local/tmp/dclwm.arm";
     public static final String AUTORUN = "/sdcard/autorun.sh";

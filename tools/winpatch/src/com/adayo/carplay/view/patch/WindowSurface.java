@@ -6,14 +6,18 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.hardware.display.DisplayManager;
 import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.Display;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
@@ -31,16 +35,71 @@ public final class WindowSurface extends SurfaceView {
     private static final String POWER_OFF = "com.device.poweroff";
     private static final String ACC_ON = "com.device.accon";
     private static final String POWER_ON = "com.device.poweron";
+    /** Same grace as Android Auto: absorb the relaunch, then allow the icon again. */
+    private static final long SUPPRESS_MS = 3_000L;
     private static final WeakReference<Activity> NONE = new WeakReference<Activity>(null);
     private static volatile WeakReference<Activity> shown = NONE;
-    private static volatile boolean suppressUi;
+    private static volatile long suppressUntilMs;
     private static boolean receiverRegistered;
     /** Sticky ACC_OFF from an earlier stop is delivered inside registerReceiver. Ignore that copy. */
     private static volatile boolean accWatchReady;
+    /** surfaceCreated often runs before the phone session exists. Retry the bind. */
+    private static final int ATTACH_TRIES = 20;
+    private static final long ATTACH_GAP_MS = 400L;
+    private static final Handler ATTACH_HANDLER = new Handler(Looper.getMainLooper());
+    private static WeakReference<MainActivity> attachTarget = new WeakReference<MainActivity>(null);
+    private static Surface attachSurface;
+    private static int attachLeft;
+    private static final Runnable ATTACH_AGAIN = new Runnable() {
+        @Override
+        public void run() {
+            MainActivity activity = attachTarget.get();
+            Surface surface = attachSurface;
+            if (activity == null || activity.isDestroyed() || surface == null || !surface.isValid()) return;
+            if (activity.pushSurface(surface)) {
+                Log.d("CPViewPatch", "surface bound to session");
+                attachLeft = 0;
+                return;
+            }
+            attachLeft--;
+            if (attachLeft > 0) {
+                ATTACH_HANDLER.postDelayed(this, ATTACH_GAP_MS);
+            } else {
+                Log.d("CPViewPatch", "surface still without session");
+            }
+        }
+    };
+
+    public static void watchSurface(MainActivity activity, Surface surface) {
+        ATTACH_HANDLER.removeCallbacks(ATTACH_AGAIN);
+        attachTarget = new WeakReference<MainActivity>(activity);
+        attachSurface = surface;
+        attachLeft = ATTACH_TRIES;
+        ATTACH_AGAIN.run();
+    }
+
+    public static void forgetSurface() {
+        ATTACH_HANDLER.removeCallbacks(ATTACH_AGAIN);
+        attachLeft = 0;
+        attachSurface = null;
+    }
+
+    private static boolean uiSuppressed() {
+        return SystemClock.uptimeMillis() < suppressUntilMs;
+    }
+
+    private static void allowUi() {
+        suppressUntilMs = 0L;
+    }
+
+    private static void suppressForGrace() {
+        suppressUntilMs = SystemClock.uptimeMillis() + SUPPRESS_MS;
+    }
 
     /**
      * While CarPlay is the foreground app, SourceMng cannot enter the stock
      * fake-shutdown (clock until the door opens) and the head unit powers off at once.
+     * A third-party app must not be able to send the same broadcast and latch the UI shut.
      */
     private static void watchAccOff(Context context) {
         if (receiverRegistered) return;
@@ -55,12 +114,17 @@ public final class WindowSurface extends SurfaceView {
             public void onReceive(Context app, Intent intent) {
                 if (!accWatchReady) return;
                 String action = intent == null ? null : intent.getAction();
+                int uid = Binder.getCallingUid();
+                if (uid >= Process.FIRST_APPLICATION_UID) {
+                    Log.w("CPViewPatch", "ignore " + action + " from uid " + uid);
+                    return;
+                }
                 if (ACC_ON.equals(action) || POWER_ON.equals(action)) {
-                    suppressUi = false;
+                    allowUi();
                     Log.d("CPViewPatch", "ui allowed " + action);
                     return;
                 }
-                suppressUi = true;
+                suppressForGrace();
                 Log.d("CPViewPatch", "release ui " + action);
                 releaseUi(app);
             }
@@ -176,7 +240,7 @@ public final class WindowSurface extends SurfaceView {
     public static boolean interceptOnCreate(MainActivity activity) {
         watchAccOff(activity);
         shown = new WeakReference<Activity>(activity);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             Log.d("CPViewPatch", "interceptOnCreate suppressed, acc off");
             activity.setNeedTake(false);
             activity.finish();
@@ -244,7 +308,7 @@ public final class WindowSurface extends SurfaceView {
 
     public static void startInWindow(Context context, Intent intent, Collection<?> activities) {
         watchAccOff(context);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             Log.d("CPViewPatch", "startInWindow suppressed, acc off");
             return;
         }
@@ -309,8 +373,8 @@ public final class WindowSurface extends SurfaceView {
     }
 
     /**
-     * Window mode keeps the stock 1920×1080 stream and letterboxes it 16:9.
-     * Bars mode is a 1920×864 stream, so the surface fills the parent 1:1.
+     * Window mode letterboxes the 1920×1080 stream 16:9.
+     * Bars mode is a 1920×864 stream from CarPlayManagerConfig, drawn 1:1.
      */
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {

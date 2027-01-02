@@ -13,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import vad.dashing.tbox.ui.LeftMenuTabField
 import vad.dashing.tbox.ui.LastMenuSections
 
 @RunWith(RobolectricTestRunner::class)

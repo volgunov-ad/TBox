@@ -2,6 +2,7 @@ package vad.dashing.tbox.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -99,7 +100,7 @@ fun SpeedCamCamerasSection(
                 .clickableWithSound {
                     runCatching {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SPEED_CAM_SITE_URL)),
+                            Intent(Intent.ACTION_VIEW, SPEED_CAM_SITE_URL.toUri()),
                         )
                     }
                 }

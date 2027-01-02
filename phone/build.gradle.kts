@@ -43,12 +43,10 @@ android {
     buildFeatures {
         compose = true
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/src/main/java")
-    }
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     testImplementation(libs.junit)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

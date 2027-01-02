@@ -341,6 +341,31 @@ fun serializeWidgetConfigsToJsonArray(
                 obj.put("screensaverDismissMode", config.screensaverDismissMode.storageKey)
             }
         }
+        if (config.dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+            if (config.ambientEffectKind != AmbientEffectKind.DEFAULT) {
+                obj.put("ambientEffectKind", config.ambientEffectKind.storageKey)
+            }
+            val opacity = normalizeAmbientEffectOpacity(config.ambientEffectOpacity)
+            if (opacity != AMBIENT_EFFECT_OPACITY_DEFAULT) {
+                obj.put("ambientEffectOpacity", opacity.toDouble())
+            }
+            val density = normalizeAmbientEffectDensity(config.ambientEffectDensity)
+            if (density != AMBIENT_EFFECT_DENSITY_DEFAULT) {
+                obj.put("ambientEffectDensity", density)
+            }
+            val fps = normalizeAmbientEffectFps(config.ambientEffectFps)
+            if (fps != AMBIENT_EFFECT_FPS_DEFAULT) {
+                obj.put("ambientEffectFps", fps)
+            }
+            val speed = normalizeAmbientEffectSpeed(config.ambientEffectSpeed)
+            if (speed != AMBIENT_EFFECT_SPEED_DEFAULT) {
+                obj.put("ambientEffectSpeed", speed)
+            }
+            val size = normalizeAmbientEffectSize(config.ambientEffectSize)
+            if (size != AMBIENT_EFFECT_SIZE_DEFAULT) {
+                obj.put("ambientEffectSize", size)
+            }
+        }
         if (supportsWidgetButtonBinding(config.dataKey)) {
             normalizeWidgetButtonBinding(config.buttonBinding)?.let { binding ->
                 obj.put("buttonBinding", encodeWidgetButtonBinding(binding))
@@ -1245,6 +1270,49 @@ private fun parseWidgetConfigsFromJsonArray(
                             )
                         } else {
                             ScreensaverDismissMode.DEFAULT
+                        },
+                        ambientEffectKind = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectKind(item.optString("ambientEffectKind", ""))
+                        } else {
+                            AmbientEffectKind.DEFAULT
+                        },
+                        ambientEffectOpacity = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectOpacity(
+                                item.optDouble(
+                                    "ambientEffectOpacity",
+                                    AMBIENT_EFFECT_OPACITY_DEFAULT.toDouble(),
+                                ).toFloat(),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_OPACITY_DEFAULT
+                        },
+                        ambientEffectDensity = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectDensity(
+                                item.optInt("ambientEffectDensity", AMBIENT_EFFECT_DENSITY_DEFAULT),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_DENSITY_DEFAULT
+                        },
+                        ambientEffectFps = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectFps(
+                                item.optInt("ambientEffectFps", AMBIENT_EFFECT_FPS_DEFAULT),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_FPS_DEFAULT
+                        },
+                        ambientEffectSpeed = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectSpeed(
+                                item.optInt("ambientEffectSpeed", AMBIENT_EFFECT_SPEED_DEFAULT),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_SPEED_DEFAULT
+                        },
+                        ambientEffectSize = if (dataKey == AMBIENT_EFFECT_WIDGET_DATA_KEY) {
+                            normalizeAmbientEffectSize(
+                                item.optInt("ambientEffectSize", AMBIENT_EFFECT_SIZE_DEFAULT),
+                            )
+                        } else {
+                            AMBIENT_EFFECT_SIZE_DEFAULT
                         },
                     )
                 )

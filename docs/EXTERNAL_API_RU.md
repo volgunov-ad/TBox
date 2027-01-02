@@ -202,8 +202,8 @@ mDNS (`_tboxmonitor._tcp`) — опционально после MVP.
 
 | Уровень | Содержание |
 |---------|------------|
-| **Базовый** (после подтверждения) | `catalog`, чтение сигналов, `actions/invoke` для действий уровня `safe` / `confirm` по политике, список и `run` автоматизаций |
-| **Опасные команды** | Отдельный **тумблер в Настройки → API** (не галочки в диалоге pairing): ADB, `adb_set_tcp`, `adb_shell`, `adb_force_stop`. По умолчанию **выкл.** |
+| **Базовый** (после подтверждения) | `catalog`, чтение сигналов, контакты и журнал звонков (`/v1/phone/...`), `actions/invoke` для действий уровня `safe` / `confirm` по политике, список и `run` автоматизаций |
+| **Опасные команды** | Отдельный **тумблер в Настройки → API** (не галочки в диалоге pairing): ADB, `adb_set_tcp`, `adb_shell`, `adb_force_stop`, `contacts_sync`. По умолчанию **выкл.** |
 
 Диалог подтверждения без набора галочек — проще для пользователя. В v1 достаточно пары «доверенный клиент» + тумблер «Опасные команды».
 
@@ -279,7 +279,7 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
 {
   "ok": true,
   "apiVersion": 1,
-  "catalogVersion": 22,
+  "catalogVersion": 24,
   "serverEnabled": true,
   "webPanelEnabled": true,
   "pairingActive": false,
@@ -337,8 +337,16 @@ python3 tools/tbox_external_api_pair.py --check-only --run-automation клима
   lowercase; минимум — нормализованный `label`, плюс разговорные синонимы для типовых
   вопросов),
 - действия (`actionTypes`): все `builtin` (с `actionType`, `safety`, `voiceAliasesRu` и опциональным `write`), все `can_command` (с `bus`, `propertyId`, `label`, `safety`, `operations`, `signalId`, `write`, `voiceAliasesRu`), а также 4 общих типа: `launch_application` (`confirm`), `open_main_screen` (`safe`), `http_request` (`confirm`), `delay` (`safe`),
-- `catalogVersion` (сейчас **22** — builtin `screensaver_show` / `screensaver_hide`
-  (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»);
+- `catalogVersion` (сейчас **24** — сигналы `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
+  и builtin `bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect` (класс `confirm`)
+  плюс `contacts_sync` (класс `dangerous`; A9 — `wt.bluetooth` из процесса Monitor, A10 — localhost ADB; штатное хранилище Bluetooth ГУ);
+  **23** — builtin `ambient_effect_start` / `ambient_effect_stop`
+  (класс `confirm`, fullscreen `TYPE_APPLICATION_OVERLAY` с пропуском касаний, без службы доступности;
+  start: пустой `stringValue` (дефолт UI) — плитка или дефолты; иначе `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`);
+  **22** — builtin `screensaver_show` / `screensaver_hide`
+  (класс `confirm`, fullscreen a11y overlay как плитка «Заставка»;
+  show берёт жест снятия с плитки: одиночный или двойной тап,
+  сохранённый `long_press` читается как одиночный);
   **21** — ELM327 metric / OBD catalog bump;
   **20** — DCL UI: `dcl_overlay_open`,
   `dcl_left_package` / `dcl_right_package` / `dcl_foreground_package`
@@ -376,7 +384,7 @@ wifi, круиз, can_command on/off).
 
 | `write.kind` | Смысл |
 |--------------|--------|
-| `binary` | пары `off`/`on` → значение invoke (у `wifi_set_enabled` → `boolValue`) |
+| `binary` | пары `off`/`on` → значение invoke (у `wifi_set_enabled` и `bluetooth_set_enabled` → `boolValue`) |
 | `options` | `state` как у сигнала, `value` — тело команды (ключ или целое) |
 | `number` | `min`/`max`/`step`/`unit` и пары «число сигнала → value»; builtins: volume `0..31`, brightness `1..10`, cruise_nudge `±1`, cruise_engage `30..150` |
 | `pulse` | кнопки `open`/`close`, без `signalId` |
@@ -515,6 +523,41 @@ GET /v1/signals?ids=outside_temperature,fuel_level_percent&source=head_unit
 Голосовой клиент резолвит фразу по **имени** правила из списка; при неоднозначности — уточняет
 у пользователя (логика клиента, не Monitor).
 
+### 7.8. Контакты и журнал звонков
+
+Требует Bearer. Тумблер «Опасные команды» не нужен. Доступ есть у всех клиентов с действующим токеном, включая LAN. TLS нет. Чтение не вызывает `contacts_sync`. `API_VERSION` и `CATALOG_VERSION` не меняются: это отдельные маршруты, не сигналы каталога.
+
+Ответы, включая ошибки, идут с `Cache-Control: no-store`. Имена и номера в журнал Monitor не пишутся.
+
+`GET /v1/phone/contacts` — без параметров вся книга; `offset` от 0, `limit` 1…5000. Одна строка — пара имя + номер. Полные повторы пары снимаются. Пустое имя остаётся `""`.
+
+```json
+{
+  "contacts": [{ "name": "Иван", "number": "100" }],
+  "total": 2,
+  "offset": 0,
+  "readAt": 1798483200000
+}
+```
+
+`GET /v1/phone/calls` — `limit` 1…500. `type`: `incoming` / `outgoing` / `missed` / `unknown`. На A9 коды штатной службы: 1 входящий, 2 исходящий, 3 пропущенный. `phoneTime` — Unix ms; `time` — локальные дата и время без пояса, `timeMs` и `timeRaw` — исходное число.
+
+`POST /v1/phone/contacts/lookup` — `{ "name": "Иван", "limit": 5 }`. Имя после нормализации 2…100 символов. Всегда список, сервер номер сам не выбирает.
+
+| Ответ | Когда |
+|---|---|
+| `400 invalid_request` | Неверные `offset`, `limit`, JSON или `name` |
+| `401 unauthorized` | Нет токена или он неверный |
+| `409 phone_not_connected` | Телефон не подключён по HFP |
+| `409 phonebook_not_ready` | Книга или журнал не загружены |
+| `501 not_supported` | неизвестное ГУ; на A10 также журнал звонков |
+| `503 phonebook_loading` | Чтение не закончилось за 8 с; `Retry-After: 3` |
+| `503 phonebook_unavailable` | Служба Bluetooth недоступна или чтение не удалось |
+
+Прочитанное хранится только в памяти: книга до 10 минут, журнал до 30 с. Перед каждым ответом Monitor спрашивает службу о связи, готовности и числе строк; другой телефон, другое число строк или завершённый `contacts_sync` дают новое чтение. Если между страницами изменился `readAt`, клиент начинает с `offset=0`.
+
+На A9 Monitor читает `wt.bluetooth` из своего процесса. На A10 список и поиск по имени читаются из процесса Monitor через `com.adayo.service.BTService`, без локального ADB. Журнал звонков на A10 не поддерживается. 01.01.2027 процесс Monitor на A10 вызвал `getContactListTotal` и получил то же число, что shell; имена и номера по индексу в тот день читали только из shell. Чтение списка и поиск через API на живой A10, а также дополнительные номера контакта (`getContactCardNumber`) ещё не проверялись. Для разработчика DCL: [DCL_BLUETOOTH_CONTACTS_RU.md](DCL_BLUETOOTH_CONTACTS_RU.md).
+
 ---
 
 ## 8. Расширение каталога автоматизаций (G1–G7 и последующие сигналы)
@@ -571,8 +614,8 @@ HFP phone — **6**; окна камер и удержание штатного 
 | Класс | Примеры | Поведение API |
 |-------|---------|----------------|
 | `safe` | чтение; медиа play/pause; `set_media_volume`; `show_toast`; `open_main_screen`; `delay` | invoke при базовом токене |
-| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, круиз, Wi‑Fi, restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
-| `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop` | только если в Monitor включён тумблер опасных команд |
+| `confirm` | `can_command` (климат, сиденья, окна, люк, багажник pulse и др.), `launch_application`, `http_request`, `place_call` / `answer_call` / `hangup_call`, `camd_window` / `camd_keep_avm` / `camd_recorder`, `nav_home` / `nav_back`, `screensaver_show` / `screensaver_hide`, `ambient_effect_start` / `ambient_effect_stop`, круиз, Wi‑Fi, Bluetooth (`bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect`), restart TBox, run automation | в v1 разрешены базовому клиенту; при необходимости ужесточить позже |
+| `dangerous` | `adb_set_tcp`, `adb_shell`, `adb_force_stop`, `contacts_sync` | только если в Monitor включён тумблер опасных команд |
 
 Точная разметка `safety` по каждому builtin/can_command — в `ExternalApiActionSafety.kt` + поле `safety` в `/v1/catalog`.
 

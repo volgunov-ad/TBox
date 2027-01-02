@@ -44,7 +44,7 @@ APK: `rootsvc/build/outputs/apk/…/rootsvc-<version>-<debug|release>.apk`. Dex 
 | `Allowlist` | пакеты и возможности (только имя пакета, без подписи) |
 | `WireCodec` | JSON-строки v1 |
 
-Gradle-модули: `implementation(project(":rootclient"))` или `java.srcDir("../shared/rootsvc/java")` как у `shared/localaccess`.
+Gradle-модули: `implementation(project(":rootclient"))` или `java.srcDir("../shared/rootsvc/java")` (эта папка не входит в `:monitor-shared`).
 
 ```java
 RootSvcResult r = RootSvcClient.call("svc.ctl",
@@ -73,6 +73,31 @@ if (FallbackContract.shouldFallback(r, "svc.ctl")) {
 `ping`, `hello`, `admin.upgrade`, `pkg.*`, `settings.*` (в т.ч. `a11y.add/remove`), `svc.ctl` (`AVMapp`), `usb.unlock`, `wallpaper.set`, `helper.ensure`, `wm.list/resize/minimize/dismiss/move_to_back/set_windowing_mode/restore_freeform/force_stop`, `vd.ensure_agent/launch/launch_split/move_package/send_key/focus` (+ caps `vd.use`/`vd.input`/`vd.admin`), `power.reboot`, `script.run`.
 
 С 1.1.0 демон поднимает legacy abstract socket `dclwm` (protocol v16) и system `VdAgent` (uid 1000); Binder выдаётся через ContentProvider `content://vad.dashing.rootsvc.api` (`getVdAgent` / внутренний `registerVdAgent`). Миграция DCL: [DCL_DCLWM_ROOTSVC_MIGRATION_RU.md](DCL_DCLWM_ROOTSVC_MIGRATION_RU.md).
+
+## Soft reboot (`system_server` без перезагрузки ядра), с 1.1.3
+
+Падение `surfaceflinger` перезапускает zygote / `system_server` / приложения; ядро живо. `ServiceMain` и `VdAgent` (uid 1000) стартуют вне zygote и переживают этот soft reboot, но внутри остаются мёртвые Binder-прокси. `ping` / `PING` на `@dclwm_vd` при этом ещё отвечают.
+
+Порядок восстановления:
+
+1. `VdAgent` при `DeadObjectException` / `DeadSystemException` завершается с кодом **10**, только если мёртв Binder `system_server`. Смерть приложения-провайдера даёт `ERR provider_dead` и агента не убивает. `iam_null` сам по себе процесс не завершает.
+2. `vd.ensure_agent` больше не считает агента живым только по `PING`. Здоровье — ответ `PUSH_BINDER`. `DeadObject` / `DeadSystem` / отказ сокета → убить свой PID (точный аргумент cmdline `vad.dashing.dclwm.VdAgent`), дождаться сокета, поднять новый агент, один повтор. `iam_null`: ждать framework до 3 с; убивать только если `pm path android` уже отвечает. Таймаут чтения `PUSH_BINDER` — `ERR push_timeout`; на Android 9 это `IOException` «Try again» / `EAGAIN`, а не `SocketTimeoutException`. Рестарт со второго раза подряд, в том числе если следующий `PING` тоже не дождался ответа, пока агент ещё занят. Бюджет команды 12 с; клиентский таймаут не меньше 15 с.
+3. Поток `rootsvc-fw-watch` раз в 3 с сверяет PID + starttime `system_server`. При смене: причина `system_server_pid_changed old=… new=…` в `rootsvc.log` и `dclwm_vd.log`, остановка старого VdAgent, новые команды → `busy`, ожидание текущих (до 3 с; `script.run` — до 120 с), выход демона с кодом **43**. Супервизор стартует сразу, без счётчика падений. `supervisor.sh` не менялся.
+4. Новый демон ждёт готовность framework (`pm path android` → `package:`; `sys.boot_completed` после soft reboot может остаться `1`). Маркер `/data/local/vad-rootsvc/dclwm_vd.wanted` хранит `boot_id`: VdAgent поднимается сам только если в этой загрузке ядра он уже был нужен. Повторы `PUSH_BINDER`: 2, 3, 5, 5, затем 10 с, максимум 120 с. На обычном boot агент по-прежнему стартует по запросу.
+5. Пока `pm` не отвечает, недоступный `pm` не считается удалённым пакетом сторожа (иначе был `exit(0)` и crashloop). Клиент получает `busy` / `framework_not_ready`, не `forbidden`.
+6. Перезапуск только APK `vad.dashing.rootsvc`: через 1,5 с провайдер зовёт `vd.ensure_agent` с `{"republish":true}`. Без маркера `wanted` ответ `ok` / `detail:"idle"`.
+
+`dclwm_vd.log` пишет время `MM-dd HH:mm:ss.SSS`. `script.run` у DCL сохранён.
+
+### Стенд A9, 31.12.2026
+
+Стенд `192.168.1.128`, модель `X50`, Android 9. На ГУ стоял rootsvc **1.1.2**, его обновили до **1.1.3**. Soft reboot сделан через `mb_daemon`: `stop`, затем `start` (`adb shell` без root отвечает `stop: must be root`). Ядро не перезагружалось.
+
+После reboot новые PID: `system_server` 1222 → 28562, `VdAgent` 21315 → 29270. `vd.ensure_agent` → `ok`, `getVdAgent` → `status=ok`. Окно VD снова открылось, касание внутри окна сработало. Серии `DeadObjectException` в `dclwm_vd.log` не было.
+
+Не запускались: `kill -9` процесса `system_server`, три soft reboot подряд, перезагрузка ядра.
+
+camd **0.9.17**: после reboot служба ответила, граббер стартовал. Кадров камер нет: на стенде нет сенсоров, `qcarcam_initialize` вернул **4**.
 
 Авторизация: **только имя пакета** (uid → `pm list packages -U`, кэш 60 с; для `ping` lookup не делается). uid 0 — всегда. `script.run` — у всех пакетов из allowlist, включая DCL (`ras.dashing.tbox.launcher`); на службе сериализован (один одновременно). `stdout`/`stderr` в ответе обрезаются до 4 КиБ с хвоста.
 

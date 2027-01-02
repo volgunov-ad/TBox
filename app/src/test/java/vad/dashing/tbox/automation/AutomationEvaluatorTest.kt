@@ -252,6 +252,30 @@ class AutomationEvaluatorTest {
     }
 
     @Test
+    fun wifiSsidNotEquals_firesWhenLeavingNetwork_rearmsOnReturn() {
+        val trigger = AutomationTrigger.StateEquals(
+            id = "ssid",
+            signal = AutomationSignalId.WIFI_SSID,
+            source = AutomationSignalSource.APP,
+            expectedState = "chapaeva71-1",
+            negate = true,
+            holdMillis = 0L,
+        )
+        val evaluator = evaluator(trigger, allowStartupFire = false)
+        val key = AutomationSignalKey(AutomationSignalId.WIFI_SSID, AutomationSignalSource.APP)
+        fun sample(ssid: String, at: Long) = AutomationSignalSample(
+            key = key,
+            value = AutomationSignalValue.State(ssid),
+            observedAtElapsedMillis = at,
+        )
+        assertNull(evaluator.onSignalSample(sample("chapaeva71-1", 0L)))
+        assertEquals("ssid", evaluator.onSignalSample(sample("phone-hotspot", 1_000L))?.triggerId)
+        assertNull(evaluator.onSignalSample(sample("other", 2_000L)))
+        assertNull(evaluator.onSignalSample(sample("chapaeva71-1", 3_000L)))
+        assertEquals("ssid", evaluator.onSignalSample(sample("none", 4_000L))?.triggerId)
+    }
+
+    @Test
     fun windowOpen_conditionMatchesEveryOpenPosition() {
         val key = AutomationSignalKey(
             AutomationSignalId.WINDOW_REAR_RIGHT,
@@ -269,6 +293,82 @@ class AutomationEvaluatorTest {
         )
         listOf("open", "20%", "80%", "100%").forEach { assertTrue(it, matches(it)) }
         assertFalse(matches("0%"))
+    }
+
+    @Test
+    fun stateCondition_negateTrueAndFalse() {
+        val key = AutomationSignalKey(
+            AutomationSignalId.GEAR_MODE,
+            AutomationSignalSource.HEAD_UNIT,
+        )
+        val equals = AutomationCondition.State(
+            signal = AutomationSignalId.GEAR_MODE,
+            source = AutomationSignalSource.HEAD_UNIT,
+            expectedState = "P",
+            negate = false,
+        )
+        val notEquals = equals.copy(negate = true)
+        val context = AutomationTriggerContext("a", "1", 0L)
+        fun matches(condition: AutomationCondition.State, state: String) =
+            AutomationEvaluator.evaluateCondition(
+                condition = condition,
+                context = context,
+                snapshot = mapOf(key to AutomationSignalValue.State(state)),
+            )
+        assertTrue(matches(equals, "P"))
+        assertFalse(matches(equals, "D"))
+        assertFalse(matches(notEquals, "P"))
+        assertTrue(matches(notEquals, "D"))
+        assertFalse(
+            AutomationEvaluator.evaluateCondition(
+                condition = notEquals,
+                context = context,
+                snapshot = mapOf(key to AutomationSignalValue.Unavailable),
+            ),
+        )
+        assertFalse(
+            AutomationEvaluator.evaluateCondition(
+                condition = notEquals,
+                context = context,
+                snapshot = emptyMap(),
+            ),
+        )
+        assertTrue(
+            AutomationEvaluator.evaluateCondition(
+                condition = AutomationCondition.Not(equals),
+                context = context,
+                snapshot = emptyMap(),
+            ),
+        )
+    }
+
+    @Test
+    fun bluetoothDeviceCondition_negateTrueAndFalse() {
+        val key = AutomationSignalKey(
+            AutomationSignalId.BLUETOOTH_DEVICE,
+            AutomationSignalSource.APP,
+        )
+        val phone = "AA:BB:CC:DD:EE:01"
+        val equals = AutomationCondition.State(
+            signal = AutomationSignalId.BLUETOOTH_DEVICE,
+            source = AutomationSignalSource.APP,
+            expectedState = phone,
+            negate = false,
+        )
+        val notEquals = equals.copy(negate = true)
+        val context = AutomationTriggerContext("a", "1", 0L)
+        fun matches(condition: AutomationCondition.State, actual: String) =
+            AutomationEvaluator.evaluateCondition(
+                condition = condition,
+                context = context,
+                snapshot = mapOf(key to AutomationSignalValue.State(actual)),
+            )
+        val connected = "$phone,AA:BB:CC:DD:EE:02"
+        assertTrue(matches(equals, connected))
+        assertFalse(matches(equals, "none"))
+        assertFalse(matches(notEquals, connected))
+        assertTrue(matches(notEquals, "none"))
+        assertTrue(matches(notEquals, "AA:BB:CC:DD:EE:02"))
     }
 
     @Test

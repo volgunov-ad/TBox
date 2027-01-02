@@ -27,9 +27,28 @@ object AdayoStockAppWindow {
         }
     }
 
+    fun isLauncherPackagePresent(context: Context): Boolean = isAvailable(context)
+
+    /**
+     * True when the stock launcher can handle [ACTION_LAUNCH_APP].
+     * A later [launchInAppWindow] still has to start the intent; this only
+     * detects a missing handler before treating the call as success.
+     */
+    fun canHandleLaunchApp(context: Context): Boolean {
+        if (!isAvailable(context)) return false
+        val intent = launchAppIntent(packageName = context.packageName)
+        return try {
+            intent.resolveActivity(context.packageManager) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /**
      * Asks the stock launcher to start [packageName] inside its ActivityView.
-     * Returns false if the intent cannot be started (caller should fall back).
+     * Returns false if the handler is missing or the intent cannot be started
+     * (caller should fall back). A true result is not proof that ActivityView
+     * actually showed the app.
      */
     fun launchInAppWindow(
         context: Context,
@@ -39,9 +58,28 @@ object AdayoStockAppWindow {
     ): Boolean {
         val pkg = packageName.trim()
         if (pkg.isEmpty()) return false
-        val intent = Intent(ACTION_LAUNCH_APP).apply {
+        if (!canHandleLaunchApp(context)) return false
+        val intent = launchAppIntent(
+            packageName = pkg,
+            activityClass = activityClass,
+            action = action,
+        )
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun launchAppIntent(
+        packageName: String,
+        activityClass: String? = null,
+        action: String? = null,
+    ): Intent {
+        return Intent(ACTION_LAUNCH_APP).apply {
             setPackage(LAUNCHER_PACKAGE)
-            putExtra(EXTRA_APP_PKG, pkg)
+            putExtra(EXTRA_APP_PKG, packageName)
             if (!activityClass.isNullOrBlank()) {
                 putExtra(EXTRA_APP_CLS, activityClass.trim())
             }
@@ -49,12 +87,6 @@ object AdayoStockAppWindow {
                 putExtra(EXTRA_APP_ACTION, action.trim())
             }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return try {
-            context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
         }
     }
 }

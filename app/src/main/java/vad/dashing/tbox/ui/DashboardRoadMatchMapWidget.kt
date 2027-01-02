@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import vad.dashing.tbox.BuildConfig
 import vad.dashing.tbox.R
@@ -63,11 +67,14 @@ import vad.dashing.tbox.location.roadmatch.OverlayPoseMarker
 import vad.dashing.tbox.location.roadmatch.RoadGraphStore
 import vad.dashing.tbox.location.roadmatch.RoadMatchCanvasProjection
 import vad.dashing.tbox.location.roadmatch.RoadMatchCanvasViewport
+import vad.dashing.tbox.location.roadmatch.RoadMatchFollowCamera
 import vad.dashing.tbox.location.roadmatch.RoadMatchLeashMath
+import vad.dashing.tbox.location.roadmatch.RoadMatchMapRedraw
 import vad.dashing.tbox.location.roadmatch.RoadMatchManualSeed
 import vad.dashing.tbox.location.roadmatch.RoadMatchManualSeedRepository
 import vad.dashing.tbox.location.roadmatch.RoadMatchOverlayBuilder
 import vad.dashing.tbox.location.roadmatch.RoadMatchOverlayRepository
+import vad.dashing.tbox.location.roadmatch.RoadMatchOverlayState
 import vad.dashing.tbox.location.roadmatch.RoadMatchSeedBearing
 import vad.dashing.tbox.location.roadmatch.RoadMatchSeedMath
 import vad.dashing.tbox.location.roadmatch.RoadMatchSetGestureKind
@@ -83,6 +90,9 @@ import kotlin.math.sin
 private const val HEADING_LINE_LENGTH_RADII = 3.6f
 private const val HEADING_LINE_STROKE_RADII = 0.95f
 private const val PASTE_COORDS_ERROR_MS = 2_000L
+/** Pause between camera steps; with the frame wait this gives about 20 steps per second. */
+private const val FOLLOW_FRAME_DELAY_MS = 40L
+private const val FOLLOW_MAX_STEP_SEC = 0.1
 /** Default heading-up triangle; UNIT size is used only when larger. */
 internal const val HEADING_UP_LATCH_BASE_ICON_DP = 18f
 internal const val HEADING_UP_LATCH_HIT_TO_ICON = 28f / 18f
@@ -121,8 +131,14 @@ fun DashboardRoadMatchMapWidgetItem(
     mapkitApiKey: String = "",
 ) {
     val live by RoadMatchOverlayRepository.state.collectAsStateWithLifecycle()
-    val geo by GeoDisplayRepository.state.collectAsStateWithLifecycle()
-    val speedCam by SpeedCamRepository.state.collectAsStateWithLifecycle()
+    val geoDisplayState = GeoDisplayRepository.state.collectAsStateWithLifecycle()
+    val speedKmh by remember {
+        derivedStateOf { geoDisplayState.value.speedKmh }
+    }
+    val speedCamState = SpeedCamRepository.state.collectAsStateWithLifecycle()
+    val nearbyForMap by remember {
+        derivedStateOf { speedCamState.value.nearbyForMap }
+    }
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(R.string.data_title_road_match_map_widget)
     val title = titleOverride.trim().ifBlank { defaultTitle }
@@ -155,8 +171,13 @@ fun DashboardRoadMatchMapWidgetItem(
     var displayedAheadFrac by remember { mutableFloatStateOf(0f) }
     var displayedLat by remember { mutableDoubleStateOf(Double.NaN) }
     var displayedLon by remember { mutableDoubleStateOf(Double.NaN) }
-    var followCameraReady by remember { mutableStateOf(false) }
     var setRotationDeg by remember { mutableFloatStateOf(0f) }
+    var heldOverlay by remember { mutableStateOf(live) }
+    var heldSpeedCam by remember { mutableStateOf(nearbyForMap) }
+    val density = LocalDensity.current.density
+    val onCanvasSize = remember {
+        { size: IntSize -> canvasSize = size }
+    }
 
     val canOfferSet = enableInnerInteractions && !isEditMode && live.shadow.visible
     LaunchedEffect(enableInnerInteractions, isEditMode) {
@@ -195,6 +216,7 @@ fun DashboardRoadMatchMapWidgetItem(
             )
         }
     }
+    val overlayForDraw = if (setMode) live else heldOverlay
     val displayState = if (setMode) {
         live.copy(
             shadow = OverlayPoseMarker(
@@ -207,10 +229,13 @@ fun DashboardRoadMatchMapWidgetItem(
             rankedCandidates = emptyList(),
         )
     } else {
-        live
+        overlayForDraw
     }
+    val speedKmhLatest by rememberUpdatedState(speedKmh.toDouble())
+    val canvasHeightLatest by rememberUpdatedState(canvasSize.height)
+    val densityLatest by rememberUpdatedState(density)
     val targetHalfLatest by rememberUpdatedState(
-        RoadMatchCanvasProjection.followHalfSpanM(geo.speedKmh.toDouble()),
+        RoadMatchCanvasProjection.followHalfSpanM(speedKmh.toDouble()),
     )
     val targetHeadingLatest by rememberUpdatedState(
         if (headingUp) {
@@ -227,80 +252,84 @@ fun DashboardRoadMatchMapWidgetItem(
     val shadowVisibleLatest by rememberUpdatedState(displayState.shadow.visible)
     LaunchedEffect(setMode) {
         if (setMode) {
-            followCameraReady = false
             return@LaunchedEffect
         }
+        fun followTarget(): RoadMatchFollowCamera? = if (!shadowVisibleLatest) {
+            null
+        } else {
+            RoadMatchFollowCamera(
+                halfHeightM = targetHalfLatest,
+                headingDeg = targetHeadingLatest,
+                aheadFraction = targetAheadLatest,
+                lat = targetLatLatest,
+                lon = targetLonLatest,
+            )
+        }
+        var camera: RoadMatchFollowCamera? = null
         var lastNs = 0L
+        var chasing = false
         while (isActive) {
-            withFrameNanos { now ->
+            val target = followTarget()
+            if (target == null) {
+                camera = null
+                chasing = false
+                snapshotFlow { followTarget() }.first { it != null }
+                lastNs = 0L
+                continue
+            }
+            val canvasH = canvasHeightLatest
+            val dens = densityLatest
+            val speed = speedKmhLatest
+            if (!chasing) {
+                if (!RoadMatchMapRedraw.followNeedsStep(camera, target, canvasH, dens, speed)) {
+                    // Idle: ignore parked GNSS jitter until the pose leaves the hold
+                    // or moves by a visible pixel.
+                    snapshotFlow { followTarget() }.first { next ->
+                        next == null ||
+                            RoadMatchMapRedraw.followNeedsStep(
+                                camera,
+                                next,
+                                canvasHeightLatest,
+                                densityLatest,
+                                speedKmhLatest,
+                            )
+                    }
+                    lastNs = 0L
+                    continue
+                }
+                chasing = true
+            } else if (
+                !RoadMatchMapRedraw.followNeedsStep(
+                    camera,
+                    target,
+                    canvasH,
+                    dens,
+                    speed,
+                    holdParkedJitter = false,
+                )
+            ) {
+                // Already chasing: finish settling even if speed dropped below 2 km/h.
+                chasing = false
+                lastNs = 0L
+                continue
+            }
+            val current = camera
+            if (current != null) delay(FOLLOW_FRAME_DELAY_MS)
+            val next = withFrameNanos { now ->
                 val dt = if (lastNs == 0L) {
-                    0.0
+                    FOLLOW_FRAME_DELAY_MS / 1_000.0
                 } else {
-                    ((now - lastNs).toDouble() / 1_000_000_000.0).coerceIn(0.0, 0.05)
+                    ((now - lastNs).toDouble() / 1_000_000_000.0).coerceIn(0.0, FOLLOW_MAX_STEP_SEC)
                 }
                 lastNs = now
-                if (!shadowVisibleLatest) {
-                    followCameraReady = false
-                    return@withFrameNanos
-                }
-                val targetHalf = targetHalfLatest
-                val targetHeading = targetHeadingLatest
-                val targetAhead = targetAheadLatest
-                val targetLat = targetLatLatest
-                val targetLon = targetLonLatest
-                if (!followCameraReady) {
-                    displayedHalfHeight = targetHalf
-                    displayedHeading = targetHeading
-                    displayedAheadFrac = targetAhead
-                    displayedLat = targetLat
-                    displayedLon = targetLon
-                    followCameraReady = true
-                    return@withFrameNanos
-                }
-                val zoomT = RoadMatchCanvasProjection.followBlendT(
-                    dt,
-                    RoadMatchCanvasProjection.FOLLOW_ZOOM_TAU_SEC,
-                )
-                val headT = RoadMatchCanvasProjection.followBlendT(
-                    dt,
-                    RoadMatchCanvasProjection.FOLLOW_HEADING_TAU_SEC,
-                )
-                val posT = RoadMatchCanvasProjection.followBlendT(
-                    dt,
-                    RoadMatchCanvasProjection.FOLLOW_POS_TAU_SEC,
-                )
-                displayedHalfHeight = RoadMatchCanvasProjection.lerpSpan(
-                    displayedHalfHeight,
-                    targetHalf,
-                    zoomT.toDouble(),
-                )
-                displayedHeading = RoadMatchCanvasProjection.lerpHeadingDeg(
-                    displayedHeading,
-                    targetHeading,
-                    headT,
-                )
-                displayedAheadFrac += (targetAhead - displayedAheadFrac) * headT
-                val jumpM = RoadMatchCanvasProjection.approxDistanceM(
-                    displayedLat,
-                    displayedLon,
-                    targetLat,
-                    targetLon,
-                )
-                if (jumpM >= RoadMatchCanvasProjection.FOLLOW_POS_SNAP_M) {
-                    displayedLat = targetLat
-                    displayedLon = targetLon
-                } else {
-                    val blended = RoadMatchCanvasProjection.lerpLatLon(
-                        displayedLat,
-                        displayedLon,
-                        targetLat,
-                        targetLon,
-                        posT.toDouble(),
-                    )
-                    displayedLat = blended.lat
-                    displayedLon = blended.lon
-                }
+                current?.stepTowards(target, dt) ?: target
             }
+            camera = next
+            displayedHalfHeight = next.halfHeightM
+            displayedHeading = next.headingDeg
+            displayedAheadFrac = next.aheadFraction
+            displayedLat = next.lat
+            displayedLon = next.lon
         }
     }
     val viewport = if (setMode) {
@@ -321,6 +350,23 @@ fun DashboardRoadMatchMapWidgetItem(
             followLat = displayedLat,
             followLon = displayedLon,
         )
+    }
+    SideEffect {
+        if (setMode ||
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = heldOverlay,
+                next = live,
+                halfHeightM = displayedHalfHeight,
+                canvasHeightPx = canvasSize.height,
+                density = density,
+                speedKmh = speedKmh.toDouble(),
+            )
+        ) {
+            heldOverlay = live
+        }
+        if (setMode || RoadMatchMapRedraw.speedCamNeedsRedraw(heldSpeedCam, nearbyForMap)) {
+            heldSpeedCam = nearbyForMap
+        }
     }
 
     fun enterSetMode() {
@@ -440,90 +486,20 @@ fun DashboardRoadMatchMapWidgetItem(
                         .padding(if (showTitle) 18.dp else 6.dp),
                 )
             }
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(if (showTitle) 18.dp else 6.dp)
-                    .onSizeChanged { canvasSize = it }
-                    .then(gestureModifier),
-            ) {
-                val vp = viewport ?: return@Canvas
-                displayState.neighborEdges.forEach {
-                    drawOverlayEdge(
-                        edge = it,
-                        viewport = vp,
-                        color = resolvedTextColor.copy(alpha = 0.28f),
-                        widthPx = 1.5.dp.toPx(),
-                    )
-                }
-                val worstRank = displayState.rankedCandidates.maxOfOrNull { it.rank } ?: 1
-                displayState.rankedCandidates
-                    .sortedByDescending { it.rank }
-                    .forEach { cand ->
-                        val t = RoadMatchOverlayBuilder.rankStrength(cand.rank, worstRank)
-                        drawOverlayEdge(
-                            edge = cand.edge,
-                            viewport = vp,
-                            color = lerp(CANDIDATE_WORST_COLOR, CANDIDATE_BEST_COLOR, t),
-                            widthPx = (2.2f + 0.6f * t).dp.toPx(),
-                        )
-                    }
-                displayState.matchedEdge?.let {
-                    drawOverlayEdge(
-                        edge = it,
-                        viewport = vp,
-                        color = Color(0xFF2180F3),
-                        widthPx = 3.5.dp.toPx(),
-                    )
-                }
-                if (setMode) {
-                    val minDim = min(size.width, size.height)
-                    val ringR = RoadMatchSeedMath.headingRingRadiusPx(minDim)
-                    drawHeadingRing(
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radiusPx = ringR,
-                        color = Color(0xFF35C46A),
-                        bearingDeg = draftBearing,
-                        rotationDeg = setRotationDeg,
-                    )
-                }
-                // Follow: pin the pose to the smoothed follow base so it stays fixed on
-                // screen while roads/GNSS (true geo) slide under the chase camera.
-                // Set-mode: pose is already the viewport center (draft).
-                val poseForDraw = if (setMode || !displayedLat.isFinite() || !displayedLon.isFinite()) {
-                    displayState.shadow
-                } else {
-                    displayState.shadow.copy(lat = displayedLat, lon = displayedLon)
-                }
-                drawPoseMarker(
-                    marker = poseForDraw,
-                    viewport = vp,
-                    color = Color(0xFF35C46A),
-                    radiusPx = 6.dp.toPx(),
-                )
-                if (displayState.gnss.visible) {
-                    drawGnssRingMarker(
-                        marker = displayState.gnss,
-                        viewport = vp,
-                        color = Color(0xFFF3A721),
-                        radiusPx = 7.dp.toPx(),
-                    )
-                }
-                speedCam.nearbyForMap.forEach { cam ->
-                    drawSpeedCamCoverage(cam = cam, viewport = vp)
-                }
-                speedCam.nearbyForMap.forEach { cam ->
-                    val center = toOffset(cam.lat, cam.lon, vp)
-                    val r = if (cam.isAlertTarget) 5.5.dp.toPx() else 3.5.dp.toPx()
-                    val color = if (cam.isAlertTarget) {
-                        Color(0xFFE53935)
-                    } else {
-                        Color(0xFFB0BEC5)
-                    }
-                    drawCircle(color = Color.Black.copy(alpha = 0.35f), radius = r + 1.5f, center = center)
-                    drawCircle(color = color, radius = r, center = center)
-                }
-            }
+            RoadMatchMapHeldCanvas(
+                overlay = displayState,
+                viewport = viewport,
+                markers = if (setMode) nearbyForMap else heldSpeedCam,
+                displayedLat = displayedLat,
+                displayedLon = displayedLon,
+                setMode = setMode,
+                draftBearing = draftBearing,
+                setRotationDeg = setRotationDeg,
+                resolvedTextColor = resolvedTextColor,
+                showTitle = showTitle,
+                gestureModifier = gestureModifier,
+                onCanvasSize = onCanvasSize,
+            )
 
             if (showTitle) {
                 val titleStyle = calculateResponsiveTextStyle(
@@ -608,6 +584,107 @@ fun DashboardRoadMatchMapWidgetItem(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RoadMatchMapHeldCanvas(
+    overlay: RoadMatchOverlayState,
+    viewport: RoadMatchCanvasViewport?,
+    markers: List<SpeedCamMapMarker>,
+    displayedLat: Double,
+    displayedLon: Double,
+    setMode: Boolean,
+    draftBearing: Float,
+    setRotationDeg: Float,
+    resolvedTextColor: Color,
+    showTitle: Boolean,
+    gestureModifier: Modifier,
+    onCanvasSize: (IntSize) -> Unit,
+) {
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(if (showTitle) 18.dp else 6.dp)
+            .onSizeChanged(onCanvasSize)
+            .then(gestureModifier),
+    ) {
+        val vp = viewport ?: return@Canvas
+        overlay.neighborEdges.forEach {
+            drawOverlayEdge(
+                edge = it,
+                viewport = vp,
+                color = resolvedTextColor.copy(alpha = 0.28f),
+                widthPx = 1.5.dp.toPx(),
+            )
+        }
+        val worstRank = overlay.rankedCandidates.maxOfOrNull { it.rank } ?: 1
+        overlay.rankedCandidates
+            .sortedByDescending { it.rank }
+            .forEach { cand ->
+                val t = RoadMatchOverlayBuilder.rankStrength(cand.rank, worstRank)
+                drawOverlayEdge(
+                    edge = cand.edge,
+                    viewport = vp,
+                    color = lerp(CANDIDATE_WORST_COLOR, CANDIDATE_BEST_COLOR, t),
+                    widthPx = (2.2f + 0.6f * t).dp.toPx(),
+                )
+            }
+        overlay.matchedEdge?.let {
+            drawOverlayEdge(
+                edge = it,
+                viewport = vp,
+                color = Color(0xFF2180F3),
+                widthPx = 3.5.dp.toPx(),
+            )
+        }
+        if (setMode) {
+            val minDim = min(size.width, size.height)
+            val ringR = RoadMatchSeedMath.headingRingRadiusPx(minDim)
+            drawHeadingRing(
+                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                radiusPx = ringR,
+                color = Color(0xFF35C46A),
+                bearingDeg = draftBearing,
+                rotationDeg = setRotationDeg,
+            )
+        }
+        // Follow: pin the pose to the smoothed follow base so it stays fixed on
+        // screen while roads/GNSS (true geo) slide under the chase camera.
+        // Set-mode: pose is already the viewport center (draft).
+        val poseForDraw = if (setMode || !displayedLat.isFinite() || !displayedLon.isFinite()) {
+            overlay.shadow
+        } else {
+            overlay.shadow.copy(lat = displayedLat, lon = displayedLon)
+        }
+        drawPoseMarker(
+            marker = poseForDraw,
+            viewport = vp,
+            color = Color(0xFF35C46A),
+            radiusPx = 6.dp.toPx(),
+        )
+        if (overlay.gnss.visible) {
+            drawGnssRingMarker(
+                marker = overlay.gnss,
+                viewport = vp,
+                color = Color(0xFFF3A721),
+                radiusPx = 7.dp.toPx(),
+            )
+        }
+        markers.forEach { cam ->
+            drawSpeedCamCoverage(cam = cam, viewport = vp)
+        }
+        markers.forEach { cam ->
+            val center = toOffset(cam.lat, cam.lon, vp)
+            val r = if (cam.isAlertTarget) 5.5.dp.toPx() else 3.5.dp.toPx()
+            val color = if (cam.isAlertTarget) {
+                Color(0xFFE53935)
+            } else {
+                Color(0xFFB0BEC5)
+            }
+            drawCircle(color = Color.Black.copy(alpha = 0.35f), radius = r + 1.5f, center = center)
+            drawCircle(color = color, radius = r, center = center)
         }
     }
 }

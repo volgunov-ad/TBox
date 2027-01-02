@@ -167,17 +167,6 @@ internal fun ScreensaverWidgetSettingsSection(
                     )
                 },
             )
-            FilterChip(
-                selected = state.screensaverDismissMode == ScreensaverDismissMode.LONG_PRESS,
-                onClick = { state.screensaverDismissMode = ScreensaverDismissMode.LONG_PRESS },
-                enabled = state.togglesEnabled,
-                label = {
-                    Text(
-                        stringResource(R.string.widget_screensaver_dismiss_long),
-                        style = MaterialTheme.typography.tboxCaption,
-                    )
-                },
-            )
         }
         WidgetColorSetting(
             title = stringResource(R.string.widget_screensaver_bg_color),

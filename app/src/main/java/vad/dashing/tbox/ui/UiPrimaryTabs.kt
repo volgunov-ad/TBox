@@ -1,5 +1,13 @@
 package vad.dashing.tbox.ui
 
+import java.time.LocalDate
+import vad.dashing.tbox.backgroundServiceIntent
+import vad.dashing.tbox.LeftMenuTabField
+import vad.dashing.tbox.MIN_LEFT_MENU_WIDTH_DP
+import vad.dashing.tbox.MAX_LEFT_MENU_WIDTH_DP
+import vad.dashing.tbox.LEFT_MENU_WIDTH_STEP_DP
+import vad.dashing.tbox.newyear.NewYearGreetingPolicy
+import vad.dashing.tbox.newyear.NewYearGreetingStatus
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxButton
@@ -65,16 +73,13 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AppDataViewModel
 import vad.dashing.tbox.OverlayAccessibilityEnabler
 import vad.dashing.tbox.OverlayAccessibilityService
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.CanDataRepository
 import vad.dashing.tbox.ClimateControlType
 import vad.dashing.tbox.GlobalCruiseControlType
 import vad.dashing.tbox.HeadUnitCanMode
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsManager
-import vad.dashing.tbox.ui.LEFT_MENU_WIDTH_STEP_DP
-import vad.dashing.tbox.ui.MAX_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.MIN_LEFT_MENU_WIDTH_DP
 import vad.dashing.tbox.MIN_PANEL_GRID_SPACING_DP
 import vad.dashing.tbox.MAX_PANEL_GRID_SPACING_DP
 import vad.dashing.tbox.MIN_PANEL_LAYOUT_SNAP_DP
@@ -703,7 +708,7 @@ fun WifiModemControlButtonsContent(
                 onClick = {
                     if (buttonsEnabled) {
                         buttonsEnabled = false
-                        onServiceCommand(BackgroundService.ACTION_WIFI_MODEM_DATA_ON, "", "")
+                        onServiceCommand(BackgroundServiceContract.ACTION_WIFI_MODEM_DATA_ON, "", "")
                     }
                 },
                 enabled = buttonsEnabled,
@@ -716,7 +721,7 @@ fun WifiModemControlButtonsContent(
                 onClick = {
                     if (buttonsEnabled) {
                         buttonsEnabled = false
-                        onServiceCommand(BackgroundService.ACTION_WIFI_MODEM_DATA_OFF, "", "")
+                        onServiceCommand(BackgroundServiceContract.ACTION_WIFI_MODEM_DATA_OFF, "", "")
                     }
                 },
                 enabled = buttonsEnabled,
@@ -729,7 +734,7 @@ fun WifiModemControlButtonsContent(
                 onClick = {
                     if (buttonsEnabled) {
                         buttonsEnabled = false
-                        onServiceCommand(BackgroundService.ACTION_WIFI_MODEM_REBOOT, "", "")
+                        onServiceCommand(BackgroundServiceContract.ACTION_WIFI_MODEM_REBOOT, "", "")
                     }
                 },
                 enabled = buttonsEnabled,
@@ -776,7 +781,7 @@ fun ModemModeSelectorContent(
                     if (buttonsEnabled) {
                         buttonsEnabled = false
                         onServiceCommand(
-                            BackgroundService.ACTION_MODEM_ON,
+                            BackgroundServiceContract.ACTION_MODEM_ON,
                             "",
                             ""
                         )
@@ -795,7 +800,7 @@ fun ModemModeSelectorContent(
                     if (buttonsEnabled) {
                         buttonsEnabled = false
                         onServiceCommand(
-                            BackgroundService.ACTION_MODEM_FLY,
+                            BackgroundServiceContract.ACTION_MODEM_FLY,
                             "",
                             ""
                         )
@@ -814,7 +819,7 @@ fun ModemModeSelectorContent(
                     if (buttonsEnabled) {
                         buttonsEnabled = false
                         onServiceCommand(
-                            BackgroundService.ACTION_MODEM_OFF,
+                            BackgroundServiceContract.ACTION_MODEM_OFF,
                             "",
                             ""
                         )
@@ -894,6 +899,7 @@ fun SettingsTabContent(
     val trackRefuels by settingsViewModel.trackRefuels.collectAsStateWithLifecycle()
     val wheelPressurePersistAcrossStops by settingsViewModel.wheelPressurePersistAcrossStops.collectAsStateWithLifecycle()
     val uiClickSoundsEnabled by settingsViewModel.uiClickSoundsEnabled.collectAsStateWithLifecycle()
+    val newYearGreetingState by settingsViewModel.newYearGreetingState.collectAsStateWithLifecycle()
     val followSystemDayNight by settingsViewModel.followSystemDayNight.collectAsStateWithLifecycle()
     val appFontFamilyId by settingsViewModel.appFontFamilyId.collectAsStateWithLifecycle()
     val leftMenuWidthDp by settingsViewModel.leftMenuWidthDp.collectAsStateWithLifecycle()
@@ -1048,12 +1054,11 @@ fun SettingsTabContent(
         val dclCapabilities by
             vad.dashing.tbox.dcl.DclLauncherApiRepository.capabilities.collectAsStateWithLifecycle()
         val resources = LocalResources.current
-        SettingSwitch(
-            dclEnvEnabled,
-            { enabled -> settingsViewModel.saveDclLauncherEnvironmentEnabled(enabled) },
-            stringResource(R.string.settings_dcl_launcher_environment_title),
-            stringResource(R.string.settings_dcl_launcher_environment_desc),
-            true,
+        DclLauncherEnvironmentSettingSwitch(
+            isChecked = dclEnvEnabled,
+            onCheckedChange = { enabled ->
+                settingsViewModel.saveDclLauncherEnvironmentEnabled(enabled)
+            },
         )
         Text(
             text = if (dclApiAvailable) {
@@ -1511,6 +1516,27 @@ fun SettingsTabContent(
             true
         )
 
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        SettingsTitle(stringResource(R.string.settings_new_year_greeting_title))
+        val newYearGreetingStatus = NewYearGreetingPolicy.status(
+            newYearGreetingState,
+            NewYearGreetingPolicy.seasonYear(LocalDate.now()),
+        )
+        SettingSwitch(
+            newYearGreetingStatus.enabled,
+            { enabled -> settingsViewModel.saveNewYearGreetingEnabled(enabled) },
+            stringResource(R.string.settings_new_year_greeting_switch),
+            stringResource(
+                when (newYearGreetingStatus) {
+                    NewYearGreetingStatus.ONCE -> R.string.settings_new_year_greeting_once
+                    NewYearGreetingStatus.EVERY_START -> R.string.settings_new_year_greeting_every_start
+                    NewYearGreetingStatus.ALREADY_SHOWN -> R.string.settings_new_year_greeting_already_shown
+                    NewYearGreetingStatus.SKIPPED -> R.string.settings_new_year_greeting_skipped
+                },
+            ),
+            true
+        )
+
                 }
 
                 SettingsSection.TRIPS -> {
@@ -1777,7 +1803,7 @@ fun SettingsTabContent(
                 if (backgroundServiceRestartButtonEnabled) {
                     backgroundServiceRestartButtonEnabled = false
                     onServiceCommand(
-                        BackgroundService.ACTION_RESTART,
+                        BackgroundServiceContract.ACTION_RESTART,
                         "",
                         "",
                     )
@@ -2441,17 +2467,17 @@ fun FloatingPanelsSettingsTabContent(
 }
 
 private fun setMbCanDiagnostics(context: Context, enabled: Boolean) {
-    val intent = Intent(context, BackgroundService::class.java).apply {
-        action = BackgroundService.ACTION_SET_MBCAN_DIAGNOSTICS
-        putExtra(BackgroundService.EXTRA_MBCAN_DIAGNOSTICS_ENABLED, enabled)
+    val intent = backgroundServiceIntent(context).apply {
+        action = BackgroundServiceContract.ACTION_SET_MBCAN_DIAGNOSTICS
+        putExtra(BackgroundServiceContract.EXTRA_MBCAN_DIAGNOSTICS_ENABLED, enabled)
     }
     context.startService(intent)
 }
 
 private fun setMbCanDeepDiagnostics(context: Context, enabled: Boolean) {
-    val intent = Intent(context, BackgroundService::class.java).apply {
-        action = BackgroundService.ACTION_SET_MBCAN_DEEP_DIAGNOSTICS
-        putExtra(BackgroundService.EXTRA_MBCAN_DEEP_DIAGNOSTICS_ENABLED, enabled)
+    val intent = backgroundServiceIntent(context).apply {
+        action = BackgroundServiceContract.ACTION_SET_MBCAN_DEEP_DIAGNOSTICS
+        putExtra(BackgroundServiceContract.EXTRA_MBCAN_DEEP_DIAGNOSTICS_ENABLED, enabled)
     }
     context.startService(intent)
 }
@@ -2746,8 +2772,8 @@ fun LocationTabContent(
     }
 
     var locCommandButtonsEnabled by remember { mutableStateOf(true) }
-    var usbNmeaAgeTick by remember { mutableStateOf(0L) }
-    var incomingBitRateTick by remember { mutableStateOf(0L) }
+    var usbNmeaAgeTick by remember { mutableLongStateOf(0L) }
+    var incomingBitRateTick by remember { mutableLongStateOf(0L) }
     var locationSourceBlockedDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     val espCompanionEnabled by settingsViewModel.espCompanionEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(locationSource) {
@@ -3155,8 +3181,8 @@ fun LocationTabContent(
                                 if (now >= gnssRebootGuardUntilMs) {
                                     gnssRebootGuardUntilMs = now + 3_000L
                                     context.startService(
-                                        Intent(context, BackgroundService::class.java).apply {
-                                            action = BackgroundService.ACTION_GNSS_MODULE_REBOOT
+                                        backgroundServiceIntent(context).apply {
+                                            action = BackgroundServiceContract.ACTION_GNSS_MODULE_REBOOT
                                         },
                                     )
                                 }
@@ -3205,8 +3231,8 @@ fun LocationTabContent(
                             if (now >= gnssRebootGuardUntilMs) {
                                 gnssRebootGuardUntilMs = now + 3_000L
                                 context.startService(
-                                    Intent(context, BackgroundService::class.java).apply {
-                                        action = BackgroundService.ACTION_GNSS_MODULE_REBOOT
+                                    backgroundServiceIntent(context).apply {
+                                        action = BackgroundServiceContract.ACTION_GNSS_MODULE_REBOOT
                                     },
                                 )
                             }
@@ -3264,8 +3290,8 @@ fun LocationTabContent(
                             if (locCommandButtonsEnabled) {
                                 locCommandButtonsEnabled = false
                                 onServiceCommand(
-                                    BackgroundService.ACTION_TBOX_APP_RESUME,
-                                    BackgroundService.EXTRA_APP_NAME,
+                                    BackgroundServiceContract.ACTION_TBOX_APP_RESUME,
+                                    BackgroundServiceContract.EXTRA_APP_NAME,
                                     "LOC",
                                 )
                             }
@@ -3284,8 +3310,8 @@ fun LocationTabContent(
                             if (locCommandButtonsEnabled) {
                                 locCommandButtonsEnabled = false
                                 onServiceCommand(
-                                    BackgroundService.ACTION_TBOX_APP_SUSPEND,
-                                    BackgroundService.EXTRA_APP_NAME,
+                                    BackgroundServiceContract.ACTION_TBOX_APP_SUSPEND,
+                                    BackgroundServiceContract.EXTRA_APP_NAME,
                                     "LOC",
                                 )
                             }
@@ -4011,11 +4037,11 @@ fun LocationTabContent(
                     isChecked = simulatedSourceLoss,
                     onCheckedChange = { enabled ->
                         context.startService(
-                            Intent(context, BackgroundService::class.java).apply {
+                            backgroundServiceIntent(context).apply {
                                 action =
-                                    BackgroundService.ACTION_SET_SIMULATED_LOCATION_SOURCE_LOSS
+                                    BackgroundServiceContract.ACTION_SET_SIMULATED_LOCATION_SOURCE_LOSS
                                 putExtra(
-                                    BackgroundService.EXTRA_SIMULATED_LOCATION_SOURCE_LOSS_ENABLED,
+                                    BackgroundServiceContract.EXTRA_SIMULATED_LOCATION_SOURCE_LOSS_ENABLED,
                                     enabled,
                                 )
                             },
@@ -4060,8 +4086,8 @@ fun LocationTabContent(
                     Button(
                         onClick = rememberWrappedOnClick {
                             context.startService(
-                                Intent(context, BackgroundService::class.java).apply {
-                                    action = BackgroundService.ACTION_GEO_DEBUG_LOG_START
+                                backgroundServiceIntent(context).apply {
+                                    action = BackgroundServiceContract.ACTION_GEO_DEBUG_LOG_START
                                 },
                             )
                         },
@@ -4077,8 +4103,8 @@ fun LocationTabContent(
                     OutlinedButton(
                         onClick = rememberWrappedOnClick {
                             context.startService(
-                                Intent(context, BackgroundService::class.java).apply {
-                                    action = BackgroundService.ACTION_GEO_DEBUG_LOG_STOP
+                                backgroundServiceIntent(context).apply {
+                                    action = BackgroundServiceContract.ACTION_GEO_DEBUG_LOG_STOP
                                 },
                             )
                         },
@@ -4275,7 +4301,7 @@ fun InfoTabContent(
                             if (updateVersionButtonEnabled) {
                                 updateVersionButtonEnabled = false
                                 onServiceCommand(
-                                    BackgroundService.ACTION_GET_INFO,
+                                    BackgroundServiceContract.ACTION_GET_INFO,
                                     "",
                                     ""
                                 )

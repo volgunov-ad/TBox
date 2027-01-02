@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.R
 import vad.dashing.tbox.uda.UdaDtcEntry
 import vad.dashing.tbox.uda.UdaDtcSession
@@ -89,8 +89,8 @@ fun UdaDtcDialog(
                                 OutlinedButton(
                                     onClick = rememberWrappedOnClick {
                                         onServiceCommand(
-                                            BackgroundService.ACTION_UDA_READ_DTC,
-                                            BackgroundService.EXTRA_UDA_ECU_ID,
+                                            BackgroundServiceContract.ACTION_UDA_READ_DTC,
+                                            BackgroundServiceContract.EXTRA_UDA_ECU_ID,
                                             ecu.id.toString(),
                                         )
                                     },

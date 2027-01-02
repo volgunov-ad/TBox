@@ -236,7 +236,8 @@ private fun PhoneScreen() {
                 lastLinkSnapAt = receivedAtElapsedMs
                 pagesSinceSwitch++
                 directPaired = store.directPaired
-                if (next.volume != null && next.volume > 0) lastVolume = next.volume
+                val volume = next.volume
+                if (volume != null && volume > 0) lastVolume = volume
                 if (pairRequest == PairRequest.SENT || pairRequest == PairRequest.TIMED_OUT) {
                     pairRequest = PairRequest.CONFIRMED
                 }
@@ -1436,9 +1437,10 @@ private fun NowPlaying(snap: PhoneBleCodec.Snapshot, positionAt: Long) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        if (snap.title != null && snap.artist != null) {
+        val artist = snap.artist
+        if (snap.title != null && artist != null) {
             Text(
-                text = snap.artist,
+                text = artist,
                 fontSize = 14.sp,
                 color = PhoneColors.muted,
                 maxLines = 1,

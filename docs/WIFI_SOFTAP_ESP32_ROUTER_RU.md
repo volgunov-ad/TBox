@@ -5,6 +5,7 @@
 > Android 10 (Adayo/VHAL): другой владелец точки, пароль можно закрепить, CAN пароль не публикует —
 > [WIFI_SOFTAP_A10_RU.md](WIFI_SOFTAP_A10_RU.md).
 > См. также: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md), [EXTERNAL_API_RU.md](EXTERNAL_API_RU.md), [EXTERNAL_API_USER_GUIDE_RU.md](EXTERNAL_API_USER_GUIDE_RU.md).
+> Клиентский Wi-Fi из обычного приложения (вкл/выкл, уровень сигнала) на стенде 24.12.2026: [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). Гашение точки доступа при включении клиентского Wi-Fi в той пробе не проверялось: точка доступа была выключена.
 
 ## 1. Цель
 

@@ -136,7 +136,7 @@ object LauncherAppIconPaths {
 
     fun liveFileNameFromThemeAsset(themeAssetFileName: String): String {
         val trimmed = themeAssetFileName.trim()
-        return trimmed.removeSuffix(".png").removeSuffix(".PNG")
+        return CustomIconImport.normalizeThemeIconAssetName(trimmed)
     }
 
     fun countThemeCacheIcons(filesDir: File, cacheKey: String): Int {

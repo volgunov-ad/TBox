@@ -38,6 +38,8 @@ import java.util.Map;
 
 import vad.dashing.rootsvc.client.Allowlist;
 import vad.dashing.rootsvc.client.RootSvcProtocol;
+import vad.dashing.rootsvc.policy.DeadSystemCause;
+import vad.dashing.rootsvc.policy.StampedLineStream;
 
 /**
  * UID 1000 (system) child daemon spawned by {@link Helper}.
@@ -140,6 +142,7 @@ public final class VdAgent {
     private volatile int cachedLauncherUid = -1;
 
     public static void main(String[] args) {
+        System.setErr(new java.io.PrintStream(new StampedLineStream(System.err), true));
         writePid();
         dropToSystemUid();
         if (Process.myUid() != SYSTEM_UID) {
@@ -175,6 +178,9 @@ public final class VdAgent {
             public void run() {
                 String res = agent.pushBinderToLauncher();
                 System.err.println("vdagent initial pushBinder: " + res.trim());
+                if (isDeadSystemPushReply(res)) {
+                    exitDeadSystem("initial_push", null);
+                }
             }
         }, "dclwm-vd-init-push");
         initialPush.setDaemon(true);
@@ -246,7 +252,16 @@ public final class VdAgent {
                 if ("PING".equals(cmd)) {
                     writeResponse(client, "OK " + Protocol.VERSION + "\n");
                 } else if ("PUSH_BINDER".equals(cmd)) {
-                    writeResponse(client, pushBinderToLauncher());
+                    String push = pushBinderToLauncher();
+                    writeResponse(client, push);
+                    try {
+                        client.close();
+                    } catch (Exception ignored) {
+                    }
+                    client = null;
+                    if (isDeadSystemPushReply(push)) {
+                        exitDeadSystem("PUSH_BINDER", null);
+                    }
                 } else {
                     writeResponse(client, "ERR unknown\n");
                 }
@@ -307,6 +322,12 @@ public final class VdAgent {
         boolean rootsvcOk = rootsvc != null && rootsvc.startsWith("OK");
         System.err.println("vdagent pushBinder dcl=" + trimOneLine(dcl)
                 + " rootsvc=" + trimOneLine(rootsvc));
+        if (isDeadSystemPushReply(dcl) || isDeadSystemPushReply(rootsvc)) {
+            if (isDeadSystemPushReply(rootsvc)) {
+                return rootsvc.endsWith("\n") ? rootsvc : (rootsvc + "\n");
+            }
+            return dcl.endsWith("\n") ? dcl : (dcl + "\n");
+        }
         if (dclOk || rootsvcOk) {
             return "OK\n";
         }
@@ -363,6 +384,19 @@ public final class VdAgent {
         } catch (Throwable err) {
             Throwable root = unwrap(err);
             System.err.println("vdagent pushBinder exception auth=" + authority + ": " + root);
+            if (DeadSystemCause.hasDeadBinderException(err) || DeadSystemCause.hasDeadBinderException(root)) {
+                if (isSystemServerDead(err) || isSystemServerDead(root)) {
+                    String name = DeadSystemCause.deadBinderSimpleName(err);
+                    if (name == null) {
+                        name = DeadSystemCause.deadBinderSimpleName(root);
+                    }
+                    if (name == null) {
+                        name = "DeadObjectException";
+                    }
+                    return "ERR " + name + "\n";
+                }
+                return "ERR provider_dead\n";
+            }
             return "ERR " + root.getClass().getSimpleName() + "\n";
         } finally {
             if (acquired && iam != null) {
@@ -562,6 +596,7 @@ public final class VdAgent {
                     } catch (Throwable err) {
                         System.err.println("vdagent resize failed uid=" + ownerUid
                                 + " slot=" + slotIndex + ": " + unwrap(err));
+                        exitIfSystemServerDead("attach_resize", err);
                     }
                     slot.width = width;
                     slot.height = height;
@@ -572,6 +607,7 @@ public final class VdAgent {
                 } catch (Throwable err) {
                     System.err.println("vdagent setSurface failed uid=" + ownerUid
                             + " slot=" + slotIndex + ": " + unwrap(err));
+                    exitIfSystemServerDead("attach_setSurface", err);
                 }
                 slot.currentSurface = surface;
                 if (prevSurface != null && prevSurface != surface) {
@@ -662,6 +698,7 @@ public final class VdAgent {
             } catch (Throwable err) {
                 System.err.println("vdagent resize failed uid=" + ownerUid
                         + " slot=" + slotIndex + ": " + unwrap(err));
+                exitIfSystemServerDead("resizeSlot", err);
             }
         }
     }
@@ -743,6 +780,7 @@ public final class VdAgent {
             } catch (Throwable err) {
                 System.err.println("vdagent setSurface(null) failed uid=" + slot.ownerUid
                         + " slot=" + slot.index + ": " + unwrap(err));
+                exitIfSystemServerDead("setSurface_null", err);
             }
         }
         if (slot.currentSurface != null) {
@@ -813,9 +851,12 @@ public final class VdAgent {
         if (vd != null) {
             return vd;
         }
+        exitIfSystemServerDead("createVirtualDisplay", lastCreateError);
         int fallbackFlags = VIRTUAL_DISPLAY_FLAG_PUBLIC | VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY;
         return tryCreateVirtualDisplayWithFlags(name, width, height, densityDpi, surface, fallbackFlags);
     }
+
+    private volatile Throwable lastCreateError;
 
     private VirtualDisplay tryCreateVirtualDisplayWithFlags(
             String name,
@@ -824,6 +865,7 @@ public final class VdAgent {
             int densityDpi,
             Surface surface,
             int flags) {
+        lastCreateError = null;
         try {
             Class<?> dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal");
             Object dmg = dmgClass.getMethod("getInstance").invoke(null);
@@ -891,9 +933,60 @@ public final class VdAgent {
                 }
             }
         } catch (Throwable err) {
+            lastCreateError = err;
             System.err.println("vdagent createVirtualDisplay flags=" + flags + " failed: " + unwrap(err));
         }
         return null;
+    }
+
+    static boolean isSystemServerDead(Throwable err) {
+        return DeadSystemCause.isSystemServerDead(err, pingActivityManager());
+    }
+
+    private static Boolean pingActivityManager() {
+        try {
+            Class<?> amClass = Class.forName("android.app.ActivityManager");
+            Object iam = amClass.getMethod("getService").invoke(null);
+            if (iam == null) {
+                return null;
+            }
+            IBinder binder;
+            if (iam instanceof IBinder) {
+                binder = (IBinder) iam;
+            } else {
+                Method asBinder = iam.getClass().getMethod("asBinder");
+                Object raw = asBinder.invoke(iam);
+                if (!(raw instanceof IBinder)) {
+                    return null;
+                }
+                binder = (IBinder) raw;
+            }
+            return Boolean.valueOf(binder.pingBinder());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isDeadSystemPushReply(String reply) {
+        if (reply == null) {
+            return false;
+        }
+        String trimmed = reply.trim();
+        return "ERR DeadObjectException".equals(trimmed)
+                || "ERR DeadSystemException".equals(trimmed);
+    }
+
+    private static void exitIfSystemServerDead(String where, Throwable err) {
+        if (err != null && isSystemServerDead(err)) {
+            exitDeadSystem(where, err);
+        }
+    }
+
+    private static void exitDeadSystem(String where, Throwable err) {
+        System.err.println("vdagent exit reason=dead_system_binder where=" + where
+                + (err == null ? "" : (": " + unwrap(err))));
+        System.err.flush();
+        System.exit(10);
     }
 
     private boolean isAllowedBinderCaller(int callingUid) {
@@ -1140,9 +1233,11 @@ public final class VdAgent {
     }
 
     private static Throwable unwrap(Throwable err) {
-        if (err instanceof java.lang.reflect.InvocationTargetException && err.getCause() != null) {
-            return err.getCause();
+        Throwable cur = err;
+        for (int i = 0; i < 8 && cur instanceof java.lang.reflect.InvocationTargetException
+                && cur.getCause() != null && cur.getCause() != cur; i++) {
+            cur = cur.getCause();
         }
-        return err;
+        return cur;
     }
 }

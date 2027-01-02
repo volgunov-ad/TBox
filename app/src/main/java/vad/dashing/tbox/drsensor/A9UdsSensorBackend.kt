@@ -1,10 +1,9 @@
 package vad.dashing.tbox.drsensor
 
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.os.SystemClock
 import android.util.Log
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.nio.charset.Charset
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -12,12 +11,23 @@ import kotlin.concurrent.thread
 /**
  * A9 Mengbo FactoryMode path: LocalSocket abstract name `uds-sensor`.
  */
-class A9UdsSensorBackend : DrSensorBackend {
+class A9UdsSensorBackend internal constructor(
+    private val openConnection: () -> UdsSensorConnection = { LocalSocketUdsSensorConnection.open() },
+    private val reconnectDelayMs: Long = RECONNECT_MS,
+    private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() },
+) : DrSensorBackend {
+    constructor() : this(
+        openConnection = { LocalSocketUdsSensorConnection.open() },
+        reconnectDelayMs = RECONNECT_MS,
+        elapsedRealtimeMs = { SystemClock.elapsedRealtime() },
+    )
+
     override val source: DrSensorSource = DrSensorSource.A9_UDS
 
     private val running = AtomicBoolean(false)
     private var worker: Thread? = null
-    private var socket: LocalSocket? = null
+    @Volatile
+    private var connection: UdsSensorConnection? = null
 
     private var gyroYaw: Float? = null
     private var gyroPitch: Float? = null
@@ -26,64 +36,61 @@ class A9UdsSensorBackend : DrSensorBackend {
     private var accelX: Float? = null
     private var accelY: Float? = null
     private var accelZ: Float? = null
-    private var statusText: String = "connecting…"
+    private var statusText: String = "connectingâ€¦"
 
     override fun start(onUpdate: (DrSensorSnapshot) -> Unit) {
         stop()
         running.set(true)
-        statusText = "connecting…"
+        statusText = "connectingâ€¦"
         onUpdate(buildSnapshot())
         worker = thread(name = "a9-uds-sensor", isDaemon = true) {
             val buf = ByteArray(4096)
             var clockSent = false
             while (running.get()) {
                 try {
-                    val sock = LocalSocket()
-                    sock.connect(LocalSocketAddress(SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
-                    sock.soTimeout = 5_000
-                    socket = sock
+                    val conn = openConnection()
+                    connection = conn
                     statusText = "connected"
                     onUpdate(buildSnapshot())
-                    val input = sock.inputStream
-                    val output = sock.outputStream
+                    val input = conn.input
+                    val output = conn.output
                     while (running.get()) {
-                        val available = try {
-                            input.available()
-                        } catch (_: IOException) {
-                            -1
+                        val n = try {
+                            input.read(buf)
+                        } catch (e: IOException) {
+                            // Android LocalSocket throws IOException ("Try again"),
+                            // not SocketTimeoutException. A quiet sensor is a pause.
+                            if (!running.get()) break
+                            if (isReadPause(e)) continue
+                            break
                         }
-                        if (available < 0) break
-                        if (available > 0) {
-                            if (!clockSent) {
-                                try {
-                                    output.write(CLOCK_CMD)
-                                    output.flush()
-                                    clockSent = true
-                                } catch (_: IOException) {
-                                    break
-                                }
+                        if (!running.get()) break
+                        if (n <= 0) break
+                        if (!clockSent) {
+                            try {
+                                output.write(CLOCK_CMD)
+                                output.flush()
+                                clockSent = true
+                            } catch (_: IOException) {
+                                break
                             }
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            val raw = String(buf, 0, n, Charset.forName("UTF-8"))
-                            applyParsed(UdsSensorParser.parse(raw))
-                            statusText = "ok"
-                            onUpdate(buildSnapshot())
-                        } else {
-                            Thread.sleep(5L)
                         }
+                        val raw = String(buf, 0, n, UTF8)
+                        applyParsed(UdsSensorParser.parse(raw))
+                        statusText = "ok"
+                        onUpdate(buildSnapshot())
                     }
                 } catch (e: Exception) {
                     statusText = "error: ${e.javaClass.simpleName}: ${e.message}"
                     Log.d(TAG, "uds-sensor: $statusText")
                     onUpdate(buildSnapshot())
                 } finally {
-                    closeSocketQuietly()
+                    closeConnectionQuietly()
                     clockSent = false
                 }
                 if (running.get()) {
                     try {
-                        Thread.sleep(RECONNECT_MS)
+                        Thread.sleep(reconnectDelayMs)
                     } catch (_: InterruptedException) {
                         break
                     }
@@ -94,7 +101,7 @@ class A9UdsSensorBackend : DrSensorBackend {
 
     override fun stop() {
         running.set(false)
-        closeSocketQuietly()
+        closeConnectionQuietly()
         worker?.interrupt()
         worker = null
     }
@@ -107,7 +114,7 @@ class A9UdsSensorBackend : DrSensorBackend {
             gyroRoll = g.roll
         }
         parsed.accels.lastOrNull()?.let { a ->
-            // OEM labels pitch/yaw/roll for A3D — map to X/Y/Z display fields.
+            // OEM labels pitch/yaw/roll for A3D â€” map to X/Y/Z display fields.
             accelX = a.pitch
             accelY = a.yaw
             accelZ = a.roll
@@ -124,21 +131,42 @@ class A9UdsSensorBackend : DrSensorBackend {
         accelX = accelX,
         accelY = accelY,
         accelZ = accelZ,
-        lastUpdateElapsedMs = SystemClock.elapsedRealtime(),
+        lastUpdateElapsedMs = elapsedRealtimeMs(),
     )
 
-    private fun closeSocketQuietly() {
+    private fun closeConnectionQuietly() {
         try {
-            socket?.close()
+            connection?.close()
         } catch (_: Exception) {
         }
-        socket = null
+        connection = null
     }
 
     companion object {
         private const val TAG = "A9UdsSensor"
-        private const val SOCKET_NAME = "uds-sensor"
         private const val RECONNECT_MS = 2_000L
-        private val CLOCK_CMD = "\$SET,CLOCK,7\r\n".toByteArray(Charsets.UTF_8)
+        private val UTF8: Charset = Charset.forName("UTF-8")
+        internal val CLOCK_CMD = "\$SET,CLOCK,7\r\n".toByteArray(Charsets.UTF_8)
+
+        /**
+         * LocalSocket on API 28 reports a receive timeout as [IOException]
+         * with errno EAGAIN ("Try again"). [SocketTimeoutException] is kept
+         * for Java sockets and the unit-test fake.
+         */
+        internal fun isReadPause(error: IOException): Boolean {
+            if (error is SocketTimeoutException) return true
+            var current: Throwable? = error
+            while (current != null) {
+                val message = current.message.orEmpty()
+                if (message.contains("Try again", ignoreCase = true) ||
+                    message.contains("EAGAIN", ignoreCase = true) ||
+                    message.contains("timed out", ignoreCase = true)
+                ) {
+                    return true
+                }
+                current = current.cause
+            }
+            return false
+        }
     }
 }

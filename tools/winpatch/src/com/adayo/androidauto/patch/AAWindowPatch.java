@@ -6,8 +6,11 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
@@ -27,6 +30,17 @@ public final class AAWindowPatch {
 
     public static void track(Activity activity) {
         current = new WeakReference<Activity>(activity);
+        if (activity == null) {
+            activityVisible = false;
+            activeDisplayId = -1;
+            return;
+        }
+        try {
+            activeDisplayId = activity.getWindowManager().getDefaultDisplay().getDisplayId();
+            activityVisible = true;
+        } catch (RuntimeException error) {
+            Log.w("AAWindowPatch", "track display failed", error);
+        }
     }
 
     private static final String REDIRECTED = "com.adayo.androidauto.patch.REDIRECTED";
@@ -48,19 +62,87 @@ public final class AAWindowPatch {
     private static final int WINDOW_WIDTH_MM = 197;
     private static final int WINDOW_HEIGHT_MM = 128;
     /** Ignition off. SourceMng then asks for the clock and waits for the door. */
+    /** Launcher quick icon reads this and stores `adayo_aa_conn`. */
+    private static final String CONNECT_STATUS = "com.adayo.androidauto.action.NOTIFY_ANDROID_AUTO_CONNECT_STATUS";
     private static final String ACC_OFF = "com.device.accoff";
     private static final String POWER_OFF = "com.device.poweroff";
     private static final String ACC_ON = "com.device.accon";
     private static final String POWER_ON = "com.device.poweron";
-    private static volatile boolean suppressUi;
+    /**
+     * How long a real ignition-off keeps the screen closed. Long enough for SourceMng
+     * to take the clock, short enough that leaving Android Auto for another app does
+     * not require replugging the phone.
+     */
+    private static final long SUPPRESS_MS = 3_000L;
+    /** Debounce duplicate display-0 → ActivityView redirects that cascade onPause/onNewIntent/clear(). */
+    private static final long DISPLAY_REDIRECT_DEBOUNCE_MS = 600L;
+    /** How long VIDEO_DECODER_TIMEOUT is suppressed around an in-place layout switch. */
+    private static final long LAYOUT_SWITCH_WINDOW_MS = 12_000L;
+    private static volatile long suppressUntilMs;
+    private static volatile long lastDisplayRedirectAtMs;
+    private static volatile int lastDisplayRedirectTarget = -1;
+    private static volatile long layoutSwitchUntilMs;
+    private static volatile boolean activityVisible;
+    private static volatile int activeDisplayId = -1;
     private static boolean receiverRegistered;
     /** Sticky ACC_OFF from an earlier stop is delivered inside registerReceiver. Ignore that copy. */
     private static volatile boolean accWatchReady;
 
+    private static boolean uiSuppressed() {
+        return SystemClock.uptimeMillis() < suppressUntilMs;
+    }
+
+    /**
+     * Annex-B H.264: true when the first few start codes include SPS (7), PPS (8) or IDR (5).
+     * Used by {@code AAProjectionRenderer.getKeyFrameData} so a leading P-frame does not latch
+     * {@code isKeyFrameData=false} forever.
+     */
+    public static boolean isVideoKeyframe(byte[] data) {
+        if (data == null || data.length < 4) return false;
+        int limit = Math.min(data.length - 3, 64);
+        for (int i = 0; i < limit; i++) {
+            if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1) {
+                int nalType = data[i + 3] & 0x1F;
+                if (nalType == 7 || nalType == 8 || nalType == 5) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** True while an in-place layout switch is reconnecting (suppresses false decoder timeouts). */
+    public static boolean isLayoutSwitching() {
+        long until = layoutSwitchUntilMs;
+        return until > 0L && SystemClock.uptimeMillis() < until;
+    }
+
+    /** Arms the layout-switch latch (e.g. before an in-place Wireless mode change). */
+    public static void markLayoutSwitching() {
+        layoutSwitchUntilMs = SystemClock.uptimeMillis() + LAYOUT_SWITCH_WINDOW_MS;
+    }
+
+    /** Clears the in-place layout switch latch once AA is back on the target display. */
+    public static void clearLayoutSwitching() {
+        if (layoutSwitchUntilMs != 0L) {
+            layoutSwitchUntilMs = 0L;
+            Log.d("AAWindowPatch", "layout switch settled");
+        }
+    }
+
+    private static void allowUi() {
+        suppressUntilMs = 0L;
+    }
+
+    private static void suppressForGrace() {
+        suppressUntilMs = SystemClock.uptimeMillis() + SUPPRESS_MS;
+    }
+
     /**
      * While Android Auto is the foreground app, SourceMng cannot enter the stock
      * fake-shutdown (clock until the door opens) and the head unit powers off at once.
-     * Leaving the screen on ignition-off restores that wait.
+     * Leaving the screen on ignition-off restores that wait. A third-party app must
+     * not be able to send the same broadcast and latch the UI shut.
      */
     private static void watchAccOff(Context context) {
         if (receiverRegistered) return;
@@ -75,12 +157,17 @@ public final class AAWindowPatch {
             public void onReceive(Context app, Intent intent) {
                 if (!accWatchReady) return;
                 String action = intent == null ? null : intent.getAction();
+                int uid = Binder.getCallingUid();
+                if (uid >= Process.FIRST_APPLICATION_UID) {
+                    Log.w("AAWindowPatch", "ignore " + action + " from uid " + uid);
+                    return;
+                }
                 if (ACC_ON.equals(action) || POWER_ON.equals(action)) {
-                    suppressUi = false;
+                    allowUi();
                     Log.d("AAWindowPatch", "ui allowed " + action);
                     return;
                 }
-                suppressUi = true;
+                suppressForGrace();
                 Log.d("AAWindowPatch", "release ui " + action);
                 releaseUi(app);
             }
@@ -102,6 +189,23 @@ public final class AAWindowPatch {
                     accWatchReady = true;
                 }
             });
+        }
+    }
+
+    /**
+     * The home-screen Android Auto tile stays gray while {@code adayo_aa_conn} is unset.
+     * Taps on that tile are ignored. Re-announce the session when the activity is shown
+     * and when the user leaves it for the launcher.
+     */
+    public static void notifyLauncherConnected(Context context) {
+        Intent intent = new Intent(CONNECT_STATUS);
+        intent.putExtra("connect_status", true);
+        intent.putExtra("connectStatus", true);
+        try {
+            context.getApplicationContext().sendBroadcast(intent);
+            Log.d("AAWindowPatch", "launcher icon connected");
+        } catch (RuntimeException error) {
+            Log.e("AAWindowPatch", "launcher icon notify failed", error);
         }
     }
 
@@ -191,11 +295,12 @@ public final class AAWindowPatch {
 
     public static boolean interceptOnCreate(Activity activity) {
         watchAccOff(activity);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             Log.d("AAWindowPatch", "interceptOnCreate suppressed, acc off");
             activity.finish();
             return true;
         }
+        notifyLauncherConnected(activity);
         int displayId = activity.getWindowManager().getDefaultDisplay().getDisplayId();
         if (barsMode(activity)) {
             if (displayId == 0) {
@@ -220,7 +325,12 @@ public final class AAWindowPatch {
             }
         }
         if (displayId > 0) {
+            lastDisplayRedirectAtMs = 0L;
+            lastDisplayRedirectTarget = -1;
             track(activity);
+            if (isLayoutSwitching()) {
+                clearLayoutSwitching();
+            }
             return false;
         }
         Intent intent = activity.getIntent();
@@ -235,7 +345,23 @@ public final class AAWindowPatch {
             track(activity);
             return false;
         }
+        Activity existing = current.get();
+        if (existing != null && !existing.isFinishing()
+                && activityVisible && activeDisplayId == targetDisplay) {
+            activity.finish();
+            Log.d("AAWindowPatch", "interceptOnCreate: already visible on display=" + targetDisplay + ", absorbing");
+            return true;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (lastDisplayRedirectTarget == targetDisplay
+                && (now - lastDisplayRedirectAtMs) < DISPLAY_REDIRECT_DEBOUNCE_MS) {
+            activity.finish();
+            Log.d("AAWindowPatch", "interceptOnCreate: redirect to display=" + targetDisplay + " in flight, absorbing");
+            return true;
+        }
         try {
+            lastDisplayRedirectAtMs = now;
+            lastDisplayRedirectTarget = targetDisplay;
             activity.finish();
             startOnDisplay(activity.getApplicationContext(), intent, targetDisplay, true);
             Log.d("AAWindowPatch", "interceptOnCreate display=0 -> display=" + targetDisplay);
@@ -249,7 +375,7 @@ public final class AAWindowPatch {
 
     public static void ensureWindow(Activity activity) {
         watchAccOff(activity);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             if (!activity.isFinishing()) activity.finish();
             return;
         }
@@ -292,7 +418,7 @@ public final class AAWindowPatch {
 
     public static void start(Context context, Intent intent) {
         watchAccOff(context);
-        if (suppressUi) {
+        if (uiSuppressed()) {
             Log.d("AAWindowPatch", "start suppressed, acc off");
             return;
         }
@@ -305,10 +431,15 @@ public final class AAWindowPatch {
             startOnDisplay(context, intent, 0, false);
             return;
         }
+        int liveWindowDisplay = windowDisplay(context);
         Activity existing = current.get();
         if (existing != null && !existing.isFinishing()) {
             int d = existing.getWindowManager().getDefaultDisplay().getDisplayId();
-            if (d > 0) {
+            if (d > 0 && d == liveWindowDisplay) {
+                if (activityVisible && activeDisplayId == d) {
+                    Log.d("AAWindowPatch", "start: already visible on display=" + d + ", absorbing");
+                    return;
+                }
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchDisplayId(d);
                 context.getApplicationContext().startActivity(intent, options.toBundle());
@@ -317,9 +448,10 @@ public final class AAWindowPatch {
             }
             existing.finish();
         }
-        int display = windowDisplay(context);
-        if (display > 0) {
-            startOnDisplay(context, intent, display, true);
+        if (liveWindowDisplay > 0) {
+            lastDisplayRedirectAtMs = SystemClock.uptimeMillis();
+            lastDisplayRedirectTarget = liveWindowDisplay;
+            startOnDisplay(context, intent, liveWindowDisplay, true);
             return;
         }
         Intent window = new Intent("com.adayo.launcher.LAUNCH_APP");

@@ -196,6 +196,12 @@ object UiIconCatalog {
             R.string.data_title_screensaver_widget,
             R.drawable.ic_widget_screensaver,
         )
+        addIcon(
+            "dashboard.system.ambient_effect",
+            UiIconCategory.NAVIGATION,
+            R.string.data_title_ambient_effect_widget,
+            R.drawable.ic_widget_ambient_effect,
+        )
         addIcon("dashboard.vehicle.avh", UiIconCategory.VEHICLE, R.string.data_title_avh_widget, R.drawable.ic_widget_avh)
         addIcon("dashboard.vehicle.hdc", UiIconCategory.VEHICLE, R.string.data_title_hdc_widget, R.drawable.ic_widget_hdc)
         addIcon(
@@ -472,6 +478,39 @@ object UiIconCatalog {
                 drawable,
                 label,
                 R.string.dashboard_net_content_desc,
+            )
+        }
+
+        listOf(
+            Triple("dashboard.wifi.off", R.drawable.ic_widget_wifi_off, "OFF"),
+            Triple("dashboard.wifi.on", R.drawable.ic_widget_wifi_on, "ON"),
+            Triple("dashboard.wifi.level_0", R.drawable.ic_widget_wifi_level_0, "LEVEL 0"),
+            Triple("dashboard.wifi.level_1", R.drawable.ic_widget_wifi_level_1, "LEVEL 1"),
+            Triple("dashboard.wifi.level_2", R.drawable.ic_widget_wifi_level_2, "LEVEL 2"),
+            Triple("dashboard.wifi.level_3", R.drawable.ic_widget_wifi_level_3, "LEVEL 3"),
+            Triple("dashboard.wifi.level_4", R.drawable.ic_widget_wifi_level_4, "LEVEL 4"),
+        ).forEach { (key, drawable, label) ->
+            addIcon(
+                key,
+                UiIconCategory.CONNECTIVITY,
+                R.string.data_title_wifi_toggle_widget,
+                drawable,
+                label,
+                R.string.dashboard_wifi_content_desc,
+            )
+        }
+        listOf(
+            Triple("dashboard.bluetooth.off", R.drawable.ic_widget_bluetooth_off, "OFF"),
+            Triple("dashboard.bluetooth.on", R.drawable.ic_widget_bluetooth_on, "ON"),
+            Triple("dashboard.bluetooth.connected", R.drawable.ic_widget_bluetooth_connected, "CONNECTED"),
+        ).forEach { (key, drawable, label) ->
+            addIcon(
+                key,
+                UiIconCategory.CONNECTIVITY,
+                R.string.data_title_bluetooth_toggle_widget,
+                drawable,
+                label,
+                R.string.dashboard_bluetooth_content_desc,
             )
         }
 

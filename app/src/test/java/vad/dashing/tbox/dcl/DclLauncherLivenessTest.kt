@@ -1,10 +1,39 @@
 package vad.dashing.tbox.dcl
 
+import android.content.Intent
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DclLauncherLivenessTest {
+
+    @Test
+    fun shouldRefreshInstallState_dclAddRemoveReplace() {
+        val dcl = DclLauncherApiContract.LAUNCHER_PACKAGE
+        assertTrue(DclLauncherLiveness.shouldRefreshInstallState(Intent.ACTION_PACKAGE_ADDED, dcl))
+        assertTrue(DclLauncherLiveness.shouldRefreshInstallState(Intent.ACTION_PACKAGE_REMOVED, dcl))
+        assertTrue(DclLauncherLiveness.shouldRefreshInstallState(Intent.ACTION_PACKAGE_REPLACED, dcl))
+        assertTrue(DclLauncherLiveness.shouldRefreshInstallState(Intent.ACTION_PACKAGE_ADDED, null))
+        assertTrue(DclLauncherLiveness.shouldRefreshInstallState(Intent.ACTION_PACKAGE_ADDED, "  "))
+    }
+
+    @Test
+    fun shouldRefreshInstallState_ignoresOtherPackagesAndActions() {
+        assertFalse(
+            DclLauncherLiveness.shouldRefreshInstallState(
+                Intent.ACTION_PACKAGE_ADDED,
+                "com.example.maps",
+            ),
+        )
+        assertFalse(
+            DclLauncherLiveness.shouldRefreshInstallState(
+                Intent.ACTION_PACKAGE_CHANGED,
+                DclLauncherApiContract.LAUNCHER_PACKAGE,
+            ),
+        )
+        assertFalse(DclLauncherLiveness.shouldRefreshInstallState(Intent.ACTION_BOOT_COMPLETED, null))
+        assertFalse(DclLauncherLiveness.shouldRefreshInstallState(null, DclLauncherApiContract.LAUNCHER_PACKAGE))
+    }
 
     @Test
     fun processLikelyDead_falseWhenDclVisible() {

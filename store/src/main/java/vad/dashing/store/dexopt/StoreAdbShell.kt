@@ -34,11 +34,21 @@ class StoreAdbShell private constructor(private val connection: AdbConnection) :
         private const val PROP_PERSIST = "persist.adb.tcp.port"
         private const val PROP_SERVICE = "service.adb.tcp.port"
 
-        fun open(keysDir: File, clientName: String): StoreAdbShell {
+        fun open(
+            keysDir: File,
+            clientName: String,
+            readTimeoutMs: Int = SESSION_TIMEOUT_MS,
+            maxIdleMs: Long = AdbConnection.DEFAULT_MAX_IDLE_MS,
+        ): StoreAdbShell {
             val transport = AdbTcpTransport.connect(HOST, PORT, timeoutMs = CONNECT_TIMEOUT_MS)
             val connection = try {
-                transport.setReadTimeoutMs(SESSION_TIMEOUT_MS)
-                AdbConnection(transport, AdbAuthKeys.loadOrCreate(keysDir), clientName)
+                transport.setReadTimeoutMs(readTimeoutMs.coerceAtLeast(1))
+                AdbConnection(
+                    transport,
+                    AdbAuthKeys.loadOrCreate(keysDir),
+                    clientName,
+                    maxIdleMs = maxIdleMs,
+                )
             } catch (e: Exception) {
                 runCatching { transport.close() }
                 throw e

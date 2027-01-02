@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">TBox Monitor</string>
     <string name="keyboard_accessibility_description">Track keyboard visibility for floating panels</string>
 
@@ -601,14 +601,16 @@
     <string name="widget_music_show_like_button">Кнопка «Нравится»</string>
     <string name="widget_music_show_like_button_desc">Сердце после «Следующий». Показывается только если плеер поддерживает MediaSession Rating</string>
     <string name="widget_music_show_album_art">Показывать обложку</string>
-    <string name="widget_music_show_album_art_desc">Два столбца: обложка (или иконка плеера) и остальной виджет; поля по краям прозрачные</string>
-    <string name="widget_music_album_art_column_width_title">Ширина обложки, %</string>
-    <string name="widget_music_album_art_column_width_desc">Доля ширины виджета для обложки</string>
+    <string name="widget_music_show_album_art_desc">Два столбца или две строки: обложка и остальной виджет; поля по краям прозрачные</string>
+    <string name="widget_music_album_art_column_width_title">Размер обложки, %</string>
+    <string name="widget_music_album_art_column_width_desc">Доля ширины (слева/справа) или высоты (сверху/снизу) виджета для обложки</string>
     <string name="widget_music_controls_height_title">Высота кнопок, %</string>
-    <string name="widget_music_controls_height_desc">Доля высоты плитки для кнопок управления</string>
+    <string name="widget_music_controls_height_desc">Доля высоты плитки; при обложке сверху или снизу — доля ряда с заголовком и кнопками. Кнопки не ниже 24 dp; если места мало, сначала уменьшается или скрывается текст</string>
     <string name="widget_music_album_art_side_title">Положение обложки</string>
     <string name="widget_music_album_art_side_left">Слева</string>
     <string name="widget_music_album_art_side_right">Справа</string>
+    <string name="widget_music_album_art_side_top">Сверху</string>
+    <string name="widget_music_album_art_side_bottom">Снизу</string>
     <string name="widget_music_show_player_header_icon">Показывать ярлык плеера в заголовке</string>
     <string name="widget_music_show_player_header_icon_desc">Иконка приложения рядом с названием плеера</string>
     <string name="widget_music_show_track_info">Показывать исполнителя и трек</string>
@@ -617,6 +619,8 @@
 
     <string name="widget_music_no_artist">Исполнитель не определён</string>
     <string name="widget_music_no_track">Трек не определён</string>
+    <string name="widget_music_radio_on">Эфир</string>
+    <string name="widget_music_radio_off">Выключено</string>
     <string name="widget_music_player_none">Плеер не найден</string>
     <string name="widget_music_player_with_state_off">%1$s (выключен)</string>
     <string name="widget_music_player_icon">Тип плеера</string>
@@ -854,7 +858,7 @@
     <string name="settings_vehicle_feature_setup_connect_tbox_desc">UDP и tbox-proxy для данных TBox. Выкл. — только шина ГУ (mbCAN/VHAL).</string>
     <string name="settings_vehicle_feature_setup_done">Готово</string>
     <string name="settings_launch_main_in_stock_app_window_title">Запускать TBox Monitor в области приложений</string>
-    <string name="settings_launch_main_in_stock_app_window_desc">Открывать главный экран в области приложений лаунчера (DCL app_area при доступном API, иначе штатное окно Adayo). Автозапуск, плавающие панели, возврат из плеера и другие программные запуски. Выкл. — на весь экран.</string>
+    <string name="settings_launch_main_in_stock_app_window_desc">Открывать главный экран в области приложений лаунчера (DCL app_area при доступном API, иначе штатное окно Adayo). Автозапуск, плавающие панели, возврат из плеера и другие программные запуски. На Android 10 при выключенной среде DCL ярлык и ADB тоже переносятся в штатное окно Adayo. Выкл. — на весь экран.</string>
     <string name="settings_launch_main_dcl_mode_title">Запуск главного экрана (DCL)</string>
     <string name="settings_launch_main_dcl_mode_desc">Только для TBox Monitor. Холодный старт, плавающие панели, автозапуск, ярлык DCL и другие программные открытия Main. Первое открытие после обновления APK может остаться на весь экран; со второго — выбранный режим.</string>
     <string name="settings_launch_main_dcl_mode_fullscreen">полный экран</string>
@@ -864,6 +868,7 @@
     <string name="settings_dcl_launcher_environment_desc">Ярлыки «Обычный», список программ и автоматизации LaunchApplication открывают приложения через DCL (app_area). Отдельно — «На всю ширину (DCL)» и «На весь экран (DCL)». Freeform и вирт. дисплей для нового выбора недоступны. При недоступном API — обычный запуск с уведомлением.</string>
     <string name="settings_dcl_launcher_api_status_available">DCL API: доступен (v%1$d)</string>
     <string name="settings_dcl_launcher_api_status_unavailable">DCL API: нет (лаунчер не установлен или не отвечает)</string>
+    <string name="settings_dcl_launcher_not_installed">Лаунчер DCL не установлен</string>
     <string name="settings_dcl_bulk_convert_button">Перевести ярлыки в окно DCL (app_area)</string>
     <string name="settings_dcl_bulk_convert_confirm_title">Перевести ярлыки?</string>
     <string name="settings_dcl_bulk_convert_confirm_loading">Подсчёт ярлыков и действий…</string>
@@ -1049,7 +1054,7 @@
     <string name="settings_main_screen_corner_buttons_reset">Сбросить размер и цвета</string>
     <string name="settings_main_screen_panels_title">Панели главного экрана</string>
     <string name="settings_main_screen_page_count_title">Количество страниц</string>
-    <string name="settings_main_screen_page_count_hint">От 1 до 5. При значении больше 1 страницы листаются свайпом по экрану; кнопки со стрелками переключают обои (если в папке несколько файлов).</string>
+    <string name="settings_main_screen_page_count_hint">От 1 до 5. При значении больше 1 страницы листаются свайпом по экрану по кругу (после последней снова первая); кнопки со стрелками переключают обои (если в папке несколько файлов).</string>
     <string name="settings_main_screen_panel_page_title">Страница панели</string>
     <string name="settings_main_screen_panel_page_desc">Номер страницы, на которой отображается панель.</string>
     <string name="main_screen_page_prev_cd">Предыдущая страница</string>
@@ -1789,7 +1794,7 @@
     <string name="settings_api_manual_token_close">Закрыть</string>
     <string name="settings_api_dangerous_title">Опасные команды</string>
     <string name="settings_api_dangerous_desc">ADB и другие опасные действия через API (по умолчанию выкл.).</string>
-    <string name="settings_api_help">API позволяет внешним приложениям читать телеметрию, выполнять действия из каталога автоматизаций и запускать сохранённые правила. Включите сервер, затем сопрягите приложение или создайте токен вручную для телефона/Tasker. Тумблер «Простая веб-панель» отдаёт страницу управления автомобилем по адресу http://IP:порт/.</string>
+    <string name="settings_api_help">API позволяет внешним приложениям читать телеметрию, выполнять действия из каталога автоматизаций и запускать сохранённые правила. Включите сервер, затем сопрягите приложение или создайте токен вручную для телефона/Tasker. Тумблер «Простая веб-панель» отдаёт страницу управления автомобилем по адресу http://IP:порт/. Любой доверенный клиент с токеном, в том числе по сети, может читать контакты и журнал звонков подключённого телефона. Данные идут без шифрования.</string>
     <string name="phone_direct_title">Телефон по Bluetooth</string>
     <string name="phone_direct_enable_title">Приложение телефона напрямую</string>
     <string name="phone_direct_enable_desc">Приложение «TBox Телефон» подключается к ГУ по Bluetooth без компаньона. Телефон должен быть сопряжён с ГУ, как для звонков и музыки. Только Android-телефоны.</string>
@@ -2548,6 +2553,10 @@
     <string name="data_title_net_widget">Виджет сигнала сети</string>
     <string name="data_title_net_widget_new">Виджет сигнала сети (новый)</string>
     <string name="data_title_net_widget_colored">Виджет сигнала сети (цветной)</string>
+    <string name="data_title_wifi_toggle_widget">Виджет Wi-Fi</string>
+    <string name="data_title_bluetooth_toggle_widget">Виджет Bluetooth</string>
+    <string name="dashboard_wifi_content_desc">Wi-Fi</string>
+    <string name="dashboard_bluetooth_content_desc">Bluetooth</string>
     <string name="data_title_loc_widget">Виджет навигации</string>
     <string name="data_title_voltage_engine_temperature_widget">Виджет напряжения и температуры двигателя</string>
     <string name="data_title_gearbox_widget">Виджет режима КПП с текущей передачей и температурой</string>
@@ -2680,11 +2689,16 @@
     <string name="data_title_android_nav_back_widget">Назад</string>
     <string name="data_title_android_nav_home_widget">Домой</string>
     <string name="data_title_screensaver_widget">Заставка</string>
+    <string name="data_title_ambient_effect_widget">Анимация экрана</string>
     <string name="data_title_http_request_widget">HTTP-запрос</string>
     <string name="data_title_phone_dial_widget">Набрать номер</string>
     <string name="data_title_automation_trigger_widget">Триггер автоматизации</string>
     <string name="data_title_camd_window_widget">Камера ГУ</string>
     <string name="data_title_camd_keep_avm_widget">Держать штатный AVM отключенным</string>
+    <string name="data_title_stock_avm_widget">Вызов штатного AVM</string>
+    <string name="widget_stock_avm_missing">Штатный AVM на этой ГУ не найден</string>
+    <string name="widget_stock_avm_held_off">Штатный AVM удерживается выключенным</string>
+    <string name="widget_stock_avm_failed">Не удалось открыть штатный AVM</string>
     <string name="data_title_camd_recorder_widget">Регистратор</string>
     <string name="data_title_camd_sos_widget">SOS регистратора</string>
     <string name="data_title_empty_tile_widget">Пустая</string>
@@ -2701,9 +2715,9 @@
     <string name="widget_app_launcher_remove_icon">Удалить иконку</string>
     <string name="widget_app_launcher_remove_icon_from_theme">Удалить иконку из темы</string>
     <string name="widget_app_launcher_icon_saved">Иконка сохранена</string>
-    <string name="widget_app_launcher_icon_too_large">Изображение слишком большое для иконки (макс. 512×512 px)</string>
-    <string name="widget_app_launcher_icon_invalid">Не удалось прочитать изображение</string>
-    <string name="widget_app_launcher_icon_copy_failed">Не удалось сохранить изображение</string>
+    <string name="widget_app_launcher_icon_too_large">Файл слишком большой для иконки (макс. 512×512 px)</string>
+    <string name="widget_app_launcher_icon_invalid">Не удалось прочитать иконку</string>
+    <string name="widget_app_launcher_icon_copy_failed">Не удалось сохранить иконку</string>
     <string name="widget_app_launcher_freeform_enable">Запускать в режиме окна</string>
     <string name="widget_app_launcher_freeform_enable_desc">Приложение открывается рядом с TBox Monitor (freeform). Нужна поддержка freeform на ГУ.</string>
     <string name="widget_app_launcher_launch_mode">Режим запуска</string>
@@ -2720,7 +2734,7 @@
     <string name="widget_app_launcher_dcl_env_legacy_mode_hint">Текущий режим сохранён. При среде DCL новый выбор freeform / вирт. дисплея / штатного окна недоступен — выберите «Обычный», «На всю ширину (DCL)» или «На весь экран (DCL)».</string>
     <string name="widget_app_launcher_stock_window_hint">Приложение откроется в правой панели штатного лаунчера Adayo (ActivityView), как Media или Настройки. TBox уходит на фон. Не все приложения и проекции (CarPlay/AA) корректно работают в этом окне.</string>
     <string name="widget_app_launcher_virtual_display">Виртуальный дисплей</string>
-    <string name="widget_app_launcher_virtual_display_desc">Целевой дисплей для am start --display (без дисплея 0). Список общий; сохраняется id и разрешение для remap после рестарта лаунчера.</string>
+    <string name="widget_app_launcher_virtual_display_desc" tools:ignore="TypographyDashes">Целевой дисплей для am start --display (без дисплея 0). Список общий; сохраняется id и разрешение для remap после рестарта лаунчера.</string>
     <string name="widget_app_launcher_virtual_display_none">— не выбран —</string>
     <string name="widget_app_launcher_virtual_display_unknown">Дисплей %1$d (нет в кэше)</string>
     <string name="widget_app_launcher_virtual_display_refresh">Обновить список</string>
@@ -2767,6 +2781,14 @@
     <string name="widget_http_request_yaml_label">YAML запроса</string>
     <string name="widget_http_request_yaml_hint">Поддерживаются: url, method, headers, payload, authentication, username, password, timeout, content_type, verify_ssl, insecure_cipher, skip_url_encoding. Нестандартные схемы (например, yandexmaps://maps.yandex.ru/?pt=37.62,55.75) открываются как intent вместо HTTP-запроса.</string>
     <string name="widget_http_request_reset_yaml">Сброс</string>
+    <string name="widget_http_request_paste_clipboard">Вставить из буфера</string>
+    <string name="widget_http_request_yandex_route">Яндекс — маршрут до точки</string>
+    <string name="widget_http_request_yandex_show_point">Яндекс — открыть на точке</string>
+    <string name="widget_http_request_yandex_overwrite_title">Заменить YAML?</string>
+    <string name="widget_http_request_yandex_overwrite_message">Текущий YAML не стандартный. Кнопка Яндекса полностью перепишет его: method, headers, timeout и остальные поля пропадут.</string>
+    <string name="widget_http_request_yandex_overwrite_confirm">Заменить</string>
+    <string name="widget_http_request_clipboard_empty">Буфер обмена пуст</string>
+    <string name="widget_http_request_clipboard_coords_error">В буфере нет координат или ссылки Яндекс Карт</string>
     <string name="widget_http_request_insert_new_line">Вставить перенос строки</string>
     <string name="widget_http_request_open_browser">Открыть браузер</string>
     <string name="widget_http_request_open_browser_desc">Если включено, плитка открывает url в браузере, не выполняет HTTP-запрос и не показывает цветовую анимацию.</string>
@@ -2894,6 +2916,8 @@
     <string name="widget_desc_rear_fog">Состояние заднего противотуманного фонаря.</string>
     <string name="widget_desc_headlight_mode_cycle">Режим фар: AUTO / PARK / LOW / OFF.</string>
     <string name="widget_desc_avh">Состояние Auto Hold (AVH).</string>
+    <string name="widget_desc_wifi_toggle">Клиентский Wi-Fi головного устройства: выключен, включён без сети или подключён с уровнем сигнала. Включение может погасить точку доступа ГУ. Выключение обрывает ADB по сети.</string>
+    <string name="widget_desc_bluetooth_toggle">Bluetooth головного устройства: выключен, включён без подключения или подключено хотя бы одно устройство.</string>
     <string name="widget_desc_hdc">Состояние HDC (помощь при спуске).</string>
     <string name="widget_desc_esp_off">Состояние отключения ESP.</string>
     <string name="widget_desc_ldw">Режим предупреждения о сходе с полосы (LDW).</string>
@@ -2961,11 +2985,13 @@
     <string name="widget_desc_android_nav_back">Системное действие «Назад» (мягкая навигация Android, не аппаратная кнопка).</string>
     <string name="widget_desc_android_nav_home">Системное действие «Домой» (мягкая навигация Android, не аппаратная кнопка).</string>
     <string name="widget_desc_screensaver">Полноэкранная заставка поверх штатных баров (служба доступности): фон и часы.</string>
+    <string name="widget_desc_ambient_effect">Полноэкранная декоративная анимация: касания проходят сквозь overlay, плитки и прокрутка остаются доступны. В «Поведении» — эффект, прозрачность, плотность объектов, скорость движения, средний размер частиц и лимит кадров.</string>
     <string name="widget_desc_http_request">Выполняет настроенный HTTP-запрос или открывает адрес в браузере.</string>
     <string name="widget_desc_phone_dial">Исходящий звонок на сохранённый номер через Bluetooth HFP. Только главный экран и плавающие панели.</string>
     <string name="widget_desc_automation_trigger">Кнопка для запуска автоматизаций: активируется действием «Триггер автоматизации (виджет)», а одиночное или двойное нажатие запускает автоматизации с триггером «Нажатие виджета-триггера» (тип нажатия single/double) и совпадающим ID.</string>
     <string name="widget_desc_camd_window">Окно чистого кадра с камеры головного устройства. Камера, размер и положение задаются в настройках плитки. Нужно установленное приложение «Камеры ГУ».</string>
     <string name="widget_desc_camd_keep_avm">Переключатель «держать штатный AVM отключенным» через «Камеры ГУ». По центру — AVM: активный цвет, когда удержание выкл. (штатный AVM работает); неактивный — когда удержание вкл. Нужны «Камеры ГУ».</string>
+    <string name="widget_desc_stock_avm">Открывает штатный круговой обзор. На Android 9 — ярлык com.mengbo.avm, как у лаунчера, либо сервис showView, если ярлыка нет. С плавающей панели запуск идёт через прозрачное окно. На Android 10 — тот же вызов, что у иконки лаунчера. На Android 9 плитка сначала читает STATUS «Камер ГУ» и не открывает AVM, если он удерживается выключенным или STATUS недоступен при установленном пакете. На Android 10 повторное нажатие закрывает окно, если его открыла эта кнопка; при скорости от 30 км/ч штатный AVM сам не откроется.</string>
     <string name="widget_desc_camd_recorder">Мастер-переключатель регистратора «Камер ГУ». По центру — REC: неактивный цвет при выкл., активный при вкл. без записи, красный во время записи. Папка и камеры задаются в «Камерах ГУ» (не ниже 0.8.2).</string>
     <string name="widget_desc_camd_sos">Разовая кнопка «сохранить важный кадр» регистратора «Камер ГУ» (REC SOS, camd 0.8.6+). Тап — сохранить текущий сегмент записи в папку SOS. Плитка без индикации состояния; регистратор должен быть включен.</string>
     <string name="widget_desc_empty_tile">Пустая плитка для создания свободного места в сетке.</string>
@@ -2984,6 +3010,9 @@
     <string name="widget_actions_rear_fog">На главной или плавающей панели: одиночное нажатие — включить или выключить задний ПТФ.</string>
     <string name="widget_actions_headlight_mode_cycle">Одиночное нажатие — следующий режим AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">На главной или плавающей панели: одиночное нажатие — включить или выключить Auto Hold (AVH).</string>
+    <string name="widget_actions_wifi_toggle">Одиночное нажатие включает Wi-Fi. Чтобы выключить, нажмите ещё раз в течение 4 секунд. После выключения Wi-Fi оборвётся ADB по сети. Пока идёт переключение, повторные нажатия не выполняются.</string>
+    <string name="wifi_toggle_off_confirm">Нажмите ещё раз, чтобы выключить Wi-Fi. ADB по сети оборвётся.</string>
+    <string name="widget_actions_bluetooth_toggle">Одиночное нажатие — включить или выключить Bluetooth. Пока идёт переключение, повторные нажатия не выполняются.</string>
     <string name="widget_actions_hdc">На главной или плавающей панели: одиночное нажатие — включить или выключить помощь при спуске (HDC).</string>
     <string name="widget_actions_esp_off">На главной или плавающей панели: одиночное нажатие — включить или выключить отключение ESP.</string>
     <string name="widget_actions_ldw">Одиночное нажатие — включить LDW или выключить lane assist (OFF).</string>
@@ -3051,6 +3080,32 @@
     <string name="widget_actions_android_nav_back">Одиночное нажатие — системное «Назад».</string>
     <string name="widget_actions_android_nav_home">Одиночное нажатие — системное «Домой».</string>
     <string name="widget_actions_screensaver">Одиночное нажатие — показать заставку (повторный тап при открытой — без действия).</string>
+    <string name="widget_actions_ambient_effect">Одиночное нажатие — включить анимацию; повторное нажатие той же плитки — выключить. Другая такая плитка заменяет эффект.</string>
+    <string name="ambient_effect_overlay_unavailable">Анимация недоступна: разрешите показ поверх других окон</string>
+    <string name="ambient_effect_show_failed">Не удалось показать анимацию</string>
+    <string name="widget_ambient_effect_kind">Эффект</string>
+    <string name="widget_ambient_effect_transparency">Прозрачность</string>
+    <string name="widget_ambient_effect_transparency_desc" formatted="false">0 % — эффект полностью виден, 85 % — почти прозрачный.</string>
+    <string name="widget_ambient_effect_density_value">Плотность объектов: %1$d %%</string>
+    <string name="widget_ambient_effect_density_desc" formatted="false">40–120 % от базового числа объектов эффекта. По умолчанию 80 %. Максимум остаётся лёгким для ГУ.</string>
+    <string name="widget_ambient_effect_speed_value">Скорость движения: %1$d %%</string>
+    <string name="widget_ambient_effect_speed_desc" formatted="false">40–160 % от обычной скорости эффекта. По умолчанию 100 %.</string>
+    <string name="widget_ambient_effect_size_value">Средний размер частиц: %1$d %%</string>
+    <string name="widget_ambient_effect_size_desc" formatted="false">50–150 % от обычного размера частиц. По умолчанию 100 %. Максимум ограничен, чтобы туман не перегружал ГУ.</string>
+    <string name="widget_ambient_effect_fps">Лимит кадров</string>
+    <string name="widget_ambient_effect_fps_desc">Ограничивает частоту отрисовки, чтобы анимация не нагружала головное устройство. По умолчанию 15 кадр/с.</string>
+    <string name="widget_ambient_effect_fps_value">%1$d кадр/с</string>
+    <string name="widget_ambient_effect_snow">Падающие снежинки</string>
+    <string name="widget_ambient_effect_butterflies">Летящие бабочки</string>
+    <string name="widget_ambient_effect_rain">Капли дождя</string>
+    <string name="widget_ambient_effect_leaves">Осенние листья</string>
+    <string name="widget_ambient_effect_fireflies">Светлячки</string>
+    <string name="widget_ambient_effect_bubbles">Пузыри вверх</string>
+    <string name="widget_ambient_effect_sparks">Искры и конфетти</string>
+    <string name="widget_ambient_effect_fog">Лёгкий туман</string>
+    <string name="widget_ambient_effect_stars">Звёздное небо</string>
+    <string name="widget_ambient_effect_petals">Лепестки</string>
+    <string name="widget_ambient_effect_hearts">Сердечки</string>
     <string name="screensaver_a11y_unavailable">Заставка недоступна: включите службу доступности TBox</string>
     <string name="screensaver_show_failed">Не удалось показать заставку</string>
     <string name="widget_screensaver_clock_mode">Часы на заставке</string>
@@ -3062,7 +3117,6 @@
     <string name="widget_screensaver_dismiss_mode">Снятие заставки</string>
     <string name="widget_screensaver_dismiss_single">Одиночный тап</string>
     <string name="widget_screensaver_dismiss_double">Двойной тап</string>
-    <string name="widget_screensaver_dismiss_long">Долгое нажатие</string>
     <string name="widget_screensaver_bg_color">Фон заставки</string>
     <string name="widget_screensaver_bg_image">Картинка фона</string>
     <string name="widget_screensaver_bg_image_pick">Выбрать картинку</string>
@@ -3072,6 +3126,7 @@
     <string name="widget_actions_automation_trigger">Одиночное или двойное нажатие — запустить автоматизации с совпадающим ID и типом нажатия. В режиме редактирования — открыть настройки виджета.</string>
     <string name="widget_actions_camd_window">Одиночное нажатие — открыть окно. Двойное — закрыть. В режиме редактирования — открыть настройки виджета.</string>
     <string name="widget_actions_camd_keep_avm">Тап — включить или выключить удержание штатного AVM через «Камеры ГУ». В режиме редактирования — настройки плитки.</string>
+    <string name="widget_actions_stock_avm">Тап — открыть штатный AVM. В режиме редактирования — настройки плитки.</string>
     <string name="widget_actions_camd_recorder">Тап — включить или выключить регистратор (REC ON/OFF). В режиме редактирования — настройки плитки.</string>
     <string name="widget_actions_camd_sos">Тап — сохранить текущий сегмент записи в папку SOS (REC SOS). В режиме редактирования — настройки плитки.</string>
     <string name="widget_camd_window_camera">Камера</string>
@@ -3176,7 +3231,7 @@
     <string name="themes_target_ui_icons">Иконки виджетов и меню</string>
     <string name="settings_ui_icons_open">Настроить иконки виджетов и меню</string>
     <string name="ui_icons_settings_title">Иконки виджетов и меню</string>
-    <string name="ui_icons_settings_description">Здесь можно заменить встроенные иконки. Для каждой иконки указано, где и в каком состоянии она отображается. Рекомендуется PNG или WebP с прозрачным фоном, не более 512×512 пикселей и 512 КиБ. Опция «Не менять цвета» отключает подмену цвета и позволяет задать отдельные картинки для светлой и тёмной темы.</string>
+    <string name="ui_icons_settings_description">Здесь можно заменить встроенные иконки. Для каждой иконки указано, где и в каком состоянии она отображается. Можно выбрать PNG, WebP, JPEG или XML (vector, shape, layer-list) с цветами #RRGGBB / #AARRGGBB, не более 512×512 пикселей и 512 КиБ. XML при сохранении превращается в PNG. Числа вида .3 принимаются. android:tint с hex-цветом и autoMirrored игнорируются; tint=\"?attr/…\" и другие ссылки @/? отклоняются. Опция «Не менять цвета» отключает подмену цвета и позволяет задать отдельные картинки для светлой и тёмной темы.</string>
     <string name="ui_icons_search">Поиск по названию</string>
     <string name="ui_icons_navigation_description">Иконка «%1$s» в левом меню приложения.</string>
     <string name="ui_icons_main_screen_description">Угловая кнопка «%1$s» на главном экране.</string>
@@ -3776,4 +3831,11 @@
     <string name="widget_editor_card_placement_values">Точные значения</string>
     <string name="widget_editor_center_horizontal">По центру по горизонтали</string>
     <string name="widget_editor_center_vertical">По центру по вертикали</string>
+    <string name="new_year_greeting_title">С Новым годом!</string>
+    <string name="settings_new_year_greeting_title">Новогоднее поздравление</string>
+    <string name="settings_new_year_greeting_switch">Показывать поздравление</string>
+    <string name="settings_new_year_greeting_once">С 1 по 10 января, один раз: через 10 секунд после запуска службы</string>
+    <string name="settings_new_year_greeting_every_start">При каждом запуске до 10 января</string>
+    <string name="settings_new_year_greeting_already_shown">В этом году уже показано. Включите, чтобы видеть при каждом запуске</string>
+    <string name="settings_new_year_greeting_skipped">В ближайший Новый год не показывать</string>
 </resources>

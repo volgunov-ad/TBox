@@ -599,14 +599,16 @@
     <string name="widget_music_show_like_button">Like button</string>
     <string name="widget_music_show_like_button_desc">Heart after Next. Shown only when the player supports MediaSession Rating</string>
     <string name="widget_music_show_album_art">Show album art</string>
-    <string name="widget_music_show_album_art_desc">Two columns: album art (or player icon) and the rest of the widget; letterbox/pillarbox areas stay transparent</string>
-    <string name="widget_music_album_art_column_width_title">Album art width, %</string>
-    <string name="widget_music_album_art_column_width_desc">Share of widget width used for album art</string>
+    <string name="widget_music_show_album_art_desc">Two columns or two rows: album art and the rest of the widget; leftover areas stay transparent</string>
+    <string name="widget_music_album_art_column_width_title">Album art size, %</string>
+    <string name="widget_music_album_art_column_width_desc">Share of widget width (left/right) or height (top/bottom) used for album art</string>
     <string name="widget_music_controls_height_title">Controls height, %</string>
-    <string name="widget_music_controls_height_desc">Share of tile height used for playback buttons</string>
+    <string name="widget_music_controls_height_desc">Share of tile height; with album art on top or bottom, share of the title-and-controls row. Buttons stay at least 24 dp; if space is short, text shrinks or hides first</string>
     <string name="widget_music_album_art_side_title">Album art position</string>
     <string name="widget_music_album_art_side_left">Left</string>
     <string name="widget_music_album_art_side_right">Right</string>
+    <string name="widget_music_album_art_side_top">Top</string>
+    <string name="widget_music_album_art_side_bottom">Bottom</string>
     <string name="widget_music_show_player_header_icon">Show player icon in title</string>
     <string name="widget_music_show_player_header_icon_desc">App icon next to the player name</string>
     <string name="widget_music_show_track_info">Show artist and track</string>
@@ -614,6 +616,8 @@
     <string name="widget_music_album_art">Track artwork</string>
     <string name="widget_music_no_artist">Artist is unknown</string>
     <string name="widget_music_no_track">Track is unknown</string>
+    <string name="widget_music_radio_on">On air</string>
+    <string name="widget_music_radio_off">Off</string>
     <string name="widget_music_player_none">Player not found</string>
     <string name="widget_music_player_with_state_off">%1$s (off)</string>
     <string name="widget_music_player_icon">Player type</string>
@@ -851,7 +855,7 @@
     <string name="settings_vehicle_feature_setup_connect_tbox_desc">UDP and tbox-proxy for TBox data. Off = head-unit bus only (mbCAN/VHAL).</string>
     <string name="settings_vehicle_feature_setup_done">Done</string>
     <string name="settings_launch_main_in_stock_app_window_title">Launch TBox Monitor in app area</string>
-    <string name="settings_launch_main_in_stock_app_window_desc">Open the main screen in the launcher app area (DCL app_area when the API is available, otherwise the stock Adayo window). Applies to boot auto-open, floating panels, return from player, and other in-app launches. Off = fullscreen.</string>
+    <string name="settings_launch_main_in_stock_app_window_desc">Open the main screen in the launcher app area (DCL app_area when the API is available, otherwise the stock Adayo window). Applies to boot auto-open, floating panels, return from player, and other in-app launches. On Android 10 with DCL environment off, the launcher shortcut and ADB starts also move into the stock Adayo window. Off = fullscreen.</string>
     <string name="settings_launch_main_dcl_mode_title">Main screen launch (DCL)</string>
     <string name="settings_launch_main_dcl_mode_desc">TBox Monitor only. Cold start, floating panels, boot auto-open, DCL shortcut, and other programmatic Main opens. The first open after an APK update may stay fullscreen; from the second open onward the chosen mode applies.</string>
     <string name="settings_launch_main_dcl_mode_fullscreen">fullscreen</string>
@@ -861,6 +865,7 @@
     <string name="settings_dcl_launcher_environment_desc">«Normal» shortcuts, App List, and LaunchApplication automations open apps via DCL (app_area). «Full width (DCL)» and «Fullscreen (DCL)» are separate options. Freeform and virtual display are unavailable for new choices. If the API is down — raw launch with a toast.</string>
     <string name="settings_dcl_launcher_api_status_available">DCL API: available (v%1$d)</string>
     <string name="settings_dcl_launcher_api_status_unavailable">DCL API: unavailable (launcher missing or not responding)</string>
+    <string name="settings_dcl_launcher_not_installed">DCL launcher is not installed</string>
     <string name="settings_dcl_bulk_convert_button">Convert shortcuts to DCL window (app_area)</string>
     <string name="settings_dcl_bulk_convert_confirm_title">Convert shortcuts?</string>
     <string name="settings_dcl_bulk_convert_confirm_loading">Counting shortcuts and actions…</string>
@@ -1046,7 +1051,7 @@
     <string name="settings_main_screen_corner_buttons_reset">Reset size and colors</string>
     <string name="settings_main_screen_panels_title">Main screen panels</string>
     <string name="settings_main_screen_page_count_title">Page count</string>
-    <string name="settings_main_screen_page_count_hint">From 1 to 5. When greater than 1, swipe the main screen to change pages; arrow buttons change wallpapers (when the folder has multiple images).</string>
+    <string name="settings_main_screen_page_count_hint">From 1 to 5. When greater than 1, swipe the main screen to change pages in a loop (after the last comes the first); arrow buttons change wallpapers (when the folder has multiple images).</string>
     <string name="settings_main_screen_panel_page_title">Panel page</string>
     <string name="settings_main_screen_panel_page_desc">Page number where this panel is shown.</string>
     <string name="main_screen_page_prev_cd">Previous page</string>
@@ -1781,7 +1786,7 @@
     <string name="settings_api_manual_token_close">Close</string>
     <string name="settings_api_dangerous_title">Dangerous commands</string>
     <string name="settings_api_dangerous_desc">ADB and other dangerous API actions (off by default).</string>
-    <string name="settings_api_help">The API lets external apps read telemetry, run catalog actions, and trigger saved automations. Enable the server, then pair an app or create a manual token for phone/Tasker. The simple web panel toggle serves a vehicle page at http://IP:port/.</string>
+    <string name="settings_api_help">The API lets external apps read telemetry, run catalog actions, and trigger saved automations. Enable the server, then pair an app or create a manual token for phone/Tasker. The simple web panel toggle serves a vehicle page at http://IP:port/. Any trusted client with a token, including over the network, can read contacts and the call log of the connected phone. The data is not encrypted.</string>
     <string name="phone_direct_title">Phone over Bluetooth</string>
     <string name="phone_direct_enable_title">Phone app directly</string>
     <string name="phone_direct_enable_desc">The «TBox Phone» app connects to the head unit over Bluetooth without the companion. The phone must be paired with the head unit, as for calls and music. Android phones only.</string>
@@ -2540,6 +2545,10 @@
     <string name="data_title_net_widget">Network signal widget</string>
     <string name="data_title_net_widget_new">Network signal widget (new)</string>
     <string name="data_title_net_widget_colored">Network signal widget (colored)</string>
+    <string name="data_title_wifi_toggle_widget">Wi-Fi widget</string>
+    <string name="data_title_bluetooth_toggle_widget">Bluetooth widget</string>
+    <string name="dashboard_wifi_content_desc">Wi-Fi</string>
+    <string name="dashboard_bluetooth_content_desc">Bluetooth</string>
     <string name="data_title_loc_widget">Navigation widget</string>
     <string name="data_title_voltage_engine_temperature_widget">Voltage and engine temperature widget</string>
     <string name="data_title_gearbox_widget">Gearbox mode widget with current gear and temperature</string>
@@ -2666,6 +2675,7 @@
     <string name="data_title_android_nav_back_widget">Back</string>
     <string name="data_title_android_nav_home_widget">Home</string>
     <string name="data_title_screensaver_widget">Screensaver</string>
+    <string name="data_title_ambient_effect_widget">Screen animation</string>
     <string name="data_title_empty_tile_widget">Empty</string>
     <string name="data_title_external_app_widget">Third-party app widget</string>
     <string name="data_title_hide_floating_panels_widget">Hide floating panels</string>
@@ -2680,9 +2690,9 @@
     <string name="widget_app_launcher_remove_icon">Remove icon</string>
     <string name="widget_app_launcher_remove_icon_from_theme">Remove icon from theme</string>
     <string name="widget_app_launcher_icon_saved">Icon saved</string>
-    <string name="widget_app_launcher_icon_too_large">Image is too large for an icon (max 512×512 px)</string>
-    <string name="widget_app_launcher_icon_invalid">Could not read the image</string>
-    <string name="widget_app_launcher_icon_copy_failed">Could not save the image</string>
+    <string name="widget_app_launcher_icon_too_large">File is too large for an icon (max 512×512 px)</string>
+    <string name="widget_app_launcher_icon_invalid">Could not read the icon</string>
+    <string name="widget_app_launcher_icon_copy_failed">Could not save the icon</string>
     <string name="widget_app_launcher_freeform_enable">Launch in window mode</string>
     <string name="widget_app_launcher_freeform_enable_desc">Opens the app beside TBox Monitor (freeform). Requires freeform support on the head unit.</string>
     <string name="widget_app_launcher_launch_mode">Launch mode</string>
@@ -2767,6 +2777,14 @@
     <string name="widget_http_request_yaml_label">Request YAML</string>
     <string name="widget_http_request_yaml_hint">Supported: url, method, headers, payload, authentication, username, password, timeout, content_type, verify_ssl, insecure_cipher, skip_url_encoding. Non-HTTP schemes (e.g. yandexmaps://maps.yandex.ru/?pt=37.62,55.75) are opened as intents instead of an HTTP request.</string>
     <string name="widget_http_request_reset_yaml">Reset</string>
+    <string name="widget_http_request_paste_clipboard">Paste from clipboard</string>
+    <string name="widget_http_request_yandex_route">Yandex — route to point</string>
+    <string name="widget_http_request_yandex_show_point">Yandex — show point</string>
+    <string name="widget_http_request_yandex_overwrite_title">Replace YAML?</string>
+    <string name="widget_http_request_yandex_overwrite_message">The current YAML is not the default. The Yandex button will fully rewrite it: method, headers, timeout, and other fields will be lost.</string>
+    <string name="widget_http_request_yandex_overwrite_confirm">Replace</string>
+    <string name="widget_http_request_clipboard_empty">Clipboard is empty</string>
+    <string name="widget_http_request_clipboard_coords_error">Clipboard has no coordinates or Yandex Maps link</string>
     <string name="widget_http_request_insert_new_line">Insert line break</string>
     <string name="widget_http_request_open_browser">Open in browser</string>
     <string name="widget_http_request_open_browser_desc">When enabled, the tile opens the url in a browser, does not send an HTTP request, and does not show the color flash.</string>
@@ -2796,6 +2814,10 @@
     <string name="data_title_automation_trigger_widget">Automation trigger</string>
     <string name="data_title_camd_window_widget">HU camera</string>
     <string name="data_title_camd_keep_avm_widget">Keep stock AVM off</string>
+    <string name="data_title_stock_avm_widget">Open stock AVM</string>
+    <string name="widget_stock_avm_missing">Stock AVM was not found on this head unit</string>
+    <string name="widget_stock_avm_held_off">Stock AVM is held off</string>
+    <string name="widget_stock_avm_failed">Could not open stock AVM</string>
     <string name="data_title_camd_recorder_widget">Recorder</string>
 
     <!-- Descriptions shown below the selected tile type. -->
@@ -2879,6 +2901,8 @@
     <string name="widget_desc_rear_fog">Rear fog light status.</string>
     <string name="widget_desc_headlight_mode_cycle">Headlight mode: AUTO / PARK / LOW / OFF.</string>
     <string name="widget_desc_avh">Auto Hold (AVH) status.</string>
+    <string name="widget_desc_wifi_toggle">Head-unit client Wi-Fi: off, on without a network, or connected with signal level. Turning it on may stop the HU hotspot. Turning it off drops network ADB.</string>
+    <string name="widget_desc_bluetooth_toggle">Head-unit Bluetooth: off, on without a connection, or at least one device connected.</string>
     <string name="widget_desc_hdc">HDC (hill descent control) status.</string>
     <string name="widget_desc_esp_off">ESP off status.</string>
     <string name="widget_desc_ldw">Lane Departure Warning (LDW) mode.</string>
@@ -2946,11 +2970,13 @@
     <string name="widget_desc_android_nav_back">System Back action (Android soft navigation, not a hardware key).</string>
     <string name="widget_desc_android_nav_home">System Home action (Android soft navigation, not a hardware key).</string>
     <string name="widget_desc_screensaver">Fullscreen screensaver above system bars (accessibility service): background and clock.</string>
+    <string name="widget_desc_ambient_effect">Fullscreen decorative animation: touches pass through the overlay, so tiles and scrolling stay usable. Behavior settings: effect, transparency, object density, motion speed, average particle size, and frame-rate limit.</string>
     <string name="widget_desc_http_request">Runs a configured HTTP request or opens an address in the browser.</string>
     <string name="widget_desc_phone_dial">Places an outgoing HFP Bluetooth call to a saved number. Main screen and floating panels only.</string>
     <string name="widget_desc_automation_trigger">A button for automations: activated by the “Automation trigger (widget)” action, while a single or double tap runs automations with the “Widget trigger pressed” trigger (press kind single/double) and a matching id.</string>
     <string name="widget_desc_camd_window">A clean frame from a head-unit camera. Camera, size, and position are set on the tile. The HU Cameras app must be installed.</string>
     <string name="widget_desc_camd_keep_avm">Toggle «keep stock AVM off» via HU Cameras. Center label AVM: active color when keep-off is off (stock AVM runs); inactive when keep-off is on. Requires HU Cameras.</string>
+    <string name="widget_desc_stock_avm">Opens the stock surround view. On Android 9 this uses the com.mengbo.avm launcher intent, or the showView service if the package has no launcher activity. A floating-panel tap starts it through a transparent window. On Android 10 it sends the same request as the launcher icon. On Android 9 the tile first reads HU Cameras STATUS and does not open AVM if it is held off, or if STATUS is still missing while that package is installed. On Android 10 a second tap closes the view if this button opened it, and stock AVM itself refuses to open at 30 km/h or faster.</string>
     <string name="widget_desc_camd_recorder">HU Cameras dashcam master switch. Center label REC: inactive when off, active when on and not recording, always red while recording. Folder and cameras are set in HU Cameras (0.8.2+).</string>
     <string name="widget_desc_empty_tile">Empty tile used to create free space in the grid.</string>
     <string name="widget_desc_restart_tbox">Reboots the TBox module.</string>
@@ -2968,6 +2994,9 @@
     <string name="widget_actions_rear_fog">On a home or floating panel: single tap — turn the rear fog light on or off.</string>
     <string name="widget_actions_headlight_mode_cycle">Single tap — next mode AUTO → PARK → LOW → OFF.</string>
     <string name="widget_actions_avh">On a home or floating panel: single tap — turn Auto Hold (AVH) on or off.</string>
+    <string name="widget_actions_wifi_toggle">Single tap turns Wi-Fi on. To turn it off, tap again within 4 seconds. After Wi-Fi is off, network ADB drops. Repeat taps are ignored while the radio is switching.</string>
+    <string name="wifi_toggle_off_confirm">Tap again to turn Wi-Fi off. Network ADB will drop.</string>
+    <string name="widget_actions_bluetooth_toggle">Single tap — turn Bluetooth on or off. Repeat taps are ignored while the radio is switching.</string>
     <string name="widget_actions_hdc">On a home or floating panel: single tap — turn hill descent control (HDC) on or off.</string>
     <string name="widget_actions_esp_off">On a home or floating panel: single tap — enable or disable ESP off.</string>
     <string name="widget_actions_ldw">Single tap — enable LDW or turn lane assist OFF.</string>
@@ -3035,6 +3064,32 @@
     <string name="widget_actions_android_nav_back">Single tap — system Back.</string>
     <string name="widget_actions_android_nav_home">Single tap — system Home.</string>
     <string name="widget_actions_screensaver">Single tap — show screensaver (tap again while shown does nothing).</string>
+    <string name="widget_actions_ambient_effect">Single tap — start the animation; tap the same tile again to stop it. Another animation tile replaces the effect.</string>
+    <string name="ambient_effect_overlay_unavailable">Animation unavailable: allow display over other apps</string>
+    <string name="ambient_effect_show_failed">Could not show the animation</string>
+    <string name="widget_ambient_effect_kind">Effect</string>
+    <string name="widget_ambient_effect_transparency">Transparency</string>
+    <string name="widget_ambient_effect_transparency_desc" formatted="false">0% — effect fully visible, 85% — almost transparent.</string>
+    <string name="widget_ambient_effect_density_value">Object density: %1$d%%</string>
+    <string name="widget_ambient_effect_density_desc" formatted="false">40–120% of the effect’s base object count. Default 80%. The maximum stays light for the head unit.</string>
+    <string name="widget_ambient_effect_speed_value">Motion speed: %1$d%%</string>
+    <string name="widget_ambient_effect_speed_desc" formatted="false">40–160% of the effect’s usual speed. Default 100%.</string>
+    <string name="widget_ambient_effect_size_value">Average particle size: %1$d%%</string>
+    <string name="widget_ambient_effect_size_desc" formatted="false">50–150% of the usual particle size. Default 100%. The maximum is limited so fog does not overload the head unit.</string>
+    <string name="widget_ambient_effect_fps">Frame-rate limit</string>
+    <string name="widget_ambient_effect_fps_desc">Caps how often the animation redraws so it does not heavily load the head unit. Default 15 fps.</string>
+    <string name="widget_ambient_effect_fps_value">%1$d fps</string>
+    <string name="widget_ambient_effect_snow">Falling snowflakes</string>
+    <string name="widget_ambient_effect_butterflies">Flying butterflies</string>
+    <string name="widget_ambient_effect_rain">Rain drops</string>
+    <string name="widget_ambient_effect_leaves">Autumn leaves</string>
+    <string name="widget_ambient_effect_fireflies">Fireflies</string>
+    <string name="widget_ambient_effect_bubbles">Rising bubbles</string>
+    <string name="widget_ambient_effect_sparks">Sparks and confetti</string>
+    <string name="widget_ambient_effect_fog">Light fog</string>
+    <string name="widget_ambient_effect_stars">Starry sky</string>
+    <string name="widget_ambient_effect_petals">Petals</string>
+    <string name="widget_ambient_effect_hearts">Floating hearts</string>
     <string name="screensaver_a11y_unavailable">Screensaver unavailable: enable the TBox accessibility service</string>
     <string name="screensaver_show_failed">Could not show the screensaver</string>
     <string name="widget_screensaver_clock_mode">Screensaver clock</string>
@@ -3046,7 +3101,6 @@
     <string name="widget_screensaver_dismiss_mode">Dismiss screensaver</string>
     <string name="widget_screensaver_dismiss_single">Single tap</string>
     <string name="widget_screensaver_dismiss_double">Double tap</string>
-    <string name="widget_screensaver_dismiss_long">Long press</string>
     <string name="widget_screensaver_bg_color">Screensaver background</string>
     <string name="widget_screensaver_bg_image">Background image</string>
     <string name="widget_screensaver_bg_image_pick">Choose image</string>
@@ -3056,6 +3110,7 @@
     <string name="widget_actions_automation_trigger">Single or double tap — run automations with a matching trigger id and press kind. In edit mode — open widget settings.</string>
     <string name="widget_actions_camd_window">Single tap — open the window. Double tap — close it. In edit mode — open widget settings.</string>
     <string name="widget_actions_camd_keep_avm">Tap — toggle keep stock AVM off via HU Cameras. In edit mode — open tile settings.</string>
+    <string name="widget_actions_stock_avm">Tap — open stock AVM. In edit mode — open tile settings.</string>
     <string name="widget_actions_camd_recorder">Tap — enable or disable the recorder (REC ON/OFF). In edit mode — open tile settings.</string>
     <string name="widget_camd_window_camera">Camera</string>
     <string name="widget_camd_window_x">From the left, %</string>
@@ -3155,7 +3210,7 @@
     <string name="themes_target_ui_icons">Widget and menu icons</string>
     <string name="settings_ui_icons_open">Configure widget and menu icons</string>
     <string name="ui_icons_settings_title">Widget and menu icons</string>
-    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. PNG or WebP with a transparent background is recommended, up to 512×512 pixels and 512 KiB. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
+    <string name="ui_icons_settings_description">Replace built-in icons here. Every entry explains where and in which state the icon is shown. You can choose PNG, WebP, JPEG, or XML (vector, shape, layer-list) with #RRGGBB / #AARRGGBB colors, up to 512×512 pixels and 512 KiB. XML is converted to PNG when saved. Numbers such as .3 are accepted. android:tint with a hex color and autoMirrored are ignored; tint=\"?attr/…\" and other @/? references are rejected. “Don’t change colors” disables recoloring and lets you set separate light and dark images.</string>
     <string name="ui_icons_search">Search by name</string>
     <string name="ui_icons_navigation_description">The “%1$s” icon in the app’s left menu.</string>
     <string name="ui_icons_main_screen_description">The “%1$s” corner button on the main screen.</string>
@@ -3774,4 +3829,11 @@
     <string name="themes_clear_shared_http_request_icons_dialog_message">All manual icons in the shared http_request_icons folder will be deleted. Icons stored inside materialized themes are kept.</string>
     <string name="themes_clear_shared_http_request_icons_confirm">Clear</string>
     <string name="toast_theme_shared_http_request_icons_cleared">Shared HTTP request icons folder cleared</string>
+    <string name="new_year_greeting_title">Happy New Year!</string>
+    <string name="settings_new_year_greeting_title">New Year greeting</string>
+    <string name="settings_new_year_greeting_switch">Show the greeting</string>
+    <string name="settings_new_year_greeting_once">January 1–10, once: 10 seconds after the service starts</string>
+    <string name="settings_new_year_greeting_every_start">At every start until January 10</string>
+    <string name="settings_new_year_greeting_already_shown">Already shown this year. Turn on to see it at every start</string>
+    <string name="settings_new_year_greeting_skipped">Skip the next New Year</string>
 </resources>

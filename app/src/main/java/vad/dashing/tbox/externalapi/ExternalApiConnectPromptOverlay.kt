@@ -33,6 +33,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import vad.dashing.tbox.R
+import vad.dashing.tbox.applyTouchCapturingFailClosedUntouchable
+import vad.dashing.tbox.failClosedTouchCapturingWindow
+import vad.dashing.tbox.removeScreensaverOverlayWindowImmediate
+import vad.dashing.tbox.screensaverHideMayDisposeAndClear
 import vad.dashing.tbox.ui.AppAlertDialogButtonLabel
 import vad.dashing.tbox.ui.MyLifecycleOwner
 import vad.dashing.tbox.ui.theme.TboxAppTheme
@@ -110,10 +114,40 @@ internal object ExternalApiConnectPromptOverlay {
     }
 
     fun hide() {
+        hideInternal(failClosedIfStuck = false)
+    }
+
+    fun failClosedFromCrash(reason: String) {
+        hideInternal(failClosedIfStuck = true)
+    }
+
+    private fun hideInternal(failClosedIfStuck: Boolean) {
         val view = composeView
+        val wm = windowManager
         if (view != null) {
-            runCatching {
-                if (view.isAttachedToWindow) windowManager?.removeView(view)
+            val outcome = removeScreensaverOverlayWindowImmediate(
+                isAttached = { view.isAttachedToWindow },
+                removeImmediate = {
+                    val targetWm = wm
+                        ?: throw IllegalStateException("external API overlay WM is null")
+                    targetWm.removeViewImmediate(view)
+                },
+            )
+            if (!screensaverHideMayDisposeAndClear(outcome)) {
+                if (failClosedIfStuck) {
+                    failClosedTouchCapturingWindow(
+                        isAttached = { view.isAttachedToWindow },
+                        removeImmediate = {
+                            val targetWm = wm
+                                ?: throw IllegalStateException("external API overlay WM is null")
+                            targetWm.removeViewImmediate(view)
+                        },
+                        makeUntouchable = { applyTouchCapturingFailClosedUntouchable(view, wm) },
+                    )
+                }
+                if (view.isAttachedToWindow) {
+                    return
+                }
             }
             runCatching { view.disposeComposition() }
         }

@@ -4,12 +4,15 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
@@ -20,17 +23,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.Boolean
-import vad.dashing.tbox.ui.theme.DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
-import vad.dashing.tbox.ui.theme.LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
-import vad.dashing.tbox.ui.theme.TboxFontFamily
-import vad.dashing.tbox.ui.theme.TboxTextSizeScales
 import android.content.Context
 import android.widget.Toast
 import vad.dashing.tbox.fuel.FuelTypes
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
+import vad.dashing.tbox.newyear.NewYearGreetingPolicy
+import vad.dashing.tbox.newyear.NewYearGreetingState
 import vad.dashing.tbox.trip.ActiveTripCustomWidgetLayout
-import vad.dashing.tbox.ui.DEFAULT_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.LeftMenuLayout
 import vad.dashing.tbox.usbgnss.UsbGnssRepository
 import vad.dashing.tbox.wifimodem.ModemSource
 
@@ -1541,6 +1540,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
             initialValue = false
         )
 
+    val newYearGreetingState = settingsManager.newYearGreetingStateFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = NewYearGreetingState()
+        )
+
     val followSystemDayNight = settingsManager.followSystemDayNightFlow
         .stateIn(
             scope = viewModelScope,
@@ -1772,6 +1778,19 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
                 )
         }
     }
+
+    /**
+     * Stored config only: emits nothing until the panel has been read from settings, unlike
+     * [floatingDashboardConfig], which starts with a default placeholder.
+     */
+    fun floatingDashboardStoredConfig(panelId: String): Flow<FloatingDashboardConfig> =
+        floatingDashboards.mapNotNull { configs -> configs.firstOrNull { it.id == panelId } }
+
+    fun storedPanelCollapseStates(): Flow<Map<String, Boolean>> =
+        settingsManager.panelCollapseStatesFlow
+
+    fun storedFloatingPanelsAllowBeyondScreen(): Flow<Boolean> =
+        settingsManager.floatingPanelsAllowBeyondScreenFlow
 
     fun mainScreenPanelConfig(panelId: String): StateFlow<MainScreenPanelConfig> {
         val resolvedId = panelId.ifBlank { DEFAULT_MAIN_SCREEN_PANEL_ID }
@@ -3796,6 +3815,13 @@ class SettingsViewModel(private val settingsManager: SettingsManager) : ViewMode
     fun saveUiClickSoundsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsManager.saveUiClickSoundsSetting(enabled)
+        }
+    }
+
+    fun saveNewYearGreetingEnabled(enabled: Boolean) {
+        val season = NewYearGreetingPolicy.seasonYear(LocalDate.now())
+        viewModelScope.launch {
+            settingsManager.saveNewYearGreetingEnabled(enabled, season)
         }
     }
 

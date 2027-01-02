@@ -7,6 +7,7 @@ import vad.dashing.tbox.CAMD_KEEP_AVM_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_SOS_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_RECORDER_WIDGET_DATA_KEY
 import vad.dashing.tbox.CAMD_WINDOW_WIDGET_DATA_KEY
+import vad.dashing.tbox.STOCK_AVM_WIDGET_DATA_KEY
 import vad.dashing.tbox.DAY_NIGHT_THEME_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
@@ -19,7 +20,9 @@ import vad.dashing.tbox.MUSIC_BUTTONS_WIDGET_VERTICAL_DATA_KEY
 import vad.dashing.tbox.MUSIC_COVER_WIDGET_DATA_KEY
 import vad.dashing.tbox.MUSIC_SQUARE_WIDGET_DATA_KEY
 import vad.dashing.tbox.MUSIC_WIDGET_DATA_KEY
+import vad.dashing.tbox.BLUETOOTH_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.PHONE_DIAL_WIDGET_DATA_KEY
+import vad.dashing.tbox.WIFI_TOGGLE_WIDGET_DATA_KEY
 import vad.dashing.tbox.ROAD_MATCH_MAP_WIDGET_DATA_KEY
 import vad.dashing.tbox.WidgetsRepository
 import vad.dashing.tbox.normalizeDialPhoneNumber
@@ -121,6 +124,7 @@ private fun specialSample(dataKey: String): WidgetPreviewSample? = when (dataKey
     AUTOMATION_TRIGGER_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "▶")
     CAMD_WINDOW_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "CAM")
     CAMD_KEEP_AVM_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "AVM")
+    STOCK_AVM_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "AVM")
     CAMD_RECORDER_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "REC")
     CAMD_RECORDER_SOS_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "SOS")
     WidgetsRepository.EXTERNAL_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "Ext")
@@ -128,6 +132,8 @@ private fun specialSample(dataKey: String): WidgetPreviewSample? = when (dataKey
     "netWidgetNew",
     "netWidgetColored",
     -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "LTE")
+    WIFI_TOGGLE_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "Wi-Fi")
+    BLUETOOTH_TOGGLE_WIDGET_DATA_KEY -> WidgetPreviewSample(WidgetPreviewKind.SPECIAL, "BT")
     else -> null
 }
 

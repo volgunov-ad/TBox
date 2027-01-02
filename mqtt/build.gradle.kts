@@ -47,10 +47,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/localaccess/java")
-        java.srcDir("../shared/daynight/java")
-    }
     packaging {
         jniLibs {
             // Head units unpack native libraries. Loading libgojni.so straight from the APK
@@ -66,6 +62,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.service)

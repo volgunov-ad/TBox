@@ -1,24 +1,30 @@
 package vad.dashing.camdbench
 
 /**
- * Processes whose threads the sampler records: every `vad.dashing.*` app and service
- * process, the DCL launcher (`ras.dashing.*`), the camd grabber and the DCL window helper.
- * Must match `watched()` in camdbench_sampler.cpp.
+ * Processes whose threads and memory the sampler records: every `vad.dashing.*` app, service
+ * and root helper (named by its main class), the DCL launcher (`ras.dashing.*`), the camd
+ * grabber and the DCL window helper. Must match `watched()` in camdbench_sampler.cpp.
  */
 object OurApps {
 
     const val DCL_LAUNCHER = "ras.dashing.tbox.launcher"
     const val DCL_WM = "dclwm"
 
+    /** This app: it runs only for the measurement, so its memory is not part of the total. */
+    const val BENCH = "vad.dashing.camdbench"
+
     private val labels = mapOf(
         "vad.dashing.tbox" to "TBox Monitor",
+        "vad.dashing.tbox.radio.A9RadioHalMain" to "радио-помощник TBox Monitor",
+        "vad.dashing.rootsvc" to "TBox Root",
+        "vad.dashing.rootsvc.daemon.ServiceMain" to "служба TBox Root",
         DCL_LAUNCHER to "DCL лаунчер",
         DCL_WM to "DCL окна, root",
         BenchAccumulator.CAMD_APP to "Камеры ГУ",
         BenchAccumulator.CAMD_GRAB to "граббер camd, root",
         "vad.dashing.voice" to "VAD Voice",
         "vad.dashing.mqtt" to "TBox MQTT",
-        "vad.dashing.camdbench" to "этот тест",
+        BENCH to "этот тест",
     )
 
     fun isOurs(process: String): Boolean =

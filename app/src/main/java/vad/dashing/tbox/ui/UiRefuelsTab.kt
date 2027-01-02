@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.LeftMenuTabField
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxTabLabel
 import vad.dashing.tbox.ui.theme.tboxHeadline
@@ -83,7 +84,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import vad.dashing.tbox.AppDataViewModel
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.fuel.FuelTypeOption
 import vad.dashing.tbox.fuel.fuelPriceSourceDisplay
 import vad.dashing.tbox.fuel.FuelTypes.displayName as fuelTypeDisplayName
@@ -310,15 +311,15 @@ fun RefuelsTab(
                                             },
                                             onRequestRefreshPrice = {
                                                 onServiceCommand(
-                                                    BackgroundService.ACTION_REFRESH_REFUEL_PRICES,
-                                                    BackgroundService.EXTRA_REFUEL_ID,
+                                                    BackgroundServiceContract.ACTION_REFRESH_REFUEL_PRICES,
+                                                    BackgroundServiceContract.EXTRA_REFUEL_ID,
                                                     refuel.id,
                                                 )
                                             },
                                             onRequestTrainCalibration = {
                                                 onServiceCommand(
-                                                    BackgroundService.ACTION_FUEL_CALIBRATION_TRAIN,
-                                                    BackgroundService.EXTRA_REFUEL_ID,
+                                                    BackgroundServiceContract.ACTION_FUEL_CALIBRATION_TRAIN,
+                                                    BackgroundServiceContract.EXTRA_REFUEL_ID,
                                                     refuel.id,
                                                 )
                                             },

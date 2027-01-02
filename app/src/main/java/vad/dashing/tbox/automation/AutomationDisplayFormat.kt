@@ -1,12 +1,11 @@
 package vad.dashing.tbox.automation
 
+import vad.dashing.tbox.ambientEffectTransparencyPercent
 import vad.dashing.tbox.obd.ElmMetric
 import vad.dashing.tbox.obd.ElmMetricCatalog
 import vad.dashing.tbox.obd.JetourUdsNameCatalog
+import vad.dashing.tbox.parseAmbientEffectAutomationString
 import vad.dashing.tbox.ruEn
-import vad.dashing.tbox.ui.builtinActionLabel
-import vad.dashing.tbox.ui.systemEventLabel
-
 /**
  * Human-readable labels for automation log / graph — same wording as the editor (RU/EN by flavor).
  * Reuses catalog labels and editor helpers; no raw storage keys for signals or comparators.
@@ -86,9 +85,11 @@ object AutomationDisplayFormat {
             "${signalLabel(trigger.signal)}$elm ${thresholdDirectionLabel(trigger.direction)} " +
                 "${formatNumber(trigger.threshold)} (${sourceLabel(trigger.source)})"
         }
-        is AutomationTrigger.StateEquals ->
-            "${signalLabel(trigger.signal)} = ${stateValueLabel(trigger.signal, trigger.expectedState)}" +
+        is AutomationTrigger.StateEquals -> {
+            val op = if (trigger.negate) "≠" else "="
+            "${signalLabel(trigger.signal)} $op ${stateValueLabel(trigger.signal, trigger.expectedState)}" +
                 " (${sourceLabel(trigger.source)})"
+        }
         is AutomationTrigger.Geofence ->
             "${geofenceDirectionLabel(trigger.direction)} " +
                 ruEn("радиус", "radius") +
@@ -108,8 +109,10 @@ object AutomationDisplayFormat {
             "${signalLabel(condition.signal)}$elm ${comparisonLabel(condition.comparison)} " +
                 formatNumber(condition.expectedValue)
         }
-        is AutomationCondition.State ->
-            "${signalLabel(condition.signal)} = ${stateValueLabel(condition.signal, condition.expectedState)}"
+        is AutomationCondition.State -> {
+            val op = if (condition.negate) "≠" else "="
+            "${signalLabel(condition.signal)} $op ${stateValueLabel(condition.signal, condition.expectedState)}"
+        }
         is AutomationCondition.TriggeredBy ->
             ruEn(
                 "Сработал триггер: ${condition.triggerIds.sorted().joinToString(", ")}",
@@ -196,9 +199,25 @@ object AutomationDisplayFormat {
         is AutomationAction.Builtin -> {
             val base = builtinActionLabel(action.type)
             val extras = buildList {
-                if (action.stringValue.isNotBlank()) add(action.stringValue)
-                if (action.intValue != 0) add(action.intValue.toString())
-                if (action.boolValue) add(ruEn("да", "yes"))
+                if (action.type == AutomationBuiltinActionType.AMBIENT_EFFECT_START) {
+                    val snap = parseAmbientEffectAutomationString(action.stringValue)
+                    if (snap != null) {
+                        add(snap.effect.storageKey)
+                        add("${ambientEffectTransparencyPercent(snap.opacity)}%")
+                        add("${snap.densityPercent}%")
+                        add("${snap.fps} fps")
+                        add(ruEn("скор. ${snap.speedPercent}%", "spd ${snap.speedPercent}%"))
+                        add(ruEn("разм. ${snap.sizePercent}%", "size ${snap.sizePercent}%"))
+                    } else if (action.stringValue.isBlank()) {
+                        add(ruEn("как у плитки", "tile settings"))
+                    } else {
+                        add(action.stringValue)
+                    }
+                } else {
+                    if (action.stringValue.isNotBlank()) add(action.stringValue)
+                    if (action.intValue != 0) add(action.intValue.toString())
+                    if (action.boolValue) add(ruEn("да", "yes"))
+                }
             }
             if (extras.isEmpty()) base else "$base (${extras.joinToString(", ")})"
         }

@@ -195,6 +195,7 @@ public final class InputBridge implements DisplayInputDelegate {
                 return Boolean.TRUE.equals(res);
             } catch (Throwable err) {
                 forwarders.remove(displayId, forwarder);
+                vad.dashing.rootsvc.daemon.FrameworkWatch.nudgeIfDeadBinder(err);
                 if (attempt == 1) {
                     System.err.println("input forwardEvent failed display=" + displayId + ": " + unwrap(err));
                 }
@@ -247,6 +248,7 @@ public final class InputBridge implements DisplayInputDelegate {
             // Android 10+ removed createInputForwarder — silently fall through to setDisplayId path
             return null;
         } catch (Throwable err) {
+            vad.dashing.rootsvc.daemon.FrameworkWatch.nudgeIfDeadBinder(err);
             System.err.println("input createInputForwarder failed display=" + displayId + ": " + unwrap(err));
             return null;
         }
@@ -275,6 +277,7 @@ public final class InputBridge implements DisplayInputDelegate {
             Object res = inject.invoke(im, event, 0);
             return Boolean.TRUE.equals(res);
         } catch (Throwable err) {
+            vad.dashing.rootsvc.daemon.FrameworkWatch.nudgeIfDeadBinder(err);
             System.err.println("input fallback inject failed display=" + displayId + ": " + unwrap(err));
             return false;
         }

@@ -15,8 +15,8 @@ android {
         applicationId = "vad.dashing.voice"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // HU ABIs only — drop emulator x86 from the 47 MB sherpa AAR.
         ndk {
@@ -51,9 +51,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/localaccess/java")
-    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -69,6 +66,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

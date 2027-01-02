@@ -16,8 +16,8 @@ android {
         minSdk = 28
         targetSdk = 36
         // Keep in sync with store/Changelog.dm (bump both on every Disk publish).
-        versionCode = 16
-        versionName = "0.2.10"
+        versionCode = 18
+        versionName = "0.2.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Dedicated AppStore shares (release/ + dev/ apps trees). Same keys as Monitor OTA.
         buildConfigField(
@@ -78,10 +78,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/daynight/java")
-        java.srcDir("../shared/mailru/java")
-    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -90,6 +86,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     implementation(project(":adbcore"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

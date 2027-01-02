@@ -1,6 +1,7 @@
 package vad.dashing.tbox.automation
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,7 +96,7 @@ object AutomationLastRunStore {
             testMap.clear()
         } else {
             val app = context?.applicationContext
-            app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
+            app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit { clear() }
         }
         _traces.value = emptyMap()
         loaded = true
@@ -148,9 +149,7 @@ object AutomationLastRunStore {
         }
         val app = context?.applicationContext ?: return
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(automationId, raw)
-            .apply()
+            .edit { putString(automationId, raw) }
     }
 
     private fun removeRaw(context: Context?, automationId: String) {
@@ -160,8 +159,6 @@ object AutomationLastRunStore {
         }
         val app = context?.applicationContext ?: return
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .remove(automationId)
-            .apply()
+            .edit { remove(automationId) }
     }
 }

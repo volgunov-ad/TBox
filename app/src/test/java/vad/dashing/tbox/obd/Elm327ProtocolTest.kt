@@ -71,6 +71,26 @@ class Elm327ProtocolTest {
     }
 
     @Test
+    fun parseIsoTp_singleFrameCompact_ats0_noSpaces() {
+        // Init leaves ATS0: short Jetour RDBI replies arrive as one hex blob.
+        val payload = Elm327Protocol.parseIsoTpMultiframe("62010A0B1C")!!
+        assertEquals(listOf(0x62, 0x01, 0x0A, 0x0B, 0x1C), payload)
+    }
+
+    @Test
+    fun parseIsoTp_singleFrameCompact_withIsoTpPci() {
+        // ATH0 clone that still prints SF PCI (`05` = 5 UDS bytes; trailing pad ignored).
+        val payload = Elm327Protocol.parseIsoTpMultiframe("0562010A0B1CAA")!!
+        assertEquals(listOf(0x62, 0x01, 0x0A, 0x0B, 0x1C), payload)
+    }
+
+    @Test
+    fun parseIsoTp_singleFrameSpaced_withIsoTpPci() {
+        val payload = Elm327Protocol.parseIsoTpMultiframe("05 62 01 0A 0B 1C AA")!!
+        assertEquals(listOf(0x62, 0x01, 0x0A, 0x0B, 0x1C), payload)
+    }
+
+    @Test
     fun parseIsoTp_multiframe_ats0_nospaceIndexedLines() {
         // Live clone shape: indexed lines with no spaces after the index
         // (`0:62DEAD…`) and no spaces between payload bytes.
@@ -122,7 +142,31 @@ class Elm327ProtocolTest {
         assertEquals("7F2222", Elm327Protocol.formatUdsNegativeResponseCode("7F2222"))
         assertEquals("7F2222", Elm327Protocol.formatUdsNegativeResponseCode("7F 22 22"))
         assertEquals("7F2231", Elm327Protocol.formatUdsNegativeResponseCode("0:7F2231"))
+        assertEquals("7F2231", Elm327Protocol.formatUdsNegativeResponseCode("037F2231"))
         assertNull(Elm327Protocol.formatUdsNegativeResponseCode("023 0:62D009FFFFFFF"))
+    }
+
+    @Test
+    fun parseIsoTp_negativeResponseCompactAndPciIsNull() {
+        // ATS0 compact NRC, and the same reply with leftover SF PCI (`03` = 3 bytes).
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("7F2231"))
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("037F2231"))
+    }
+
+    @Test
+    fun parseIsoTp_oddLengthCompactHexIsNull() {
+        // Truncated ATS0 blob: dropping the last nibble used to yield a short payload.
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("62010A0B1"))
+        assertNull(Elm327Protocol.parseIsoTpMultiframe("037F223"))
+    }
+
+    @Test
+    fun assembleObdPayloadBytes_oddLengthHexIsRejected() {
+        assertTrue(Elm327Protocol.assembleObdPayloadBytes("62010A0B1").isEmpty())
+        assertEquals(
+            listOf(0x62, 0x01, 0x0A, 0x0B, 0x1C),
+            Elm327Protocol.assembleObdPayloadBytes("62010A0B1C"),
+        )
     }
 
     @Test
@@ -270,6 +314,30 @@ class Elm327ProtocolTest {
         // Prompt received inside the window — healthy, even for slow VIN requests.
         assertTrue(!Elm327Protocol.isSilentTimeout("49 02 01", 9_500L, 10_000L))
         assertTrue(!Elm327Protocol.isSilentTimeout("12.6V", 20L, 4_000L))
+    }
+
+    @Test
+    fun restoreObdAdapterCommands_returnsInitTimeout() {
+        assertEquals("ATST32", Elm327Protocol.INIT_TIMEOUT_COMMAND)
+        assertEquals("ATST64", Elm327Protocol.JETOUR_UDS_TIMEOUT_COMMAND)
+        assertEquals(
+            listOf("ATAR", "ATFC SM 0", "ATSH 7DF", "ATSP0", "ATST32"),
+            Elm327Protocol.RESTORE_OBD_ADAPTER_COMMANDS,
+        )
+        assertTrue(Elm327Protocol.INIT_COMMANDS.none { it.startsWith("ATST") })
+    }
+
+    @Test
+    fun jetourUdsAdapterSetupOk_requiresCheckedAtst64Reply() {
+        assertTrue(Elm327Protocol.jetourUdsAdapterSetupOk("OK", "OK"))
+        assertTrue(Elm327Protocol.isAtCommandOk("OK\r>"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("?", "OK"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", "?"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", ""))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", ">"))
+        assertTrue(!Elm327Protocol.jetourUdsAdapterSetupOk("OK", "ERROR"))
+        assertTrue(!Elm327Protocol.isAtCommandOk(""))
+        assertTrue(!Elm327Protocol.isElmError(""))
     }
 
     @Test

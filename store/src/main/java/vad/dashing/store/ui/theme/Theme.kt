@@ -109,6 +109,8 @@ object StoreDimens {
     val ListIcon = 72.dp
     val DetailIcon = 112.dp
     val ContentMaxWidth = 1100.dp
+    /** Catalog list when two columns are shown on a wide HU pane. */
+    val CatalogTwoColumnMaxWidth = 1680.dp
 }
 
 @Composable

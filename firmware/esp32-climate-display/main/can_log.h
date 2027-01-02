@@ -39,5 +39,10 @@ bool can_log_is_enabled(void);
 
 void can_log_get_status(can_log_status_t *out);
 
-/* Non-blocking: enqueue one RX frame while recording. */
+/* Non-blocking: update in-memory last-frame table (RX). Written to SD as a
+ * full ID snapshot once per second while recording. */
 void can_log_on_frame(const twai_message_t *msg);
+
+/* Non-blocking: own TX — update the table and enqueue an immediate line so
+ * sparse pulses (IHU_5 0x52F) are not lost between 1 Hz snapshots. */
+void can_log_on_tx(const twai_message_t *msg);

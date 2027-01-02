@@ -123,11 +123,19 @@
 
     <!-- Info tab: detect companion APKs (package visibility on API 30+ / targetSdk 36).
          DCL launcher provider: ContentResolver.call visibility on API 30+ / targetSdk 36.
+         Adayo launcher: getPackageInfo / LAUNCH_APP resolveActivity for the A10 stock window.
          File pickers (AutomationsTab import, MainScreenSettingsTab wallpaper): resolveActivity
          visibility on API 30+ when the SAF handler is not a platform-signed system app. -->
     <queries>
         <package android:name="vad.dashing.mqtt" />
         <package android:name="vad.dashing.camd" />
+        <package android:name="com.mengbo.avm" />
+        <package android:name="com.adayo.app.avm" />
+        <package android:name="com.adayo.launcher" />
+        <package android:name="com.tinnove.radioservice" />
+        <intent>
+            <action android:name="com.tinnove.radioservice.action.WTRadioService" />
+        </intent>
         <package android:name="vad.dashing.store" />
         <package android:name="vad.dashing.rootsvc" />
         <package android:name="ras.dashing.tbox.launcher" />
@@ -252,7 +260,6 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:finishOnTaskLaunch="true"
-            android:label="@string/app_name"
             android:launchMode="singleInstance"
             android:noHistory="true"
             android:taskAffinity="${applicationId}.geoshare"
@@ -286,6 +293,15 @@
         <!-- phoneDialWidget: CALL_PHONE request + confirm dialog; overlay tiles have no Activity. -->
         <activity
             android:name="vad.dashing.tbox.phone.PhoneDialCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- stockAvmWidget: overlay tap needs a visible Activity before A9 startService. -->
+        <activity
+            android:name="vad.dashing.tbox.StockAvmLaunchActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"

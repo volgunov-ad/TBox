@@ -193,6 +193,8 @@ object ThemeMaterialization {
             targetDir = File(dir, ICONS_DIR),
             archiveFiles = parsed.icons,
             syncExisting = syncExisting,
+            rasterizeXmlIcons = true,
+            xmlMaxEdgePx = 512,
         )
         val tileBackgroundsWritten = syncAssetDirectory(
             targetDir = File(dir, TILE_BACKGROUNDS_DIR),
@@ -216,6 +218,8 @@ object ThemeMaterialization {
             targetDir = File(dir, HTTP_REQUEST_ICONS_DIR),
             archiveFiles = parsed.httpRequestIcons,
             syncExisting = syncExisting,
+            rasterizeXmlIcons = true,
+            xmlMaxEdgePx = 512,
         )
         val uiIconsWritten = syncAssetDirectory(
             targetDir = File(dir, UI_ICONS_DIR),
@@ -223,6 +227,8 @@ object ThemeMaterialization {
             syncExisting = syncExisting,
             shrinkOversizedImages = true,
             shrinkMaxEdgePx = UiIconPaths.MAX_EDGE_PX,
+            rasterizeXmlIcons = true,
+            xmlMaxEdgePx = UiIconPaths.MAX_EDGE_PX,
         )
         val lightWallpaperCount = syncAssetDirectory(
             targetDir = File(dir, WALLPAPER_LIGHT_DIR),
@@ -736,12 +742,17 @@ object ThemeMaterialization {
         syncExisting: Boolean,
         shrinkOversizedImages: Boolean = false,
         shrinkMaxEdgePx: Int = UI_IMAGE_DECODE_MAX_EDGE_PX,
+        rasterizeXmlIcons: Boolean = false,
+        xmlMaxEdgePx: Int = 512,
     ): Int {
         targetDir.mkdirs()
         var written = 0
         archiveFiles.forEach { (name, bytes) ->
             val dest = File(targetDir, name)
             if (syncExisting && dest.isFile) {
+                if (rasterizeXmlIcons) {
+                    CustomIconImport.rasterizeStoredXmlIfNeeded(dest, xmlMaxEdgePx)
+                }
                 if (shrinkOversizedImages) {
                     shrinkImageFileIfOversized(dest, shrinkMaxEdgePx)
                 }
@@ -749,6 +760,9 @@ object ThemeMaterialization {
             }
             dest.parentFile?.mkdirs()
             dest.writeBytes(bytes)
+            if (rasterizeXmlIcons) {
+                CustomIconImport.rasterizeStoredXmlIfNeeded(dest, xmlMaxEdgePx)
+            }
             if (shrinkOversizedImages) {
                 shrinkImageFileIfOversized(dest, shrinkMaxEdgePx)
             }

@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +107,6 @@ class HuInternetMonitor(
      */
     private fun clientForBestNetwork(): OkHttpClient {
         val base = baseClient
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return base
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return base
         val best = pickBestNetwork(cm) ?: return base

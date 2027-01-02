@@ -61,16 +61,214 @@ class MusicWidgetAlbumArtDisplayTest {
     }
 
     @Test
-    fun normalizeAlbumArtSide_mapsUnknownToLeft() {
+    fun normalizeAlbumArtSide_keepsKnownSidesAndMapsUnknownToLeft() {
         assertEquals(
             MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
             MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(-1),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT
+            ),
         )
         assertEquals(
             MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
             MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
                 MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
             ),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP
+            ),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM
+            ),
+        )
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            MusicWidgetAlbumArtDisplay.normalizeAlbumArtSide(99),
+        )
+    }
+
+    @Test
+    fun isAlbumArtSideStacked_onlyTopAndBottom() {
+        assertFalse(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT
+            ),
+        )
+        assertFalse(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT
+            ),
+        )
+        assertTrue(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP
+            ),
+        )
+        assertTrue(
+            MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(
+                MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM
+            ),
+        )
+        assertFalse(MusicWidgetAlbumArtDisplay.isAlbumArtSideStacked(99))
+    }
+
+    @Test
+    fun stackedRowHeights_splitPaddedTileAt20_30_80() {
+        val tile = 200f
+        val content = 188f
+        assertEquals(content, MusicWidgetAlbumArtDisplay.stackedLayoutContentHeightDp(tile), 0.001f)
+
+        assertEquals(37.6f, MusicWidgetAlbumArtDisplay.stackedAlbumArtRowHeightDp(tile, 20), 0.001f)
+        assertEquals(150.4f, MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 20), 0.001f)
+
+        assertEquals(56.4f, MusicWidgetAlbumArtDisplay.stackedAlbumArtRowHeightDp(tile, 30), 0.001f)
+        assertEquals(131.6f, MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30), 0.001f)
+
+        assertEquals(150.4f, MusicWidgetAlbumArtDisplay.stackedAlbumArtRowHeightDp(tile, 80), 0.001f)
+        assertEquals(37.6f, MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 80), 0.001f)
+    }
+
+    @Test
+    fun mainColumnAvailableHeightDp_usesRemainingRowOnlyWhenStacked() {
+        val tile = 200f
+        assertEquals(
+            tile,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+                albumArtSizePercent = 30,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            tile,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
+                albumArtSizePercent = 80,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            tile,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+                albumArtSizePercent = 30,
+                showAlbumArt = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            131.6f,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+                albumArtSizePercent = 30,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            37.6f,
+            MusicWidgetAlbumArtDisplay.mainColumnAvailableHeightDp(
+                tileHeightDp = tile,
+                albumArtSide = MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+                albumArtSizePercent = 80,
+                showAlbumArt = true,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun stackedControlsHeight_isShareOfRemainingRow() {
+        val tile = 200f
+        val controlsPercent = 35
+        val stackedMain = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30)
+        val stackedButtons = MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(
+            stackedMain,
+            controlsPercent,
+            showTitle = false,
+        )
+        val tileButtons = tile * (controlsPercent / 100f)
+        assertEquals(46.06f, stackedButtons, 0.001f)
+        assertEquals(70f, tileButtons, 0.001f)
+        assertTrue(stackedButtons < tileButtons)
+        assertTrue(stackedMain - stackedButtons > 40f)
+    }
+
+    @Test
+    fun stackedTextRows_keepOneLineAt30WithTitle() {
+        val tile = 200f
+        val controlsPercent = 35
+        val main30 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 30)
+        val title30 = MusicWidgetAlbumArtDisplay.stackedTitleLineHeightDp(main30)
+        val body30 = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main30)
+        val layout30 = MusicWidgetAlbumArtDisplay.stackedMainLayoutDp(
+            main30,
+            controlsPercent,
+            showTitle = true,
+        )
+        assertEquals(27.04f, title30, 0.001f)
+        assertEquals(36.4f, body30, 0.001f)
+        assertEquals(28.76f, layout30.buttonsDp, 0.001f)
+        assertTrue(layout30.titleDp + 0.001f >= title30)
+        assertTrue(layout30.artistDp + 0.001f >= body30)
+        assertTrue(layout30.trackDp + 0.001f >= body30)
+        assertTrue(
+            layout30.buttonsDp >= MusicWidgetAlbumArtDisplay.STACKED_MIN_CONTROLS_HEIGHT_DP,
+        )
+    }
+
+    @Test
+    fun stackedButtons_stayTappableAt80WithTitle() {
+        val tile = 200f
+        val controlsPercent = 35
+        val main80 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(tile, 80)
+        val layout80 = MusicWidgetAlbumArtDisplay.stackedMainLayoutDp(
+            main80,
+            controlsPercent,
+            showTitle = true,
+        )
+        assertEquals(37.6f, main80, 0.001f)
+        assertEquals(24f, layout80.buttonsDp, 0.001f)
+        assertTrue(
+            layout80.buttonsDp >= MusicWidgetAlbumArtDisplay.STACKED_MIN_CONTROLS_HEIGHT_DP,
+        )
+        assertEquals(0f, layout80.titleDp, 0.001f)
+        assertEquals(0f, layout80.artistDp, 0.001f)
+        assertEquals(10.6f, layout80.trackDp, 0.001f)
+        assertTrue(layout80.buttonsDp > main80 * (controlsPercent / 100f))
+    }
+
+    @Test
+    fun stackedTextRows_withoutTitleKeepShareWhenLinesFit() {
+        val main30 = MusicWidgetAlbumArtDisplay.stackedMainRowHeightDp(200f, 30)
+        val rows = MusicWidgetAlbumArtDisplay.stackedTextRowHeightsDp(
+            main30,
+            35,
+            showTitle = false,
+        )
+        val body = MusicWidgetAlbumArtDisplay.stackedBodyLineHeightDp(main30)
+        assertEquals(0f, rows.titleDp, 0.001f)
+        assertTrue(rows.artistDp + 0.001f >= body)
+        assertTrue(rows.trackDp + 0.001f >= body)
+        assertEquals(
+            main30 * 0.35f,
+            MusicWidgetAlbumArtDisplay.stackedControlsHeightDp(main30, 35, showTitle = false),
+            0.001f,
         )
     }
 }
@@ -104,6 +302,28 @@ class WidgetConfigCodecAlbumArtTest {
         assertEquals(MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT, cfg.mediaAlbumArtSide)
         assertFalse(cfg.mediaShowPlayerHeaderIcon)
         assertEquals(40, cfg.mediaControlsHeightPercent)
+    }
+
+    @Test
+    fun roundTrip_albumArtTopAndBottomSides() {
+        for (side in listOf(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP,
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM,
+        )) {
+            val original = listOf(
+                FloatingDashboardWidgetConfig(
+                    dataKey = MUSIC_WIDGET_DATA_KEY,
+                    mediaPlayers = listOf("ru.yandex.music"),
+                    mediaShowAlbumArt = true,
+                    mediaAlbumArtColumnWidthPercent = 45,
+                    mediaAlbumArtSide = side,
+                ),
+            )
+            val parsed = parseWidgetConfigsFromString(serializeWidgetConfigs(original)).single()
+            assertTrue(parsed.mediaShowAlbumArt)
+            assertEquals(45, parsed.mediaAlbumArtColumnWidthPercent)
+            assertEquals(side, parsed.mediaAlbumArtSide)
+        }
     }
 
     @Test
@@ -254,6 +474,61 @@ class WidgetConfigCodecAlbumArtTest {
         )
         val obj = JSONArray(json).getJSONObject(0)
         assertFalse(obj.has("mediaControlsHeightPercent"))
+    }
+
+    @Test
+    fun decode_missingAlbumArtSide_staysLeft() {
+        val json = JSONArray()
+            .put(
+                JSONObject()
+                    .put("dataKey", MUSIC_WIDGET_DATA_KEY)
+                    .put("mediaShowAlbumArt", true)
+                    .put("mediaAlbumArtColumnWidthPercent", 40),
+            )
+            .toString()
+        val cfg = parseWidgetConfigsFromString(json).single()
+        assertTrue(cfg.mediaShowAlbumArt)
+        assertEquals(40, cfg.mediaAlbumArtColumnWidthPercent)
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            cfg.mediaAlbumArtSide,
+        )
+    }
+
+    @Test
+    fun decode_legacyLeftAndRightSides_unchanged() {
+        for (side in listOf(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT,
+        )) {
+            val json = JSONArray()
+                .put(
+                    JSONObject()
+                        .put("dataKey", MUSIC_WIDGET_DATA_KEY)
+                        .put("mediaShowAlbumArt", true)
+                        .put("mediaAlbumArtSide", side),
+                )
+                .toString()
+            val cfg = parseWidgetConfigsFromString(json).single()
+            assertEquals(side, cfg.mediaAlbumArtSide)
+        }
+    }
+
+    @Test
+    fun decode_unknownAlbumArtSide_mapsToLeft() {
+        val json = JSONArray()
+            .put(
+                JSONObject()
+                    .put("dataKey", MUSIC_WIDGET_DATA_KEY)
+                    .put("mediaShowAlbumArt", true)
+                    .put("mediaAlbumArtSide", 99),
+            )
+            .toString()
+        val cfg = parseWidgetConfigsFromString(json).single()
+        assertEquals(
+            MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT,
+            cfg.mediaAlbumArtSide,
+        )
     }
 
     @Test

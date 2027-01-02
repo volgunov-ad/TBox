@@ -8,7 +8,7 @@
 
 Платформа: **только Android 9 / mbCAN (Mengbo)**. На A10 службы в v1 нет.
 
-Документ описывает **фактическое** поведение текущего кода (служба 1.0.5), без обещаний плана, которые ещё не реализованы.
+Документ описывает **фактическое** поведение текущего кода (служба 1.1.3), без обещаний плана, которые ещё не реализованы.
 
 ---
 
@@ -109,7 +109,7 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | `unknown_cmd` | неизвестная команда | **нет** |
 | `unsupported` | команды нет на этом ГУ / в этой сборке | **да** |
 | `proto` | несовместимая версия протокола | **да** |
-| `busy` | очередь рабочих потоков полна (ёмкость 8) | `FallbackContract.shouldFallback(busy)` = `false` — нужен свой retry (×3), не legacy |
+| `busy` | очередь рабочих потоков полна (ёмкость 8); с 1.1.3 также `framework_not_ready` / `framework_restart` | `FallbackContract.shouldFallback(busy)` = `false` — нужен свой retry (×3), не legacy |
 | `timeout` | команда не уложилась на стороне службы | по контракту клиента |
 | `failed` | выполнилось с ошибкой (`exit` / `stderr` / `msg`) | **нет** — действие уже было |
 
@@ -122,7 +122,7 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | Connect | ≤ 300 мс |
 | `ACK` | 1 с |
 | Результат по умолчанию | 5 с |
-| `helper.ensure` / тяжёлые | 15 с |
+| `helper.ensure` / `vd.ensure_agent` / тяжёлые | 15 с |
 | `script.run` | задаёт клиент, до 120 с |
 | Окно загрузки | первые 60 с после boot ждать сокет до 5 с: `RootSvcClient.waitBootWindow()` / `callWithBootWait(...)` |
 | Кэш «службы нет» | 30 с |
@@ -145,7 +145,8 @@ if (FallbackContract.shouldFallback(r, "usb.unlock")) {
 | `helper.ensure` | запуск/проверка помощника по `path` + SHA-256 + версия |
 | `settings.a11y.add` / `settings.a11y.remove` | дописать/убрать component в `enabled_accessibility_services` |
 | `pkg.appops` | `appops set <package> <op> <mode>` |
-| `script.run` | произвольный скрипт (тело, таймаут, `stdout`/`stderr`/`exit`) |
+| `script.run` | произвольный скрипт (тело, таймаут, `stdout`/`stderr`/`exit`); с 1.1.3 сохранён, в том числе пока клиент ещё на 1.1.2 |
+| `vd.ensure_agent` | поднять / проверить VdAgent и опубликовать Binder; таймаут клиента ≥ 15 с. `iam_null` — повторить позже, агента не убивать через `script.run`. `DeadObjectException` при живом `system_server` — смерть провайдера, не повод `kill -9` |
 
 Всё остальное (`pkg.hide`, `svc.ctl`, `wallpaper.set`, …) → `forbidden`. Чужой пакет может только `ping` (проверка «служба есть»).
 
@@ -362,6 +363,7 @@ DCL с `script.run` и так имеет полный root; это не повы
 5. Убрать безусловный `rm -f "$0"` / сброс свойства в хвосте legacy-скрипта; брать блокировку канала.
 6. При `forbidden`/`bad_args` писать в журнал DCL и не маскировать legacy-путём.
 7. На `busy` — свой retry (×3); не рассчитывать на серверную проверку «только свой пакет/путь».
+8. После soft reboot не считать живой `PING` доказательством живого VD: снова `vd.ensure_agent` (таймаут ≥ 15 с) → `getVdAgent` → attach. `iam_null` / `busy`+`framework_not_ready` — повторить позже. Не убивать VdAgent через `script.run`, если служба уже 1.1.3.
 
 ---
 

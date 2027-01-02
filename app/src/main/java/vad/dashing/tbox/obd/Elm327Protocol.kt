@@ -13,6 +13,31 @@ object Elm327Protocol {
         "ATSP0",
     )
 
+    /**
+     * ELM327 default timeout after [INIT_COMMANDS] (`ATZ`): `0x32` × 4 ms = 200 ms.
+     * Init does not send `ATST`; restore after Jetour UDS returns to this value.
+     */
+    const val INIT_ST_HEX = "32"
+
+    /** Jetour UDS timeout: `ATST64` ≈ 400 ms (`0x64` × 4 ms), as in the Jetour profile. */
+    const val JETOUR_UDS_ST_HEX = "64"
+
+    const val INIT_TIMEOUT_COMMAND = "ATST32"
+    const val JETOUR_UDS_TIMEOUT_COMMAND = "ATST64"
+
+    /**
+     * Adapter state after selective Jetour UDS / IHU config: drop the CRA filter
+     * (`ATAR`; this clone rejects bare `ATCRA`), auto flow-control, functional
+     * header, auto protocol, and the init-profile timeout.
+     */
+    val RESTORE_OBD_ADAPTER_COMMANDS: List<String> = listOf(
+        "ATAR",
+        "ATFC SM 0",
+        "ATSH 7DF",
+        "ATSP0",
+        INIT_TIMEOUT_COMMAND,
+    )
+
     const val ADAPTER_VOLTAGE_REQUEST = "ATRV"
     const val STORED_DTC_REQUEST = "03"
     const val PENDING_DTC_REQUEST = "07"
@@ -87,6 +112,24 @@ object Elm327Protocol {
         if (Regex("""(?<![0-9A-F])\?(?![0-9A-F])""").containsMatchIn(u)) return true
         return false
     }
+
+    /**
+     * AT setup command succeeded: the adapter returned a non-blank reply that is
+     * not an ELM error. A `>`-only / empty reply is not success — [isElmError]
+     * treats blank as non-error, so clones that ignore `ATST64` would otherwise
+     * look like a completed Jetour UDS setup.
+     */
+    fun isAtCommandOk(response: String): Boolean {
+        if (normalizeResponse(response).isBlank()) return false
+        return !isElmError(response)
+    }
+
+    /**
+     * Jetour UDS poll may proceed only when `ATSP6` is accepted and the required
+     * `ATST64` reply is checked. Failed or silent `ATST64` must not count as setup.
+     */
+    fun jetourUdsAdapterSetupOk(atsp6Reply: String, atst64Reply: String): Boolean =
+        !isElmError(atsp6Reply) && isAtCommandOk(atst64Reply)
 
     /**
      * True when [Elm327BluetoothSession.transact] ended without the ELM `>` prompt:
@@ -306,11 +349,12 @@ object Elm327Protocol {
                     continue
                 }
             }
-            // Fallback: whole line is hex byte pairs (`62 DE AD 00 …`).
-            val data = tokens
-                .mapNotNull { tok -> tok.takeIf { it.length == 2 }?.toIntOrNull(16) }
-                .filter { it != null }
-                .map { it!! }
+            // Fallback: spaced (`62 DE AD …`) or ATS0 compact (`62010A0B1C`).
+            // Token length==2 only misses compact single-frame Jetour/ECM replies
+            // (init uses ATS0; CarScanner ATH1 avoids this shape).
+            val plain = parsePlainHexLine(effectiveLine) ?: continue
+            if (plain.isEmpty()) continue
+            val data = stripLeadingIsoTpSingleFramePci(plain)
             if (data.isNotEmpty()) lines2 += Line(null, data)
         }
         if (lines2.isEmpty()) return null
@@ -905,21 +949,42 @@ object Elm327Protocol {
         }
     }
 
-    /** Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) are rejected. */
+    /**
+     * Whole line is hex byte pairs. Mixed letters (`UNABLE`, `ERROR`) and an
+     * odd nibble count are rejected so a truncated reply cannot become a short
+     * false payload.
+     */
     private fun parsePlainHexLine(line: String): List<Int>? {
         val compact = line.replace(Regex("""\s+"""), "")
-        if (compact.length < 2) return null
+        if (compact.length < 2 || compact.length % 2 != 0) return null
         if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
         return hexPairs(compact)
+    }
+
+    /**
+     * Some ATH0 clones still leave the ISO-TP Single-Frame PCI (`0N`) in front of
+     * the UDS payload (`0462010A…`). Strip it when the body looks like a service
+     * response; leave pure payloads (`62010A…`) unchanged.
+     */
+    private fun stripLeadingIsoTpSingleFramePci(data: List<Int>): List<Int> {
+        if (data.size < 2) return data
+        val pci = data[0]
+        if (pci and 0xF0 != 0x00) return data
+        val len = pci and 0x0F
+        if (len == 0 || len >= data.size) return data
+        val body = data.subList(1, 1 + len)
+        val sid = body.firstOrNull() ?: return data
+        val looksLikeService =
+            sid == 0x50 || sid == 0x59 || sid == 0x62 || sid == 0x7F || (sid and 0xF0) == 0x40
+        return if (looksLikeService) body else data
     }
 
     private fun hexPairs(text: String): List<Int>? {
         val compact = text.replace(Regex("""\s+"""), "")
         if (compact.isEmpty()) return emptyList()
         if (compact.any { it !in '0'..'9' && it !in 'A'..'F' }) return null
-        val even = if (compact.length % 2 == 0) compact else compact.dropLast(1)
-        if (even.isEmpty()) return emptyList()
-        return even.chunked(2).map { it.toInt(16) }
+        if (compact.length % 2 != 0) return null
+        return compact.chunked(2).map { it.toInt(16) }
     }
 
     private val DANGEROUS_TERMINAL_SERVICES: Set<Int> = setOf(

@@ -255,6 +255,9 @@ enum class AutomationSignalId(
     WIFI_ENABLED("wifi_enabled", AutomationSignalValueType.STATE),
     WIFI_ASSOCIATED("wifi_associated", AutomationSignalValueType.STATE),
     WIFI_SSID("wifi_ssid", AutomationSignalValueType.STATE),
+    BLUETOOTH_ENABLED("bluetooth_enabled", AutomationSignalValueType.STATE),
+    BLUETOOTH_CONNECTED("bluetooth_connected", AutomationSignalValueType.STATE),
+    BLUETOOTH_DEVICE("bluetooth_device", AutomationSignalValueType.STATE),
     HU_INTERNET_STATUS("hu_internet_status", AutomationSignalValueType.STATE),
     /** HTTP link to Wi‑Fi modem admin when source is WIFI_HTTP; [idle] for TBox / poller off. */
     WIFI_MODEM_LINK_STATUS("wifi_modem_link_status", AutomationSignalValueType.STATE),
@@ -809,6 +812,8 @@ sealed interface AutomationTrigger {
         val expectedState: String,
         val holdMillis: Long = AUTOMATION_DEFAULT_HOLD_MS,
         val startupBehavior: AutomationStartupBehavior = AutomationStartupBehavior.INITIALIZE_ONLY,
+        /** When true, the trigger matches any state other than [expectedState]. */
+        val negate: Boolean = false,
         /**
          * Paired BLE relay id when [signal] is [AutomationSignalId.ESP_BLE_RELAY_0]
          * or [AutomationSignalId.ESP_BLE_RELAY_1]. Blank is an old slot-only rule;
@@ -870,6 +875,8 @@ sealed interface AutomationCondition {
         val signal: AutomationSignalId,
         val source: AutomationSignalSource,
         val expectedState: String,
+        /** When true, the condition matches any state other than [expectedState]. */
+        val negate: Boolean = false,
         /** Paired BLE relay id for [AutomationSignalId.ESP_BLE_RELAY_0]/[AutomationSignalId.ESP_BLE_RELAY_1]. */
         val relayId: String = "",
         /** 0-based mask bit. 0 is the X1 coil (shown as channel 1). */
@@ -1008,6 +1015,9 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
     WIFI_SET_ENABLED("wifi_set_enabled"),
     WIFI_CONNECT("wifi_connect"),
     WIFI_DISCONNECT("wifi_disconnect"),
+    BLUETOOTH_SET_ENABLED("bluetooth_set_enabled"),
+    BLUETOOTH_CONNECT("bluetooth_connect"),
+    BLUETOOTH_DISCONNECT("bluetooth_disconnect"),
     WIFI_MODEM_SET_DATA("wifi_modem_set_data"),
     WIFI_MODEM_REBOOT("wifi_modem_reboot"),
     /** Enable/disable head-unit ADB TCP (:5555) via [vad.dashing.tbox.adb.HuAdbControl]. */
@@ -1023,6 +1033,12 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      * Same TCP restore semantics as [ADB_SHELL].
      */
     ADB_FORCE_STOP("adb_force_stop"),
+    /**
+     * Synchronize phone contacts into the stock Bluetooth store via localhost ADB.
+     * Same TCP restore semantics as [ADB_SHELL]. Contacts stay in the HU Bluetooth
+     * store, not Android ContactsContract.
+     */
+    CONTACTS_SYNC("contacts_sync"),
     SET_HU_SCREEN_BRIGHTNESS("set_hu_screen_brightness"),
     SET_HU_SCREEN_AUTO_BRIGHTNESS("set_hu_screen_auto_brightness"),
     SHOW_TOAST("show_toast"),
@@ -1135,7 +1151,19 @@ enum class AutomationBuiltinActionType(val storageKey: String) {
      * Hide the screensaver overlay if it is shown.
      * Mirrors [vad.dashing.tbox.ScreensaverActions.hideAwait]. No parameters.
      */
-    SCREENSAVER_HIDE("screensaver_hide");
+    SCREENSAVER_HIDE("screensaver_hide"),
+    /**
+     * Show the fullscreen ambient-effect overlay (`TYPE_APPLICATION_OVERLAY`, touch-through).
+     * [AutomationAction.Builtin.stringValue]: `kind=…;opacity=…;density=…;fps=…;speed=…;size=…`
+     * (same Behavior fields as the tile). Blank uses the first ambient-effect tile
+     * settings, or defaults.
+     */
+    AMBIENT_EFFECT_START("ambient_effect_start"),
+    /**
+     * Hide the ambient-effect overlay if it is shown. No parameters.
+     */
+    AMBIENT_EFFECT_STOP("ambient_effect_stop"),
+    ;
 
     companion object {
         fun fromStorageKey(raw: String?): AutomationBuiltinActionType? =

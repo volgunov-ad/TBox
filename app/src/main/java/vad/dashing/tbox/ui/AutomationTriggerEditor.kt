@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.automation.systemEventLabel
 import vad.dashing.tbox.ruEn
 
 import android.content.res.Resources
@@ -603,7 +604,18 @@ private fun StateTriggerFields(
     val descriptor = AutomationSignalCatalog.get(trigger.signal)
     val isForegroundApp = trigger.signal == AutomationSignalId.FOREGROUND_APP
     val isWifiSsid = trigger.signal == AutomationSignalId.WIFI_SSID
+    val isBluetoothDevice = trigger.signal == AutomationSignalId.BLUETOOTH_DEVICE
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AutomationDropdown(
+            label = ruEn("Сравнение", "Match"),
+            value = trigger.negate,
+            options = listOf(false, true),
+            optionLabel = { negated ->
+                if (negated) ruEn("не равно", "is not") else ruEn("равно", "equals")
+            },
+            onValueChange = { onChange(trigger.copy(negate = it)) },
+            modifier = Modifier.weight(1f),
+        )
         AutomationDropdown(
             label = ruEn("Источник", "Source"),
             value = AutomationSignalCatalog.resolveSource(trigger.signal, trigger.source),
@@ -612,7 +624,7 @@ private fun StateTriggerFields(
             onValueChange = { onChange(trigger.copy(source = it)) },
             modifier = Modifier.weight(1f),
         )
-        if (!isForegroundApp && !isWifiSsid) {
+        if (!isForegroundApp && !isWifiSsid && !isBluetoothDevice) {
             if (descriptor.stateOptions.isNotEmpty()) {
                 AutomationDropdown(
                     label = ruEn("Состояние", "State"),
@@ -650,6 +662,14 @@ private fun StateTriggerFields(
         AutomationWifiSsidPicker(
             label = ruEn("Точка доступа", "Hotspot"),
             ssid = trigger.expectedState,
+            includeNone = true,
+            onValueChange = { onChange(trigger.copy(expectedState = it)) },
+        )
+    }
+    if (isBluetoothDevice) {
+        AutomationBluetoothDevicePicker(
+            label = ruEn("Устройство", "Device"),
+            address = trigger.expectedState,
             includeNone = true,
             onValueChange = { onChange(trigger.copy(expectedState = it)) },
         )
@@ -1026,8 +1046,3 @@ private fun intervalValueRoundedUp(
 private fun formatGeofenceCoord(value: Double): String =
     String.format(java.util.Locale.US, "%.6f", value)
 
-internal fun systemEventLabel(event: AutomationSystemEvent): String = when (event) {
-    AutomationSystemEvent.BACKGROUND_SERVICE_STARTED -> ruEn("Фоновая служба полностью запущена", "Background service fully started")
-    AutomationSystemEvent.MAIN_SCREEN_OPENED -> ruEn("Открыт главный экран программы", "App home screen opened")
-    AutomationSystemEvent.MENU_OPENED -> ruEn("Открыто меню программы", "App menu is open")
-}

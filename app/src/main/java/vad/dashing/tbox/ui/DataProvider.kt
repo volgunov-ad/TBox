@@ -2,7 +2,11 @@ package vad.dashing.tbox.ui
 
 import android.app.ActivityManager
 import android.content.Context
-import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.RememberObserver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -119,7 +123,12 @@ class TboxDataProvider(
     private val appDataViewModel: AppDataViewModel,
     private val settingsViewModel: SettingsViewModel,
     private val context: Context,
-) : DataProvider {
+) : DataProvider, RememberObserver {
+    /**
+     * Owns the `stateIn` sharing coroutines of this instance. They never complete on their own,
+     * so in a ViewModel scope every disposed panel would stay in memory.
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val flowCache = mutableMapOf<ValueFlowCacheKey, StateFlow<String>>()
     private val yesLabel = context.getString(R.string.value_yes)
     private val noLabel = context.getString(R.string.value_no)
@@ -152,7 +161,7 @@ class TboxDataProvider(
                 booleanFalse = noLabel,
             )
         }.distinctUntilChanged().stateIn(
-            scope = viewModel.viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = "—",
         )
@@ -164,7 +173,7 @@ class TboxDataProvider(
             delay(1000)
         }
     }.distinctUntilChanged().stateIn(
-        scope = viewModel.viewModelScope,
+        scope = scope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date())
     )
@@ -175,10 +184,20 @@ class TboxDataProvider(
             delay(1000)
         }
     }.distinctUntilChanged().stateIn(
-        scope = viewModel.viewModelScope,
+        scope = scope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DateFormat.getDateInstance(DateFormat.SHORT, Locale.getDefault()).format(Date())
     )
+
+    override fun onRemembered() = Unit
+
+    override fun onForgotten() {
+        scope.cancel()
+    }
+
+    override fun onAbandoned() {
+        scope.cancel()
+    }
 
     override fun getValueFlow(
         key: String,
@@ -319,7 +338,7 @@ class TboxDataProvider(
                     eff(1),
                 )
             }.distinctUntilChanged().stateIn(
-                scope = viewModel.viewModelScope,
+                scope = scope,
                 started = SharingStarted.WhileSubscribed(5000),
                 initialValue = "",
             )
@@ -332,7 +351,7 @@ class TboxDataProvider(
                     eff(1),
                 )
             }.distinctUntilChanged().stateIn(
-                scope = viewModel.viewModelScope,
+                scope = scope,
                 started = SharingStarted.WhileSubscribed(5000),
                 initialValue = "",
             )
@@ -356,7 +375,7 @@ class TboxDataProvider(
                         eff(1),
                     )
                 }.distinctUntilChanged().stateIn(
-                    scope = viewModel.viewModelScope,
+                    scope = scope,
                     started = SharingStarted.WhileSubscribed(5000),
                     initialValue = "",
                 )
@@ -406,7 +425,7 @@ class TboxDataProvider(
                 formatGearBoxModeWithCurrentGear(mode, gear)
             }.let { flow ->
                 flow.distinctUntilChanged().stateIn(
-                    scope = viewModel.viewModelScope,
+                    scope = scope,
                     started = SharingStarted.WhileSubscribed(5000),
                     initialValue = "",
                 )
@@ -515,7 +534,7 @@ class TboxDataProvider(
                 delay(1000)
             }
         }.distinctUntilChanged().stateIn(
-            scope = viewModel.viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = formatter.format(Date()),
         )
@@ -538,7 +557,7 @@ class TboxDataProvider(
                 delay(SYSTEM_METRICS_SAMPLE_PERIOD_MS)
             }
         }.distinctUntilChanged().stateIn(
-            scope = viewModel.viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = "",
         )
@@ -554,7 +573,7 @@ class TboxDataProvider(
                 delay(SYSTEM_METRICS_SAMPLE_PERIOD_MS)
             }
         }.distinctUntilChanged().stateIn(
-            scope = viewModel.viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = "",
         )
@@ -570,7 +589,7 @@ class TboxDataProvider(
                 delay(SYSTEM_METRICS_SAMPLE_PERIOD_MS)
             }
         }.distinctUntilChanged().stateIn(
-            scope = viewModel.viewModelScope,
+            scope = scope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = "",
         )
@@ -580,7 +599,7 @@ class TboxDataProvider(
         return this.map { transform(it) }
             .distinctUntilChanged()
             .stateIn(
-                scope = viewModel.viewModelScope,
+                scope = scope,
                 started = SharingStarted.WhileSubscribed(5000),
                 initialValue = ""
             )

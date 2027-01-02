@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 import vad.dashing.tbox.AppDataManager
 import vad.dashing.tbox.AppDataViewModel
 import vad.dashing.tbox.AppDataViewModelFactory
+import vad.dashing.tbox.FloatingDashboardWidgetConfig
 import vad.dashing.tbox.normalizePanelShape
 import vad.dashing.tbox.resolvePanelBackgroundColor
 import vad.dashing.tbox.resolvePanelBackgroundImageRelPath
@@ -47,10 +49,12 @@ import vad.dashing.tbox.CanDataViewModel
 import vad.dashing.tbox.DEFAULT_WIDGET_BACKGROUND_COLOR_DARK_FLOATING
 import vad.dashing.tbox.DEFAULT_WIDGET_BACKGROUND_COLOR_LIGHT_FLOATING
 import vad.dashing.tbox.ExternalWidgetHostManager
+import vad.dashing.tbox.FloatingDashboardConfig
 import vad.dashing.tbox.FloatingPanelCollapseAnimationGate
 import vad.dashing.tbox.FloatingPanelEditModeTracker
 import vad.dashing.tbox.SettingsManager
 import vad.dashing.tbox.SettingsViewModel
+import vad.dashing.tbox.TboxRepository
 import vad.dashing.tbox.MainActivityIntentHelper
 import vad.dashing.tbox.PANEL_COLLAPSE_ANIMATION_MS
 import vad.dashing.tbox.PanelLiveEditGate
@@ -58,38 +62,13 @@ import vad.dashing.tbox.PanelCollapseEdge
 import vad.dashing.tbox.PanelCollapseStates
 import vad.dashing.tbox.PanelPxBounds
 import vad.dashing.tbox.normalizePanelCollapseOnTileTapDelaySec
-import vad.dashing.tbox.APP_LAUNCHER_WIDGET_DATA_KEY
-import vad.dashing.tbox.APP_LIST_WIDGET_DATA_KEY
-import vad.dashing.tbox.AndroidNavActions
-import vad.dashing.tbox.isAndroidNavWidgetDataKey
-import vad.dashing.tbox.SCREENSAVER_WIDGET_DATA_KEY
-import vad.dashing.tbox.ScreensaverActions
-import vad.dashing.tbox.screensaverDisplaySnapshotOf
-import vad.dashing.tbox.DRIVE_MODE_WIDGET_DATA_KEY
-import vad.dashing.tbox.DRIVE_MODE_CYCLE_WIDGET_DATA_KEY
-import vad.dashing.tbox.HVAC_SYNC_WIDGET_DATA_KEY
-import vad.dashing.tbox.MIRROR_ADJUST_MODE_WIDGET_DATA_KEY
+import vad.dashing.tbox.ambientEffectTileSourceKey
 import vad.dashing.tbox.HIDE_FLOATING_PANELS_WIDGET_DATA_KEY
-import vad.dashing.tbox.PARKING_RADAR_WIDGET_DATA_KEY
-import vad.dashing.tbox.REAR_FOG_WIDGET_DATA_KEY
-import vad.dashing.tbox.HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY
-import vad.dashing.tbox.HeadlightMode
-import vad.dashing.tbox.AVH_WIDGET_DATA_KEY
-import vad.dashing.tbox.HDC_WIDGET_DATA_KEY
-import vad.dashing.tbox.ESP_OFF_WIDGET_DATA_KEY
-import vad.dashing.tbox.LDW_WIDGET_DATA_KEY
-import vad.dashing.tbox.LKA_WIDGET_DATA_KEY
-import vad.dashing.tbox.TJA_ICA_WIDGET_DATA_KEY
-import vad.dashing.tbox.HMA_WIDGET_DATA_KEY
-import vad.dashing.tbox.HIGH_BEAM_WIDGET_DATA_KEY
-import vad.dashing.tbox.HVAC_AC_MAX_WIDGET_DATA_KEY
 import vad.dashing.tbox.TOGGLE_FLOATING_PANELS_ENABLED_WIDGET_DATA_KEY
-import vad.dashing.tbox.WIPER_MAINTENANCE_WIDGET_DATA_KEY
 import vad.dashing.tbox.isActiveTripWidgetDataKey
 import vad.dashing.tbox.TboxViewModel
 import vad.dashing.tbox.FloatingDashboardViewModel
 import vad.dashing.tbox.FloatingDashboardViewModelFactory
-import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModelFactory
 import vad.dashing.tbox.SharedMediaControlService
 import vad.dashing.tbox.collectMediaPlayersFromWidgetConfigs
@@ -101,12 +80,6 @@ import vad.dashing.tbox.normalizePanelCollapseTouchZoneThicknessDp
 import vad.dashing.tbox.lerpPanelBounds
 import vad.dashing.tbox.loadWidgetsFromConfig
 import vad.dashing.tbox.normalizePanelLayoutSnapDp
-import vad.dashing.tbox.resolveDriveModeWidgetOption
-import vad.dashing.tbox.nextDriveModeCycleTarget
-import vad.dashing.tbox.resolveDriveModeCycleCurrentRaw
-import vad.dashing.tbox.DriveModeThemeWatcher
-import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
-import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.snapToGrid
 import vad.dashing.tbox.FLOATING_DASHBOARD_DEFAULT_WIDGET_ELEVATION
 import vad.dashing.tbox.collapseEdgeOrNone
@@ -122,6 +95,19 @@ private fun FloatingDashboardAppLauncherIconCacheDisposeEffect(panelId: String) 
     AppLauncherPickerIconCacheHostEffect(panelId)
 }
 
+/**
+ * Values a floating panel draws its first frame with. The window owns it, so it outlives the
+ * composition, which Android recreates every time the window is re-added (z-order change).
+ *
+ * Without it the first frame uses the ViewModel defaults: an empty 100×100 panel at (50, 50),
+ * and the panel moves its own window there before the stored settings arrive.
+ */
+class FloatingPanelSeed(
+    var config: FloatingDashboardConfig,
+    var collapseStates: Map<String, Boolean>,
+    var allowBeyondScreen: Boolean,
+)
+
 @Composable
 fun FloatingDashboardUI(
     settingsManager: SettingsManager,
@@ -132,7 +118,8 @@ fun FloatingDashboardUI(
     onRebootTbox: () -> Unit,
     onTripFinishAndStart: () -> Unit,
     panelId: String,
-    params: WindowManager.LayoutParams
+    params: WindowManager.LayoutParams,
+    seed: FloatingPanelSeed,
 ) {
     val tboxViewModel: TboxViewModel = viewModel()
     val canViewModel: CanDataViewModel = viewModel()
@@ -145,7 +132,7 @@ fun FloatingDashboardUI(
         settingsManager,
     )
     )
-    val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
+    val currentTheme by TboxRepository.currentTheme.collectAsStateWithLifecycle()
     val appFontFamilyId by settingsViewModel.appFontFamilyId.collectAsStateWithLifecycle()
     val appTextSizeScales by settingsViewModel.appTextSizeScales.collectAsStateWithLifecycle()
     val uiClickSoundsEnabled by settingsViewModel.uiClickSoundsEnabled.collectAsStateWithLifecycle()
@@ -182,7 +169,8 @@ fun FloatingDashboardUI(
                         onUpdateWindowFrame = onUpdateWindowFrame,
                         onRebootTbox = onRebootTbox,
                         onTripFinishAndStart = onTripFinishAndStart,
-                        windowParams = params
+                        windowParams = params,
+                        seed = seed,
                     )
                 }
             }
@@ -202,7 +190,8 @@ fun FloatingDashboard(
     onUpdateWindowFrame: (String, Int, Int, Int, Int) -> Unit,
     onRebootTbox: () -> Unit,
     onTripFinishAndStart: () -> Unit,
-    windowParams: WindowManager.LayoutParams
+    windowParams: WindowManager.LayoutParams,
+    seed: FloatingPanelSeed,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -219,11 +208,13 @@ fun FloatingDashboard(
         factory = FloatingDashboardViewModelFactory(panelId)
     )
     val dashboardState by dashboardViewModel.dashboardManager.dashboardState.collectAsStateWithLifecycle()
-    val panelConfig by settingsViewModel.floatingDashboardConfig(panelId).collectAsStateWithLifecycle()
+    val panelConfig by remember(panelId) { settingsViewModel.floatingDashboardStoredConfig(panelId) }
+        .collectAsStateWithLifecycle(initialValue = seed.config)
     val floatingPanelsLayoutSnapDp by
         settingsViewModel.floatingPanelsLayoutSnapDp.collectAsStateWithLifecycle()
     val floatingPanelsAllowBeyondScreen by
-        settingsViewModel.floatingPanelsAllowBeyondScreen.collectAsStateWithLifecycle()
+        remember { settingsViewModel.storedFloatingPanelsAllowBeyondScreen() }
+            .collectAsStateWithLifecycle(initialValue = seed.allowBeyondScreen)
     val floatingPanelsLiveEditEnabled by
         settingsViewModel.floatingPanelsLiveEditEnabled.collectAsStateWithLifecycle()
     val layoutSnapDp = normalizePanelLayoutSnapDp(floatingPanelsLayoutSnapDp)
@@ -236,10 +227,17 @@ fun FloatingDashboard(
         collectMediaPlayersFromWidgetConfigs(widgetConfigs)
     }
     val isFloatingDashboardClickAction = panelConfig.clickAction
-    val panelCollapseStates by settingsViewModel.panelCollapseStates.collectAsStateWithLifecycle()
+    val panelCollapseStates by remember { settingsViewModel.storedPanelCollapseStates() }
+        .collectAsStateWithLifecycle(initialValue = seed.collapseStates)
+    SideEffect {
+        seed.config = panelConfig
+        seed.collapseStates = panelCollapseStates
+        seed.allowBeyondScreen = floatingPanelsAllowBeyondScreen
+    }
 
-    val tboxConnected by tboxViewModel.tboxConnected.collectAsStateWithLifecycle()
-    val currentTheme by tboxViewModel.currentTheme.collectAsStateWithLifecycle()
+    // Read the repository flows directly: the ViewModel copies start as «disconnected / light».
+    val tboxConnected by TboxRepository.tboxConnected.collectAsStateWithLifecycle()
+    val currentTheme by TboxRepository.currentTheme.collectAsStateWithLifecycle()
     // Состояния
     var isEditMode by remember { mutableStateOf(false) }
     var isDraggingMode by remember { mutableStateOf(false) }
@@ -692,6 +690,7 @@ fun FloatingDashboard(
                     buttonBindingsActive = !effectiveCollapsed && !isEditMode,
                     onWidgetClick = { index ->
                         val cfg = widgetConfigs.getOrNull(index)
+                            ?: FloatingDashboardWidgetConfig(dataKey = "")
                         if (isEditMode && floatingPanelsLiveEditEnabledLatest && !isDraggingMode && !isResizingMode) {
                             if (!WindowModeUiGuard.blockEditingIfActive(context)) {
                                 try {
@@ -703,92 +702,16 @@ fun FloatingDashboard(
                                 } catch (_: Exception) {
                                 }
                             }
-                        } else if (cfg?.dataKey == "steeringWheelHeatWidget") {
-                            sendToggleSteeringWheelHeat(context)
-                        } else if (cfg?.dataKey == MIRROR_ADJUST_MODE_WIDGET_DATA_KEY) {
-                            sendToggleMirrorAdjustMode(context)
-                        } else if (cfg?.dataKey == WIPER_MAINTENANCE_WIDGET_DATA_KEY) {
-                            sendToggleWiperMaintenance(context)
-                        } else if (cfg?.dataKey == PARKING_RADAR_WIDGET_DATA_KEY) {
-                            sendToggleParkingRadar(context)
-                        } else if (cfg?.dataKey == REAR_FOG_WIDGET_DATA_KEY) {
-                            sendToggleRearFog(context)
-                        } else if (cfg?.dataKey == AVH_WIDGET_DATA_KEY) {
-                            sendToggleAvh(context)
-                        } else if (cfg?.dataKey == HDC_WIDGET_DATA_KEY) {
-                            sendToggleHdc(context)
-                        } else if (cfg?.dataKey == ESP_OFF_WIDGET_DATA_KEY) {
-                            sendToggleEspOff(context)
-                        } else if (cfg?.dataKey == LDW_WIDGET_DATA_KEY) {
-                            sendToggleLaneMode(context, MbCanKnownVehiclePropertyId.LAS_MODE_LDW)
-                        } else if (cfg?.dataKey == LKA_WIDGET_DATA_KEY) {
-                            sendToggleLaneMode(context, MbCanKnownVehiclePropertyId.LAS_MODE_LKA)
-                        } else if (cfg?.dataKey == TJA_ICA_WIDGET_DATA_KEY) {
-                            sendToggleTjaIca(context)
-                        } else if (cfg?.dataKey == HMA_WIDGET_DATA_KEY) {
-                            sendToggleHma(context)
-                        } else if (cfg?.dataKey == HIGH_BEAM_WIDGET_DATA_KEY) {
-                            sendToggleHma(context)
-                        } else if (cfg?.dataKey == HVAC_AC_MAX_WIDGET_DATA_KEY) {
-                            sendToggleHvacAcMax(context)
-                        } else if (cfg?.dataKey == "frontWindscreenHeatWidget") {
-                            sendToggleFrontWindscreenHeat(context)
-                        } else if (cfg?.dataKey == "rearWindowMirrorsDefrostWidget") {
-                            sendToggleRearWindowMirrorsDefrost(context)
-                        } else if (cfg?.dataKey == "hvacAirRecirculationWidget") {
-                            sendToggleHvacAirRecirculation(context)
-                        } else if (cfg?.dataKey == "hvacAcWidget") {
-                            sendToggleHvacAc(context)
-                        } else if (cfg?.dataKey == "hvacAcCleanWhenLockedWidget") {
-                            sendToggleHvacAcCleanWhenLocked(context)
-                        } else if (cfg?.dataKey == "hvacAutoWidget") {
-                            sendToggleHvacAuto(context)
-                        } else if (cfg?.dataKey == "hvacDefrosterFrontWidget") {
-                            sendToggleHvacDefrosterFront(context)
-                        } else if (cfg?.dataKey == HVAC_SYNC_WIDGET_DATA_KEY) {
-                            sendToggleHvacSync(context)
-                        } else if (cfg?.dataKey == DRIVE_MODE_WIDGET_DATA_KEY) {
-                            val selectedMode = resolveDriveModeWidgetOption(cfg.selectedDriveMode)
-                            sendSetMbCanProperty(
-                                context = context,
-                                propertyId = selectedMode.propertyId,
-                                value = selectedMode.propertyValue
-                            )
-                        } else if (cfg?.dataKey == DRIVE_MODE_CYCLE_WIDGET_DATA_KEY) {
-                            val currentRaw = resolveDriveModeCycleCurrentRaw(
-                                UniversalCanRepository.carSettingsDriveMode.value,
-                                UniversalCanRepository.carSettingsDriveMode6dctWet.value,
-                                cfg.selectedDriveModes,
-                            )
-                            val nextMode = nextDriveModeCycleTarget(
-                                currentRaw,
-                                cfg.selectedDriveModes,
-                            )
-                            sendSetMbCanProperty(
-                                context = context,
-                                propertyId = nextMode.propertyId,
-                                value = nextMode.propertyValue
-                            )
-                        } else if (cfg?.dataKey == HEADLIGHT_MODE_CYCLE_WIDGET_DATA_KEY) {
-                            val next = HeadlightMode.nextInCycle(UniversalCanRepository.headlightModeRaw.value)
-                            sendSetMbCanProperty(
-                                context = context,
-                                propertyId = MbCanKnownVehiclePropertyId.LIGHTCONTROL,
-                                value = next.rawValue,
-                            )
                         } else if (
-                            cfg?.dataKey == APP_LAUNCHER_WIDGET_DATA_KEY &&
-                            cfg.launcherAppPackage.isNotBlank()
+                            !performDashboardTileClick(
+                                context,
+                                cfg,
+                                ambientEffectTileSourceKey(panelId, index),
+                                settingsViewModel,
+                            )
+                            && isFloatingDashboardClickAction
                         ) {
-                            launchAppFromWidget(context, cfg, settingsViewModel)
-                        } else if (cfg?.dataKey == APP_LIST_WIDGET_DATA_KEY) {
-                            openAppListDialog(context)
-                        } else if (cfg != null && isAndroidNavWidgetDataKey(cfg.dataKey)) {
-                            AndroidNavActions.perform(context, cfg.dataKey)
-                        } else if (cfg?.dataKey == SCREENSAVER_WIDGET_DATA_KEY) {
-                            ScreensaverActions.show(context, screensaverDisplaySnapshotOf(cfg))
-                        } else if (isFloatingDashboardClickAction) {
-                            if (cfg != null && isActiveTripWidgetDataKey(cfg.dataKey)) {
+                            if (isActiveTripWidgetDataKey(cfg.dataKey)) {
                                 settingsViewModel.saveSelectedTab(SettingsManager.TRIPS_TAB_KEY)
                             }
                             openMainActivityFromWidget(context)

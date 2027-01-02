@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.automation.builtinActionLabel
 import vad.dashing.tbox.ruEn
 
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,7 +30,28 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_DENSITY_STEP
+import vad.dashing.tbox.AMBIENT_EFFECT_FPS_OPTIONS
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_SIZE_STEP
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_MAX
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_MIN
+import vad.dashing.tbox.AMBIENT_EFFECT_SPEED_STEP
+import vad.dashing.tbox.AmbientEffectDisplaySnapshot
+import vad.dashing.tbox.AmbientEffectKind
 import vad.dashing.tbox.AppPermissions
+import vad.dashing.tbox.ambientEffectDisplaySnapshotDefaults
+import vad.dashing.tbox.ambientEffectOpacityFromTransparencyPercent
+import vad.dashing.tbox.ambientEffectTransparencyPercent
+import vad.dashing.tbox.formatAmbientEffectAutomationString
+import vad.dashing.tbox.normalizeAmbientEffectDensity
+import vad.dashing.tbox.normalizeAmbientEffectFps
+import vad.dashing.tbox.normalizeAmbientEffectSize
+import vad.dashing.tbox.normalizeAmbientEffectSpeed
+import vad.dashing.tbox.parseAmbientEffectAutomationString
 import vad.dashing.tbox.AUTOMATION_TRIGGER_ID_MAX_CHARS
 import vad.dashing.tbox.CAMD_ACTION_CLOSE
 import vad.dashing.tbox.CAMD_ACTION_CLOSE_ALL
@@ -731,6 +754,7 @@ internal fun defaultBuiltinAction(
         else -> 0
     },
     boolValue = type == AutomationBuiltinActionType.WIFI_SET_ENABLED ||
+        type == AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED ||
         type == AutomationBuiltinActionType.WIFI_MODEM_SET_DATA ||
         type == AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS ||
         type == AutomationBuiltinActionType.SET_AUTOMATION_TRIGGER_WIDGET ||
@@ -743,6 +767,9 @@ internal fun defaultBuiltinAction(
         type == AutomationBuiltinActionType.ADB_FORCE_STOP ->
             apps.firstOrNull()?.packageName.orEmpty()
         type == AutomationBuiltinActionType.WIFI_CONNECT -> savedWifiSsid
+        type == AutomationBuiltinActionType.BLUETOOTH_CONNECT ||
+            type == AutomationBuiltinActionType.BLUETOOTH_DISCONNECT ->
+            vad.dashing.tbox.bluetooth.BluetoothController.bondedDevices().firstOrNull()?.address.orEmpty()
         type == AutomationBuiltinActionType.SET_HU_DAY_NIGHT_THEME -> "auto"
         type == AutomationBuiltinActionType.SET_HEADREST_SPEAKER -> "assist"
         type == AutomationBuiltinActionType.SET_AUTOMATION_ENABLED ->
@@ -763,6 +790,7 @@ internal fun defaultBuiltinAction(
                 CAMD_WINDOW_DEFAULT_W,
                 CAMD_WINDOW_DEFAULT_H,
             )
+        // AMBIENT_EFFECT_START: blank like screensaver_show → first tile / defaults at run.
         else -> ""
     },
 )
@@ -954,6 +982,36 @@ private fun BuiltinActionFields(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED -> AutomationDropdown(
+            label = "Bluetooth",
+            value = action.boolValue,
+            options = listOf(true, false),
+            optionLabel = { if (it) ruEn("Включить", "On") else ruEn("Выключить", "Off") },
+            onValueChange = { onChange(action.copy(boolValue = it)) },
+        )
+
+        AutomationBuiltinActionType.BLUETOOTH_CONNECT,
+        AutomationBuiltinActionType.BLUETOOTH_DISCONNECT,
+        -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AutomationBluetoothDevicePicker(
+                label = ruEn("Сопряжённое устройство", "Paired device"),
+                address = action.stringValue,
+                includeNone = false,
+                onValueChange = { onChange(action.copy(stringValue = it)) },
+            )
+            if (action.type == AutomationBuiltinActionType.BLUETOOTH_DISCONNECT) {
+                Text(
+                    text = ruEn(
+                        "Отключает только выбранное устройство. ГУ или телефон могут сразу подключиться снова.",
+                        "Disconnects only the chosen device. The HU or the phone may reconnect immediately.",
+                    ),
+                    style = MaterialTheme.typography.tboxCaption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
         AutomationBuiltinActionType.WIFI_MODEM_SET_DATA -> AutomationDropdown(
             label = ruEn("Данные Wi‑Fi модема", "Wi‑Fi modem data"),
             value = action.boolValue,
@@ -1013,6 +1071,16 @@ private fun BuiltinActionFields(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+
+        AutomationBuiltinActionType.CONTACTS_SYNC -> Text(
+            text = ruEn(
+                "Запускает штатную загрузку телефонной книги. На A9 Monitor вызывает wt.bluetooth из своего процесса, без локального ADB. На A10 по-прежнему localhost ADB и startDownload. Контакты остаются в хранилище Bluetooth ГУ, не в Android ContactsContract. На A9 команда A10 не вызывается.",
+                "Starts the stock phone-book download. On A9 Monitor calls wt.bluetooth from its own process, without localhost ADB. A10 still uses localhost ADB and startDownload. Contacts stay in the HU Bluetooth store, not Android ContactsContract. The A10 command is not used on A9.",
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         AutomationBuiltinActionType.ADB_FORCE_STOP -> Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1360,6 +1428,19 @@ private fun BuiltinActionFields(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START ->
+            AmbientEffectStartActionFields(action, onChange)
+
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP -> Text(
+            text = ruEn(
+                "Снимает полноэкранный overlay анимации. Параметров нет. Касания сквозь overlay не меняются.",
+                "Hides the fullscreen animation overlay. No parameters. Touch-through is unchanged.",
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         AutomationBuiltinActionType.CAMD_RECORDER_SOS -> Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1423,7 +1504,7 @@ private fun CamdWindowActionFields(
     ): String = formatCamdAutomationWindowArgs(mode, x, y, w, h, rotation, flipH, flipV, crop, presetName, circle)
     // Frame mode lives inside the command line (tokens decide), the dropdown just edits it.
     var frameMode by remember {
-        mutableStateOf(
+        mutableIntStateOf(
             when {
                 args.presetName != null -> CAMD_FRAME_MODE_PRESET
                 args.rotation != 0 || args.flipH || args.flipV || args.crop != null -> CAMD_FRAME_MODE_CUSTOM
@@ -1623,7 +1704,7 @@ private fun CamdPercentField(
 private fun PhoneCallPermissionGrantButton() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var refreshTick by remember { mutableStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -1811,6 +1892,139 @@ private fun defaultAction(
     )
 }
 
+private enum class AmbientEffectStartParamMode {
+    TILE,
+    MANUAL,
+}
+
+@Composable
+private fun AmbientEffectStartActionFields(
+    action: AutomationAction.Builtin,
+    onChange: (AutomationAction.Builtin) -> Unit,
+) {
+    val useTileSettings = action.stringValue.isBlank()
+    val paramMode = if (useTileSettings) {
+        AmbientEffectStartParamMode.TILE
+    } else {
+        AmbientEffectStartParamMode.MANUAL
+    }
+    val snapshot = parseAmbientEffectAutomationString(action.stringValue)
+        ?: ambientEffectDisplaySnapshotDefaults()
+    val kindLabels = AmbientEffectKind.entries.associateWith { kind ->
+        stringResource(ambientEffectKindLabelRes(kind))
+    }
+    fun emit(next: AmbientEffectDisplaySnapshot) {
+        onChange(action.copy(stringValue = formatAmbientEffectAutomationString(next)))
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = ruEn(
+                "Полноэкранный overlay TYPE_APPLICATION_OVERLAY, как плавающие панели: служба доступности не нужна. Касания проходят сквозь него. Старт заменяет уже показанный эффект.",
+                "Fullscreen TYPE_APPLICATION_OVERLAY, same default layer as floating panels: no accessibility service. Touches pass through. Start replaces any effect already shown.",
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        AutomationDropdown(
+            label = ruEn("Параметры", "Parameters"),
+            value = paramMode,
+            options = AmbientEffectStartParamMode.entries,
+            optionLabel = { mode ->
+                when (mode) {
+                    AmbientEffectStartParamMode.TILE ->
+                        ruEn("Как у плитки", "Use tile settings")
+                    AmbientEffectStartParamMode.MANUAL ->
+                        ruEn("Задать вручную", "Set manually")
+                }
+            },
+            onValueChange = { mode ->
+                when (mode) {
+                    AmbientEffectStartParamMode.TILE ->
+                        onChange(action.copy(stringValue = ""))
+                    AmbientEffectStartParamMode.MANUAL -> {
+                        if (useTileSettings) {
+                            emit(ambientEffectDisplaySnapshotDefaults())
+                        }
+                    }
+                }
+            },
+        )
+        if (paramMode == AmbientEffectStartParamMode.TILE) {
+            Text(
+                text = ruEn(
+                    "Пустой stringValue: при запуске берутся настройки первой плитки «Анимация экрана» (dashboard → плавающие → ГЭ), иначе заводские дефолты. Поля эффекта в действии не сохраняются.",
+                    "Empty stringValue: at run time uses the first Screen animation tile settings (dashboard → floating → home), otherwise factory defaults. Effect fields are not stored on the action.",
+                ),
+                style = MaterialTheme.typography.tboxCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            AutomationDropdown(
+                label = ruEn("Эффект", "Effect"),
+                value = snapshot.effect,
+                options = AmbientEffectKind.entries,
+                optionLabel = { kind -> kindLabels[kind].orEmpty() },
+                onValueChange = { emit(snapshot.copy(effect = it)) },
+            )
+            AutomationIntField(
+                label = ruEn("Прозрачность, % (0–85)", "Transparency, % (0–85)"),
+                value = ambientEffectTransparencyPercent(snapshot.opacity),
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(opacity = ambientEffectOpacityFromTransparencyPercent(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationIntField(
+                label = ruEn(
+                    "Плотность объектов, % ($AMBIENT_EFFECT_DENSITY_MIN–$AMBIENT_EFFECT_DENSITY_MAX, шаг $AMBIENT_EFFECT_DENSITY_STEP)",
+                    "Object density, % ($AMBIENT_EFFECT_DENSITY_MIN–$AMBIENT_EFFECT_DENSITY_MAX, step $AMBIENT_EFFECT_DENSITY_STEP)",
+                ),
+                value = snapshot.densityPercent,
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(densityPercent = normalizeAmbientEffectDensity(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationDropdown(
+                label = ruEn("Лимит кадров", "Frame-rate limit"),
+                value = snapshot.fps,
+                options = AMBIENT_EFFECT_FPS_OPTIONS,
+                optionLabel = { fps -> ruEn("$fps кадр/с", "$fps fps") },
+                onValueChange = { emit(snapshot.copy(fps = normalizeAmbientEffectFps(it))) },
+            )
+            AutomationIntField(
+                label = ruEn(
+                    "Скорость движения, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, шаг $AMBIENT_EFFECT_SPEED_STEP)",
+                    "Motion speed, % ($AMBIENT_EFFECT_SPEED_MIN–$AMBIENT_EFFECT_SPEED_MAX, step $AMBIENT_EFFECT_SPEED_STEP)",
+                ),
+                value = snapshot.speedPercent,
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(speedPercent = normalizeAmbientEffectSpeed(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AutomationIntField(
+                label = ruEn(
+                    "Средний размер частиц, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, шаг $AMBIENT_EFFECT_SIZE_STEP)",
+                    "Average particle size, % ($AMBIENT_EFFECT_SIZE_MIN–$AMBIENT_EFFECT_SIZE_MAX, step $AMBIENT_EFFECT_SIZE_STEP)",
+                ),
+                value = snapshot.sizePercent,
+                onValueChange = { raw ->
+                    if (raw == Int.MIN_VALUE) return@AutomationIntField
+                    emit(snapshot.copy(sizePercent = normalizeAmbientEffectSize(raw)))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 private fun actionTitle(action: AutomationAction): String = when (action) {
     is AutomationAction.Delay -> ruEn("Задержка", "Delay")
     is AutomationAction.IfThenElse -> ruEn("Если — То — Иначе", "If — Then — Else")
@@ -1821,76 +2035,6 @@ private fun actionTitle(action: AutomationAction): String = when (action) {
     is AutomationAction.OpenMainScreen -> ruEn("Открыть главный экран", "Open home screen")
     is AutomationAction.HttpRequest -> "HTTP"
     is AutomationAction.Builtin -> builtinActionLabel(action.type)
-}
-
-internal fun builtinActionLabel(type: AutomationBuiltinActionType): String = when (type) {
-    AutomationBuiltinActionType.OPEN_MENU -> ruEn("Открыть меню программы", "Open the app menu")
-    AutomationBuiltinActionType.FINISH_AND_START_TRIP -> ruEn("Завершить поездку и начать новую", "End the trip and start a new one")
-    AutomationBuiltinActionType.RESET_MOTOR_HOURS -> ruEn("Сбросить моточасы", "Reset engine hours")
-    AutomationBuiltinActionType.RESTART_TBOX -> ruEn("Перезагрузить TBox", "Reboot TBox")
-    AutomationBuiltinActionType.TOGGLE_APP_DAY_NIGHT_THEME -> ruEn("Переключить день/ночь", "Toggle day/night")
-    AutomationBuiltinActionType.ENABLE_HEAD_UNIT_AUTO_THEME -> ruEn("Включить автоматическую тему ГУ", "Turn on HU auto theme")
-    AutomationBuiltinActionType.SET_HU_DAY_NIGHT_THEME -> ruEn("Тема день/ночь ГУ (светлая/тёмная/авто)", "HU day/night theme (light/dark/auto)")
-    AutomationBuiltinActionType.TOGGLE_MIRROR_ADJUST_MODE -> ruEn("Переключить регулировку зеркал", "Toggle mirror adjustment")
-    AutomationBuiltinActionType.TOGGLE_HIDE_FLOATING_PANELS -> ruEn("Плавающие панели — видимость", "Floating panels — visibility")
-    AutomationBuiltinActionType.TOGGLE_FLOATING_PANELS_ENABLED -> ruEn("Плавающие панели — включение", "Floating panels — on/off")
-    AutomationBuiltinActionType.ESP_RELAY_SET -> ruEn("Установить маску ESP-реле", "Set the ESP relay mask")
-    AutomationBuiltinActionType.ESP_RELAY_TOGGLE -> ruEn("Переключить ESP-реле", "Toggle ESP relay")
-    AutomationBuiltinActionType.ESP_RELAY_PULSE -> ruEn("Импульс ESP-реле", "Pulse ESP relay")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_SET -> ruEn("Замкнуть/разомкнуть BLE-реле", "Energize/de-energize BLE relay")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_TOGGLE -> ruEn("Переключить BLE-реле", "Toggle BLE relay")
-    AutomationBuiltinActionType.ESP_BLE_RELAY_PULSE -> ruEn("Импульс BLE-реле", "Pulse BLE relay")
-    AutomationBuiltinActionType.MEDIA_PREVIOUS -> ruEn("Предыдущий трек", "Previous track")
-    AutomationBuiltinActionType.MEDIA_PLAY_PAUSE -> ruEn("Воспроизведение/пауза", "Play/pause")
-    AutomationBuiltinActionType.MEDIA_PLAY -> ruEn("Воспроизведение", "Playback")
-    AutomationBuiltinActionType.MEDIA_NEXT -> ruEn("Следующий трек", "Next track")
-    AutomationBuiltinActionType.MEDIA_TOGGLE_LIKE -> ruEn("Поставить/снять «Нравится»", "Toggle “Like”")
-    AutomationBuiltinActionType.SET_MEDIA_VOLUME -> ruEn("Установить громкость медиа", "Set media volume")
-    AutomationBuiltinActionType.SET_PHONE_VOLUME -> ruEn("Установить громкость телефона", "Set phone volume")
-    AutomationBuiltinActionType.SET_NAVI_VOLUME -> ruEn("Установить громкость навигатора", "Set navigation volume")
-    AutomationBuiltinActionType.SET_VOICE_VOLUME -> ruEn("Установить громкость голоса", "Set voice volume")
-    AutomationBuiltinActionType.SET_HEADREST_SPEAKER -> ruEn("Динамик подголовника", "Headrest speaker")
-    AutomationBuiltinActionType.CYCLE_MOCK_LOCATION_MODE -> ruEn("Следующий режим подмены геопозиции", "Next mock-location mode")
-    AutomationBuiltinActionType.GNSS_MODULE_REBOOT -> ruEn("Перезапустить GNSS-модуль", "Restart the GNSS module")
-    AutomationBuiltinActionType.SET_SIMULATED_LOCATION_SOURCE_LOSS ->
-        ruEn("Симулировать потерю геоисточника", "Simulate location-source loss")
-    AutomationBuiltinActionType.SET_GEO_DEBUG_LOG -> ruEn("Запись гео-журнала", "Geo log recording")
-    AutomationBuiltinActionType.WIFI_SET_ENABLED -> ruEn("Wi-Fi: включить / выключить", "Wi-Fi: on / off")
-    AutomationBuiltinActionType.WIFI_CONNECT -> ruEn("Wi-Fi: подключиться к сети", "Wi-Fi: connect to network")
-    AutomationBuiltinActionType.WIFI_DISCONNECT -> ruEn("Wi-Fi: отключиться от сети", "Wi-Fi: disconnect from network")
-    AutomationBuiltinActionType.WIFI_MODEM_SET_DATA -> ruEn("Wi‑Fi модем: данные вкл/выкл", "Wi‑Fi modem: data on/off")
-    AutomationBuiltinActionType.WIFI_MODEM_REBOOT -> ruEn("Wi‑Fi модем: перезагрузка", "Wi‑Fi modem: reboot")
-    AutomationBuiltinActionType.ADB_SET_TCP -> ruEn("ADB TCP: включить / выключить", "ADB TCP: on / off")
-    AutomationBuiltinActionType.ADB_SHELL -> ruEn("ADB: выполнить shell-команду", "ADB: run shell command")
-    AutomationBuiltinActionType.ADB_FORCE_STOP -> ruEn("ADB: остановить приложение", "ADB: stop app")
-    AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS -> ruEn("Яркость экрана ГУ", "HU screen brightness")
-    AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS -> ruEn("Автояркость экрана ГУ", "HU screen auto-brightness")
-    AutomationBuiltinActionType.SHOW_TOAST -> "Toast"
-    AutomationBuiltinActionType.SHOW_ALERT -> ruEn("Сообщение на экране", "On-screen message")
-    AutomationBuiltinActionType.SET_AUTOMATION_TRIGGER_WIDGET -> ruEn("Триггер автоматизации (виджет)", "Automation trigger (widget)")
-    AutomationBuiltinActionType.SET_AUTOMATION_ENABLED -> ruEn("Включить / выключить автоматизацию", "Turn an automation on / off")
-    AutomationBuiltinActionType.CRUISE_ENGAGE_TO_TARGET ->
-        ruEn("Круиз: включить и довести до уставки", "Cruise: turn on and reach the setpoint")
-    AutomationBuiltinActionType.CRUISE_PAUSE -> ruEn("Круиз: пауза (Cancel)", "Cruise: pause (Cancel)")
-    AutomationBuiltinActionType.CRUISE_FULL_OFF -> ruEn("Круиз: полностью выключить", "Cruise: turn fully off")
-    AutomationBuiltinActionType.CRUISE_RESUME -> ruEn("Круиз: возобновить (RES+)", "Cruise: resume (RES+)")
-    AutomationBuiltinActionType.CRUISE_ACTIVATE_AT_CURRENT_SPEED ->
-        ruEn("Круиз: активировать на текущей скорости (SET−)", "Cruise: activate at the current speed (SET−)")
-    AutomationBuiltinActionType.CRUISE_NUDGE -> ruEn("Круиз: уставка ±1", "Cruise: setpoint ±1")
-    AutomationBuiltinActionType.START_VAD_VOICE -> ruEn("VAD Voice: слушать", "VAD Voice: listen")
-    AutomationBuiltinActionType.PLACE_CALL -> ruEn("Позвонить (HFP)", "Place call (HFP)")
-    AutomationBuiltinActionType.ANSWER_CALL -> ruEn("Ответить на звонок (HFP)", "Answer call (HFP)")
-    AutomationBuiltinActionType.HANGUP_CALL -> ruEn("Сбросить звонок (HFP)", "End call (HFP)")
-    AutomationBuiltinActionType.CAMD_WINDOW -> ruEn("Окно камеры", "Camera window")
-    AutomationBuiltinActionType.CAMD_KEEP_AVM -> ruEn("Держать штатный AVM отключенным", "Keep stock AVM disabled")
-    AutomationBuiltinActionType.CAMD_RECORDER -> ruEn("Регистратор Камеры ГУ", "HU Cameras recorder")
-    AutomationBuiltinActionType.CAMD_RECORDER_SOS -> ruEn("SOS регистратора (сохранить кадр)", "Recorder SOS (save frame)")
-    AutomationBuiltinActionType.DCL_SET_SMART_ACC -> ruEn("DCL: Умный ACC вкл/выкл", "DCL: Smart ACC on/off")
-    AutomationBuiltinActionType.DCL_TOGGLE_SMART_ACC -> ruEn("DCL: переключить Умный ACC", "DCL: toggle Smart ACC")
-    AutomationBuiltinActionType.NAV_HOME -> ruEn("Домой", "Home")
-    AutomationBuiltinActionType.NAV_BACK -> ruEn("Назад", "Back")
-    AutomationBuiltinActionType.SCREENSAVER_SHOW -> ruEn("Заставка — показать", "Screensaver — show")
-    AutomationBuiltinActionType.SCREENSAVER_HIDE -> ruEn("Заставка — скрыть", "Screensaver — hide")
 }
 
 private fun <T> List<T>.moved(from: Int, to: Int): List<T> {

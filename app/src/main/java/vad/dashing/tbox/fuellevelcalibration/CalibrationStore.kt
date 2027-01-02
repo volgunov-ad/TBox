@@ -9,8 +9,8 @@ class CalibrationStore(
     private val maturityThreshold: Double = 80.0,
 ) {
     val zoneSize = tankCapacity / zoneCount
-    var realLitersPerZone = DoubleArray(zoneCount) { 0.0 }
-    var sensorLitersPerZone = DoubleArray(zoneCount) { 0.0 }
+    var realLitersPerZone = DoubleArray(zoneCount)
+    var sensorLitersPerZone = DoubleArray(zoneCount)
 
     /** Восстановление из снимка, сохранённого в настройках. */
     fun restoreFrom(data: CalibrationData) {
@@ -46,8 +46,8 @@ class CalibrationStore(
 
     /** Сброс накопленных данных (при смене объёма бака / числа зон). */
     fun clear() {
-        realLitersPerZone = DoubleArray(zoneCount) { 0.0 }
-        sensorLitersPerZone = DoubleArray(zoneCount) { 0.0 }
+        realLitersPerZone = DoubleArray(zoneCount)
+        sensorLitersPerZone = DoubleArray(zoneCount)
     }
 
     fun snapshot(): CalibrationData = CalibrationData(

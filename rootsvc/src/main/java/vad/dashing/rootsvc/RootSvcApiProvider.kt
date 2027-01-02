@@ -8,7 +8,9 @@ import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
+import org.json.JSONObject
 import vad.dashing.rootsvc.client.Allowlist
+import vad.dashing.rootsvc.client.RootSvcClient
 import vad.dashing.rootsvc.client.RootSvcProtocol
 
 /**
@@ -16,7 +18,38 @@ import vad.dashing.rootsvc.client.RootSvcProtocol
  * from the system/root VdAgent process (`registerVdAgent`).
  */
 class RootSvcApiProvider : ContentProvider() {
-    override fun onCreate(): Boolean = true
+    override fun onCreate(): Boolean {
+        republishIfNeeded()
+        return true
+    }
+
+    private fun republishIfNeeded() {
+        Thread({
+            try {
+                Thread.sleep(1_500L)
+            } catch (_: InterruptedException) {
+                return@Thread
+            }
+            val alive = synchronized(lock) {
+                val binder = vdBinder
+                binder != null && binder.isBinderAlive
+            }
+            if (alive) {
+                return@Thread
+            }
+            try {
+                val args = JSONObject().put("republish", true)
+                val result = RootSvcClient.call(
+                    RootSvcProtocol.CMD_VD_ENSURE_AGENT,
+                    args,
+                    15_000L,
+                )
+                Log.i(TAG, "republish ensure ok=${result.isOk()} err=${result.err}")
+            } catch (error: Exception) {
+                Log.w(TAG, "republish ensure failed: ${error.message}")
+            }
+        }, "rootsvc-vd-republish").apply { isDaemon = true }.start()
+    }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         return when (method) {

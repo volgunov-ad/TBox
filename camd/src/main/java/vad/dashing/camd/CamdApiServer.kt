@@ -23,15 +23,19 @@ import kotlin.concurrent.thread
  * REC SOS (alias REC SAVE)
  * STATUS
  * PRESETS
+ * SNAP <id> [count=N] [interval=мс]
+ * SNAP preset=<имя> [count=N] [interval=мс]
+ * SNAP FREE <req>
  *
  * Listen loop is supervised: bind/accept failures retry with backoff (P1-2 / P1-5).
  * [stop] closes the [ServerSocket] so a stuck accept wakes and the thread exits.
  * Client handlers run on a bounded pool ([CamdApiClientLimit.MAX_CONCURRENT], P2-3).
  */
-class CamdApiServer(
+class CamdApiServer internal constructor(
     private val engine: CamdEngine,
     private val windows: CameraWindows? = null,
     private val recorder: RecorderController? = null,
+    private val snaps: SnapController? = null,
     private val clientTimeoutMs: Int = CLIENT_TIMEOUT_MS,
     private val port: Int = DaemonScripts.API_PORT,
     private val sleeper: (Long) -> Unit = { ms -> Thread.sleep(ms) },
@@ -149,8 +153,13 @@ class CamdApiServer(
             socket.use { client ->
                 val request = client.getInputStream().bufferedReader().readLine() ?: return
                 val reply = reply(request)
-                client.getOutputStream().write((reply + "\n").toByteArray())
-                client.getOutputStream().flush()
+                try {
+                    client.getOutputStream().write((reply + "\n").toByteArray())
+                    client.getOutputStream().flush()
+                } catch (error: Throwable) {
+                    snaps?.discardUndelivered(reply)
+                    throw error
+                }
             }
         } catch (_: SocketTimeoutException) {
         } catch (error: Throwable) {
@@ -175,6 +184,11 @@ class CamdApiServer(
                 "OK " + if (rec.isEmpty()) base else "$base $rec"
             }
             CamdCommand.ListPresets -> windows?.let { "OK " + it.presetsListing() } ?: "ERR no_windows"
+            is CamdCommand.Snap -> snaps?.snap(command) ?: "ERR no_windows"
+            is CamdCommand.SnapFree -> {
+                snaps?.free(command.req)
+                if (snaps != null) "OK state=freed req=${command.req}" else "ERR no_windows"
+            }
         }
     }
 

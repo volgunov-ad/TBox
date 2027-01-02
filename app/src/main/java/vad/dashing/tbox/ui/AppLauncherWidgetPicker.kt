@@ -8,11 +8,9 @@ import vad.dashing.tbox.ui.theme.tboxButton
 import vad.dashing.tbox.ui.theme.tboxBody
 import vad.dashing.tbox.ui.theme.TboxTextStyles
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -381,10 +379,7 @@ internal fun AppLauncherLaunchSettingsContent(
             R.string.widget_app_launcher_remove_icon
         }
     }
-    val canPickImage = remember(context) {
-        Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
-            .resolveActivity(context.packageManager) != null
-    }
+    val canPickImage = remember(context) { canOpenCustomIconPicker(context) }
     var pendingIconPackage by rememberSaveable { mutableStateOf<String?>(null) }
     val iconSavedToast = stringResource(R.string.widget_app_launcher_icon_saved)
     val iconTooLargeToast = stringResource(R.string.widget_app_launcher_icon_too_large)
@@ -392,7 +387,7 @@ internal fun AppLauncherLaunchSettingsContent(
     val iconCopyFailedToast = stringResource(R.string.widget_app_launcher_icon_copy_failed)
     val wallpaperNoPickerToast = stringResource(R.string.settings_main_screen_wallpaper_no_picker)
     val pickCustomIcon = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = CustomIconPickerContract()
     ) { uri: Uri? ->
         val pkg = pendingIconPackage
             ?: state.launcherAppPackage.takeIf { it.isNotBlank() }
@@ -508,7 +503,14 @@ internal fun AppLauncherLaunchSettingsContent(
                                 onClick = rememberWrappedOnClick {
                                     if (canPickImage) {
                                         pendingIconPackage = app.packageName
-                                        pickCustomIcon.launch("image/*")
+                                        if (!launchCustomIconPicker(context, pickCustomIcon)) {
+                                            pendingIconPackage = null
+                                            Toast.makeText(
+                                                context,
+                                                wallpaperNoPickerToast,
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     } else {
                                         Toast.makeText(
                                             context,

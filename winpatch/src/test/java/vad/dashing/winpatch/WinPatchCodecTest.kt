@@ -40,8 +40,11 @@ class WinPatchCodecTest {
         assertEquals(FileState.Stock, WinPatchCodec.fileState("821cf2db51435747bd974a81fd52d1bb", t))
         assertEquals(FileState.Stock, WinPatchCodec.fileState("5bbdbcb35d8c895912534ef3f9e46dee", t))
         assertEquals(FileState.Stock, WinPatchCodec.fileState(t.stockMd5.uppercase(), t))
+        assertEquals("86920d2343a30d3516a18ef0e85bf117", t.patchedMd5)
         assertEquals(FileState.Patched, WinPatchCodec.fileState(t.patchedMd5, t))
         assertEquals(FileState.LegacyPatched, WinPatchCodec.fileState("f91c1def77c9105db35eed2dc0732c27", t))
+        assertEquals(FileState.LegacyPatched, WinPatchCodec.fileState("c8616f493d884aa7780bb166676846fd", t))
+        assertEquals(FileState.LegacyPatched, WinPatchCodec.fileState("232e13900aaa361305c72a1583279e9d", t))
         assertEquals(FileState.Unknown, WinPatchCodec.fileState("0123456789abcdef0123456789abcdef", t))
     }
 
@@ -52,6 +55,11 @@ class WinPatchCodecTest {
         assertEquals("ed05e3db4ac59fbf82bf9d7018c0b01a", aa.stockVariantForIncremental("1725521697").md5)
         assertEquals("821cf2db51435747bd974a81fd52d1bb", aa.stockVariantForIncremental("1742980640").md5)
         assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental("1763366978").md5)
+        assertEquals(aa.stockVariants.last().md5, aa.stockMd5)
+        assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental(null).md5)
+        assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental(" ").md5)
+        assertEquals("5bbdbcb35d8c895912534ef3f9e46dee", aa.stockVariantForIncremental("999999").md5)
+        assertEquals(WinPatchCodec.CAR_PLAY.stockMd5, WinPatchCodec.CAR_PLAY.stockVariantForIncremental("999999").md5)
     }
 
     @Test
@@ -259,6 +267,7 @@ class WinPatchCodecTest {
         assertTrue(bars.contains(WinPatchCodec.CARPLAY_CONFIG_BACKUP))
         assertTrue(bars.contains("fail nocpbackup"))
         assertFalse(bars.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} window"))
+        assertLayoutScriptIsAtomic(bars, WinPatchCodec.LAYOUT_BARS)
 
         val window = WinPatchCodec.carPlayLayoutScript(WinPatchCodec.Layout.Window)
         assertTrue(window.contains("cp \"\$BAK\" \"\$N\""))
@@ -267,6 +276,23 @@ class WinPatchCodecTest {
         assertTrue(window.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} window"))
         assertFalse(window.contains("\"heightPixels\":864"))
         assertTrue(window.contains(WinPatchCodec.LAYOUT_MARKER))
+        assertLayoutScriptIsAtomic(window, WinPatchCodec.LAYOUT_WINDOW)
+    }
+
+    private fun assertLayoutScriptIsAtomic(script: String, mode: String) {
+        val put = script.indexOf("settings put global ${WinPatchCodec.LAYOUT_SETTING} $mode")
+        val confirmed = script.indexOf("[ \"\$GOT\" = \"$mode\" ]")
+        val wpOff = script.indexOf("echo emmc_disable_all_wp")
+        assertTrue(put >= 0 && confirmed > put && confirmed < wpOff)
+        assertTrue(script.indexOf("trap 'on_exit' EXIT") < wpOff)
+        assertTrue(script.contains("mv -f \"\$T\" \"\$S\""))
+        assertFalse(script.contains("cat \"\$N\" > \"\$S\""))
+        assertTrue(script.contains("cat \"\$BAK\" > \"\$S.new\""))
+        assertTrue(script.contains("settings delete global ${WinPatchCodec.LAYOUT_SETTING}"))
+        assertTrue(script.contains("[ \"\$COMMIT\" = 1 ] && return 0"))
+        assertTrue(script.indexOf("mount -o remount,ro /") < script.indexOf("echo emmc_enable_all_wp"))
+        assertTrue(script.indexOf("COMMIT=1\nSET=0\nWROTE=0\nwp_on\ntrap - EXIT") > wpOff)
+        assertTrue(script.trimEnd().endsWith("echo \"\$GOT\""))
     }
 
     @Test
@@ -279,6 +305,135 @@ class WinPatchCodecTest {
         assertEquals(WinPatchCodec.Layout.Bars, WinPatchCodec.parseLayout("bars"))
         assertEquals(WinPatchCodec.Layout.Bars, WinPatchCodec.parseLayout("  BARS  "))
         assertEquals(WinPatchCodec.Layout.Bars, WinPatchCodec.parseLayout("settings put\nbars"))
+    }
+
+    @Test
+    fun applyScriptSetsConfiguredDefaultModeOnlyForAndroidAuto() {
+        val aaDefault = WinPatchCodec.applyScript(mapOf(WinPatchCodec.ANDROID_AUTO to "/sdcard/aa.apk"))
+        assertTrue(aaDefault.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} ${WinPatchCodec.LAYOUT_BARS}"))
+        assertTrue(
+            aaDefault.indexOf("wp_on\ntrap - EXIT HUP INT TERM PIPE") <
+                aaDefault.indexOf("settings put global ${WinPatchCodec.LAYOUT_SETTING} ${WinPatchCodec.LAYOUT_BARS}"),
+        )
+
+        val aaWindow = WinPatchCodec.applyScript(
+            stages = mapOf(WinPatchCodec.ANDROID_AUTO to "/sdcard/aa.apk"),
+            aaDefaultLayout = WinPatchCodec.Layout.Window,
+        )
+        assertTrue(aaWindow.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} ${WinPatchCodec.LAYOUT_WINDOW}"))
+        assertFalse(aaWindow.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} ${WinPatchCodec.LAYOUT_BARS}"))
+
+        val cpOnly = WinPatchCodec.applyScript(mapOf(WinPatchCodec.CAR_PLAY to "/sdcard/cp.apk"))
+        assertFalse(cpOnly.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING}"))
+    }
+
+    @Test
+    fun aaLayoutToggleScriptSwitchesWithoutTouchingSystemOrWriteProtect() {
+        val toWindow = WinPatchCodec.aaLayoutToggleScript(WinPatchCodec.Layout.Window)
+        assertTrue(toWindow.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} window"))
+        assertTrue(toWindow.contains("am force-stop ${WinPatchCodec.ANDROID_AUTO.processName}"))
+        assertTrue(toWindow.contains(WinPatchCodec.LAUNCHER_LAUNCH_ACTION))
+        assertTrue(toWindow.contains(WinPatchCodec.LAUNCHER_PACKAGE))
+        assertTrue(toWindow.contains(WinPatchCodec.LAYOUT_MARKER))
+        assertFalse(toWindow.contains("emmc_disable_all_wp"))
+        assertFalse(toWindow.contains("CarPlayManagerConfig.json"))
+
+        val toBars = WinPatchCodec.aaLayoutToggleScript(WinPatchCodec.Layout.Bars)
+        assertTrue(toBars.contains("settings put global ${WinPatchCodec.LAYOUT_SETTING} bars"))
+        assertTrue(toBars.contains("am start -n ${WinPatchCodec.AA_ACTIVITY}"))
+        assertTrue(toBars.contains(WinPatchCodec.LAYOUT_MARKER))
+        assertFalse(toBars.contains(WinPatchCodec.LAUNCHER_LAUNCH_ACTION))
+        assertFalse(toBars.contains("emmc_disable_all_wp"))
+        assertFalse(toBars.contains("CarPlayManagerConfig.json"))
+    }
+
+    @Test
+    fun inlineRootCommandsContainNoSingleQuotes() {
+        assertFalse('\'' in WinPatchCodec.aaVisibilityProbeCommand())
+        assertFalse('\'' in WinPatchCodec.setDefaultBarsCommand())
+        assertFalse('\'' in WinPatchCodec.setLayoutCommand(WinPatchCodec.Layout.Bars))
+        assertFalse('\'' in WinPatchCodec.setLayoutCommand(WinPatchCodec.Layout.Window))
+        assertFalse('\'' in WinPatchCodec.grantOverlayPermissionCommand())
+        assertEquals(
+            "settings put global ${WinPatchCodec.LAYOUT_SETTING} window",
+            WinPatchCodec.setLayoutCommand(WinPatchCodec.Layout.Window),
+        )
+        assertEquals(
+            "settings put global ${WinPatchCodec.LAYOUT_SETTING} bars",
+            WinPatchCodec.setLayoutCommand(WinPatchCodec.Layout.Bars),
+        )
+    }
+
+    @Test
+    fun parseAaProbeDetectsFullscreenWindowHiddenCoveredAndClosedStates() {
+        val fullscreen = """
+            LAYOUT:bars
+              Window #4 Window{111 u0 com.adayo.androidauto/com.adayo.androidauto.ui.AAActivity}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              mCurrentFocus=Window{111 u0 com.adayo.androidauto/com.adayo.androidauto.ui.AAActivity}
+        """.trimIndent()
+        val p1 = WinPatchCodec.parseAaProbe(fullscreen)
+        assertTrue(p1.aaVisible)
+        assertTrue(p1.aaWindowPresent)
+        assertEquals(WinPatchCodec.Layout.Bars, p1.layout)
+        assertFalse(p1.layoutUnset)
+
+        val inLauncher = """
+            LAYOUT:window
+              Window #3 Window{222 u0 com.adayo.androidauto/com.adayo.androidauto.ui.AAActivity}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              Window #4 Window{333 u0 com.adayo.launcher/com.adayo.launcher.MainActivity}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              mCurrentFocus=Window{333 u0 com.adayo.launcher/com.adayo.launcher.MainActivity}
+        """.trimIndent()
+        val p2 = WinPatchCodec.parseAaProbe(inLauncher)
+        assertTrue(p2.aaVisible)
+        assertTrue(p2.aaWindowPresent)
+        assertEquals(WinPatchCodec.Layout.Window, p2.layout)
+
+        val coveredBySettings = """
+            LAYOUT:window
+              Window #3 Window{222 u0 com.adayo.androidauto/com.adayo.androidauto.ui.AAActivity}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              Window #5 Window{444 u0 com.android.settings/com.android.settings.Settings}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              mCurrentFocus=Window{444 u0 com.android.settings/com.android.settings.Settings}
+        """.trimIndent()
+        val p3 = WinPatchCodec.parseAaProbe(coveredBySettings)
+        assertFalse(p3.aaVisible)
+        assertTrue(p3.aaWindowPresent)
+
+        val aaHidden = """
+            LAYOUT:null
+              Window #3 Window{222 u0 com.adayo.androidauto/com.adayo.androidauto.ui.AAActivity}:
+                mViewVisibility=0x8 mHaveFrame=true
+                mHasSurface=false isReadyForDisplay()=false
+              Window #4 Window{333 u0 com.adayo.launcher/com.adayo.launcher.MainActivity}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              mCurrentFocus=Window{333 u0 com.adayo.launcher/com.adayo.launcher.MainActivity}
+        """.trimIndent()
+        val p4 = WinPatchCodec.parseAaProbe(aaHidden)
+        assertFalse(p4.aaVisible)
+        assertTrue(p4.aaWindowPresent)
+        assertTrue(p4.layoutUnset)
+
+        val aaClosed = """
+            LAYOUT:window
+              Window #4 Window{333 u0 com.adayo.launcher/com.adayo.launcher.MainActivity}:
+                mViewVisibility=0x0 mHaveFrame=true
+                mHasSurface=true isReadyForDisplay()=true
+              mCurrentFocus=Window{333 u0 com.adayo.launcher/com.adayo.launcher.MainActivity}
+        """.trimIndent()
+        val p5 = WinPatchCodec.parseAaProbe(aaClosed)
+        assertFalse(p5.aaVisible)
+        assertFalse(p5.aaWindowPresent)
+        assertEquals(WinPatchCodec.Layout.Window, p5.layout)
     }
 
     @Test

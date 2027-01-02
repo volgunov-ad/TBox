@@ -63,6 +63,7 @@ object AutomationDefinitionSearch {
                 add(trigger.source.storageKey.replace('_', ' '))
                 add(AutomationDisplayFormat.stateValueLabel(trigger.signal, trigger.expectedState))
                 add(trigger.expectedState)
+                if (trigger.negate) add("не равно")
             }
             is AutomationTrigger.Geofence -> {
                 if (trigger.queryText.isNotBlank()) add(trigger.queryText)
@@ -90,6 +91,7 @@ object AutomationDefinitionSearch {
                 add(condition.source.storageKey.replace('_', ' '))
                 add(AutomationDisplayFormat.stateValueLabel(condition.signal, condition.expectedState))
                 add(condition.expectedState)
+                if (condition.negate) add("не равно")
             }
             is AutomationCondition.TriggeredBy -> Unit
             is AutomationCondition.All -> condition.conditions.forEach { addCondition(it) }

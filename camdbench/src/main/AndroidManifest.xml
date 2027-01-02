@@ -13,6 +13,9 @@
     <queries>
         <package android:name="vad.dashing.camd" />
         <package android:name="vad.dashing.rootsvc" />
+        <package android:name="vad.dashing.tbox" />
+        <package android:name="ras.dashing.tbox.launcher" />
+        <package android:name="com.wt.launcher3" />
     </queries>
 
     <application
@@ -41,7 +44,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Замер нагрузки процессора приложением Камеры ГУ" />
+                android:value="Замер нагрузки процессора и памяти головного устройства" />
         </service>
     </application>
 </manifest>

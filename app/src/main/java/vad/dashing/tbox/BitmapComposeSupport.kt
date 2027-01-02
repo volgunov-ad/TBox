@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.scale
 import java.io.File
 import java.io.FileOutputStream
 
@@ -80,7 +81,7 @@ internal fun decodeFileToOwnedScaledImageBitmap(file: File, iconSizePx: Int): Im
     if (decoded.width == safeSize && decoded.height == safeSize) {
         return decoded.toOwnedImageBitmap()
     }
-    val scaled = Bitmap.createScaledBitmap(decoded, safeSize, safeSize, true)
+    val scaled = decoded.scale(safeSize, safeSize)
     if (scaled != decoded) decoded.recycle()
     return scaled.toOwnedImageBitmap()
 }
@@ -96,7 +97,7 @@ internal fun Bitmap.toOwnedScaledImageBitmapKeepingSource(maxEdgePx: Int): Image
         val scale = maxEdgePx.toFloat() / maxDim.toFloat()
         val w = (width * scale).toInt().coerceAtLeast(1)
         val h = (height * scale).toInt().coerceAtLeast(1)
-        Bitmap.createScaledBitmap(this, w, h, true)
+        scale(w, h)
     } else {
         copy(config ?: Bitmap.Config.ARGB_8888, false) ?: return null
     }
@@ -136,7 +137,7 @@ internal fun shrinkImageFileIfOversized(
         val scale = safeMaxEdge.toFloat() / maxDim.toFloat()
         val w = (decoded.width * scale).toInt().coerceAtLeast(1)
         val h = (decoded.height * scale).toInt().coerceAtLeast(1)
-        val s = Bitmap.createScaledBitmap(decoded, w, h, true)
+        val s = decoded.scale(w, h)
         if (s != decoded) decoded.recycle()
         s
     } else {

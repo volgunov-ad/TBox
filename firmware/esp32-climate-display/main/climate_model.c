@@ -111,6 +111,43 @@ void climate_model_edit(climate_edit_fn fn, void *user, bool notify)
     }
 }
 
+bool climate_model_climate_ui_changed(const climate_state_t *before,
+                                      const climate_state_t *after)
+{
+    if (before == NULL || after == NULL) {
+        return false;
+    }
+    return before->temp_left_c10 != after->temp_left_c10 ||
+           before->temp_right_c10 != after->temp_right_c10 ||
+           before->temp_left_known != after->temp_left_known ||
+           before->temp_right_known != after->temp_right_known ||
+           before->fan_speed != after->fan_speed ||
+           before->fan_known != after->fan_known ||
+           before->fan_auto != after->fan_auto ||
+           before->mode != after->mode ||
+           before->blow_known != after->blow_known ||
+           before->ac_on != after->ac_on ||
+           before->sync_on != after->sync_on ||
+           before->climate_on != after->climate_on ||
+           before->climate_on_known != after->climate_on_known ||
+           before->recirc_on != after->recirc_on ||
+           before->front_defrost != after->front_defrost ||
+           before->rear_defrost != after->rear_defrost ||
+           before->ws_heat_on != after->ws_heat_on ||
+           before->ws_heat_known != after->ws_heat_known ||
+           before->seat_known != after->seat_known ||
+           before->seat_left != after->seat_left ||
+           before->seat_right != after->seat_right ||
+           before->seat_rear_known != after->seat_rear_known ||
+           before->seat_rear_left != after->seat_rear_left ||
+           before->seat_rear_right != after->seat_rear_right;
+}
+
+void climate_model_notify_ui(void)
+{
+    emit_change();
+}
+
 void climate_model_set_change_cb(climate_change_cb_t cb)
 {
     s_cb = cb;
@@ -122,21 +159,18 @@ void climate_model_adjust_temp(bool left, int delta_c10)
         return;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    if (!s_state.temp_left_known) {
-        s_state.temp_left_c10 = 220;
-    }
-    if (!s_state.temp_right_known) {
-        s_state.temp_right_c10 = s_state.temp_left_c10;
-    }
-    if (s_state.sync_on) {
-        s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
-        s_state.temp_right_c10 = s_state.temp_left_c10;
-        s_state.temp_left_known = true;
-        s_state.temp_right_known = true;
-    } else if (left) {
+    /* Even with SYNC on: change only the pressed zone. HU sends a sparse
+     * IHU_5 for that side alone; the climate unit mirrors the other zone. */
+    if (left) {
+        if (!s_state.temp_left_known) {
+            s_state.temp_left_c10 = 220;
+        }
         s_state.temp_left_c10 = clamp_temp_c10((int)s_state.temp_left_c10 + delta_c10);
         s_state.temp_left_known = true;
     } else {
+        if (!s_state.temp_right_known) {
+            s_state.temp_right_c10 = s_state.temp_left_known ? s_state.temp_left_c10 : 220;
+        }
         s_state.temp_right_c10 = clamp_temp_c10((int)s_state.temp_right_c10 + delta_c10);
         s_state.temp_right_known = true;
     }
@@ -212,6 +246,22 @@ void climate_model_toggle_sync(void)
     emit_change();
 }
 
+void climate_model_toggle_climate_on(void)
+{
+    if (s_lock == NULL) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_state.climate_on_known) {
+        s_state.climate_on = true;
+    } else {
+        s_state.climate_on = !s_state.climate_on;
+    }
+    s_state.climate_on_known = true;
+    xSemaphoreGive(s_lock);
+    emit_change();
+}
+
 void climate_model_toggle_recirc(void)
 {
     if (s_lock == NULL) {
@@ -238,6 +288,22 @@ void climate_model_toggle_defrost(bool front)
     emit_change();
 }
 
+void climate_model_toggle_ws_heat(void)
+{
+    if (s_lock == NULL) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_state.ws_heat_known) {
+        s_state.ws_heat_on = true;
+    } else {
+        s_state.ws_heat_on = !s_state.ws_heat_on;
+    }
+    s_state.ws_heat_known = true;
+    xSemaphoreGive(s_lock);
+    emit_change();
+}
+
 void climate_model_cycle_mode(void)
 {
     if (s_lock == NULL) {
@@ -250,6 +316,35 @@ void climate_model_cycle_mode(void)
         s_state.mode = (climate_mode_t)(s_state.mode + 1);
     }
     s_state.blow_known = false;
+    xSemaphoreGive(s_lock);
+    emit_change();
+}
+
+void climate_model_cycle_seat(uint8_t seat)
+{
+    if (s_lock == NULL || seat > 3) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (seat <= 1) {
+        uint8_t *v = seat == 0 ? &s_state.seat_left : &s_state.seat_right;
+        uint8_t cur = s_state.seat_known ? *v : 1;
+        if (cur < 1 || cur > 7) {
+            cur = 1;
+        }
+        cur = (uint8_t)(cur >= 7 ? 1 : cur + 1);
+        *v = cur;
+        s_state.seat_known = true;
+    } else {
+        uint8_t *v = seat == 2 ? &s_state.seat_rear_left : &s_state.seat_rear_right;
+        uint8_t cur = s_state.seat_rear_known ? *v : 1;
+        if (cur < 1 || cur > 4) {
+            cur = 1;
+        }
+        cur = (uint8_t)(cur >= 4 ? 1 : cur + 1);
+        *v = cur;
+        s_state.seat_rear_known = true;
+    }
     xSemaphoreGive(s_lock);
     emit_change();
 }

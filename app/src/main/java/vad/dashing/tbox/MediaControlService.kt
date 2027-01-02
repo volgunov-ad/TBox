@@ -3,18 +3,22 @@ package vad.dashing.tbox
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.Rating
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +34,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import vad.dashing.tbox.radio.RadioPlayer
 import vad.dashing.tbox.radio.RADIO_PLAYER_PACKAGE
+import vad.dashing.tbox.radio.hasOtherPlayerStarted
 
 const val MUSIC_WIDGET_DATA_KEY = "musicWidget"
 const val MUSIC_COVER_WIDGET_DATA_KEY = "musicCoverWidget"
@@ -56,7 +61,7 @@ fun supportsMusicAlbumArtToggle(dataKey: String): Boolean {
     return dataKey == MUSIC_WIDGET_DATA_KEY || dataKey == MUSIC_SQUARE_WIDGET_DATA_KEY
 }
 
-/** Album-art column width / side (standard music widget only). */
+/** Album-art size / side (standard music widget only). */
 fun supportsMusicAlbumArtLayoutSettings(dataKey: String): Boolean {
     return dataKey == MUSIC_WIDGET_DATA_KEY
 }
@@ -80,9 +85,8 @@ private const val PLAYER_LAUNCH_STATE_POLL_MS = 500L
 /** Keep an automation media source subscribed until cold-start and late play retries can see the session. */
 internal const val MEDIA_AUTOMATION_SOURCE_HOLD_MS =
     LAUNCH_PLAYER_MANUAL_LATE_PLAY_RETRY_DELAY_MS + PLAYER_LAUNCH_STATE_POLL_MS
-/** One extra HTTP attempt after a failed album-art URI decode. */
-private const val ALBUM_ART_URI_MAX_RETRY_ATTEMPTS = 1
-private const val ALBUM_ART_URI_RETRY_DELAY_MS = 1_000L
+/** Upper bound for a buffered album-art HTTP body before decoding. */
+private const val ALBUM_ART_MAX_HTTP_BODY_BYTES = 16 * 1024 * 1024
 private const val MEDIA_CONTROL_PREFS = "media_control"
 private const val PREF_LAST_PLAYED_PACKAGE = "last_played_package"
 
@@ -249,6 +253,8 @@ object SharedMediaControlService {
     private var activeSessionsListenerRegistered: Boolean = false
     private var listenerComponent: ComponentName? = null
     private var notificationAccessGranted: Boolean = false
+    /** Registered once; expires album-art failure cooldowns when the network comes back. */
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile
     private var lastPlayedPackage: String? = null
     private var lastPlayedLoaded: Boolean = false
@@ -266,7 +272,16 @@ object SharedMediaControlService {
     private data class AlbumArtCacheEntry(
         val key: String,
         val image: ImageBitmap?,
+        /**
+         * [SystemClock.elapsedRealtime] of the last fully failed URI fetch cycle for [key],
+         * 0 when nothing failed yet. Failures are retried after the cooldown instead of
+         * being cached forever, so a cover appears once the connection recovers.
+         */
+        val failedAtElapsedRealtimeMs: Long = 0L,
     )
+
+    /** Play flags of the last published sessions; null until the first snapshot after (re)start. */
+    private var previousPlayingByPackage: Map<String, Boolean>? = null
 
     private val albumArtCache = mutableMapOf<String, AlbumArtCacheEntry>()
     /** Package → album-art URI currently being fetched (or retried). */
@@ -418,7 +433,7 @@ object SharedMediaControlService {
             return MediaWidgetState(
                 player = SupportedMediaPlayer.HEAD_UNIT_RADIO,
                 artist = radioState.bandLabel,
-                track = radioState.trackLabel,
+                track = if (radioState.tuningReported) radioState.trackLabel else "",
                 isPlaying = radioState.isPlaying,
                 controlsAvailable = radioState.backendAvailable,
                 notificationAccessGranted = isNotificationAccessGranted()
@@ -465,7 +480,9 @@ object SharedMediaControlService {
         keepPlayerForeground: Boolean = false, // anymani: опция независима от автозапуска
         launchWidgetConfig: FloatingDashboardWidgetConfig? = null,
     ) {
-        if (preferredPackage.isNotBlank() && RadioPlayer.isRadioPackage(preferredPackage)) {
+        if (RadioPlayer.isRadioPackage(preferredPackage) ||
+            (preferredPackage.isBlank() && preferredTargetsRadio(selectedPackages))
+        ) {
             RadioPlayer.commandPlayPause()
             return
         }
@@ -511,8 +528,10 @@ object SharedMediaControlService {
         keepPlayerForeground: Boolean = false, // anymani: опция для отключения возврата лаунчера
         launchWidgetConfig: FloatingDashboardWidgetConfig? = null,
     ) {
-        if (preferredPackage.isNotBlank() && RadioPlayer.isRadioPackage(preferredPackage)) {
-            RadioPlayer.commandPlayPause()
+        if (RadioPlayer.isRadioPackage(preferredPackage) ||
+            (preferredPackage.isBlank() && preferredTargetsRadio(selectedPackages))
+        ) {
+            RadioPlayer.commandPlay()
             return
         }
         var controllerHandled = false
@@ -721,6 +740,9 @@ object SharedMediaControlService {
         if (listenerComponent == null) {
             listenerComponent = ComponentName(contextRef, MediaControlNotificationListenerService::class.java)
         }
+        if (networkCallback == null) {
+            registerAlbumArtNetworkCallbackLocked(contextRef)
+        }
         updateNotificationAccessLocked()
     }
 
@@ -773,7 +795,20 @@ object SharedMediaControlService {
         }
         albumArtCache.clear()
         pendingAlbumArtUriLoads.clear()
+        previousPlayingByPackage = null
         _playerStates.value = emptyMap()
+    }
+
+    /** The head unit keeps the radio audible when another player starts, so switch it off. */
+    private fun stopRadioIfOtherPlayerStartedLocked(states: Map<String, MediaPlayerState>) {
+        val current = states.mapValues { it.value.isPlaying }
+        val started = hasOtherPlayerStarted(previousPlayingByPackage, current)
+        previousPlayingByPackage = current
+        if (started) {
+            RadioPlayer.onOtherPlayerStarted(
+                radioRequested = RADIO_PLAYER_PACKAGE in requestedPackages,
+            )
+        }
     }
 
     private fun syncControllersLocked(
@@ -915,9 +950,7 @@ object SharedMediaControlService {
         if (playing == context.packageName) return
         lastPlayedPackage = playing
         context.getSharedPreferences(MEDIA_CONTROL_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(PREF_LAST_PLAYED_PACKAGE, playing)
-            .apply()
+            .edit { putString(PREF_LAST_PLAYED_PACKAGE, playing) }
     }
 
     private fun shouldMonitorLocked(): Boolean =
@@ -928,6 +961,7 @@ object SharedMediaControlService {
         if (orderedPackages.isEmpty()) {
             albumArtCache.clear()
             pendingAlbumArtUriLoads.clear()
+            stopRadioIfOtherPlayerStartedLocked(emptyMap())
             _playerStates.value = emptyMap()
             return
         }
@@ -982,6 +1016,7 @@ object SharedMediaControlService {
         }
 
         rememberLastPlayedLocked(updatedStates)
+        stopRadioIfOtherPlayerStartedLocked(updatedStates)
         _playerStates.value = updatedStates
     }
 
@@ -993,10 +1028,26 @@ object SharedMediaControlService {
     ): ImageBitmap? {
         val artUri = metadata.extractAlbumArtUri()
         val cacheKey = albumArtCacheKey(track = track, artist = artist, artUri = artUri)
-        albumArtCache[packageName]?.let { cached ->
-            if (cached.key == cacheKey) {
-                return cached.image
+        val cached = albumArtCache[packageName]
+        if (cached != null && cached.key == cacheKey) {
+            cached.image?.let { return it }
+            if (artUri.isBlank()) {
+                // No artwork source in metadata at all; a later update with a URI changes the key.
+                return null
             }
+            // A previous fetch cycle failed (or is still running): start a new cycle once idle
+            // and the cooldown is over, so a recovered connection re-fetches the cover instead
+            // of the miss staying cached until the track changes.
+            val idle = pendingAlbumArtUriLoads[packageName] != artUri
+            if (idle && AlbumArtUriRetryPolicy.cooldownExpired(
+                    failedAtElapsedRealtimeMs = cached.failedAtElapsedRealtimeMs,
+                    nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                )
+            ) {
+                pendingAlbumArtUriLoads[packageName] = artUri
+                scheduleAlbumArtUriLoad(packageName, cacheKey, artUri, attempt = 0)
+            }
+            return null
         }
 
         val fromBitmap = metadata.extractAlbumArtImageBitmap()
@@ -1013,8 +1064,7 @@ object SharedMediaControlService {
         }
 
         albumArtCache[packageName] = AlbumArtCacheEntry(cacheKey, null)
-        val pendingUri = pendingAlbumArtUriLoads[packageName]
-        if (pendingUri != artUri) {
+        if (pendingAlbumArtUriLoads[packageName] != artUri) {
             pendingAlbumArtUriLoads[packageName] = artUri
             scheduleAlbumArtUriLoad(packageName, cacheKey, artUri, attempt = 0)
         }
@@ -1032,36 +1082,56 @@ object SharedMediaControlService {
             return
         }
         launchPlayerVerifyScope.launch(Dispatchers.IO) {
-            val image = decodeAlbumArtUriToImageBitmap(context, artUri)
-            var shouldRetry = false
+            // runCatching: a decode OOM/exception must not kill the coroutine with the
+            // pending marker still set, which would block every future fetch for this URI.
+            val image = runCatching { decodeAlbumArtUriToImageBitmap(context, artUri) }.getOrNull()
+            var retryDelayMs: Long? = null
             synchronized(this@SharedMediaControlService) {
                 if (pendingAlbumArtUriLoads[packageName] != artUri) {
                     return@synchronized
                 }
                 val cached = albumArtCache[packageName]
                 if (cached == null || cached.key != cacheKey) {
-                    if (pendingAlbumArtUriLoads[packageName] == artUri) {
-                        pendingAlbumArtUriLoads.remove(packageName)
-                    }
+                    pendingAlbumArtUriLoads.remove(packageName)
                     return@synchronized
                 }
-                if (image == null) {
-                    if (attempt < ALBUM_ART_URI_MAX_RETRY_ATTEMPTS) {
-                        shouldRetry = true
-                    } else {
-                        pendingAlbumArtUriLoads.remove(packageName)
-                        albumArtCache[packageName] = AlbumArtCacheEntry(cacheKey, null)
+                if (image != null) {
+                    pendingAlbumArtUriLoads.remove(packageName)
+                    albumArtCache[packageName] = AlbumArtCacheEntry(cacheKey, image)
+                    if (attempt > 0) {
+                        TboxRepository.addLog(
+                            "INFO",
+                            "MediaControl",
+                            "Album art loaded for $packageName after ${attempt + 1} attempts",
+                        )
                     }
+                    val current = _playerStates.value
+                    val prev = current[packageName] ?: return@synchronized
+                    _playerStates.value = current + (packageName to prev.copy(albumArt = image))
                     return@synchronized
                 }
-                pendingAlbumArtUriLoads.remove(packageName)
-                albumArtCache[packageName] = AlbumArtCacheEntry(cacheKey, image)
-                val current = _playerStates.value
-                val prev = current[packageName] ?: return@synchronized
-                _playerStates.value = current + (packageName to prev.copy(albumArt = image))
+                if (AlbumArtUriRetryPolicy.shouldRetryWithinCycle(attempt)) {
+                    retryDelayMs = AlbumArtUriRetryPolicy.retryDelayMs(attempt)
+                } else {
+                    // Cycle failed: remember when, so later publishes retry after the
+                    // cooldown instead of caching the miss forever.
+                    pendingAlbumArtUriLoads.remove(packageName)
+                    albumArtCache[packageName] = AlbumArtCacheEntry(
+                        key = cacheKey,
+                        image = null,
+                        failedAtElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                    )
+                    val host = runCatching { artUri.toUri().host }.getOrNull()
+                    TboxRepository.addLog(
+                        "WARN",
+                        "MediaControl",
+                        "Album art fetch failed for $packageName after ${attempt + 1} " +
+                            "attempts (host=$host)",
+                    )
+                }
             }
-            if (shouldRetry) {
-                delay(ALBUM_ART_URI_RETRY_DELAY_MS)
+            retryDelayMs?.let { delayMs ->
+                delay(delayMs)
                 synchronized(this@SharedMediaControlService) {
                     if (pendingAlbumArtUriLoads[packageName] != artUri) return@synchronized
                     val cached = albumArtCache[packageName]
@@ -1069,6 +1139,47 @@ object SharedMediaControlService {
                     scheduleAlbumArtUriLoad(packageName, cacheKey, artUri, attempt + 1)
                 }
             }
+        }
+    }
+
+    /**
+     * Registers a default-network callback once so a cover whose fetch failed while the
+     * connection was down is retried immediately when the network comes back, without
+     * waiting for the cooldown or the next media event.
+     */
+    private fun registerAlbumArtNetworkCallbackLocked(context: Context) {
+        val connectivityManager = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                synchronized(this@SharedMediaControlService) {
+                    retryFailedAlbumArtLoadsLocked()
+                }
+            }
+        }
+        val registered = runCatching {
+            connectivityManager.registerDefaultNetworkCallback(callback)
+        }.isSuccess
+        if (registered) {
+            networkCallback = callback
+        }
+    }
+
+    /** Network is back: expire album-art failure cooldowns and publish so they refetch now. */
+    private fun retryFailedAlbumArtLoadsLocked() {
+        if (albumArtCache.isEmpty()) return
+        var expiredAny = false
+        albumArtCache.keys.toList().forEach { packageName ->
+            val entry = albumArtCache[packageName] ?: return@forEach
+            if (entry.image == null &&
+                entry.failedAtElapsedRealtimeMs > 0L &&
+                pendingAlbumArtUriLoads[packageName] == null
+            ) {
+                albumArtCache[packageName] = entry.copy(failedAtElapsedRealtimeMs = 0L)
+                expiredAny = true
+            }
+        }
+        if (expiredAny) {
+            publishPlayerStatesLocked()
         }
     }
 
@@ -1165,9 +1276,12 @@ private fun MediaMetadata?.extractAlbumArtImageBitmap(): ImageBitmap? {
     )
     for (key in keys) {
         val bitmap = runCatching { getBitmap(key) }.getOrNull() ?: continue
-        val image = bitmap.toOwnedScaledImageBitmapKeepingSource(
-            MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_EDGE_PX,
-        )
+        // Scaling runs on the publish path (main thread): an OOM here must not kill it.
+        val image = runCatching {
+            bitmap.toOwnedScaledImageBitmapKeepingSource(
+                MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_EDGE_PX,
+            )
+        }.getOrNull()
         if (image != null) return image
     }
     return null
@@ -1176,7 +1290,7 @@ private fun MediaMetadata?.extractAlbumArtImageBitmap(): ImageBitmap? {
 private fun decodeAlbumArtUriToImageBitmap(context: Context, artUri: String): ImageBitmap? {
     val trimmed = artUri.trim()
     if (trimmed.isBlank()) return null
-    val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
+    val uri = runCatching { trimmed.toUri() }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase().orEmpty()
     val decoded = when (scheme) {
         "content", "file", "android.resource" -> {
@@ -1186,32 +1300,75 @@ private fun decodeAlbumArtUriToImageBitmap(context: Context, artUri: String): Im
                 }
             }.getOrNull()
         }
-        "http", "https" -> {
-            runCatching {
-                val connection = (URL(trimmed).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4_000
-                    readTimeout = 4_000
-                    instanceFollowRedirects = true
-                }
-                try {
-                    if (connection.responseCode !in 200..299) return null
-                    connection.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
-        }
+        "http", "https" -> decodeHttpAlbumArt(trimmed)
         else -> null
     } ?: return null
-    val image = decoded.toOwnedScaledImageBitmapKeepingSource(
-        MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_EDGE_PX,
-    )
+    val image = runCatching {
+        decoded.toOwnedScaledImageBitmapKeepingSource(
+            MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_EDGE_PX,
+        )
+    }.getOrNull()
     if (!decoded.isRecycled) {
         runCatching { decoded.recycle() }
     }
     return image
+}
+
+/**
+ * Fetches an http(s) album-art body. [HttpURLConnection] does not follow redirects that
+ * change the protocol (http→https is common on music CDNs), so redirects are followed
+ * manually. The body is buffered and decoded with inSampleSize so a large cover never
+ * decodes at full size on a memory-constrained head unit.
+ */
+private fun decodeHttpAlbumArt(urlString: String): Bitmap? {
+    var currentUrl = urlString
+    repeat(AlbumArtUriRetryPolicy.MAX_REDIRECTS + 1) {
+        val connection = runCatching {
+            URL(currentUrl).openConnection() as HttpURLConnection
+        }.getOrNull() ?: return null
+        connection.connectTimeout = AlbumArtUriRetryPolicy.CONNECT_TIMEOUT_MS
+        connection.readTimeout = AlbumArtUriRetryPolicy.READ_TIMEOUT_MS
+        connection.instanceFollowRedirects = false
+        try {
+            val code = runCatching { connection.responseCode }.getOrDefault(-1)
+            when {
+                code in 200..299 -> {
+                    val bytes = runCatching {
+                        connection.inputStream.use { stream -> stream.readBytes() }
+                    }.getOrNull() ?: return null
+                    if (bytes.isEmpty() || bytes.size > ALBUM_ART_MAX_HTTP_BODY_BYTES) return null
+                    return decodeAlbumArtBytes(bytes)
+                }
+                code == 301 || code == 302 || code == 303 || code == 307 || code == 308 -> {
+                    val location = connection.getHeaderField("Location") ?: return null
+                    val next = runCatching {
+                        URL(URL(currentUrl), location).toString()
+                    }.getOrNull() ?: return null
+                    val nextScheme = next.toUri().scheme?.lowercase().orEmpty()
+                    if (nextScheme != "http" && nextScheme != "https") return null
+                    currentUrl = next
+                }
+                else -> return null
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+    return null
+}
+
+/** Two-pass decode: bounds first, then at most ~2× [MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_EDGE_PX]. */
+private fun decodeAlbumArtBytes(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sampleSize = 1
+    val targetEdge = MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_EDGE_PX * 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > targetEdge) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 private fun PlaybackState?.extractPositionMs(): Long {

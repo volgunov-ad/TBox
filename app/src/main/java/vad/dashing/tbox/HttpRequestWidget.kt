@@ -2,7 +2,7 @@ package vad.dashing.tbox
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
@@ -169,7 +169,7 @@ private suspend fun executeHttpRequestWidgetViaIntent(
     withContext(Dispatchers.Main) {
         runCatching {
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())).apply {
+                Intent(Intent.ACTION_VIEW, url.trim().toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )
@@ -181,7 +181,7 @@ private suspend fun executeHttpRequestWidgetViaIntent(
 
 fun openHttpRequestWidgetUrlInBrowser(context: Context, url: String): Boolean {
     return runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)

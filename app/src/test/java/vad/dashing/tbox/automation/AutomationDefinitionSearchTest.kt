@@ -9,6 +9,7 @@ import org.robolectric.annotation.Config
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 import vad.dashing.tbox.obd.ElmMetricCatalog
 import vad.dashing.tbox.obd.JetourUdsNameCatalog
+import vad.dashing.tbox.ruEn
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -71,8 +72,13 @@ class AutomationDefinitionSearchTest {
         assertTrue(AutomationDefinitionSearch.matches("громкость", rule))
         assertTrue(AutomationDefinitionSearch.matches("set media volume", rule))
         assertTrue(AutomationDefinitionSearch.matches("музыка", rule))
-        // System-event label still searchable.
-        assertTrue(AutomationDefinitionSearch.matches("фоновая служба", rule))
+        // System-event picker label still searchable (flavor language).
+        assertTrue(
+            AutomationDefinitionSearch.matches(
+                ruEn("фоновая служба", "background service"),
+                rule,
+            ),
+        )
         assertFalse(AutomationDefinitionSearch.matches("обогрев руля", rule))
     }
 
@@ -180,6 +186,31 @@ class AutomationDefinitionSearchTest {
         assertTrue(AutomationDefinitionSearch.matches(udsId, rule))
         assertFalse(AutomationDefinitionSearch.matches("круиз", rule))
         ElmMetricCatalog.resetForTests()
+    }
+
+    @Test
+    fun stateConditionNotEquals_matchesNeRavno() {
+        val rule = AutomationDefinition(
+            name = "Правило без сравнения в имени",
+            description = "",
+            triggers = listOf(
+                AutomationTrigger.SystemEvent(
+                    id = "1",
+                    event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                ),
+            ),
+            conditions = listOf(
+                AutomationCondition.State(
+                    signal = AutomationSignalId.GEAR_MODE,
+                    source = AutomationSignalSource.HEAD_UNIT,
+                    expectedState = "P",
+                    negate = true,
+                ),
+            ),
+            actions = listOf(AutomationAction.Delay(1L)),
+        )
+        assertTrue(AutomationDefinitionSearch.matches("не равно", rule))
+        assertTrue(AutomationDefinitionSearch.searchKeywords(rule).any { it.contains("не равно") })
     }
 
     private fun namedRule(

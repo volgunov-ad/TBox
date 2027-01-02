@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.LeftMenuTabField
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.ui.theme.tboxTabLabel
 import vad.dashing.tbox.ui.theme.tboxHeadline
@@ -9,6 +10,7 @@ import vad.dashing.tbox.ui.theme.tboxBody
 import vad.dashing.tbox.ui.theme.TboxTextStyles
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -71,8 +73,8 @@ import vad.dashing.tbox.ui.theme.LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
 fun MainScreenSettingsTab(
     settingsViewModel: SettingsViewModel,
     currentTheme: Int,
-    onRequestWallpaperStorageAccess: ((() -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRequestWallpaperStorageAccess: ((() -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val mainScreenPanelsList by settingsViewModel.mainScreenDashboards.collectAsStateWithLifecycle()
@@ -140,7 +142,7 @@ fun MainScreenSettingsTab(
     LaunchedEffect(mainScreenWallpaperLightFolderUri) {
         val u = mainScreenWallpaperLightFolderUri
         lightFolderPathInput = if (u.startsWith("file://", ignoreCase = true)) {
-            runCatching { File(Uri.parse(u).path ?: "").absolutePath }.getOrDefault("")
+            runCatching { File(u.toUri().path ?: "").absolutePath }.getOrDefault("")
         } else {
             ""
         }
@@ -148,7 +150,7 @@ fun MainScreenSettingsTab(
     LaunchedEffect(mainScreenWallpaperDarkFolderUri) {
         val u = mainScreenWallpaperDarkFolderUri
         darkFolderPathInput = if (u.startsWith("file://", ignoreCase = true)) {
-            runCatching { File(Uri.parse(u).path ?: "").absolutePath }.getOrDefault("")
+            runCatching { File(u.toUri().path ?: "").absolutePath }.getOrDefault("")
         } else {
             ""
         }
@@ -162,7 +164,7 @@ fun MainScreenSettingsTab(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         try {
             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                data = Uri.parse("package:${context.packageName}")
+                data = "package:${context.packageName}".toUri()
             }
             context.startActivity(intent)
         } catch (_: Exception) {

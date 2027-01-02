@@ -31,6 +31,8 @@ import vad.dashing.tbox.automation.AutomationServiceActions
 import vad.dashing.tbox.automation.AutomationStore
 import vad.dashing.tbox.automation.AutomationSignalSource
 import vad.dashing.tbox.automation.AutomationTriggerContext
+import vad.dashing.tbox.bluetooth.LivePhoneBookSource
+import vad.dashing.tbox.bluetooth.PhoneBookRepository
 import vad.dashing.tbox.localaccess.LocalAccessContract
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.phoneble.PhoneBleCodec
@@ -75,6 +77,8 @@ class ExternalApiController(
         appDataManager,
         serviceActions,
     )
+    private val phoneBookRepository = PhoneBookRepository(LivePhoneBookSource(appContext))
+    private val phoneRoutes = ExternalApiPhoneRoutes(phoneBookRepository)
 
     private val _status = MutableStateFlow(ExternalApiStatus())
     val status: StateFlow<ExternalApiStatus> = _status.asStateFlow()
@@ -134,6 +138,7 @@ class ExternalApiController(
         onAuthenticated = ::noteTokenUsed,
         headUnitPlatform = { headUnitPlatform() },
         climateControlType = { VehicleFeatureSettings.climateControlType.storageKey },
+        phoneRoutes = phoneRoutes,
     )
 
     init {
@@ -198,6 +203,7 @@ class ExternalApiController(
         pairingPollJob = null
         pairingSession.stopPairing()
         httpServer.stop()
+        phoneBookRepository.clear()
         persistClients()
         publishStatus()
         hideConnectPrompt()
@@ -617,6 +623,7 @@ class ExternalApiController(
             tokenExpiryJob?.cancel()
             tokenExpiryJob = null
             httpServer.stop()
+            phoneBookRepository.clear()
             publishStatus()
             return
         }

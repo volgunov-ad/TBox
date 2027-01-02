@@ -2,6 +2,7 @@ package vad.dashing.tbox
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import vad.dashing.tbox.utils.readBytesAtMost
 import java.io.File
 
@@ -11,7 +12,7 @@ object ThemeFileResolver {
         val trimmed = uriString.trim()
         if (trimmed.isEmpty()) return false
         return runCatching {
-            when (val uri = Uri.parse(trimmed)) {
+            when (val uri = trimmed.toUri()) {
                 is Uri -> when (uri.scheme) {
                     "file" -> {
                         val path = uri.path ?: return@runCatching false
@@ -31,7 +32,7 @@ object ThemeFileResolver {
         val trimmed = uriString.trim()
         if (trimmed.isEmpty()) return ""
         return runCatching {
-            val uri = Uri.parse(trimmed)
+            val uri = trimmed.toUri()
             uri.lastPathSegment ?: trimmed
         }.getOrDefault(trimmed)
     }
@@ -40,7 +41,7 @@ object ThemeFileResolver {
         val trimmed = uriString.trim()
         if (trimmed.isEmpty()) return null
         return runCatching {
-            val uri = Uri.parse(trimmed)
+            val uri = trimmed.toUri()
             when (uri.scheme) {
                 "file" -> File(uri.path ?: return@runCatching null).takeIf { it.isFile }
                     ?.readBytesAtMost(ThemeBundleExport.MAX_BUNDLE_FILE_BYTES)

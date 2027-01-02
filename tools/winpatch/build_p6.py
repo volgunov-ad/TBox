@@ -85,6 +85,8 @@ def compile_java_helpers(apktool_jar: Path, sdk: Path, bt: Path, work: Path) -> 
         SRC_DIR / "com" / "adayo" / "androidauto" / "patch" / "AAWindowPatch.java",
         SRC_DIR / "com" / "adayo" / "carplay" / "view" / "patch" / "WindowSurface.java",
         SRC_DIR / "com" / "adayo" / "carplay" / "view" / "ui" / "activity" / "MainActivity.java",
+        SRC_DIR / "com" / "adayo" / "carplay" / "service" / "player" / "video" / "VideoPlayer.java",
+        SRC_DIR / "com" / "adayo" / "carplay" / "service" / "player" / "video" / "SessionPark.java",
     ]
     subprocess.check_call([
         "javac", "-source", "1.8", "-target", "1.8",
@@ -93,7 +95,10 @@ def compile_java_helpers(apktool_jar: Path, sdk: Path, bt: Path, work: Path) -> 
         *[str(p) for p in java_files],
     ])
 
-    class_files = [str(p) for p in classes_dir.rglob("*.class") if "MainActivity" not in p.name]
+    class_files = [
+        str(p) for p in classes_dir.rglob("*.class")
+        if "MainActivity" not in p.name and p.name != "VideoPlayer.class"
+    ]
     subprocess.check_call([
         str(d8), "--min-api", "28", "--lib", str(android_jar), "--output", str(work), *class_files
     ])
@@ -115,6 +120,152 @@ def compile_java_helpers(apktool_jar: Path, sdk: Path, bt: Path, work: Path) -> 
         PATCHES_DIR / "carplayview_p6" / "smali" / "com" / "adayo" / "carplay" / "view" / "patch",
         "WindowSurface",
     )
+    copy_helper_smali(
+        dec_dir / "smali" / "com" / "adayo" / "carplay" / "service" / "player" / "video",
+        PATCHES_DIR / "carplay_service" / "smali" / "com" / "adayo" / "carplay" / "service" / "player" / "video",
+        "SessionPark",
+    )
+
+
+PARK_OLD = """    invoke-virtual {v11}, Lcom/adayo/carplay/service/player/video/VideoPlayer;->getSurfaceId()J
+
+    move-result-wide v4
+
+    sget-object v1, Lcom/adayo/carplay/proxy/CarPlayProxyConstants$VideoActionType;->STOP_TAKE:Lcom/adayo/carplay/proxy/CarPlayProxyConstants$VideoActionType;
+
+    invoke-virtual {v1}, Lcom/adayo/carplay/proxy/CarPlayProxyConstants$VideoActionType;->value()I
+
+    move-result v6
+
+    move-object v1, p0
+
+    move-wide v2, p1
+
+    invoke-virtual/range {v1 .. v6}, Lcom/adayo/carplay/service/CarPlaySDKAdapter;->notifyFinishActivity(JJI)V
+
+    const/4 v1, 0x0
+
+    .line 1869
+    invoke-virtual {v11, v1}, Lcom/adayo/carplay/service/player/video/VideoPlayer;->setDecoderSurface(Landroid/view/Surface;)V
+
+    .line 1870
+    invoke-virtual {v11}, Lcom/adayo/carplay/service/player/video/VideoPlayer;->unInit()V
+
+    .line 1871
+    iget-object v1, v7, Lcom/adayo/carplay/service/CarPlaySDKAdapter;->videoPlayers:Ljava/util/Map;
+
+    invoke-static {p1, p2}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+
+    move-result-object v2
+
+    invoke-interface {v1, v2}, Ljava/util/Map;->remove(Ljava/lang/Object;)Ljava/lang/Object;
+"""
+
+PARK_NEW = """    invoke-static {v11}, Lcom/adayo/carplay/service/player/video/SessionPark;->park(Lcom/adayo/carplay/service/player/video/VideoPlayer;)Landroid/view/Surface;
+
+    move-result-object p3
+"""
+
+ATTACH_OLD = """    :cond_2
+    invoke-virtual {v3, p3}, Lcom/adayo/carplay/service/player/video/VideoPlayer;->setDecoderSurface(Landroid/view/Surface;)V
+
+    .line 1859
+    invoke-virtual {v3, v1, v2}, Lcom/adayo/carplay/service/player/video/VideoPlayer;->setSurfaceId(J)V
+"""
+
+ATTACH_NEW = """    :cond_2
+    invoke-static {v3, p3}, Lcom/adayo/carplay/service/player/video/SessionPark;->attach(Lcom/adayo/carplay/service/player/video/VideoPlayer;Landroid/view/Surface;)V
+
+    .line 1859
+    invoke-virtual {v3, v1, v2}, Lcom/adayo/carplay/service/player/video/VideoPlayer;->setSurfaceId(J)V
+"""
+
+CALLBACK_OLD = """    :catchall_0
+    move-exception p1
+
+    monitor-exit v0
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_0
+
+    throw p1
+.end method
+"""
+
+CALLBACK_NEW = """    :catchall_0
+    move-exception p1
+
+    monitor-exit v0
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_0
+
+    instance-of v0, p1, Ljava/lang/IllegalStateException;
+
+    if-eqz v0, :rethrow_input
+
+    const-string v0, "CPSessionPark"
+
+    const-string v1, "queueInputBuffer"
+
+    invoke-static {v0, v1, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    return-void
+
+    :rethrow_input
+    throw p1
+.end method
+"""
+
+
+def park_carplay_service(dec_dir: Path) -> None:
+    """Keep the decoder when the window surface is gone instead of ending the session."""
+    adapter = dec_dir / "smali" / "com" / "adayo" / "carplay" / "service" / "CarPlaySDKAdapter.smali"
+    adapter_text = adapter.read_text(encoding="utf-8")
+    if PARK_OLD not in adapter_text:
+        raise SystemExit("CarPlay setSurface STOP_TAKE block not found")
+    if ATTACH_OLD not in adapter_text:
+        raise SystemExit("CarPlay setSurface attach point not found")
+    adapter.write_text(
+        adapter_text.replace(PARK_OLD, PARK_NEW, 1).replace(ATTACH_OLD, ATTACH_NEW, 1),
+        encoding="utf-8",
+    )
+
+    callback = (
+        dec_dir / "smali" / "com" / "adayo" / "carplay" / "service" / "player" / "video"
+        / "VideoPlayerAsync$MediaCodecCallback.smali"
+    )
+    callback_text = callback.read_text(encoding="utf-8")
+    if CALLBACK_OLD not in callback_text:
+        raise SystemExit("CarPlay queueInputBuffer catch block not found")
+    callback.write_text(callback_text.replace(CALLBACK_OLD, CALLBACK_NEW, 1), encoding="utf-8")
+
+
+def add_has_session(dec_dir: Path) -> None:
+    """Let the view ask again once the phone session exists."""
+    path = dec_dir / "smali" / "com" / "adayo" / "carplay" / "view" / "CarPlayApplication.smali"
+    text = path.read_text(encoding="utf-8")
+    if ".method public hasSession()Z" in text:
+        return
+    method = """
+.method public hasSession()Z
+    .locals 1
+
+    invoke-direct {p0}, Lcom/adayo/carplay/view/CarPlayApplication;->getCurrentSession()Lcom/adayo/carplay/proxy/Session;
+
+    move-result-object v0
+
+    if-eqz v0, :no_session
+
+    const/4 v0, 0x1
+
+    return v0
+
+    :no_session
+    const/4 v0, 0x0
+
+    return v0
+.end method
+"""
+    path.write_text(text.rstrip() + "\n" + method, encoding="utf-8")
 
 
 def build_one(
@@ -125,6 +276,8 @@ def build_one(
     apktool_jar: Path,
     bt: Path,
     work: Path,
+    park_service: bool = False,
+    bind_session: bool = False,
 ) -> str:
     dec_dir = work / f"{name}_dec"
     uns_apk = work / f"{name}_unsigned.apk"
@@ -137,6 +290,10 @@ def build_one(
     out_apk.parent.mkdir(parents=True, exist_ok=True)
     subprocess.check_call(["java", "-jar", str(apktool_jar), "d", "-f", str(stock_apk), "-o", str(dec_dir)])
     copy_tree_overlay(overlay_dir, dec_dir)
+    if park_service:
+        park_carplay_service(dec_dir)
+    if bind_session:
+        add_has_session(dec_dir)
     subprocess.check_call(["java", "-jar", str(apktool_jar), "b", str(dec_dir), "-o", str(uns_apk)])
     subprocess.check_call([str(zipalign), "-f", "4", str(uns_apk), str(al_apk)])
     subprocess.check_call([
@@ -194,6 +351,17 @@ def main() -> None:
             apktool_jar=args.apktool,
             bt=bt,
             work=work,
+            bind_session=True,
+        )
+        build_one(
+            name="CarPlay_park",
+            stock_apk=STOCK_DIR / "CarPlay_stock.apk",
+            overlay_dir=PATCHES_DIR / "carplay_service",
+            out_apk=args.out_dir / "CarPlay_park.apk",
+            apktool_jar=args.apktool,
+            bt=bt,
+            work=work,
+            park_service=False,
         )
         build_one(
             name="AndroidAuto_p6",

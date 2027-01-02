@@ -1,5 +1,6 @@
 package vad.dashing.tbox.ui
 
+import vad.dashing.tbox.backgroundServiceIntent
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.R
 import vad.dashing.tbox.location.GeoDebugLogRecorder
 import vad.dashing.tbox.location.SimulatedLocationSourceLoss
@@ -54,10 +55,10 @@ fun DashboardGnssDebugWidgetItem(
 
     fun toggleSimulatedLoss() {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
-                action = BackgroundService.ACTION_SET_SIMULATED_LOCATION_SOURCE_LOSS
+            backgroundServiceIntent(context).apply {
+                action = BackgroundServiceContract.ACTION_SET_SIMULATED_LOCATION_SOURCE_LOSS
                 putExtra(
-                    BackgroundService.EXTRA_SIMULATED_LOCATION_SOURCE_LOSS_ENABLED,
+                    BackgroundServiceContract.EXTRA_SIMULATED_LOCATION_SOURCE_LOSS_ENABLED,
                     gnssOn, // ON → enable loss; OFF → clear loss
                 )
             },
@@ -66,11 +67,11 @@ fun DashboardGnssDebugWidgetItem(
 
     fun toggleGeoDebugLog() {
         context.startService(
-            Intent(context, BackgroundService::class.java).apply {
+            backgroundServiceIntent(context).apply {
                 action = if (logOn) {
-                    BackgroundService.ACTION_GEO_DEBUG_LOG_STOP
+                    BackgroundServiceContract.ACTION_GEO_DEBUG_LOG_STOP
                 } else {
-                    BackgroundService.ACTION_GEO_DEBUG_LOG_START
+                    BackgroundServiceContract.ACTION_GEO_DEBUG_LOG_START
                 }
             },
         )

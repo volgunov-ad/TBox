@@ -10,17 +10,6 @@ import kotlinx.coroutines.flow.update
 import vad.dashing.tbox.utils.InOutTemperatureNullDebounce
 
 
-data class Wheels(
-    val wheel1: Float? = null,
-    val wheel2: Float? = null,
-    val wheel3: Float? = null,
-    val wheel4: Float? = null,
-    val wheel1LastTimeNotNull: Long? = null,
-    val wheel2LastTimeNotNull: Long? = null,
-    val wheel3LastTimeNotNull: Long? = null,
-    val wheel4LastTimeNotNull: Long? = null,
-)
-
 data class CanFrame(
     val date: Date,
     val rawValue: ByteArray,

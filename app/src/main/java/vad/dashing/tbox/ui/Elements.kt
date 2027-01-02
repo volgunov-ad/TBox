@@ -68,15 +68,16 @@ import vad.dashing.tbox.MIN_MAIN_SCREEN_PANEL_REL_PERCENT
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import vad.dashing.tbox.BackgroundService
+import vad.dashing.tbox.BackgroundServiceContract
 import vad.dashing.tbox.CanFrame
 import vad.dashing.tbox.R
 import vad.dashing.tbox.SettingsViewModel
 import vad.dashing.tbox.trip.TripWidgetTileDisplay
 import vad.dashing.tbox.ui.theme.LocalTboxTextStyles
-import vad.dashing.tbox.ui.theme.TextSizeRole
-import vad.dashing.tbox.ui.theme.TboxFontFamily
-import vad.dashing.tbox.ui.theme.TboxTextSizeScales
+import vad.dashing.tbox.TextSizeRole
+import vad.dashing.tbox.TboxFontFamily
+import vad.dashing.tbox.ui.theme.toComposeFontFamily
+import vad.dashing.tbox.TboxTextSizeScales
 import vad.dashing.tbox.ui.theme.tboxBody
 import vad.dashing.tbox.ui.theme.tboxButton
 import vad.dashing.tbox.ui.theme.tboxCaption
@@ -158,8 +159,8 @@ fun StatusRow(
 fun GeoSourceCompareTable(
     rows: List<GeoSourceCompareRow>,
     showMockColumn: Boolean,
-    labelColumnWidthPercent: Int = 25,
     modifier: Modifier = Modifier,
+    labelColumnWidthPercent: Int = 25,
 ) {
     val labelPercent = TripWidgetTileDisplay.normalizeLabelColumnWidthPercent(
         labelColumnWidthPercent,
@@ -1302,6 +1303,7 @@ fun GeometryWhxyCommitBlock(
     savedY: Int,
     minWidth: Int,
     minHeight: Int,
+    modifier: Modifier = Modifier,
     minX: Int = 0,
     minY: Int = 0,
     maxWidth: Int = Int.MAX_VALUE,
@@ -1309,7 +1311,6 @@ fun GeometryWhxyCommitBlock(
     maxX: Int = Int.MAX_VALUE,
     maxY: Int = Int.MAX_VALUE,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
     resetKey: Any? = null,
     onCommit: (width: Int, height: Int, x: Int, y: Int) -> Unit,
 ) {
@@ -1769,8 +1770,8 @@ fun TboxApplicationControls(
                 if (commandButtonsEnabled) {
                     commandButtonsEnabled = false
                     onServiceCommand(
-                        BackgroundService.ACTION_TBOX_APP_SUSPEND,
-                        BackgroundService.EXTRA_APP_NAME,
+                        BackgroundServiceContract.ACTION_TBOX_APP_SUSPEND,
+                        BackgroundServiceContract.EXTRA_APP_NAME,
                         appName
                     )
                 }
@@ -1789,8 +1790,8 @@ fun TboxApplicationControls(
                 if (commandButtonsEnabled) {
                     commandButtonsEnabled = false
                     onServiceCommand(
-                        BackgroundService.ACTION_TBOX_APP_RESUME,
-                        BackgroundService.EXTRA_APP_NAME,
+                        BackgroundServiceContract.ACTION_TBOX_APP_RESUME,
+                        BackgroundServiceContract.EXTRA_APP_NAME,
                         appName
                     )
                 }
@@ -1809,8 +1810,8 @@ fun TboxApplicationControls(
                 if (commandButtonsEnabled) {
                     commandButtonsEnabled = false
                     onServiceCommand(
-                        BackgroundService.ACTION_TBOX_APP_STOP,
-                        BackgroundService.EXTRA_APP_NAME,
+                        BackgroundServiceContract.ACTION_TBOX_APP_STOP,
+                        BackgroundServiceContract.EXTRA_APP_NAME,
                         appName
                     )
                 }

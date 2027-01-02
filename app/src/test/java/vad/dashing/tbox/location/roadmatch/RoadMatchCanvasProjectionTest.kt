@@ -1,6 +1,7 @@
 package vad.dashing.tbox.location.roadmatch
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -198,5 +199,90 @@ class RoadMatchCanvasProjectionTest {
         assertEquals(0.5f + ahead / 2f, locked.y, 0.02f)
         val truePt = vp.project(trueShadow.lat, trueShadow.lon)
         assertTrue(truePt.y < locked.y)
+    }
+
+    @Test
+    fun overlayNeedsRedraw_skipsParkedPoseNoise() {
+        val shadow = OverlayPoseMarker(55.75, 37.61, 90f, visible = true)
+        val previous = RoadMatchOverlayState(active = true, shadow = shadow)
+        val noisy = previous.copy(
+            shadow = shadow.copy(
+                lat = shadow.lat + 1.2 / 111_320.0,
+                bearingDeg = 91.2f,
+            ),
+        )
+        assertFalse(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = noisy,
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 0.4,
+            ),
+        )
+        val moved = previous.copy(
+            shadow = shadow.copy(lat = shadow.lat + 12.0 / 111_320.0),
+        )
+        assertTrue(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = moved,
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 40.0,
+            ),
+        )
+        assertTrue(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = previous.copy(fallbackReason = "no_edge"),
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 0.0,
+            ),
+        )
+    }
+
+    @Test
+    fun overlayNeedsRedraw_ignoresCandidateScoreWhenRankAndEdgeStay() {
+        val edge = OverlayEdgePolyline(
+            edgeId = 42L,
+            regionId = "r",
+            highwayClass = "residential",
+            points = listOf(OverlayLatLon(55.75, 37.61), OverlayLatLon(55.76, 37.62)),
+        )
+        val previous = RoadMatchOverlayState(
+            active = true,
+            rankedCandidates = listOf(OverlayRankedCandidate(edge = edge, rank = 1, score = 1.0)),
+        )
+        val sameDraw = previous.copy(
+            rankedCandidates = listOf(OverlayRankedCandidate(edge = edge, rank = 1, score = 1.0001)),
+        )
+        assertFalse(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = sameDraw,
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 40.0,
+            ),
+        )
+        val rankChanged = previous.copy(
+            rankedCandidates = listOf(OverlayRankedCandidate(edge = edge, rank = 2, score = 1.0)),
+        )
+        assertTrue(
+            RoadMatchMapRedraw.overlayNeedsRedraw(
+                previous = previous,
+                next = rankChanged,
+                halfHeightM = 70.0,
+                canvasHeightPx = 400,
+                density = 2f,
+                speedKmh = 40.0,
+            ),
+        )
     }
 }

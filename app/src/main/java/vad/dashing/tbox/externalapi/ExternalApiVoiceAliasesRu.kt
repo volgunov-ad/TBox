@@ -296,6 +296,19 @@ object ExternalApiVoiceAliasesRu {
             "ssid",
             "к какой сети подключены",
         ),
+        AutomationSignalId.BLUETOOTH_ENABLED to listOf(
+            "блютуз",
+            "bluetooth включен",
+            "состояние bluetooth",
+        ),
+        AutomationSignalId.BLUETOOTH_CONNECTED to listOf(
+            "блютуз подключен",
+            "есть bluetooth",
+        ),
+        AutomationSignalId.BLUETOOTH_DEVICE to listOf(
+            "какое устройство bluetooth",
+            "подключенный телефон",
+        ),
         AutomationSignalId.HU_MEDIA_VOLUME to listOf(
             "громкость медиа",
             "громкость музыки",
@@ -697,11 +710,15 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.WIFI_SET_ENABLED to "Wi‑Fi вкл/выкл",
         AutomationBuiltinActionType.WIFI_CONNECT to "Подключить Wi‑Fi",
         AutomationBuiltinActionType.WIFI_DISCONNECT to "Отключить Wi‑Fi",
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED to "Bluetooth вкл/выкл",
+        AutomationBuiltinActionType.BLUETOOTH_CONNECT to "Подключить Bluetooth",
+        AutomationBuiltinActionType.BLUETOOTH_DISCONNECT to "Отключить Bluetooth",
         AutomationBuiltinActionType.WIFI_MODEM_SET_DATA to "Модемные данные",
         AutomationBuiltinActionType.WIFI_MODEM_REBOOT to "Перезапуск модема",
         AutomationBuiltinActionType.ADB_SET_TCP to "ADB TCP",
         AutomationBuiltinActionType.ADB_SHELL to "ADB shell",
         AutomationBuiltinActionType.ADB_FORCE_STOP to "ADB force-stop",
+        AutomationBuiltinActionType.CONTACTS_SYNC to "Синхронизировать контакты",
         AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS to "Яркость экрана",
         AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS to "Автояркость экрана",
         AutomationBuiltinActionType.SHOW_TOAST to "Показать уведомление",
@@ -727,6 +744,8 @@ object ExternalApiVoiceAliasesRu {
         AutomationBuiltinActionType.NAV_BACK to "Назад",
         AutomationBuiltinActionType.SCREENSAVER_SHOW to "Заставка — показать",
         AutomationBuiltinActionType.SCREENSAVER_HIDE to "Заставка — скрыть",
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START to "Анимация экрана — включить",
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP to "Анимация экрана — выключить",
     )
 
     private val BUILTIN_EXTRAS: Map<AutomationBuiltinActionType, List<String>> = mapOf(
@@ -749,6 +768,16 @@ object ExternalApiVoiceAliasesRu {
             "убери заставку",
             "скрой заставку",
             "выключи заставку",
+        ),
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START to listOf(
+            "анимация",
+            "включи анимацию",
+            "покажи снег",
+        ),
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP to listOf(
+            "убери анимацию",
+            "выключи анимацию",
+            "скрой анимацию",
         ),
         AutomationBuiltinActionType.OPEN_MENU to listOf("открой меню", "меню тбокс"),
         AutomationBuiltinActionType.MEDIA_PLAY to listOf("играй", "плей", "продолжи", "включи музыку"),

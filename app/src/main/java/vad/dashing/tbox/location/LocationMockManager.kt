@@ -170,7 +170,7 @@ class LocationMockManager(context: Context) {
             if (hasReliableBearing) {
                 bearing = locValues.trueDirection
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            run {
                 if (hasReliableBearing) {
                     bearingAccuracyDegrees = if (retainingFix) 30f else 5f
                 }

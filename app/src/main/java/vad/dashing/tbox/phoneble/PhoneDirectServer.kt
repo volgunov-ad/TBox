@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import vad.dashing.tbox.TboxRepository
+import vad.dashing.tbox.bluetooth.BluetoothDeviceAddress
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -56,6 +58,14 @@ class PhoneDirectServer(
     @Volatile
     private var cachedSnap: PhoneBleCodec.Snapshot? = null
     private var cachedAt = 0L
+
+    /** True when Monitor's RFCOMM link to this same address is still open. */
+    fun isLinkedTo(address: String): Boolean {
+        val wanted = BluetoothDeviceAddress.normalize(address) ?: return false
+        return links.any { link ->
+            link.socket.isConnected && BluetoothDeviceAddress.matches(link.address, wanted)
+        }
+    }
 
     fun start() {
         if (jobs.isNotEmpty()) return
@@ -382,7 +392,7 @@ class PhoneDirectServer(
     }
 
     private fun saveRecords() {
-        prefs.edit().putString(KEY_PHONES, PhoneDirectHost.toJson(host.records())).apply()
+        prefs.edit { putString(KEY_PHONES, PhoneDirectHost.toJson(host.records())) }
     }
 
     private fun publishPhones() {

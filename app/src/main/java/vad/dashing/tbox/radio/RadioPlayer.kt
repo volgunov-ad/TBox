@@ -5,10 +5,12 @@ import android.os.Parcel
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -16,8 +18,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import vad.dashing.tbox.HeadUnitCanMode
 import vad.dashing.tbox.TboxRepository
-import vad.dashing.tbox.mbcan.MbCanRadioProperties
 import vad.dashing.tbox.mbcan.MbCanRepository
+import vad.dashing.tbox.mbcan.MbCanSignal
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import java.util.Locale
 
@@ -25,32 +27,35 @@ import java.util.Locale
 const val RADIO_PLAYER_PACKAGE = "vad.dashing.tbox.radio"
 
 /**
- * Radio band ids for both backends: A10 `IAdayoDAB.enterBand` (AM=1 / FM=2) and
- * A9 mbCAN property 154 (1 FM_Mode / 2 AM_Mode).
+ * Radio band ids: A10 `IAdayoDAB` AM=1 / FM=2 / DAB=3.
+ * A9 (mbCAN) does not report the band.
  */
-enum class RadioBand(val adayoBandId: Int, val mbCanModeValue: Int) {
-    FM(adayoBandId = 2, mbCanModeValue = 1),
-    AM(adayoBandId = 1, mbCanModeValue = 2);
+enum class RadioBand(val adayoBandId: Int) {
+    FM(adayoBandId = 2),
+    AM(adayoBandId = 1),
+    DAB(adayoBandId = 3);
 
     companion object {
         fun fromAdayoBandId(id: Int): RadioBand? = entries.firstOrNull { it.adayoBandId == id }
-        fun fromMbCanModeValue(value: Int): RadioBand? = entries.firstOrNull { it.mbCanModeValue == value }
     }
 }
 
 /**
- * Frequency display formatting. RX/TX unit scale is an open bench question
- * (docs/RADIO_CONTROL_STOCK_APPS_RU.md §5), so the label heuristically detects
- * MHz / 0.1 MHz / kHz / 0.1 kHz ranges; commands never depend on the scale.
+ * Frequency display formatting.
+ * A10 `IAdayoDAB.getCurFreq`: FM 8750…10800 (0.01 MHz), AM in kHz.
  */
 object RadioFrequencyFormat {
     fun frequencyLabel(band: RadioBand, raw: Int, locale: Locale = Locale.getDefault()): String {
         if (raw <= 0) return "—"
         return when (band) {
             RadioBand.FM -> when {
-                raw in 65900..108000 -> mhzLabel(raw / 1000.0, locale)
-                raw in 6590..10800 -> mhzLabel(raw / 100.0, locale)
-                raw in 650..1080 -> mhzLabel(raw / 10.0, locale)
+                raw in 65900..108000 -> mhzLabel(raw / 1000.0, locale, decimals = 1)
+                raw in 6590..10800 -> mhzLabel(
+                    raw / 100.0,
+                    locale,
+                    decimals = if (raw % 10 == 0) 1 else 2,
+                )
+                raw in 650..1080 -> mhzLabel(raw / 10.0, locale, decimals = 1)
                 raw in 65..108 -> "$raw ${mhzUnit(locale)}"
                 else -> "$raw"
             }
@@ -59,15 +64,17 @@ object RadioFrequencyFormat {
                 raw in 520..1710 -> "$raw ${khzUnit(locale)}"
                 else -> "$raw"
             }
+            RadioBand.DAB -> "$raw"
         }
     }
 
-    private fun mhzLabel(value: Double, locale: Locale): String {
-        val rounded = (value * 10).toInt() / 10.0
-        return if (rounded == rounded.toLong().toDouble()) {
+    private fun mhzLabel(value: Double, locale: Locale, decimals: Int): String {
+        val factor = if (decimals >= 2) 100.0 else 10.0
+        val rounded = kotlin.math.round(value * factor) / factor
+        return if (decimals <= 1 && rounded == rounded.toLong().toDouble()) {
             "${rounded.toLong()} ${mhzUnit(locale)}"
         } else {
-            String.format(locale, "%.1f %s", rounded, mhzUnit(locale))
+            String.format(locale, "%.${decimals}f %s", rounded, mhzUnit(locale))
         }
     }
 
@@ -82,20 +89,23 @@ object RadioFrequencyFormat {
 data class RadioPlayerState(
     val backendAvailable: Boolean,
     val band: RadioBand,
-    /** Raw backend frequency value; units resolved heuristically by [RadioFrequencyFormat]. */
+    /** Raw backend frequency value; units resolved by [RadioFrequencyFormat]. */
     val frequencyRaw: Int,
     val isPlaying: Boolean,
     val receptionValid: Boolean = true,
     /** Raw RX level for diagnostics; -1 when the backend does not report it. */
     val level: Int = -1,
-    /** RDS PS name (A10 only); null on A9 — mbCAN exposes no RDS text. */
+    /** RDS PS name when the backend reports it. */
     val stationName: String? = null,
     /** False while the band comes from the local default (backend did not confirm it). */
     val bandConfirmed: Boolean = false,
+    /** False when the backend reports no band / frequency at all (A9 mbCAN). */
+    val tuningReported: Boolean = true,
 ) {
     val bandLabel: String get() = when (band) {
         RadioBand.FM -> "FM"
         RadioBand.AM -> "AM"
+        RadioBand.DAB -> "DAB"
     }
     val frequencyLabel: String get() = RadioFrequencyFormat.frequencyLabel(band, frequencyRaw)
     val trackLabel: String get() = stationName?.takeIf { it.isNotBlank() } ?: frequencyLabel
@@ -103,16 +113,12 @@ data class RadioPlayerState(
 
 /**
  * Head-unit FM/AM radio control for the music widget: A10 via the system binder
- * `com.adayo.service.AdayoDABService` (raw Parcel transactions, descriptors of
- * `com.adayo.project.aidl.IAdayoDAB`), A9 via mbCAN radio commands
- * (`canRadioSet` seek + properties 154/161) dispatched on the `mbcan-state-apply`
- * thread through [MbCanRepository].
+ * `com.adayo.service.AdayoDABService` (`IAdayoDAB`), A9 via mbCAN ([A9MbCanRadio]).
  */
 object RadioPlayer {
     private const val TAG = "RadioPlayer"
     private const val ADAYO_SERVICE_NAME = "com.adayo.service.AdayoDABService"
     private const val ADAYO_DESCRIPTOR = "com.adayo.project.aidl.IAdayoDAB"
-    private const val TXN_REGISTER_CALLBACK = 1
     private const val TXN_ENTER_BAND = 3
     private const val TXN_GET_BAND = 4
     private const val TXN_PLAY = 5
@@ -123,7 +129,7 @@ object RadioPlayer {
     private const val TXN_GET_CUR_FREQ = 21
     private const val TXN_GET_PS_NAME = 94
     private const val POLL_MS_A10 = 2_000L
-    private const val POLL_MS_A9 = 3_000L
+    private const val A9_CAN_SOURCE_ID = "radio_player"
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         runCatching {
@@ -137,14 +143,11 @@ object RadioPlayer {
 
     private val watchLock = Any()
     private var watchers = 0
-    private var pollJob: kotlinx.coroutines.Job? = null
+    private var pollJob: Job? = null
     private val pollKick = MutableStateFlow(0L)
 
     @Volatile
     private var localBand = RadioBand.FM
-
-    @Volatile
-    private var a9PlayingAssumed = false
 
     fun isRadioPackage(packageName: String?): Boolean =
         packageName?.trim() == RADIO_PLAYER_PACKAGE
@@ -154,7 +157,7 @@ object RadioPlayer {
         synchronized(watchLock) {
             watchers += 1
             if (pollJob == null) {
-                pollJob = scope.launch { pollLoop() }
+                pollJob = scope.launch { watchBackend() }
             }
         }
     }
@@ -165,35 +168,38 @@ object RadioPlayer {
             if (watchers == 0) {
                 pollJob?.cancel()
                 pollJob = null
+                UniversalCanRepository.enqueueClearSource(A9_CAN_SOURCE_ID)
             }
         }
     }
 
     fun commandPlayPause() = launchCommand { playPause() }
 
+    fun commandPlay() = launchCommand { play() }
+
     fun commandSeekNext() = launchCommand { seek(next = true) }
 
     fun commandSeekPrevious() = launchCommand { seek(next = false) }
 
-    /** Band switch is exposed for future UI; play/seek are the widget buttons for now. */
+    /** Band switch is exposed for future UI (A10 only). */
     suspend fun toggleBand() {
+        if (!isA10()) return
         val target = when (_state.value?.band ?: localBand) {
             RadioBand.FM -> RadioBand.AM
-            RadioBand.AM -> RadioBand.FM
+            RadioBand.AM, RadioBand.DAB -> RadioBand.FM
         }
-        if (isA10()) {
-            transactVoid(TXN_ENTER_BAND) { it.writeInt(target.adayoBandId) }
-        } else {
-            reportCommandError(
-                "band switch",
-                MbCanRepository.sendRadioVehicleSet(
-                    MbCanRadioProperties.FREQUENCY_MODE,
-                    target.mbCanModeValue,
-                ),
-            )
-        }
+        transactVoid(TXN_ENTER_BAND) { it.writeInt(target.adayoBandId) }
         localBand = target
         kick()
+    }
+
+    /**
+     * A MediaSession player went from stopped to playing. On A9 the radio stays the audio
+     * source until it is switched away. Only when the radio is in use through Monitor.
+     */
+    fun onOtherPlayerStarted(radioRequested: Boolean) {
+        if (isA10()) return
+        launchCommand { A9MbCanRadio.stopForOtherPlayer(radioRequested) }
     }
 
     private fun launchCommand(block: suspend () -> Unit) {
@@ -207,63 +213,67 @@ object RadioPlayer {
     }
 
     private suspend fun playPause() {
-        if (isA10()) {
-            if (_state.value?.isPlaying == true) {
-                transactVoid(TXN_PAUSE)
-            } else {
-                transactVoid(TXN_PLAY)
-            }
-        } else {
-            val target = !(_state.value?.isPlaying ?: a9PlayingAssumed)
-            a9PlayingAssumed = target
-            reportCommandError(
-                "radio play/pause",
-                MbCanRepository.sendRadioVehicleSet(
-                    MbCanRadioProperties.PLAY_STATE,
-                    if (target) MbCanRadioProperties.PLAY_ON else MbCanRadioProperties.PLAY_OFF,
-                ),
-            )
+        if (!isA10()) {
+            A9MbCanRadio.togglePlayPause()
+            return
         }
+        if (_state.value?.isPlaying == true) {
+            transactVoid(TXN_PAUSE)
+        } else {
+            transactVoid(TXN_PLAY)
+        }
+        kick()
+    }
+
+    private suspend fun play() {
+        if (!isA10()) {
+            A9MbCanRadio.play()
+            return
+        }
+        if (_state.value?.isPlaying == true) return
+        transactVoid(TXN_PLAY)
         kick()
     }
 
     private suspend fun seek(next: Boolean) {
-        if (isA10()) {
-            transactVoid(if (next) TXN_NEXT else TXN_PREV)
-        } else {
-            reportCommandError(
-                "radio seek",
-                MbCanRepository.sendRadioCmd(
-                    if (next) MbCanRadioProperties.CMD_SEEK_UP else MbCanRadioProperties.CMD_SEEK_DOWN,
-                    0,
-                ),
-            )
+        if (!isA10()) {
+            A9MbCanRadio.seek(next)
+            return
         }
+        transactVoid(if (next) TXN_NEXT else TXN_PREV)
         kick()
     }
 
-    private suspend fun pollLoop() {
+    private suspend fun watchBackend() {
+        UniversalCanRepository.mode.collectLatest { mode ->
+            if (mode == HeadUnitCanMode.Android10Vhal) pollA10Loop() else watchA9()
+        }
+    }
+
+    /** A9 state follows mbCAN push and the repository poll of the audio source signal. */
+    private suspend fun watchA9() {
+        UniversalCanRepository.setSourceSignals(A9_CAN_SOURCE_ID, setOf(MbCanSignal.AudioSource))
+        MbCanRepository.readAudioSource()
+        MbCanRepository.audioSourceState.collect { _state.value = a9RadioState(it) }
+    }
+
+    private suspend fun pollA10Loop() {
         while (coroutineContext.isActive) {
-            val next = runCatching { pollOnce() }.getOrNull()
+            val kick = pollKick.value
+            val next = runCatching { pollA10() }.getOrNull()
             if (next != null) {
                 _state.value = next
             }
-            val kick = pollKick.value
-            withTimeoutOrNull(pollIntervalMs()) {
+            withTimeoutOrNull(POLL_MS_A10) {
                 pollKick.first { it != kick }
             }
         }
     }
-    private fun pollIntervalMs(): Long = if (isA10()) POLL_MS_A10 else POLL_MS_A9
 
     private fun isA10(): Boolean =
         UniversalCanRepository.mode.value == HeadUnitCanMode.Android10Vhal
 
-    private suspend fun pollOnce(): RadioPlayerState {
-        return if (isA10()) pollA10() else pollA9()
-    }
-
-    private suspend fun pollA10(): RadioPlayerState {
+    private fun pollA10(): RadioPlayerState {
         val bandValue = transactInt(TXN_GET_BAND)
         val band = bandValue?.let { RadioBand.fromAdayoBandId(it) } ?: localBand
         localBand = band
@@ -281,29 +291,6 @@ object RadioPlayer {
             stationName = psName.takeIf { it.isNotBlank() },
             bandConfirmed = bandValue != null,
         )
-    }
-
-    private suspend fun pollA9(): RadioPlayerState {
-        val snapshot = MbCanRepository.getRadioSnapshot()
-        val band = snapshot.modeValue?.let { RadioBand.fromMbCanModeValue(it) } ?: localBand
-        return RadioPlayerState(
-            backendAvailable = snapshot.error == null,
-            band = band,
-            frequencyRaw = snapshot.frequency ?: 0,
-            isPlaying = a9PlayingAssumed && snapshot.error == null,
-            receptionValid = snapshot.valid != 0,
-            level = snapshot.level,
-            stationName = null,
-            bandConfirmed = snapshot.modeValue != null,
-        )
-    }
-
-    private fun reportCommandError(action: String, error: String?) {
-        if (error != null) {
-            runCatching {
-                TboxRepository.addLog("ERROR", TAG, "$action: $error")
-            }
-        }
     }
 
     private fun kick() {

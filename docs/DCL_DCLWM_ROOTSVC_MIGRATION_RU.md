@@ -1,7 +1,7 @@
 # Миграция DCL `dclwm` → `vad.dashing.rootsvc` (protocol v16)
 
 **Аудитория:** разработчик Dashing Club Launcher (`ras.dashing.tbox.launcher`).  
-**Сторона службы:** `:rootsvc` ≥ **1.1.0**.
+**Сторона службы:** `:rootsvc` ≥ **1.1.0** (soft reboot recovery — с **1.1.3**).
 
 ## Что меняется
 
@@ -35,5 +35,6 @@
 ## Приёмка на ГУ (после обновления службы)
 
 - Холодный boot без `/sdcard` → позже `vd.ensure_agent` и attach VD работают.
-- Перезапуск root helper **не** обязан убивать совместимый VdAgent.
+- Перезапуск root helper **не** обязан убивать совместимый VdAgent, пока жив тот же `system_server`.
+- После soft reboot (`system_server` перезапустился, ядро нет) старый VdAgent держит мёртвые Binder: клиент заново делает `vd.ensure_agent` → `getVdAgent` → attach. Служба 1.1.3 сама перезапускает агента и демон; клиентский таймаут `vd.ensure_agent` — не меньше 15 с.
 - Смерть процесса DCL чистит только его `(uid, slot)`; чужие VD живы.

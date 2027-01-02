@@ -17,6 +17,12 @@ import kotlinx.coroutines.withContext
 import vad.dashing.tbox.AdayoStockAppWindow
 import vad.dashing.tbox.AndroidNavActions
 import vad.dashing.tbox.androidNavWidgetDataKey
+import vad.dashing.tbox.AMBIENT_EFFECT_AUTOMATION_SOURCE
+import vad.dashing.tbox.AmbientEffectActions
+import vad.dashing.tbox.AmbientEffectShowResult
+import vad.dashing.tbox.AmbientEffectStartPayload
+import vad.dashing.tbox.parseAmbientEffectStartPayload
+import vad.dashing.tbox.resolveAmbientEffectDisplaySnapshot
 import vad.dashing.tbox.ScreensaverActions
 import vad.dashing.tbox.ScreensaverShowResult
 import vad.dashing.tbox.resolveScreensaverDisplaySnapshot
@@ -74,7 +80,7 @@ import vad.dashing.tbox.placeOutgoingCall
 import vad.dashing.tbox.PlaceCallFailureReason
 import vad.dashing.tbox.PlaceCallResult
 import vad.dashing.tbox.phone.PhoneDialCallActivity
-import vad.dashing.tbox.ui.LeftMenuLayout
+import vad.dashing.tbox.LeftMenuLayout
 import vad.dashing.tbox.voice.VadVoiceLaunchContract
 import android.os.SystemClock
 import kotlin.math.min
@@ -848,6 +854,15 @@ class AutomationActionExecutor(
         AutomationBuiltinActionType.WIFI_DISCONNECT ->
             WifiStaController.disconnectCurrent(appContext)
 
+        AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED ->
+            vad.dashing.tbox.bluetooth.BluetoothController.setEnabled(appContext, action.boolValue)
+
+        AutomationBuiltinActionType.BLUETOOTH_CONNECT ->
+            vad.dashing.tbox.bluetooth.BluetoothController.connect(appContext, action.stringValue)
+
+        AutomationBuiltinActionType.BLUETOOTH_DISCONNECT ->
+            vad.dashing.tbox.bluetooth.BluetoothController.disconnect(appContext, action.stringValue)
+
         AutomationBuiltinActionType.WIFI_MODEM_SET_DATA ->
             serviceActions.setWifiModemMobileDataEnabled(action.boolValue)
 
@@ -868,6 +883,9 @@ class AutomationActionExecutor(
                 appContext,
                 action.stringValue,
             )
+
+        AutomationBuiltinActionType.CONTACTS_SYNC ->
+            vad.dashing.tbox.bluetooth.ContactsSyncAutomation.sync(appContext)
 
         AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS -> {
             if (!HeadUnitBrightnessRepository.isAvailable(appContext)) {
@@ -1034,6 +1052,9 @@ class AutomationActionExecutor(
 
         AutomationBuiltinActionType.SCREENSAVER_SHOW -> executeScreensaverShow()
         AutomationBuiltinActionType.SCREENSAVER_HIDE -> executeScreensaverHide()
+
+        AutomationBuiltinActionType.AMBIENT_EFFECT_START -> executeAmbientEffectStart(action)
+        AutomationBuiltinActionType.AMBIENT_EFFECT_STOP -> executeAmbientEffectStop()
     }
 
     private suspend fun executeAndroidNav(
@@ -1068,6 +1089,7 @@ class AutomationActionExecutor(
         return when (ScreensaverActions.showAwaitResult(appContext, snapshot)) {
             ScreensaverShowResult.Shown,
             ScreensaverShowResult.AlreadyShown,
+            ScreensaverShowResult.Cancelled,
             -> AutomationActionResult.ok(ruEn("Заставка", "Screensaver"))
             ScreensaverShowResult.AccessibilityUnavailable ->
                 AutomationActionResult.failure(
@@ -1089,6 +1111,57 @@ class AutomationActionExecutor(
     private suspend fun executeScreensaverHide(): AutomationActionResult {
         ScreensaverActions.hideAwait()
         return AutomationActionResult.ok(ruEn("Заставка скрыта", "Screensaver hidden"))
+    }
+
+    private suspend fun executeAmbientEffectStart(
+        action: AutomationAction.Builtin,
+    ): AutomationActionResult {
+        val snapshot = when (val payload = parseAmbientEffectStartPayload(action.stringValue)) {
+            is AmbientEffectStartPayload.Explicit -> payload.snapshot
+            AmbientEffectStartPayload.FromTile -> resolveAmbientEffectDisplaySnapshot(
+                dashboardWidgets = settingsManager.dashboardWidgetsFlow.first(),
+                floatingPanels = settingsManager.floatingDashboardsFlow.first(),
+                mainScreenPanels = settingsManager.mainScreenDashboardsFlow.first(),
+            )
+            AmbientEffectStartPayload.Invalid -> {
+                return AutomationActionResult.failure(
+                    ruEn(
+                        "Некорректные параметры анимации экрана",
+                        "Invalid screen animation parameters",
+                    ),
+                )
+            }
+        }
+        return when (
+            AmbientEffectActions.showAwaitResult(
+                appContext,
+                snapshot,
+                AMBIENT_EFFECT_AUTOMATION_SOURCE,
+            )
+        ) {
+            AmbientEffectShowResult.Shown,
+            AmbientEffectShowResult.Replaced,
+            -> AutomationActionResult.ok(ruEn("Анимация экрана", "Screen animation"))
+            AmbientEffectShowResult.OverlayPermissionMissing ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Анимация недоступна: нужно разрешение «Поверх других окон»",
+                        "Animation unavailable: overlay permission is required",
+                    ),
+                )
+            AmbientEffectShowResult.Failed ->
+                AutomationActionResult.failure(
+                    ruEn(
+                        "Не удалось показать анимацию",
+                        "Could not show the animation",
+                    ),
+                )
+        }
+    }
+
+    private suspend fun executeAmbientEffectStop(): AutomationActionResult {
+        AmbientEffectActions.hideAwait()
+        return AutomationActionResult.ok(ruEn("Анимация скрыта", "Animation hidden"))
     }
 
     private suspend fun executeDclSetSmartAcc(

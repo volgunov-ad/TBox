@@ -34,6 +34,8 @@ object CamdUiText {
     }
 
     /** Readable result of OPEN / CLOSE / AVM; anything that is not a `state=` reply is returned as is. */
+    fun isErrorResult(result: String): Boolean = field(result, "state") == "error"
+
     fun describeResult(result: String): String {
         val state = field(result, "state") ?: return result
         val input = field(result, "input")?.toIntOrNull()

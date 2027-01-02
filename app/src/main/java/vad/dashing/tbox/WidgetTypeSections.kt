@@ -107,6 +107,8 @@ object WidgetTypeSections {
             "netWidget",
             "netWidgetNew",
             "netWidgetColored",
+            WIFI_TOGGLE_WIDGET_DATA_KEY,
+            BLUETOOTH_TOGGLE_WIDGET_DATA_KEY,
         )
 
         putAll(
@@ -211,11 +213,13 @@ object WidgetTypeSections {
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
             SCREENSAVER_WIDGET_DATA_KEY,
+            AMBIENT_EFFECT_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
             CAMD_WINDOW_WIDGET_DATA_KEY,
             CAMD_KEEP_AVM_WIDGET_DATA_KEY,
+            STOCK_AVM_WIDGET_DATA_KEY,
             CAMD_RECORDER_WIDGET_DATA_KEY,
             CAMD_RECORDER_SOS_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,

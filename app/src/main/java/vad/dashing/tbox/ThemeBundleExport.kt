@@ -2,6 +2,7 @@ package vad.dashing.tbox
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.os.Environment
 import kotlinx.coroutines.flow.first
@@ -151,16 +152,23 @@ object ThemeBundleExport {
             return
         }
         zipAssetSuffix(normalized, ASSETS_ICONS_DIR)?.let { filename ->
-            state.icons[filename] = state.readEntry(zis)
+            val liveName = CustomIconImport.normalizeThemeIconAssetName(filename)
+            if (liveName.isNotBlank()) {
+                state.icons[liveName] = state.readEntry(zis)
+            }
             return
         }
         zipAssetSuffix(normalized, ASSETS_HTTP_REQUEST_ICONS_DIR)?.let { filename ->
-            state.httpRequestIcons[filename] = state.readEntry(zis)
+            val liveName = CustomIconImport.normalizeThemeIconAssetName(filename)
+            if (liveName.isNotBlank()) {
+                state.httpRequestIcons[liveName] = state.readEntry(zis)
+            }
             return
         }
         zipAssetSuffix(normalized, ASSETS_UI_ICONS_DIR)?.let { filename ->
-            if (UiIconPaths.isValidStorageFileName(filename)) {
-                state.uiIcons[filename] = state.readEntry(zis)
+            val liveName = CustomIconImport.normalizeThemeIconAssetName(filename)
+            if (UiIconPaths.isValidStorageFileName(liveName)) {
+                state.uiIcons[liveName] = state.readEntry(zis)
             }
             return
         }
@@ -346,18 +354,23 @@ object ThemeBundleExport {
             state.icons.forEach { (filename, data) ->
                 iconsDir.mkdirs()
                 val liveName = LauncherAppIconPaths.liveFileNameFromThemeAsset(filename)
-                File(iconsDir, liveName).writeBytes(data)
+                val dest = File(iconsDir, liveName)
+                dest.writeBytes(data)
+                CustomIconImport.rasterizeStoredXmlIfNeeded(dest, 512)
                 iconsImported++
             }
             state.httpRequestIcons.forEach { (filename, data) ->
                 httpRequestIconsDir.mkdirs()
-                File(httpRequestIconsDir, filename).writeBytes(data)
+                val dest = File(httpRequestIconsDir, filename)
+                dest.writeBytes(data)
+                CustomIconImport.rasterizeStoredXmlIfNeeded(dest, 512)
                 httpRequestIconsImported++
             }
             state.uiIcons.forEach { (filename, data) ->
                 val dest = File(UiIconPaths.sharedIconsDir(context.filesDir), filename)
                 dest.parentFile?.mkdirs()
                 dest.writeBytes(data)
+                CustomIconImport.rasterizeStoredXmlIfNeeded(dest, UiIconPaths.MAX_EDGE_PX)
                 uiIconsImported++
             }
             state.tileBackgrounds.forEach { (rel, data) ->
@@ -588,7 +601,7 @@ object ThemeBundleExport {
         ).forEach { (flow, zipDir) ->
             val folderUriStr = flow.first()
             if (folderUriStr.isBlank()) return@forEach
-            val folderUri = Uri.parse(folderUriStr)
+            val folderUri = folderUriStr.toUri()
             listSortedWallpaperImagesInFolder(context, folderUri).forEach { (name, fileUri) ->
                 putUriEntry(context, zos, "$zipDir$name", fileUri)
             }

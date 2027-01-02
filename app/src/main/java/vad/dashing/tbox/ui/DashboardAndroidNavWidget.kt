@@ -30,10 +30,14 @@ fun DashboardAndroidNavWidgetItem(
     titleOverride: String = "",
     iconScale: Float = 1f,
     onDoubleClick: (() -> Unit)? = null,
+    /** When true, paints climate-style active content/background (ambient tile on). */
+    active: Boolean = false,
 ) {
     val controls = LocalWidgetControlAppearance.current
     val defaultTitle = stringResource(defaultTitleRes)
     val titleText = titleOverride.trim().ifBlank { defaultTitle }
+    val contentColor = if (active) controls.activeContent else controls.inactiveContent
+    val chromeBackground = if (active) controls.activeBackground else controls.inactiveBackground
     DashboardWidgetScaffold(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -54,7 +58,7 @@ fun DashboardAndroidNavWidgetItem(
                 .wrapContentHeight(Alignment.CenterVertically),
         ) { contentModifier ->
             WidgetControlChrome(
-                background = controls.inactiveBackground,
+                background = chromeBackground,
                 shapeDp = controls.shapeDp,
                 modifier = contentModifier.fillMaxWidth(),
             ) {
@@ -65,7 +69,7 @@ fun DashboardAndroidNavWidgetItem(
                     modifier = Modifier
                         .fillMaxSize()
                         .scale(normalizeWidgetScale(iconScale)),
-                    colorFilter = uiIconColorFilter(iconRes, controls.inactiveContent),
+                    colorFilter = uiIconColorFilter(iconRes, contentColor),
                 )
             }
         }

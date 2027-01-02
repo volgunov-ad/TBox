@@ -10,6 +10,7 @@
 > на эту прошивку не переносятся.
 > Исследование A9: [WIFI_SOFTAP_ESP32_ROUTER_RU.md](WIFI_SOFTAP_ESP32_ROUTER_RU.md).
 > Компаньон: [ESP32_COMPANION_RU.md](ESP32_COMPANION_RU.md). Веб-панель: [EXTERNAL_API_RU.md](EXTERNAL_API_RU.md).
+> Клиентский Wi-Fi из обычного приложения на A10 24.12.2026: [HEAD_UNITS_WIFI_BLUETOOTH_RU.md](HEAD_UNITS_WIFI_BLUETOOTH_RU.md). Гашение точки доступа при включении клиентского Wi-Fi не проверялось: точка доступа была выключена.
 
 ## 1. Цель
 

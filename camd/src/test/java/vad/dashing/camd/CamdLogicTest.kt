@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CamdCommandTest {
     @Test
@@ -317,6 +318,9 @@ class CamdPresetStoreTest {
         assertEquals(false, CamdPresetStore.saveBuiltinOverride(
             prefs, "nope", 0, false, false, CamdCrop.IDENTITY, true, CamdLensCorrection.IDENTITY,
         ))
+        assertTrue(CamdPresetStore.resetBuiltinOverride(prefs, "front_left"))
+        assertEquals(CamdBuiltinPresets.byName("front_left"), CamdPresetStore.byName(prefs, "front_left"))
+        assertFalse(CamdPresetStore.resetBuiltinOverride(prefs, "nope"))
     }
 
     @Test
@@ -847,6 +851,20 @@ class GrabberScriptTest {
         assertTrue(launch > stamp)
         assertTrue(text.contains("chmod 666 ${GrabberScripts.VERSION_FILE}"))
     }
+
+    @Test
+    fun silentInputReopensAfterFifteenSeconds() {
+        val candidates = listOf(
+            File("src/main/cpp/camd_grab.cpp"),
+            File("camd/src/main/cpp/camd_grab.cpp"),
+        )
+        val source = candidates.firstOrNull { it.isFile }
+            ?: error("camd_grab.cpp not found from ${File(".").absolutePath}")
+        val text = source.readText()
+        assertTrue(text.contains("#define STALL_REOPEN_MS 15000"))
+        assertTrue(text.contains("STALL_RETRY_MS[] = { 1000, 5000, 15000, 30000 }"))
+        assertEquals("10", GrabberScripts.GRAB_VERSION)
+    }
 }
 
 class CamdPortTest {
@@ -975,6 +993,29 @@ class CamdApiServerClientTest {
             val reader = client.getInputStream().bufferedReader()
             assertTrue(reader.readLine().startsWith("OK "))
             assertEquals(-1, reader.read())
+            client.close()
+        }
+    }
+
+    @Test
+    fun halfClosedClientStillGetsStatusReply() {
+        val engine = CamdEngine(java.io.File("build/camd-test-files").apply { mkdirs() })
+        val server = CamdApiServer(engine)
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { listener ->
+            val client = java.net.Socket()
+            client.soTimeout = 2_000
+            client.connect(
+                java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), listener.localPort),
+                2_000,
+            )
+            client.getOutputStream().write("STATUS\n".toByteArray())
+            client.getOutputStream().flush()
+            client.shutdownOutput()
+            listener.accept().use { accepted ->
+                server.serveClient(accepted)
+            }
+            val reader = client.getInputStream().bufferedReader()
+            assertTrue(reader.readLine().startsWith("OK "))
             client.close()
         }
     }

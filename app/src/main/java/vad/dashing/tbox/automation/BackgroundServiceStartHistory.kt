@@ -3,6 +3,7 @@ package vad.dashing.tbox.automation
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.core.content.edit
 import vad.dashing.tbox.AppContextHolder
 import java.io.File
 
@@ -290,11 +291,11 @@ internal object BackgroundServiceStartHistory {
             return
         }
         val app = context?.applicationContext ?: return
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_LAST_START_EPOCH_MS, mark.epochMs)
-            .putLong(KEY_LAST_START_ELAPSED_MS, mark.elapsedMs)
-            .putLong(KEY_LAST_START_BOOT_ID, mark.bootId)
-            .putString(KEY_LAST_START_BOOT_UUID, mark.bootUuid)
-            .apply()
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putLong(KEY_LAST_START_EPOCH_MS, mark.epochMs)
+            putLong(KEY_LAST_START_ELAPSED_MS, mark.elapsedMs)
+            putLong(KEY_LAST_START_BOOT_ID, mark.bootId)
+            putString(KEY_LAST_START_BOOT_UUID, mark.bootUuid)
+        }
     }
 }

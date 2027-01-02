@@ -34,11 +34,13 @@ Changelog для version.json берётся из Changelog.dm (секция т�
 
 Gradle запускается с повышенным heap для обоих демонов:
   -Dorg.gradle.jvmargs="-Xmx8192m -Dfile.encoding=UTF-8"
-  -Dkotlin.daemon.jvmargs="-Xmx8192m"
+  -Pkotlin.daemon.jvmargs="-Xmx4096m"
 (переопределяет gradle.properties: R8/lintVital живут в демоне Gradle и
 падают с Java heap space на меньшем heap; Kotlin compile отдельно OOM'ится
-в kotlin daemon — оба аргумента нужны. Перед сборкой вызывается
-./gradlew --stop, чтобы не переиспользовать stale daemon со старым -Xmx.
+в kotlin daemon — оба аргумента нужны. Kotlin heap задаётся Gradle-свойством
+-P: -Dkotlin.daemon.jvmargs остаётся системным свойством и демон его не читает.
+Перед сборкой вызывается ./gradlew --stop, чтобы не переиспользовать stale
+daemon со старым -Xmx.
 Можно изменить через --gradle-jvm-args / --kotlin-daemon-jvm-args
 или отключить пустой строкой.)
 
@@ -76,7 +78,7 @@ DEFAULT_STORE_OUTPUT_BASE = Path(r"C:\Users\volgu\YandexDisk\AppStore")
 # Back-compat alias for --output-base (AppStore).
 DEFAULT_OUTPUT_BASE = DEFAULT_STORE_OUTPUT_BASE
 DEFAULT_GRADLE_JVM_ARGS = "-Xmx8192m -Dfile.encoding=UTF-8"
-DEFAULT_KOTLIN_DAEMON_JVM_ARGS = "-Xmx8192m"
+DEFAULT_KOTLIN_DAEMON_JVM_ARGS = "-Xmx4096m"
 GRADLE_FILE = Path("app/build.gradle.kts")
 DEFAULT_MAPPING_DIR = Path("release-mapping")
 CHANGELOG_FILE = Path("Changelog.dm")
@@ -323,7 +325,7 @@ def run_gradle(
     if jvm_args:
         command.append(f"-Dorg.gradle.jvmargs={jvm_args}")
     if kotlin_daemon_jvm_args:
-        command.append(f"-Dkotlin.daemon.jvmargs={kotlin_daemon_jvm_args}")
+        command.append(f"-Pkotlin.daemon.jvmargs={kotlin_daemon_jvm_args}")
     command.extend(tasks)
     print(f"Running: {' '.join(command)}")
     subprocess.run(command, cwd=project_dir, check=True)
@@ -624,7 +626,7 @@ def parse_args() -> argparse.Namespace:
         "--kotlin-daemon-jvm-args",
         default=DEFAULT_KOTLIN_DAEMON_JVM_ARGS,
         help=(
-            "Аргументы JVM Kotlin daemon (-Dkotlin.daemon.jvmargs); пустая строка — "
+            "Аргументы JVM Kotlin daemon (-Pkotlin.daemon.jvmargs); пустая строка — "
             "использовать gradle.properties. По умолчанию: "
             f'"{DEFAULT_KOTLIN_DAEMON_JVM_ARGS}" (защита от OOM на compile*Kotlin)'
         ),

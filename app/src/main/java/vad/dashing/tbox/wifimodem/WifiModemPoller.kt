@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -432,7 +431,6 @@ class WifiModemPoller(
      * does not divert LAN HTTP to mobile. Returns an undo lambda.
      */
     private fun bindProcessToWifiNetwork(): () -> Unit {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return {}
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return {}
         val wifi = cm.allNetworks.firstOrNull { network ->

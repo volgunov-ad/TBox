@@ -20,6 +20,15 @@ object AdbAuthKeys {
 
     const val MODULUS_SIZE_BYTES = 256
     const val ENCODED_SIZE = 4 + 4 + MODULUS_SIZE_BYTES + MODULUS_SIZE_BYTES + 4
+    const val TOKEN_SIZE_BYTES = 20
+
+    /**
+     * PKCS#1 DigestInfo prefix for SHA-1 (RFC 8017). adbd calls RSA_sign/RSA_verify
+     * with NID_sha1 and treats the 20-byte AUTH token as the digest, without hashing it.
+     */
+    private val SHA1_DIGEST_INFO_PREFIX = byteArrayOf(
+        0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
+    )
 
     private val two32 = BigInteger.ONE.shiftLeft(32)
 
@@ -35,16 +44,17 @@ object AdbAuthKeys {
     }
 
     fun signToken(privateKey: PrivateKey, token: ByteArray): ByteArray {
-        val signature = Signature.getInstance("SHA1withRSA")
+        val signature = Signature.getInstance("NONEwithRSA")
         signature.initSign(privateKey)
-        signature.update(token)
+        signature.update(sha1DigestInfo(token))
         return signature.sign()
     }
 
     fun verifyTokenSignature(publicKey: PublicKey, token: ByteArray, signatureBytes: ByteArray): Boolean {
-        val signature = Signature.getInstance("SHA1withRSA")
+        if (token.size != TOKEN_SIZE_BYTES) return false
+        val signature = Signature.getInstance("NONEwithRSA")
         signature.initVerify(publicKey)
-        signature.update(token)
+        signature.update(sha1DigestInfo(token))
         return signature.verify(signatureBytes)
     }
 
@@ -58,9 +68,8 @@ object AdbAuthKeys {
         buffer.order(ByteOrder.LITTLE_ENDIAN)
         buffer.putInt(64)
         buffer.putInt(n0inv.toInt())
-        buffer.order(ByteOrder.BIG_ENDIAN)
-        buffer.put(toBigEndianBytes(n, MODULUS_SIZE_BYTES))
-        buffer.put(toBigEndianBytes(rr, MODULUS_SIZE_BYTES))
+        buffer.put(toLittleEndianBytes(n, MODULUS_SIZE_BYTES))
+        buffer.put(toLittleEndianBytes(rr, MODULUS_SIZE_BYTES))
         buffer.putInt(exponent.toInt())
         return buffer.array()
     }
@@ -118,6 +127,17 @@ object AdbAuthKeys {
                 throw IOException("Cannot write ${target.name}")
             }
         }
+    }
+
+    private fun sha1DigestInfo(token: ByteArray): ByteArray {
+        require(token.size == TOKEN_SIZE_BYTES) { "ADB AUTH token must be $TOKEN_SIZE_BYTES bytes" }
+        return SHA1_DIGEST_INFO_PREFIX + token
+    }
+
+    private fun toLittleEndianBytes(value: BigInteger, size: Int): ByteArray {
+        val bytes = toBigEndianBytes(value, size)
+        bytes.reverse()
+        return bytes
     }
 
     private fun toBigEndianBytes(value: BigInteger, size: Int): ByteArray {

@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-extra["apkSlug"] = "camdbench"
+extra["apkSlug"] = "huload"
 apply(from = rootProject.file("gradle/apk-release.gradle"))
 
 android {
@@ -16,9 +16,9 @@ android {
         applicationId = "vad.dashing.camdbench"
         minSdk = 28
         targetSdk = 36
-        versionCode = 7
+        versionCode = 13
 
-        versionName = "1.3.2"
+        versionName = "1.6.0"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

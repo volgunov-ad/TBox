@@ -32,13 +32,9 @@ import vad.dashing.tbox.freeform.FreeformLaunchBounds
 import vad.dashing.tbox.freeform.FreeformLaunchSide
 import vad.dashing.tbox.hotspot.EspSoftApIdentity
 import vad.dashing.tbox.mbcan.SlaSpeedLimitDomain
+import vad.dashing.tbox.newyear.NewYearGreetingPolicy
+import vad.dashing.tbox.newyear.NewYearGreetingState
 import vad.dashing.tbox.trip.TripWidgetTileDisplay
-import vad.dashing.tbox.ui.DEFAULT_LEFT_MENU_WIDTH_DP
-import vad.dashing.tbox.ui.normalizeLeftMenuWidthDp
-import vad.dashing.tbox.ui.theme.DARK_THEME_BACKGROUND_COLOR_PRESET_2_INT
-import vad.dashing.tbox.ui.theme.LIGHT_THEME_BACKGROUND_COLOR_PRESET_2_INT
-import vad.dashing.tbox.ui.theme.TboxFontFamily
-import vad.dashing.tbox.ui.theme.TboxTextSizeScales
 
 internal const val DATASTORE_NAME = "vad.dashing.tbox.settings"
 
@@ -96,20 +92,23 @@ data class FloatingDashboardWidgetConfig(
     val mediaShowLikeButton: Boolean = false,
     /**
      * [MUSIC_WIDGET_DATA_KEY] / [MUSIC_SQUARE_WIDGET_DATA_KEY]: show album art when enabled.
-     * Standard widget uses a side column; square uses an equal cell in the top row.
+     * Standard widget uses a side column or a top/bottom row; square uses an equal cell in the top row.
      * Default off.
      */
     val mediaShowAlbumArt: Boolean = false,
     /**
-     * Width of the album-art column as percent of the tile (full music widget when [mediaShowAlbumArt]).
+     * Album-art size as percent of the tile (full music widget when [mediaShowAlbumArt]).
+     * Left/right: column width. Top/bottom: row height.
      * Clamped to [MusicWidgetAlbumArtDisplay.MIN_ALBUM_ART_COLUMN_WIDTH_PERCENT]..
      * [MusicWidgetAlbumArtDisplay.MAX_ALBUM_ART_COLUMN_WIDTH_PERCENT].
      */
     val mediaAlbumArtColumnWidthPercent: Int =
         MusicWidgetAlbumArtDisplay.DEFAULT_ALBUM_ART_COLUMN_WIDTH_PERCENT,
     /**
-     * Album-art column side for full music widget when [mediaShowAlbumArt]:
-     * [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT] or [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT].
+     * Album-art placement for the full music widget when [mediaShowAlbumArt]:
+     * [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_LEFT], [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_RIGHT],
+     * [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_TOP], or [MusicWidgetAlbumArtDisplay.ALBUM_ART_SIDE_BOTTOM].
+     * Missing or unknown values stay left.
      */
     val mediaAlbumArtSide: Int = MusicWidgetAlbumArtDisplay.DEFAULT_ALBUM_ART_SIDE,
     /**
@@ -125,6 +124,8 @@ data class FloatingDashboardWidgetConfig(
     val mediaShowTrackInfo: Boolean = true,
     /**
      * Full music widgets only: playback controls height as percent of tile height.
+     * Full music widget with album art on top or bottom: percent of the remaining title-and-controls row.
+     * Buttons stay at least 24 dp. If the row cannot fit the text lines and that floor, text shrinks or drops first.
      * `null` — type default ([MusicWidgetControlsDisplay.DEFAULT_STANDARD_CONTROLS_HEIGHT_PERCENT]
      * or [MusicWidgetControlsDisplay.DEFAULT_COVER_CONTROLS_HEIGHT_PERCENT]).
      * Clamped to [MusicWidgetControlsDisplay.MIN_CONTROLS_HEIGHT_PERCENT]..
@@ -449,9 +450,38 @@ data class FloatingDashboardWidgetConfig(
     val screensaverClockSizeScale: Float = SCREENSAVER_CLOCK_SIZE_SCALE_DEFAULT,
     /**
      * [SCREENSAVER_WIDGET_DATA_KEY]: dismiss gesture on the overlay
-     * (single / double / long-press anywhere).
+     * (single / double tap anywhere).
      */
     val screensaverDismissMode: ScreensaverDismissMode = ScreensaverDismissMode.DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: fullscreen decorative effect.
+     */
+    val ambientEffectKind: AmbientEffectKind = AmbientEffectKind.DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: effect opacity in
+     * [AMBIENT_EFFECT_OPACITY_MIN]..[AMBIENT_EFFECT_OPACITY_MAX].
+     */
+    val ambientEffectOpacity: Float = AMBIENT_EFFECT_OPACITY_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: particle density percent in
+     * [AMBIENT_EFFECT_DENSITY_MIN]..[AMBIENT_EFFECT_DENSITY_MAX].
+     */
+    val ambientEffectDensity: Int = AMBIENT_EFFECT_DENSITY_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: animation frame-rate cap.
+     * One of [AMBIENT_EFFECT_FPS_OPTIONS]; default [AMBIENT_EFFECT_FPS_DEFAULT].
+     */
+    val ambientEffectFps: Int = AMBIENT_EFFECT_FPS_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: motion speed percent in
+     * [AMBIENT_EFFECT_SPEED_MIN]..[AMBIENT_EFFECT_SPEED_MAX]. 100 % is the original speed.
+     */
+    val ambientEffectSpeed: Int = AMBIENT_EFFECT_SPEED_DEFAULT,
+    /**
+     * [AMBIENT_EFFECT_WIDGET_DATA_KEY]: average particle size percent in
+     * [AMBIENT_EFFECT_SIZE_MIN]..[AMBIENT_EFFECT_SIZE_MAX]. 100 % is the original size.
+     */
+    val ambientEffectSize: Int = AMBIENT_EFFECT_SIZE_DEFAULT,
 )
 
 /** Normalized top-left of the MainScreen settings button: x,y in [0,1] vs usable width/height. */
@@ -778,7 +808,7 @@ data class BackgroundServiceSettingsSnapshot(
     val wheelPressurePersistAcrossStops: Boolean,
 )
 
-class SettingsManager(private val context: Context) {
+class SettingsManager(private val context: Context) : vad.dashing.tbox.mbcan.CanAutoBindSettings {
 
     val themeActivationInProgressFlow: StateFlow<Boolean> =
         ThemeActivationCoordinator.themeActivationInProgressFlow
@@ -1207,6 +1237,10 @@ class SettingsManager(private val context: Context) {
         private val WHEEL_PRESSURE_PERSIST_ACROSS_STOPS_KEY =
             booleanPreferencesKey("${KEY_PREFIX}wheel_pressure_persist_across_stops")
         private val UI_CLICK_SOUNDS_KEY = booleanPreferencesKey("${KEY_PREFIX}ui_click_sounds")
+        private val NEW_YEAR_GREETING_PLAYED_YEAR_KEY =
+            intPreferencesKey("${KEY_PREFIX}new_year_greeting_played_year")
+        private val NEW_YEAR_GREETING_SUPPRESSED_YEAR_KEY =
+            intPreferencesKey("${KEY_PREFIX}new_year_greeting_suppressed_year")
         /** When true (default), app day/night follows head-unit Settings via ThemeObserver. */
         private val FOLLOW_SYSTEM_DAY_NIGHT_KEY =
             booleanPreferencesKey("${KEY_PREFIX}follow_system_day_night")
@@ -1214,7 +1248,7 @@ class SettingsManager(private val context: Context) {
         private val APP_DAY_NIGHT_THEME_KEY = intPreferencesKey("${KEY_PREFIX}app_day_night_theme")
         private val APP_FONT_FAMILY_ID_KEY = intPreferencesKey("${KEY_PREFIX}app_font_family_id")
 
-        /** JSON of per-role text size scales (see [vad.dashing.tbox.ui.theme.TboxTextSizeScales]). */
+        /** JSON of per-role text size scales (see [TboxTextSizeScales]). */
         private val APP_TEXT_SIZE_SCALES_JSON_KEY =
             stringPreferencesKey("${KEY_PREFIX}app_text_size_scales_json")
         private val UPDATE_CHANNEL_KEY = stringPreferencesKey("${KEY_PREFIX}update_channel")
@@ -1425,17 +1459,16 @@ class SettingsManager(private val context: Context) {
 
     // Flow для конфигурации виджетов
     val dashboardWidgetsFlow: Flow<List<FloatingDashboardWidgetConfig>> = context.settingsDataStore.data
-        .map { preferences ->
-            parseWidgetConfigsFromString(preferences[DASHBOARD_WIDGETS_KEY] ?: "")
-        }
-        .distinctUntilChanged()
+        .parsedOnChange(
+            raw = { preferences -> preferences[DASHBOARD_WIDGETS_KEY] ?: "" },
+            parse = { rawJson -> parseWidgetConfigsFromString(rawJson) },
+        )
 
     val floatingDashboardsFlow: Flow<List<FloatingDashboardConfig>> = context.settingsDataStore.data
-        .map { preferences ->
-            val rawJson = preferences[getStringKey(FLOATING_DASHBOARDS_LIST_KEY)] ?: ""
-            parseFloatingDashboardsJson(rawJson)
-        }
-        .distinctUntilChanged()
+        .parsedOnChange(
+            raw = { preferences -> preferences[getStringKey(FLOATING_DASHBOARDS_LIST_KEY)] ?: "" },
+            parse = { rawJson -> parseFloatingDashboardsJson(rawJson) },
+        )
 
     val usageStatsHideFloatingWatchPackagesFlow: Flow<Set<String>> = context.settingsDataStore.data
         .map { preferences ->
@@ -1478,12 +1511,15 @@ class SettingsManager(private val context: Context) {
         .distinctUntilChanged()
 
     val mainScreenDashboardsFlow: Flow<List<MainScreenPanelConfig>> = context.settingsDataStore.data
-        .map { preferences ->
-            val rawJson = preferences[getStringKey(MAIN_SCREEN_DASHBOARDS_LIST_KEY)] ?: ""
-            val pageCount = preferences[MAIN_SCREEN_PAGE_COUNT_KEY] ?: DEFAULT_MAIN_SCREEN_PAGE_COUNT
-            parseMainScreenDashboardsJson(rawJson, pageCount)
-        }
-        .distinctUntilChanged()
+        .parsedOnChange(
+            raw = { preferences ->
+                val rawJson = preferences[getStringKey(MAIN_SCREEN_DASHBOARDS_LIST_KEY)] ?: ""
+                val pageCount =
+                    preferences[MAIN_SCREEN_PAGE_COUNT_KEY] ?: DEFAULT_MAIN_SCREEN_PAGE_COUNT
+                rawJson to pageCount
+            },
+            parse = { (rawJson, pageCount) -> parseMainScreenDashboardsJson(rawJson, pageCount) },
+        )
 
     /** JSON for [vad.dashing.tbox.trip.ActiveTripCustomWidgetLayout]; empty string means defaults. */
     val activeTripCustomWidgetLayoutJsonFlow: Flow<String> = context.settingsDataStore.data
@@ -1878,7 +1914,7 @@ class SettingsManager(private val context: Context) {
 
     val selectedTabFlow: Flow<String> = context.settingsDataStore.data
         .map { preferences ->
-            vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey(
+            LeftMenuLayout.parseSelectedTabKey(
                 preferences[SELECTED_TAB_KEY],
             )
         }
@@ -1886,11 +1922,11 @@ class SettingsManager(private val context: Context) {
 
     /**
      * Last non-main left-menu tab key. Unset / blank parses as [MAIN_SCREEN_TAB_KEY] via
-     * [vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey] (restore then falls back).
+     * [LeftMenuLayout.parseSelectedTabKey] (restore then falls back).
      */
     val lastMenuTabFlow: Flow<String> = context.settingsDataStore.data
         .map { preferences ->
-            vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey(
+            LeftMenuLayout.parseSelectedTabKey(
                 preferences[LAST_MENU_TAB_KEY],
             )
         }
@@ -2317,6 +2353,10 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[UI_CLICK_SOUNDS_KEY] ?: false }
         .distinctUntilChanged()
 
+    val newYearGreetingStateFlow: Flow<NewYearGreetingState> = context.settingsDataStore.data
+        .map(::readNewYearGreetingState)
+        .distinctUntilChanged()
+
     val followSystemDayNightFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[FOLLOW_SYSTEM_DAY_NIGHT_KEY] ?: DEFAULT_FOLLOW_SYSTEM_DAY_NIGHT }
         .distinctUntilChanged()
@@ -2351,7 +2391,7 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[UPDATE_CHECK_ENABLED_KEY] ?: true }
         .distinctUntilChanged()
 
-    val headUnitCanModeFlow: Flow<HeadUnitCanMode> = context.settingsDataStore.data
+    override val headUnitCanModeFlow: Flow<HeadUnitCanMode> = context.settingsDataStore.data
         .map { preferences ->
             HeadUnitCanMode.fromStorageValue(preferences[HEAD_UNIT_CAN_MODE_KEY])
         }
@@ -2396,6 +2436,8 @@ class SettingsManager(private val context: Context) {
     /**
      * When true (default), programmatic [MainActivity] opens use DCL app_area (if available)
      * or Adayo stock app window instead of fullscreen. Used when DCL environment is OFF.
+     * On A10, external Main starts also move into the Adayo window when this is on
+     * and DCL environment is off.
      */
     val launchMainInStockAppWindowFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[LAUNCH_MAIN_IN_STOCK_APP_WINDOW_KEY] ?: true }
@@ -2447,11 +2489,11 @@ class SettingsManager(private val context: Context) {
         .map { preferences -> preferences[APP_DEXOPT_AUTO_KEY] ?: false }
         .distinctUntilChanged()
 
-    val canAutoBindEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
+    override val canAutoBindEnabledFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[CAN_AUTO_BIND_ENABLED_KEY] ?: true }
         .distinctUntilChanged()
 
-    val canAutoBindLockedFlow: Flow<Boolean> = context.settingsDataStore.data
+    override val canAutoBindLockedFlow: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[CAN_AUTO_BIND_LOCKED_KEY] ?: false }
         .distinctUntilChanged()
 
@@ -2461,7 +2503,7 @@ class SettingsManager(private val context: Context) {
         }
         .distinctUntilChanged()
 
-    val canAutoBindLastResultFlow: Flow<String> = context.settingsDataStore.data
+    override val canAutoBindLastResultFlow: Flow<String> = context.settingsDataStore.data
         .map { preferences -> preferences[CAN_AUTO_BIND_LAST_RESULT_KEY].orEmpty() }
         .distinctUntilChanged()
 
@@ -3887,7 +3929,7 @@ class SettingsManager(private val context: Context) {
 
     /**
      * Remembers the horizontal section ([sectionKey], typically enum name) for [tabKey]
-     * (a [vad.dashing.tbox.ui.LeftMenuTabField.id]). No-op when unchanged.
+     * (a [LeftMenuTabField.id]). No-op when unchanged.
      */
     suspend fun saveLastMenuSection(tabKey: String, sectionKey: String) {
         if (tabKey.isBlank() || sectionKey.isBlank()) return
@@ -3913,11 +3955,11 @@ class SettingsManager(private val context: Context) {
     suspend fun reconcileSelectedTabWithMenuLayoutIfNeeded() {
         val prefs = context.settingsDataStore.data.first()
         val rawKey = prefs[SELECTED_TAB_KEY].orEmpty()
-        val layout = vad.dashing.tbox.ui.LeftMenuLayout.parse(
+        val layout = LeftMenuLayout.parse(
             prefs[LEFT_MENU_LAYOUT_KEY].orEmpty(),
         )
-        val resolved = vad.dashing.tbox.ui.LeftMenuLayout.resolveSelectedTab(rawKey, layout)
-        if (resolved != vad.dashing.tbox.ui.LeftMenuLayout.parseSelectedTabKey(rawKey)) {
+        val resolved = LeftMenuLayout.resolveSelectedTab(rawKey, layout)
+        if (resolved != LeftMenuLayout.parseSelectedTabKey(rawKey)) {
             saveSelectedTab(resolved)
         }
     }
@@ -4956,40 +4998,16 @@ class SettingsManager(private val context: Context) {
                 clearCustomLauncherAppIcon(packageName)
                 return@withContext SetLauncherAppCustomIconResult.Success
             }
-            val bounds = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-                opts
-            }.getOrNull() ?: return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
+            val imported = CustomIconImport.importFromUri(
+                context = context,
+                sourceUri = sourceUri,
+                dest = dest,
+                maxEdgePx = MAX_LAUNCHER_APP_ICON_EDGE_PX,
+                maxBytes = MAX_LAUNCHER_APP_ICON_BYTES,
+            )
+            if (imported != SetLauncherAppCustomIconResult.Success) {
+                return@withContext imported
             }
-            if (bounds.outWidth > MAX_LAUNCHER_APP_ICON_EDGE_PX ||
-                bounds.outHeight > MAX_LAUNCHER_APP_ICON_EDGE_PX
-            ) {
-                return@withContext SetLauncherAppCustomIconResult.DimensionsTooLarge
-            }
-            val copiedOk = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.exists() && dest.length() > 0L && dest.length() <= MAX_LAUNCHER_APP_ICON_BYTES
-            }.getOrElse {
-                if (dest.exists()) dest.delete()
-                false
-            }
-            if (!copiedOk) {
-                if (dest.exists()) dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.CopyFailed
-            }
-            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
-            if (decoded == null) {
-                dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            }
-            decoded.recycle()
             bumpLauncherAppIconRevision()
             SetLauncherAppCustomIconResult.Success
         }
@@ -5009,40 +5027,16 @@ class SettingsManager(private val context: Context) {
                 clearCustomHttpRequestIcon(iconKey)
                 return@withContext SetLauncherAppCustomIconResult.Success
             }
-            val bounds = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-                opts
-            }.getOrNull() ?: return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
+            val imported = CustomIconImport.importFromUri(
+                context = context,
+                sourceUri = sourceUri,
+                dest = dest,
+                maxEdgePx = MAX_LAUNCHER_APP_ICON_EDGE_PX,
+                maxBytes = MAX_LAUNCHER_APP_ICON_BYTES,
+            )
+            if (imported != SetLauncherAppCustomIconResult.Success) {
+                return@withContext imported
             }
-            if (bounds.outWidth > MAX_LAUNCHER_APP_ICON_EDGE_PX ||
-                bounds.outHeight > MAX_LAUNCHER_APP_ICON_EDGE_PX
-            ) {
-                return@withContext SetLauncherAppCustomIconResult.DimensionsTooLarge
-            }
-            val copiedOk = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.exists() && dest.length() > 0L && dest.length() <= MAX_LAUNCHER_APP_ICON_BYTES
-            }.getOrElse {
-                if (dest.exists()) dest.delete()
-                false
-            }
-            if (!copiedOk) {
-                if (dest.exists()) dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.CopyFailed
-            }
-            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
-            if (decoded == null) {
-                dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            }
-            decoded.recycle()
             bumpHttpRequestIconRevision()
             SetLauncherAppCustomIconResult.Success
         }
@@ -5065,40 +5059,16 @@ class SettingsManager(private val context: Context) {
                 clearCustomUiIconVariant(iconKey, variant)
                 return@withContext SetLauncherAppCustomIconResult.Success
             }
-            val bounds = runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, opts)
-                }
-                opts
-            }.getOrNull() ?: return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
+            val imported = CustomIconImport.importFromUri(
+                context = context,
+                sourceUri = sourceUri,
+                dest = dest,
+                maxEdgePx = UiIconPaths.MAX_EDGE_PX,
+                maxBytes = UiIconPaths.MAX_BYTES,
+            )
+            if (imported != SetLauncherAppCustomIconResult.Success) {
+                return@withContext imported
             }
-            if (bounds.outWidth > UiIconPaths.MAX_EDGE_PX ||
-                bounds.outHeight > UiIconPaths.MAX_EDGE_PX
-            ) {
-                return@withContext SetLauncherAppCustomIconResult.DimensionsTooLarge
-            }
-            val copiedOk = runCatching {
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    dest.outputStream().use { output -> input.copyTo(output) }
-                }
-                dest.exists() && dest.length() > 0L && dest.length() <= UiIconPaths.MAX_BYTES
-            }.getOrElse {
-                if (dest.exists()) dest.delete()
-                false
-            }
-            if (!copiedOk) {
-                if (dest.exists()) dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.CopyFailed
-            }
-            val decoded = BitmapFactory.decodeFile(dest.absolutePath)
-            if (decoded == null) {
-                dest.delete()
-                return@withContext SetLauncherAppCustomIconResult.NotImageOrUnreadable
-            }
-            decoded.recycle()
             bumpUiIconRevision()
             SetLauncherAppCustomIconResult.Success
         }
@@ -5326,6 +5296,27 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    suspend fun markNewYearGreetingShown(year: Int) =
+        updateNewYearGreetingState { NewYearGreetingPolicy.afterShown(it, year) }
+
+    suspend fun saveNewYearGreetingEnabled(enabled: Boolean, season: Int) =
+        updateNewYearGreetingState { NewYearGreetingPolicy.withEnabled(it, season, enabled) }
+
+    private suspend fun updateNewYearGreetingState(
+        transform: (NewYearGreetingState) -> NewYearGreetingState,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val state = transform(readNewYearGreetingState(preferences))
+            preferences[NEW_YEAR_GREETING_PLAYED_YEAR_KEY] = state.playedYear
+            preferences[NEW_YEAR_GREETING_SUPPRESSED_YEAR_KEY] = state.suppressedYear
+        }
+    }
+
+    private fun readNewYearGreetingState(preferences: Preferences) = NewYearGreetingState(
+        playedYear = preferences[NEW_YEAR_GREETING_PLAYED_YEAR_KEY] ?: 0,
+        suppressedYear = preferences[NEW_YEAR_GREETING_SUPPRESSED_YEAR_KEY] ?: 0,
+    )
+
     /**
      * @param freezeTheme when turning follow off, store this as the app-local theme in the same
      *   DataStore edit so UI and ThemeObserver see a consistent snapshot.
@@ -5381,7 +5372,7 @@ class SettingsManager(private val context: Context) {
         }
     }
 
-    suspend fun saveHeadUnitCanMode(mode: HeadUnitCanMode) {
+    override suspend fun saveHeadUnitCanMode(mode: HeadUnitCanMode) {
         context.settingsDataStore.edit { preferences ->
             preferences[HEAD_UNIT_CAN_MODE_KEY] = mode.storageValue
         }
@@ -5508,13 +5499,13 @@ class SettingsManager(private val context: Context) {
         }
     }
 
-    suspend fun saveCanAutoBindLocked(locked: Boolean) {
+    override suspend fun saveCanAutoBindLocked(locked: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[CAN_AUTO_BIND_LOCKED_KEY] = locked
         }
     }
 
-    suspend fun saveCanAutoBindLastPrimaryMode(mode: HeadUnitCanMode?) {
+    override suspend fun saveCanAutoBindLastPrimaryMode(mode: HeadUnitCanMode?) {
         context.settingsDataStore.edit { preferences ->
             if (mode == null) {
                 preferences.remove(CAN_AUTO_BIND_LAST_PRIMARY_MODE_KEY)
@@ -5524,7 +5515,7 @@ class SettingsManager(private val context: Context) {
         }
     }
 
-    suspend fun saveCanAutoBindLastResult(result: String) {
+    override suspend fun saveCanAutoBindLastResult(result: String) {
         context.settingsDataStore.edit { preferences ->
             if (result.isBlank()) {
                 preferences.remove(CAN_AUTO_BIND_LAST_RESULT_KEY)

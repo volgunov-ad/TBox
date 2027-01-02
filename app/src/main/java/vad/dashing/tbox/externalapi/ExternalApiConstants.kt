@@ -3,6 +3,11 @@ package vad.dashing.tbox.externalapi
 object ExternalApiConstants {
     const val API_VERSION = 1
     /**
+     * 24 — Bluetooth signals `bluetooth_enabled` / `bluetooth_connected` / `bluetooth_device`
+     * and builtins `bluetooth_set_enabled` / `bluetooth_connect` / `bluetooth_disconnect`
+     * plus `contacts_sync` (A9 in-process `wt.bluetooth`, A10 localhost ADB, stock Bluetooth store).
+     * 23 — ambient-effect builtins `ambient_effect_start` / `ambient_effect_stop`
+     * (touch-through fullscreen overlay).
      * 22 — screensaver builtins `screensaver_show` / `screensaver_hide` (a11y overlay).
      * 21 — ELM327 metric signal / OBD widget catalog bump.
      * 20 — DCL UI snapshot packages / overlay: `dcl_overlay_open` (on/off),
@@ -26,7 +31,7 @@ object ExternalApiConstants {
      * (`camd_service_listening`, `camd_keep_avm_enabled`, `camd_avm_state`, `camd_open_windows`).
      * 13 — HU SoC/CPU/GPU temperatures.
      */
-    const val CATALOG_VERSION = 22
+    const val CATALOG_VERSION = 24
 
     const val DEFAULT_PORT = 8765
     const val MIN_PORT = 1024
@@ -57,6 +62,12 @@ object ExternalApiConstants {
     const val PATH_AUTOMATIONS_RUN_PREFIX = "/v1/automations/"
     const val PATH_WEB_PANEL = "/"
     const val PATH_WEB_PANEL_ALIAS = "/panel"
+    const val PATH_PHONE_CONTACTS = "/v1/phone/contacts"
+    const val PATH_PHONE_CALLS = "/v1/phone/calls"
+    const val PATH_PHONE_CONTACTS_LOOKUP = "/v1/phone/contacts/lookup"
+
+    const val PHONE_CONTACTS_MAX_LIMIT = 5000
+    const val PHONE_CALLS_MAX_LIMIT = 500
 
     const val MAX_ACTIONS_PER_REQUEST = 20
     const val MAX_SIGNAL_IDS_PER_REQUEST = 50

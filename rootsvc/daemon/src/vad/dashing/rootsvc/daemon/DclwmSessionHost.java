@@ -54,6 +54,10 @@ public final class DclwmSessionHost {
         return vdAgentDelegate;
     }
 
+    public String ensureAgent(boolean republish) {
+        return vdAgentDelegate.registerVdAgent(republish);
+    }
+
     public java.util.List<WindowTask> listTasks() throws AmFailure {
         return session.listTasks();
     }
@@ -104,7 +108,8 @@ public final class DclwmSessionHost {
             return session.handle("FORCE_STOP " + args.optString("packageName", ""), auth, auth);
         }
         if (RootSvcProtocol.CMD_VD_ENSURE_AGENT.equals(cmd)) {
-            return session.handle(Protocol.REGISTER_VD_AGENT_CMD, auth, auth);
+            boolean republish = args.optBoolean("republish", false);
+            return vdAgentDelegate.registerVdAgent(republish);
         }
         if (RootSvcProtocol.CMD_VD_LAUNCH.equals(cmd)) {
             int displayId = args.optInt("displayId", -1);

@@ -345,6 +345,43 @@ class AutomationLastRunTraceTest {
         )
     }
 
+    @Test
+    fun capture_stateConditionNotEqualsUsesNotEqualsMark() {
+        val definition = AutomationDefinition(
+            id = "auto-1",
+            name = "Test",
+            triggers = listOf(
+                AutomationTrigger.SystemEvent(
+                    id = "1",
+                    event = AutomationSystemEvent.BACKGROUND_SERVICE_STARTED,
+                ),
+            ),
+            conditions = listOf(
+                AutomationCondition.State(
+                    signal = AutomationSignalId.GEAR_MODE,
+                    source = AutomationSignalSource.HEAD_UNIT,
+                    expectedState = "P",
+                    negate = true,
+                ),
+            ),
+            actions = emptyList(),
+        )
+        val snapshot = mapOf(
+            AutomationSignalKey(AutomationSignalId.GEAR_MODE, AutomationSignalSource.HEAD_UNIT) to
+                AutomationSignalValue.State("D"),
+        )
+        val context = AutomationTriggerContext(
+            automationId = definition.id,
+            triggerId = "1",
+            firedAtEpochMillis = 1_000L,
+        )
+        val conditions = AutomationRunTraceCapture.captureConditions(definition, context, snapshot)
+        assertEquals(1, conditions.size)
+        assertEquals("≠ P", conditions.first().configured)
+        assertEquals("D", conditions.first().actual)
+        assertTrue(conditions.first().passed)
+    }
+
     private fun sampleTrace(
         automationId: String = "auto-1",
         runId: String = "run-1",

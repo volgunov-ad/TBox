@@ -67,18 +67,23 @@ class DataStoreCorruptionRecoveryTest {
         // backupIfChanged skips — flake under full-suite load. Remember prior
         // mtime and force at least +1s after the write.
         val prevMtime = if (file.isFile) file.lastModified() else 0L
+        // DataStore write renames its tmp over the target file; on Windows a
+        // JVM renameTo cannot replace an existing file (SDK_INT==0 keeps the
+        // pre-API26 renameTo branch), so always write a per-call scratch file
+        // and copy the bytes onto the target instead.
+        val src =
+            File(tmpFolder.newFolder("write_${System.nanoTime()}"), "write.preferences_pb")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val store = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
+            val store = PreferenceDataStoreFactory.create(scope = scope, produceFile = { src })
             runBlocking { store.edit { it[intPreferencesKey(key)] = value } }
         } finally {
             scope.cancel()
         }
-        if (file.isFile) {
-            file.setLastModified(
-                maxOf(System.currentTimeMillis(), prevMtime + 1_000L),
-            )
-        }
+        src.copyTo(file, overwrite = true)
+        file.setLastModified(
+            maxOf(System.currentTimeMillis(), prevMtime + 1_000L),
+        )
     }
 
     private fun seedBackupFile(key: String, value: Int) {

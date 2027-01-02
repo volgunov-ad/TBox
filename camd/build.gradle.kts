@@ -16,9 +16,9 @@ android {
         applicationId = "vad.dashing.camd"
         minSdk = 28
         targetSdk = 36
-        versionCode = 39
+        versionCode = 43
 
-        versionName = "0.9.21"
+        versionName = "0.9.25"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -50,10 +50,6 @@ android {
             useLegacyPackaging = true
         }
     }
-    sourceSets.named("main") {
-        java.srcDir("../shared/localaccess/java")
-        java.srcDir("../shared/daynight/java")
-    }
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -72,6 +68,7 @@ tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
 }
 
 dependencies {
+    implementation(project(":monitor-shared"))
     implementation(project(":rootclient"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

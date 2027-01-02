@@ -22,22 +22,32 @@
 static const char *TAG = "can_log";
 
 #define CAN_LOG_DIR SD_CARD_MOUNT_POINT "/canlog"
-#define CAN_LOG_QUEUE_LEN 256
-#define CAN_LOG_FLUSH_EVERY 64
+#define CAN_LOG_TABLE_CAP 128
+#define CAN_LOG_TX_QUEUE_LEN 32
+#define CAN_LOG_SNAP_US (1000000LL)
+
+typedef struct {
+    uint32_t id;
+    uint8_t dlc;
+    uint8_t valid;
+    uint8_t data[8];
+} can_log_slot_t;
 
 typedef struct {
     int64_t ts_us;
     uint32_t id;
     uint8_t dlc;
-    uint8_t extd;
-    uint8_t data[8];
     uint8_t clock_valid;
+    uint8_t data[8];
     can_map_clock_t clock;
-} can_log_frame_t;
+} can_log_line_t;
 
-static QueueHandle_t s_queue = NULL;
+static QueueHandle_t s_tx_queue = NULL;
 static SemaphoreHandle_t s_lock = NULL;
+static SemaphoreHandle_t s_table_lock = NULL;
 static TaskHandle_t s_task = NULL;
+
+static can_log_slot_t s_table[CAN_LOG_TABLE_CAP];
 
 static volatile bool s_enabled = false;
 static volatile can_log_state_t s_state = CAN_LOG_STATE_OFF;
@@ -49,7 +59,6 @@ static uint64_t s_free_bytes = 0;
 static char s_file_name[32];
 static char s_detail[48];
 static FILE *s_file = NULL;
-static uint32_t s_since_flush = 0;
 
 static void set_detail(const char *text)
 {
@@ -63,6 +72,19 @@ static void set_detail(const char *text)
 static int cmp_names(const void *a, const void *b)
 {
     return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+static int cmp_slots_id(const void *a, const void *b)
+{
+    const can_log_slot_t *sa = a;
+    const can_log_slot_t *sb = b;
+    if (sa->id < sb->id) {
+        return -1;
+    }
+    if (sa->id > sb->id) {
+        return 1;
+    }
+    return 0;
 }
 
 static esp_err_t ensure_dir(void)
@@ -142,6 +164,80 @@ static void prune_old_files(void)
     }
 }
 
+static void table_clear(void)
+{
+    if (s_table_lock == NULL) {
+        memset(s_table, 0, sizeof(s_table));
+        return;
+    }
+    xSemaphoreTake(s_table_lock, portMAX_DELAY);
+    memset(s_table, 0, sizeof(s_table));
+    xSemaphoreGive(s_table_lock);
+}
+
+static bool table_upsert(uint32_t id, const uint8_t *data, uint8_t dlc)
+{
+    if (s_table_lock == NULL || data == NULL) {
+        return false;
+    }
+    if (dlc > 8) {
+        dlc = 8;
+    }
+    if (xSemaphoreTake(s_table_lock, 0) != pdTRUE) {
+        /* Rare contention with snap copy — count as drop rather than block RX. */
+        s_dropped++;
+        return false;
+    }
+    int free_i = -1;
+    for (int i = 0; i < CAN_LOG_TABLE_CAP; i++) {
+        if (s_table[i].valid && s_table[i].id == id) {
+            s_table[i].dlc = dlc;
+            memcpy(s_table[i].data, data, dlc);
+            if (dlc < 8) {
+                memset(s_table[i].data + dlc, 0, (size_t)(8 - dlc));
+            }
+            xSemaphoreGive(s_table_lock);
+            return true;
+        }
+        if (!s_table[i].valid && free_i < 0) {
+            free_i = i;
+        }
+    }
+    if (free_i < 0) {
+        xSemaphoreGive(s_table_lock);
+        s_dropped++;
+        return false;
+    }
+    s_table[free_i].id = id;
+    s_table[free_i].dlc = dlc;
+    s_table[free_i].valid = 1;
+    memcpy(s_table[free_i].data, data, dlc);
+    if (dlc < 8) {
+        memset(s_table[free_i].data + dlc, 0, (size_t)(8 - dlc));
+    }
+    xSemaphoreGive(s_table_lock);
+    return true;
+}
+
+static size_t table_copy_sorted(can_log_slot_t *out, size_t cap)
+{
+    size_t n = 0;
+    if (s_table_lock == NULL || out == NULL || cap == 0) {
+        return 0;
+    }
+    xSemaphoreTake(s_table_lock, portMAX_DELAY);
+    for (int i = 0; i < CAN_LOG_TABLE_CAP && n < cap; i++) {
+        if (s_table[i].valid) {
+            out[n++] = s_table[i];
+        }
+    }
+    xSemaphoreGive(s_table_lock);
+    if (n > 1) {
+        qsort(out, n, sizeof(can_log_slot_t), cmp_slots_id);
+    }
+    return n;
+}
+
 static void close_file(void)
 {
     if (s_file != NULL) {
@@ -150,7 +246,6 @@ static void close_file(void)
         s_file = NULL;
     }
     s_file_bytes = 0;
-    s_since_flush = 0;
     s_file_name[0] = '\0';
 }
 
@@ -202,6 +297,10 @@ static void stop_recording(can_log_state_t state, const char *detail)
     s_enabled = false;
     s_state = state;
     set_detail(detail);
+    table_clear();
+    if (s_tx_queue != NULL) {
+        xQueueReset(s_tx_queue);
+    }
     sd_card_unmount();
 }
 
@@ -223,6 +322,10 @@ static bool start_recording(void)
         return false;
     }
     prune_old_files();
+    table_clear();
+    if (s_tx_queue != NULL) {
+        xQueueReset(s_tx_queue);
+    }
     s_enabled = true;
     if (!open_next_file()) {
         stop_recording(s_state, s_detail);
@@ -231,9 +334,33 @@ static bool start_recording(void)
     return true;
 }
 
-static void write_frame(const can_log_frame_t *fr)
+static void fill_clock(can_log_line_t *line, uint32_t id, const uint8_t *data, uint8_t dlc)
 {
-    if (s_file == NULL) {
+    line->clock_valid = 0;
+    if (id == 0x453u && data != NULL) {
+        can_ihu7_clock_t decoded;
+        if (can_decode_ihu7_clock(data, dlc, &decoded)) {
+            line->clock_valid = 1;
+            line->clock.hour = decoded.hour;
+            line->clock.minute = decoded.minute;
+            line->clock.second = decoded.second;
+            line->clock.day = decoded.day;
+            line->clock.month = decoded.month;
+            line->clock.year = decoded.year;
+            can_map_clock_note(&line->clock);
+            return;
+        }
+    }
+    can_map_clock_t clk;
+    if (can_map_clock_get(&clk)) {
+        line->clock_valid = 1;
+        line->clock = clk;
+    }
+}
+
+static void write_line(const can_log_line_t *fr)
+{
+    if (s_file == NULL || fr == NULL) {
         return;
     }
     if (s_file_bytes >= CAN_LOG_MAX_FILE_BYTES) {
@@ -242,15 +369,8 @@ static void write_frame(const can_log_frame_t *fr)
             return;
         }
     }
-    /* Free-space probe is relatively expensive; do it every flush window. */
-    if (s_since_flush == 0) {
-        if (!refresh_free() || s_free_bytes < CAN_LOG_MIN_FREE_BYTES) {
-            stop_recording(CAN_LOG_STATE_LOW_SPACE, "мало места");
-            return;
-        }
-    }
 
-    /* ms wallclock id dlc data… — wallclock is one token (ISO) or "-" if unknown. */
+    /* ms wallclock id dlc data… — same tokens as before; snap shares one ms. */
     char line[128];
     int n;
     if (fr->clock_valid) {
@@ -294,45 +414,122 @@ static void write_frame(const can_log_frame_t *fr)
     }
     s_file_bytes += (uint32_t)wrote;
     s_written++;
-    s_since_flush++;
-    if (s_since_flush >= CAN_LOG_FLUSH_EVERY) {
+}
+
+static void write_snapshot(int64_t ts_us)
+{
+    if (s_file == NULL) {
+        return;
+    }
+    if (!refresh_free() || s_free_bytes < CAN_LOG_MIN_FREE_BYTES) {
+        stop_recording(CAN_LOG_STATE_LOW_SPACE, "мало места");
+        return;
+    }
+
+    can_log_slot_t snap[CAN_LOG_TABLE_CAP];
+    size_t n = table_copy_sorted(snap, CAN_LOG_TABLE_CAP);
+    if (n == 0) {
+        return;
+    }
+
+    can_log_line_t line = {
+        .ts_us = ts_us,
+    };
+    fill_clock(&line, 0, NULL, 0);
+    /* fill_clock with id 0 only pulls can_map clock — good for the whole snap. */
+    for (size_t i = 0; i < n; i++) {
+        if (!s_enabled || s_file == NULL) {
+            return;
+        }
+        line.id = snap[i].id;
+        line.dlc = snap[i].dlc;
+        memcpy(line.data, snap[i].data, 8);
+        if (snap[i].id == 0x453u) {
+            fill_clock(&line, 0x453u, snap[i].data, snap[i].dlc);
+        }
+        write_line(&line);
+    }
+    if (s_file != NULL) {
         fflush(s_file);
-        s_since_flush = 0;
     }
 }
 
 static void can_log_task(void *arg)
 {
     (void)arg;
-    can_log_frame_t fr;
+    can_log_line_t fr;
+    int64_t next_snap_us = esp_timer_get_time() + CAN_LOG_SNAP_US;
     for (;;) {
-        if (xQueueReceive(s_queue, &fr, pdMS_TO_TICKS(500)) != pdTRUE) {
-            continue;
+        int64_t now = esp_timer_get_time();
+        int64_t wait_us = next_snap_us - now;
+        TickType_t wait_ticks = pdMS_TO_TICKS(50);
+        if (wait_us > 0 && wait_us < 200000) {
+            wait_ticks = pdMS_TO_TICKS((uint32_t)(wait_us / 1000) + 1u);
         }
-        if (s_lock == NULL) {
-            continue;
+
+        if (s_tx_queue != NULL &&
+            xQueueReceive(s_tx_queue, &fr, wait_ticks) == pdTRUE) {
+            if (s_lock != NULL) {
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                if (s_enabled && s_file != NULL) {
+                    write_line(&fr);
+                    fflush(s_file);
+                }
+                xSemaphoreGive(s_lock);
+            }
         }
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        if (s_enabled && s_file != NULL) {
-            write_frame(&fr);
+
+        now = esp_timer_get_time();
+        if (now >= next_snap_us) {
+            if (s_lock != NULL) {
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                if (s_enabled && s_file != NULL) {
+                    write_snapshot(now);
+                }
+                xSemaphoreGive(s_lock);
+            }
+            next_snap_us = now + CAN_LOG_SNAP_US;
         }
-        xSemaphoreGive(s_lock);
+    }
+}
+
+static void note_ihu7_from_frame(uint32_t id, const uint8_t *data, uint8_t dlc)
+{
+    if (id != 0x453u || data == NULL) {
+        return;
+    }
+    can_ihu7_clock_t decoded;
+    if (can_decode_ihu7_clock(data, dlc, &decoded)) {
+        can_map_clock_t clk = {
+            .hour = decoded.hour,
+            .minute = decoded.minute,
+            .second = decoded.second,
+            .day = decoded.day,
+            .month = decoded.month,
+            .year = decoded.year,
+        };
+        can_map_clock_note(&clk);
     }
 }
 
 esp_err_t can_log_init(void)
 {
-    if (s_queue != NULL) {
+    if (s_tx_queue != NULL) {
         return ESP_OK;
     }
     s_lock = xSemaphoreCreateMutex();
     if (s_lock == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    s_queue = xQueueCreate(CAN_LOG_QUEUE_LEN, sizeof(can_log_frame_t));
-    if (s_queue == NULL) {
+    s_table_lock = xSemaphoreCreateMutex();
+    if (s_table_lock == NULL) {
         return ESP_ERR_NO_MEM;
     }
+    s_tx_queue = xQueueCreate(CAN_LOG_TX_QUEUE_LEN, sizeof(can_log_line_t));
+    if (s_tx_queue == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    memset(s_table, 0, sizeof(s_table));
     set_detail("выкл");
     if (xTaskCreate(can_log_task, "canlog", 6144, NULL, 2, &s_task) != pdPASS) {
         return ESP_ERR_NO_MEM;
@@ -385,40 +582,32 @@ void can_log_get_status(can_log_status_t *out)
 
 void can_log_on_frame(const twai_message_t *msg)
 {
-    if (!s_enabled || msg == NULL || s_queue == NULL) {
+    if (!s_enabled || msg == NULL || msg->extd) {
         return;
     }
-    can_log_frame_t fr = {
+    uint8_t dlc = msg->data_length_code > 8 ? 8 : msg->data_length_code;
+    note_ihu7_from_frame(msg->identifier, msg->data, dlc);
+    table_upsert(msg->identifier, msg->data, dlc);
+}
+
+void can_log_on_tx(const twai_message_t *msg)
+{
+    if (!s_enabled || msg == NULL || s_tx_queue == NULL || msg->extd) {
+        return;
+    }
+    uint8_t dlc = msg->data_length_code > 8 ? 8 : msg->data_length_code;
+    /* Keep last TX in the 1 Hz table too; also write immediately so sparse
+     * 0x52F button pulses are not lost between snapshots. */
+    table_upsert(msg->identifier, msg->data, dlc);
+
+    can_log_line_t fr = {
         .ts_us = esp_timer_get_time(),
         .id = msg->identifier,
-        .dlc = msg->data_length_code > 8 ? 8 : msg->data_length_code,
-        .extd = msg->extd ? 1 : 0,
-        .clock_valid = 0,
+        .dlc = dlc,
     };
-    memcpy(fr.data, msg->data, fr.dlc);
-    /* RX logs before canproc applies the frame. Decode 0x453 from this
-     * payload so the IHU_7 line itself carries the right wallclock, and note
-     * it for following frames in the same burst. */
-    if (!msg->extd && msg->identifier == 0x453u) {
-        can_ihu7_clock_t decoded;
-        if (can_decode_ihu7_clock(fr.data, fr.dlc, &decoded)) {
-            fr.clock_valid = 1;
-            fr.clock.hour = decoded.hour;
-            fr.clock.minute = decoded.minute;
-            fr.clock.second = decoded.second;
-            fr.clock.day = decoded.day;
-            fr.clock.month = decoded.month;
-            fr.clock.year = decoded.year;
-            can_map_clock_note(&fr.clock);
-        }
-    } else {
-        can_map_clock_t clk;
-        if (can_map_clock_get(&clk)) {
-            fr.clock_valid = 1;
-            fr.clock = clk;
-        }
-    }
-    if (xQueueSend(s_queue, &fr, 0) != pdTRUE) {
+    memcpy(fr.data, msg->data, dlc);
+    fill_clock(&fr, msg->identifier, msg->data, dlc);
+    if (xQueueSend(s_tx_queue, &fr, 0) != pdTRUE) {
         s_dropped++;
     }
 }

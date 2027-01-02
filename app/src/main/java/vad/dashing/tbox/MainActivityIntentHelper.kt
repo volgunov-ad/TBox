@@ -49,9 +49,10 @@ object ThemeOpenRequestBus {
 /**
  * Programmatic open of [MainActivity] (widgets, boot/autostart, broadcasts).
  *
- * This is the **only** place that applies Main DCL mode / stock-window settings.
+ * This is the **only** place that applies Main DCL mode.
  * [MainActivity] itself never calls DCL `launchApp` on its own package (dock/launcher owns
- * that layout).
+ * that layout). A10 Adayo ActivityView for *external* starts is a separate path in
+ * [MainActivity] and does not run while DCL environment is on.
  *
  * Fallback intents use [Intent.FLAG_ACTIVITY_CLEAR_TOP], [Intent.FLAG_ACTIVITY_SINGLE_TOP],
  * and [Intent.FLAG_ACTIVITY_REORDER_TO_FRONT]; [Intent.FLAG_ACTIVITY_NEW_TASK] only when
@@ -117,7 +118,7 @@ object MainActivityIntentHelper {
 
     /**
      * Programmatic bring-to-front; honors Main DCL mode / A10 stock app-window setting.
-     * Used by widgets, boot/autostart, and broadcasts — not by [MainActivity] self-reopen.
+     * Used by widgets, boot/autostart, and broadcasts — not by [MainActivity] DCL self-reopen.
      */
     fun bringToFront(context: Context): Boolean =
         launchMain(context, createBringToFrontIntent(context))

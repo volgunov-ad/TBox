@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -107,6 +108,9 @@ import vad.dashing.store.disk.CloudSource
 import vad.dashing.store.disk.UpdateChannel
 import vad.dashing.store.dexopt.CompileErrors
 import vad.dashing.store.dexopt.CompileState
+import vad.dashing.store.grant.StoreGrantErrors
+import vad.dashing.store.grant.StoreGrantPermissions
+import vad.dashing.store.grant.StoreGrantState
 import vad.dashing.store.install.CardFilesResult
 import vad.dashing.store.install.DownloadsSaver
 import vad.dashing.store.install.InstallPermissionHelper
@@ -137,6 +141,9 @@ fun StoreHomeScreen(
     val uiLang = if (BuildConfig.FLAVOR.equals("en", ignoreCase = true)) "en" else "ru"
     val appChangelogs by viewModel.appChangelogs.collectAsStateWithLifecycle()
     val compileStates by viewModel.compileStates.collectAsStateWithLifecycle()
+    val grantAdbAvailable by viewModel.grantAdbAvailable.collectAsStateWithLifecycle()
+    val grantState by viewModel.grantState.collectAsStateWithLifecycle()
+    val hideInstallProgress by viewModel.hideInstallProgress.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isHeadUnit = viewModel.isHeadUnit
     var canInstall by remember { mutableStateOf(viewModel.canInstallPackages()) }
@@ -230,6 +237,17 @@ fun StoreHomeScreen(
         compilePackage?.let { viewModel.checkCompileStatus(it) }
     }
 
+    LaunchedEffect(
+        selectedRow?.entry?.id,
+        selectedRow?.installed?.versionCode,
+        selectedRow?.entry?.grantPermissions,
+    ) {
+        viewModel.dismissGrantResult()
+        if (selectedRow != null) {
+            viewModel.refreshGrantAdbAvailability()
+        }
+    }
+
     LaunchedEffect(selectedRow?.entry?.id, selectedChangelog is AppChangelogState.Idle) {
         val id = selectedRow?.entry?.id
         if (id != null && selectedChangelog is AppChangelogState.Idle) {
@@ -276,6 +294,11 @@ fun StoreHomeScreen(
                     compileState = compilePackage?.let { compileStates[it] ?: CompileState.Unknown },
                     compileBusy = compileStates.values.any { it is CompileState.Compiling },
                     onCompile = { compilePackage?.let { viewModel.compile(it) } },
+                    grantAdbAvailable = grantAdbAvailable,
+                    grantState = grantState,
+                    onGrantPermissions = { viewModel.grantPreparedPermissions(selectedRow) },
+                    onCancelGrant = { viewModel.cancelGrant() },
+                    onDismissGrantResult = { viewModel.dismissGrantResult() },
                     onSelectFlavor = { viewModel.setAppApkFlavor(selectedRow.entry.id, it) },
                     onDownload = { target -> startDownload(selectedRow, target) },
                     onDownloadCardFile = { fileName -> startCardFileDownload(selectedRow, fileName) },
@@ -417,11 +440,202 @@ fun StoreHomeScreen(
                 },
             )
         }
+
+        val asking = actionState as? StoreActionState.AskCompileAfterInstall
+        if (asking != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissCompilePrompt() },
+                title = { Text(stringResource(R.string.store_compile_after_install_title)) },
+                text = {
+                    Text(
+                        stringResource(R.string.store_compile_after_install_message),
+                        style = MaterialTheme.typography.tboxBody,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { viewModel.answerCompilePrompt(true) },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(R.string.store_compile_after_install_yes),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.answerCompilePrompt(false) },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(R.string.store_compile_after_install_no),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+            )
+        }
+
+        val quietBusy = actionState is StoreActionState.QuietInstalling ||
+            actionState is StoreActionState.CompilingAfterInstall ||
+            actionState is StoreActionState.CheckingAdb
+        if (quietBusy && !hideInstallProgress) {
+            val checking = actionState is StoreActionState.CheckingAdb
+            val message = when (actionState) {
+                is StoreActionState.CheckingAdb -> stringResource(R.string.store_checking_adb)
+                is StoreActionState.QuietInstalling -> stringResource(R.string.store_quiet_installing)
+                else -> stringResource(R.string.store_quiet_compiling)
+            }
+            AlertDialog(
+                onDismissRequest = {
+                    if (checking) viewModel.cancelAdbCheck() else viewModel.continueInstallInBackground()
+                },
+                title = { Text(stringResource(R.string.store_install)) },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
+                        Text(message, style = MaterialTheme.typography.tboxBody)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (checking) {
+                                viewModel.cancelAdbCheck()
+                            } else {
+                                viewModel.continueInstallInBackground()
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (checking) R.string.store_cancel else R.string.store_continue_in_background,
+                            ),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+            )
+        }
+
+        val quietFailed = actionState as? StoreActionState.QuietInstallFailed
+        if (quietFailed != null) {
+            val reasonText = knownErrorText(quietFailed.reason)
+                ?: quietFailed.reason.takeIf { it.isNotBlank() && it != StoreErrors.QUIET_INSTALL_FAILED }
+                ?: stringResource(R.string.store_error_quiet_install_failed)
+            AlertDialog(
+                onDismissRequest = { viewModel.installWithSystemInstaller() },
+                title = { Text(stringResource(R.string.store_quiet_install_failed_title)) },
+                text = {
+                    Text(reasonText, style = MaterialTheme.typography.tboxBody)
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { viewModel.installWithSystemInstaller() },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(
+                            stringResource(R.string.store_install_with_system),
+                            style = MaterialTheme.typography.tboxButton,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.dismissActionResult() },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.store_close), style = MaterialTheme.typography.tboxButton)
+                    }
+                },
+            )
+        }
+
+        val installed = actionState as? StoreActionState.InstalledAfterCompile
+        if (installed != null) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissInstalledResult() },
+                title = {
+                    Text(
+                        stringResource(
+                            if (installed.compiled) {
+                                R.string.store_installed_compiled_title
+                            } else {
+                                R.string.store_installed_not_compiled_title
+                            },
+                        ),
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(
+                                if (installed.compiled) {
+                                    R.string.store_installed_compiled_message
+                                } else {
+                                    R.string.store_installed_not_compiled_message
+                                },
+                            ),
+                            style = MaterialTheme.typography.tboxBody,
+                        )
+                        val compileError = installed.compileError
+                        if (!installed.compiled && !compileError.isNullOrBlank()) {
+                            Text(
+                                compileErrorText(compileError),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.dismissInstalledResult()
+                            if (!viewModel.openApp(installed.packageName)) {
+                                viewModel.reportError(installed.appId, OPEN_FAILED)
+                            }
+                        },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.store_open), style = MaterialTheme.typography.tboxButton)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { viewModel.dismissInstalledResult() },
+                        modifier = Modifier.heightIn(min = StoreDimens.CompactButtonHeight),
+                    ) {
+                        Text(stringResource(R.string.store_done), style = MaterialTheme.typography.tboxButton)
+                    }
+                },
+            )
+        }
     }
 }
 
 /** UI-only error key: launch intent missing or refused. */
 private const val OPEN_FAILED = "open_failed"
+
+@Composable
+private fun compileErrorText(message: String): String = when (message) {
+    CompileErrors.ADB_CONNECT -> stringResource(R.string.store_compile_error_adb)
+    CompileErrors.TIMEOUT -> stringResource(R.string.store_compile_error_timeout)
+    CompileErrors.TOO_LARGE -> stringResource(R.string.store_compile_too_large)
+    else -> stringResource(R.string.store_compile_error_generic)
+}
+
+private fun StoreActionState.readyToInstallAppId(): String? = when (this) {
+    is StoreActionState.ReadyToInstall -> appId
+    is StoreActionState.AskCompileAfterInstall -> appId
+    is StoreActionState.QuietInstallFailed -> appId
+    else -> null
+}
 
 // region Top bar and filters
 
@@ -704,7 +918,7 @@ private fun SelfUpdateBanner(
     onInstall: () -> Unit,
 ) {
     val version = row.remote?.versionName.orEmpty()
-    val ready = (actionState as? StoreActionState.ReadyToInstall)?.appId == row.entry.id
+    val ready = actionState.readyToInstallAppId() == row.entry.id
     val busy = actionState.activeAppId == row.entry.id
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -907,6 +1121,7 @@ private fun knownErrorText(message: String): String? = when (message) {
     StoreErrors.APP_INFO_PARSE -> stringResource(R.string.store_error_app_info_parse)
     StoreErrors.APP_INFO_EMPTY -> stringResource(R.string.store_error_app_info_empty)
     StoreErrors.GENERIC -> stringResource(R.string.store_error_generic)
+    StoreErrors.QUIET_INSTALL_FAILED -> stringResource(R.string.store_error_quiet_install_failed)
     OPEN_FAILED -> stringResource(R.string.store_error_open_failed)
     else -> null
 }
@@ -940,12 +1155,18 @@ private fun CatalogScreen(
             listStateLazy.scrollToItem(1)
         }
     }
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val columns = catalogColumnCount(maxWidth.value.toInt())
+        val catalogMaxWidth = if (columns == 2) {
+            StoreDimens.CatalogTwoColumnMaxWidth
+        } else {
+            StoreDimens.ContentMaxWidth
+        }
         LazyColumn(
             state = listStateLazy,
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = StoreDimens.ContentMaxWidth),
+                .widthIn(max = catalogMaxWidth),
             contentPadding = PaddingValues(StoreDimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1035,21 +1256,52 @@ private fun CatalogScreen(
                             }
                         }
                     } else {
-                        items(catalogView.pageRows, key = { it.entry.id }) { row ->
-                            AppStoreCard(
-                                row = row,
-                                icon = icons[row.entry.id],
-                                actionState = actionState,
-                                isSelf = row.entry.packageName == storePackageName,
-                                isHeadUnit = isHeadUnit,
-                                sectionTitles = catalogView.chips
-                                    .filter { it.id != null && it.id in row.entry.sections }
-                                    .map { it.title },
-                                onClick = { onSelect(row.entry.id) },
-                                onDownload = { target -> onDownload(row, target) },
-                                onInstall = onInstall,
-                                onOpen = { onOpen(row) },
-                            )
+                        val cardRows = catalogView.pageRows.chunked(columns)
+                        items(cardRows, key = { chunk -> chunk.joinToString("|") { it.entry.id } }) { chunk ->
+                            if (columns == 1) {
+                                val row = chunk.first()
+                                AppStoreCard(
+                                    row = row,
+                                    icon = icons[row.entry.id],
+                                    actionState = actionState,
+                                    isSelf = row.entry.packageName == storePackageName,
+                                    isHeadUnit = isHeadUnit,
+                                    sectionTitles = catalogView.chips
+                                        .filter { it.id != null && it.id in row.entry.sections }
+                                        .map { it.title },
+                                    onClick = { onSelect(row.entry.id) },
+                                    onDownload = { target -> onDownload(row, target) },
+                                    onInstall = onInstall,
+                                    onOpen = { onOpen(row) },
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    chunk.forEach { row ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            AppStoreCard(
+                                                row = row,
+                                                icon = icons[row.entry.id],
+                                                actionState = actionState,
+                                                isSelf = row.entry.packageName == storePackageName,
+                                                isHeadUnit = isHeadUnit,
+                                                sectionTitles = catalogView.chips
+                                                    .filter { it.id != null && it.id in row.entry.sections }
+                                                    .map { it.title },
+                                                onClick = { onSelect(row.entry.id) },
+                                                onDownload = { target -> onDownload(row, target) },
+                                                onInstall = onInstall,
+                                                onOpen = { onOpen(row) },
+                                            )
+                                        }
+                                    }
+                                    if (chunk.size < columns) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                         if (catalogView.pageCount > 1) {
                             item(key = "pager") {
@@ -1153,7 +1405,10 @@ private fun AppStoreCard(
     val id = row.entry.id
     val busyHere = actionState.activeAppId == id
     val busyElsewhere = actionState.activeAppId != null && !busyHere
-    val readyHere = (actionState as? StoreActionState.ReadyToInstall)?.appId == id
+    val readyHere = actionState.readyToInstallAppId() == id
+    val openBlocked =
+        (actionState as? StoreActionState.QuietInstalling)?.appId == id ||
+            (actionState as? StoreActionState.CompilingAfterInstall)?.appId == id
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -1227,7 +1482,9 @@ private fun AppStoreCard(
                             enabled = !busyElsewhere,
                             compact = true,
                         )
-                        CardAction.OPEN -> TonalButton(stringResource(R.string.store_open), onOpen)
+                        CardAction.OPEN -> if (!openBlocked) {
+                            TonalButton(stringResource(R.string.store_open), onOpen)
+                        }
                         null -> Unit
                     }
                 }
@@ -1397,6 +1654,11 @@ private fun AppDetail(
     compileState: CompileState?,
     compileBusy: Boolean,
     onCompile: () -> Unit,
+    grantAdbAvailable: Boolean,
+    grantState: StoreGrantState,
+    onGrantPermissions: () -> Unit,
+    onCancelGrant: () -> Unit,
+    onDismissGrantResult: () -> Unit,
     onSelectFlavor: (String) -> Unit,
     onDownload: (DownloadTarget) -> Unit,
     onDownloadCardFile: (String) -> Unit,
@@ -1483,6 +1745,12 @@ private fun AppDetail(
                     onOpen = onOpen,
                     onUninstall = onUninstall,
                     onGrantInstall = onGrantInstall,
+                    grantAdbAvailable = grantAdbAvailable,
+                    grantState = grantState,
+                    compileBusy = compileBusy,
+                    onGrantPermissions = onGrantPermissions,
+                    onCancelGrant = onCancelGrant,
+                    onDismissGrantResult = onDismissGrantResult,
                 )
             }
 
@@ -1723,12 +1991,23 @@ private fun DetailActions(
     onOpen: () -> Unit,
     onUninstall: () -> Unit,
     onGrantInstall: () -> Unit,
+    grantAdbAvailable: Boolean,
+    grantState: StoreGrantState,
+    compileBusy: Boolean,
+    onGrantPermissions: () -> Unit,
+    onCancelGrant: () -> Unit,
+    onDismissGrantResult: () -> Unit,
 ) {
     val id = row.entry.id
     val phoneOnly = row.entry.isPhoneDistribution
     val busyHere = actionState.activeAppId == id
     val busyElsewhere = (actionState.activeAppId != null && !busyHere) || cardFileBusy
-    val ready = (actionState as? StoreActionState.ReadyToInstall)?.takeIf { it.appId == id }
+    val ready = actionState.readyToInstallAppId() == id
+    val openBlocked = actionState.blocksOpen &&
+        (
+            (actionState as? StoreActionState.QuietInstalling)?.appId == id ||
+                (actionState as? StoreActionState.CompilingAfterInstall)?.appId == id
+            )
 
     if (row.hasLanguageChoice) {
         LabeledSegments(
@@ -1795,8 +2074,20 @@ private fun DetailActions(
             }
             return
         }
-        ready != null -> {
+        ready -> {
             MessageBanner(kind = MessageKind.SUCCESS, text = stringResource(R.string.store_ready_to_install))
+        }
+        actionState is StoreActionState.CheckingAdb && actionState.appId == id -> {
+            Text(stringResource(R.string.store_checking_adb), style = MaterialTheme.typography.tboxBody)
+            return
+        }
+        actionState is StoreActionState.QuietInstalling && actionState.appId == id -> {
+            Text(stringResource(R.string.store_quiet_installing), style = MaterialTheme.typography.tboxBody)
+            return
+        }
+        actionState is StoreActionState.CompilingAfterInstall && actionState.appId == id -> {
+            Text(stringResource(R.string.store_quiet_compiling), style = MaterialTheme.typography.tboxBody)
+            return
         }
         actionState is StoreActionState.SavedToDownloads && actionState.appId == id -> {
             MessageBanner(
@@ -1810,7 +2101,7 @@ private fun DetailActions(
         }
     }
 
-    if (ready != null && !phoneOnly) {
+    if (ready && !phoneOnly) {
         if (!canInstall && isHeadUnit) {
             MessageBanner(
                 kind = MessageKind.ERROR,
@@ -1827,9 +2118,9 @@ private fun DetailActions(
     }
 
     val remote = row.remote
-    val canDownload = remote != null && !busyElsewhere
+    val canDownload = remote != null && !busyElsewhere && !busyHere
     val installLabel: String? = when {
-        phoneOnly || remote == null || row.unsupportedOnHu || ready != null -> null
+        phoneOnly || remote == null || row.unsupportedOnHu || ready -> null
         row.installed == null ->
             if (isHeadUnit) stringResource(R.string.store_get) else stringResource(R.string.store_install_here)
         row.updateAvailable -> when {
@@ -1874,7 +2165,7 @@ private fun DetailActions(
         }
     }
 
-    if (!phoneOnly && row.installed != null && !isSelf) {
+    if (!phoneOnly && row.installed != null && !isSelf && !openBlocked) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SecondaryButton(
                 text = stringResource(R.string.store_open),
@@ -1889,6 +2180,87 @@ private fun DetailActions(
             )
         }
     }
+
+    val grantHere = when (grantState) {
+        is StoreGrantState.Running -> grantState.appId == id
+        is StoreGrantState.Done -> grantState.appId == id
+        is StoreGrantState.Partial -> grantState.appId == id
+        is StoreGrantState.Failed -> grantState.appId == id
+        StoreGrantState.Idle -> false
+    }
+    if (grantHere) {
+        when (grantState) {
+            is StoreGrantState.Running -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                    Text(
+                        stringResource(R.string.store_grant_permissions_running),
+                        style = MaterialTheme.typography.tboxBody,
+                    )
+                }
+                SecondaryButton(
+                    text = stringResource(R.string.store_cancel),
+                    onClick = onCancelGrant,
+                )
+            }
+            is StoreGrantState.Done -> MessageBanner(
+                kind = MessageKind.SUCCESS,
+                text = stringResource(R.string.store_grant_permissions_done, grantState.granted),
+                actionLabel = stringResource(R.string.store_close),
+                onAction = onDismissGrantResult,
+            )
+            is StoreGrantState.Partial -> MessageBanner(
+                kind = MessageKind.ERROR,
+                text = stringResource(
+                    R.string.store_grant_permissions_partial,
+                    grantState.granted,
+                    grantState.failed,
+                ),
+                actionLabel = stringResource(R.string.store_close),
+                onAction = onDismissGrantResult,
+            )
+            is StoreGrantState.Failed -> MessageBanner(
+                kind = MessageKind.ERROR,
+                text = grantErrorText(grantState.message),
+                actionLabel = stringResource(R.string.store_close),
+                onAction = onDismissGrantResult,
+            )
+            StoreGrantState.Idle -> Unit
+        }
+    }
+    val showGrant = StoreGrantPermissions.shouldShowButton(
+        isHeadUnit = isHeadUnit,
+        phoneDistribution = phoneOnly,
+        installed = row.installed != null,
+        grantPermissions = row.entry.grantPermissions,
+        adbQuietlyAvailable = grantAdbAvailable,
+        sdkInt = android.os.Build.VERSION.SDK_INT,
+    )
+    if (showGrant) {
+        SecondaryButton(
+            text = stringResource(R.string.store_grant_permissions),
+            onClick = onGrantPermissions,
+            enabled = !busyHere && !busyElsewhere && !compileBusy &&
+                grantState !is StoreGrantState.Running,
+        )
+        Text(
+            stringResource(R.string.store_grant_permissions_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun grantErrorText(message: String): String = when (message) {
+    StoreGrantErrors.ADB_UNAVAILABLE -> stringResource(R.string.store_grant_permissions_error_adb)
+    StoreGrantErrors.NOT_INSTALLED -> stringResource(R.string.store_grant_permissions_error_not_installed)
+    StoreGrantErrors.TIMEOUT -> stringResource(R.string.store_grant_permissions_error_timeout)
+    StoreGrantErrors.CANCELLED -> stringResource(R.string.store_grant_permissions_error_cancelled)
+    else -> stringResource(R.string.store_grant_permissions_error_generic)
 }
 
 // endregion

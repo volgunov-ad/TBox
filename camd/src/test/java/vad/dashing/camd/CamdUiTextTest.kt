@@ -1,6 +1,8 @@
 package vad.dashing.camd
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CamdUiTextTest {
@@ -44,5 +46,8 @@ class CamdUiTextTest {
             CamdUiText.describeResult("state=error error=mb_daemon не ответил"),
         )
         assertEquals("Открываю окно…", CamdUiText.describeResult("Открываю окно…"))
+        assertTrue(CamdUiText.isErrorResult("state=error error=overlay_timeout input=4"))
+        assertFalse(CamdUiText.isErrorResult("state=open input=9"))
+        assertFalse(CamdUiText.isErrorResult("state=closed"))
     }
 }

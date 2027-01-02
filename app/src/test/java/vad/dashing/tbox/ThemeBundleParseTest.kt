@@ -49,7 +49,24 @@ class ThemeBundleParseTest {
             "bundle/assets/icons/com.example.app.png" to iconBytes,
         )
         val parsed = ThemeBundleExport.parseBundleBytes(bytes).getOrThrow()
-        assertEquals(iconBytes.toList(), parsed.icons["com.example.app.png"]?.toList())
+        assertEquals(iconBytes.toList(), parsed.icons["com.example.app"]?.toList())
+    }
+
+    @Test
+    fun parseBundleBytes_stripsXmlSuffixFromIconAssets() {
+        val iconBytes = "<vector/>".toByteArray()
+        val bytes = zipOf(
+            "theme.json" to MINIMAL_THEME_JSON.toByteArray(),
+            "assets/icons/com.example.app.xml" to iconBytes,
+            "assets/http_request_icons/dashboard-0.xml" to iconBytes,
+            "assets/ui_icons/menu.tab.modem.xml" to iconBytes,
+            "assets/ui_icons/menu.tab.modem.dark.xml" to iconBytes,
+        )
+        val parsed = ThemeBundleExport.parseBundleBytes(bytes).getOrThrow()
+        assertEquals(iconBytes.toList(), parsed.icons["com.example.app"]?.toList())
+        assertEquals(iconBytes.toList(), parsed.httpRequestIcons["dashboard-0"]?.toList())
+        assertEquals(iconBytes.toList(), parsed.uiIcons["menu.tab.modem"]?.toList())
+        assertEquals(iconBytes.toList(), parsed.uiIcons["menu.tab.modem.dark"]?.toList())
     }
 
     @Test

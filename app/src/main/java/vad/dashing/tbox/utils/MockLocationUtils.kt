@@ -104,11 +104,7 @@ fun Context.hasLocationPermission(): Boolean {
 
 fun Context.isMockLocationEnabled(): Boolean {
     return try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED) == 1
-        } else {
-            Settings.Secure.getInt(contentResolver, "development_settings_enabled") == 1
-        }
+        Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED) == 1
     } catch (e: Exception) {
         // Альтернативная проверка через ALLOW_MOCK_LOCATION
         try {
@@ -121,21 +117,17 @@ fun Context.isMockLocationEnabled(): Boolean {
 
 fun Context.isAppSelectedAsMockProvider(): Boolean {
     return try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_MOCK_LOCATION,
-                android.os.Process.myUid(),
-                packageName,
-            )
-            if (mode == AppOpsManager.MODE_ALLOWED) return true
-            // Fallback: some HU firmwares only update Secure setting.
-            val mockLocationApp =
-                Settings.Secure.getString(contentResolver, Settings.Secure.ALLOW_MOCK_LOCATION)
-            mockLocationApp == packageName || mockLocationApp == "1"
-        } else {
-            isMockLocationEnabled()
-        }
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_MOCK_LOCATION,
+            android.os.Process.myUid(),
+            packageName,
+        )
+        if (mode == AppOpsManager.MODE_ALLOWED) return true
+        // Fallback: some HU firmwares only update Secure setting.
+        val mockLocationApp =
+            Settings.Secure.getString(contentResolver, Settings.Secure.ALLOW_MOCK_LOCATION)
+        mockLocationApp == packageName || mockLocationApp == "1"
     } catch (e: Exception) {
         false
     }
@@ -157,14 +149,9 @@ fun Context.hasLocationProvider(providerName: String): Boolean {
 // Дополнительные extension функции
 fun Context.isAppInMockLocationList(): Boolean {
     return try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            // Для Android 6.0+ проверяем, есть ли наше приложение в списке
-            val mockLocationApps = getMockLocationApps()
-            mockLocationApps.contains(packageName)
-        } else {
-            // Для старых версий считаем, что приложение в списке
-            true
-        }
+        // Android 6.0+: проверяем, есть ли наше приложение в списке
+        val mockLocationApps = getMockLocationApps()
+        mockLocationApps.contains(packageName)
     } catch (e: Exception) {
         false
     }
@@ -172,17 +159,13 @@ fun Context.isAppInMockLocationList(): Boolean {
 
 fun Context.getMockLocationApps(): List<String> {
     return try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            // Этот метод может быть не всегда доступен, но попробуем
-            val mockLocationApp = Settings.Secure.getString(contentResolver, Settings.Secure.ALLOW_MOCK_LOCATION)
-            if (mockLocationApp.isNullOrEmpty()) {
-                emptyList()
-            } else {
-                listOf(mockLocationApp)
-            }
-        } else {
+        val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        // Этот метод может быть не всегда доступен, но попробуем
+        val mockLocationApp = Settings.Secure.getString(contentResolver, Settings.Secure.ALLOW_MOCK_LOCATION)
+        if (mockLocationApp.isNullOrEmpty()) {
             emptyList()
+        } else {
+            listOf(mockLocationApp)
         }
     } catch (e: Exception) {
         emptyList()

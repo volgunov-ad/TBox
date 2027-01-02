@@ -2,10 +2,8 @@ package vad.dashing.tbox
 
 import vad.dashing.tbox.mbcan.MbCanKnownVehiclePropertyId
 
-const val DRIVE_MODE_WIDGET_DATA_KEY = "driveModeWidget"
 const val DRIVE_MODE_WIDGET_DEFAULT_RAW_VALUE = 2
 
-const val DRIVE_MODE_CYCLE_WIDGET_DATA_KEY = "driveModeCycleWidget"
 val DRIVE_MODE_CYCLE_WIDGET_DEFAULT_RAW_VALUES: List<Int> = listOf(2, 0, 1)
 
 data class DriveModeWidgetOption(

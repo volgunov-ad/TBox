@@ -8,12 +8,23 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import vad.dashing.tbox.cacerts.HuCaCertsClient
+import vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting
 import vad.dashing.tbox.dexopt.AppDexoptCompiler
 import vad.dashing.tbox.huaudio.HuUsbAudioPolicyClient
 import vad.dashing.tbox.hufirewall.HuAppNetworkClient
+import vad.dashing.tbox.automation.AutomationHardKeyForwarder
+import vad.dashing.tbox.automation.AutomationSignalCatalog
+import vad.dashing.tbox.esp.HuCanMarkLog
+import vad.dashing.tbox.mbcan.CanMarkSink
+import vad.dashing.tbox.mbcan.CanPropertyNames
+import vad.dashing.tbox.mbcan.CanRuntime
+import vad.dashing.tbox.mbcan.MbCanCommand
+import vad.dashing.tbox.mbcan.MbCanCommandResult
 import vad.dashing.tbox.mbcan.UniversalCanRepository
 import vad.dashing.tbox.ui.AppIconCache
 import vad.dashing.tbox.ui.LaunchableAppsCatalog
@@ -24,6 +35,28 @@ class TboxApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContextHolder.init(this)
+        CanRuntime.logSink = { level, tag, message -> TboxRepository.addLog(level, tag, message) }
+        CanRuntime.carSpeed = TripTelemetryRepository.carSpeed
+        CanRuntime.appContext = { AppContextHolder.appContextOrNull }
+        CanRuntime.onHeadUnitMode = { mode -> AutomationSignalCatalog.setHeadUnitMode(mode) }
+        val hardKeyForwarder = AutomationHardKeyForwarder()
+        CanRuntime.onHardKey = { keyCode, keyStatus -> hardKeyForwarder.onHardKey(keyCode, keyStatus) }
+        CanRuntime.marks = object : CanMarkSink {
+            override fun markUi(detail: String) = HuCanMarkLog.markUi(detail)
+            override fun markPush(detail: String) = HuCanMarkLog.markPush(detail)
+            override fun pushMarksEnabled(): Boolean = HuCanMarkLog.pushMarksEnabled()
+            override fun markUiCommand(command: MbCanCommand, result: MbCanCommandResult) =
+                HuCanMarkLog.markUiCommand(command, result)
+            override fun markUiAudioVolume(value: Int, result: MbCanCommandResult) =
+                HuCanMarkLog.markUiAudioVolume(value, result)
+            override fun vehicleProp(propertyId: Int): String = HuCanMarkLog.vehicleProp(propertyId)
+            override fun audioProp(propertyId: Int): String = HuCanMarkLog.audioProp(propertyId)
+            override fun shouldMarkVhalPush(propertyId: Int): Boolean =
+                HuCanMarkLog.shouldMarkVhalPush(propertyId)
+            override fun uniqueConstNameMap(clazz: Class<*>): Map<Int, String> =
+                CanPropertyNames.uniqueConstNameMap(clazz)
+        }
+        TouchCapturingOverlayFailClosed.install()
         // Before any Preferences DataStore open: undo silent main rollback using a fresher
         // `.bak` (esp. after TBM HU reboot flush). Must stay synchronous and ahead of
         // SettingsManager / appData flows below.
@@ -40,9 +73,25 @@ class TboxApplication : Application() {
         MainActivityForegroundTracker.register(this)
         val appDataManager = AppDataManager(this)
         val settingsManager = SettingsManager(this)
+        seedAdayoExternalLaunchRedirectSettings(settingsManager)
         applicationScope.launch {
             settingsManager.headUnitCanModeFlow.collectLatest { mode ->
                 UniversalCanRepository.setMode(mode)
+            }
+        }
+        applicationScope.launch {
+            combine(
+                settingsManager.dclLauncherEnvironmentEnabledFlow,
+                settingsManager.launchMainInStockAppWindowFlow,
+                settingsManager.headUnitCanModeFlow,
+            ) { dclEnabled, stockWindowEnabled, mode ->
+                Triple(dclEnabled, stockWindowEnabled, mode)
+            }.collectLatest { (dclEnabled, stockWindowEnabled, mode) ->
+                AdayoExternalLaunchRedirect.updateSettings(
+                    dclEnvironmentEnabled = dclEnabled,
+                    stockWindowEnabled = stockWindowEnabled,
+                    storedMode = mode,
+                )
             }
         }
         applicationScope.launch {
@@ -67,7 +116,7 @@ class TboxApplication : Application() {
         }
         applicationScope.launch {
             settingsManager.dclLauncherEnvironmentEnabledFlow.collectLatest { enabled ->
-                vad.dashing.tbox.dcl.DclLauncherEnvironmentSetting.update(enabled)
+                DclLauncherEnvironmentSetting.update(enabled)
             }
         }
         applicationScope.launch {
@@ -135,6 +184,32 @@ class TboxApplication : Application() {
             } catch (_: Exception) {
                 // [BackgroundService.onCreate] reloads trips; motor hours stay at default until service.
             }
+        }
+    }
+
+    /**
+     * Fill the A10 redirect cache before [MainActivity] starts. A timeout leaves
+     * the snapshot unread so Main does not block on DataStore.
+     */
+    private fun seedAdayoExternalLaunchRedirectSettings(settingsManager: SettingsManager) {
+        try {
+            val stored = runBlocking {
+                withTimeoutOrNull(AdayoExternalLaunchRedirect.SETTINGS_TIMEOUT_MS) {
+                    Triple(
+                        settingsManager.dclLauncherEnvironmentEnabledFlow.first(),
+                        settingsManager.launchMainInStockAppWindowFlow.first(),
+                        settingsManager.headUnitCanModeFlow.first(),
+                    )
+                }
+            } ?: return
+            DclLauncherEnvironmentSetting.update(stored.first)
+            LaunchMainInStockAppWindowSetting.update(stored.second)
+            AdayoExternalLaunchRedirect.updateSettings(
+                dclEnvironmentEnabled = stored.first,
+                stockWindowEnabled = stored.second,
+                storedMode = stored.third,
+            )
+        } catch (_: Exception) {
         }
     }
 

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
+import vad.dashing.tbox.newyear.NewYearGreetingOverlayController
 
 /**
  * Event-less accessibility service. Hosts a window token for
@@ -65,8 +66,11 @@ class OverlayAccessibilityService : AccessibilityService() {
             serviceRef = null
             connectedState.value = false
             connectedWindowManager.value = null
-            // System drops a11y-token windows; clear screensaver zombie state (H2).
+            // System drops a11y-token windows; clear screensaver zombie state (H2)
+            // and ambient when it was hosted on the same layer.
             ScreensaverOverlayController.onHostDisconnected()
+            AmbientEffectOverlayController.onAccessibilityHostDisconnected()
+            NewYearGreetingOverlayController.onAccessibilityHostDisconnected()
         }
 
         fun performGlobalAction(action: Int): Boolean {

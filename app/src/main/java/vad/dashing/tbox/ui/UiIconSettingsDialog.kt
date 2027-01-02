@@ -1,10 +1,9 @@
 package vad.dashing.tbox.ui
 
-import android.content.Intent
+import vad.dashing.tbox.LeftMenuTabField
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,12 +67,9 @@ fun UiIconSettingsDialog(
     val lookup = rememberLauncherAppIconLookup(settingsViewModel)
     var filter by rememberSaveable { mutableStateOf("") }
     var pendingIconKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingVariantOrdinal by rememberSaveable { mutableStateOf(0) }
-    val canPickImage = remember(context) {
-        Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
-            .resolveActivity(context.packageManager) != null
-    }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+    var pendingVariantOrdinal by rememberSaveable { mutableIntStateOf(0) }
+    val canPickImage = remember(context) { canOpenCustomIconPicker(context) }
+    val picker = rememberLauncherForActivityResult(CustomIconPickerContract()) { uri: Uri? ->
         val iconKey = pendingIconKey
         val variant = UiIconPaths.Variant.entries.getOrElse(pendingVariantOrdinal) {
             UiIconPaths.Variant.Day
@@ -97,7 +94,14 @@ fun UiIconSettingsDialog(
         if (canPickImage) {
             pendingIconKey = iconKey
             pendingVariantOrdinal = variant.ordinal
-            picker.launch("image/*")
+            if (!launchCustomIconPicker(context, picker)) {
+                pendingIconKey = null
+                Toast.makeText(
+                    context,
+                    R.string.settings_main_screen_wallpaper_no_picker,
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         } else {
             Toast.makeText(
                 context,

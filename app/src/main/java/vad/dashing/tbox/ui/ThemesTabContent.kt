@@ -55,8 +55,8 @@ import vad.dashing.tbox.resolveDriveModeWidgetOption
 @Composable
 fun ThemesTabContent(
     settingsViewModel: SettingsViewModel,
-    onRequestStorageAccess: ((() -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onRequestStorageAccess: ((() -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

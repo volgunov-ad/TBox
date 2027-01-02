@@ -24,6 +24,13 @@ class ThemeAppIconsTest {
     }
 
     @Test
+    fun liveFileNameFromThemeAsset_stripsXmlAndPng() {
+        assertEquals("com.example.app", LauncherAppIconPaths.liveFileNameFromThemeAsset("com.example.app.xml"))
+        assertEquals("com.example.app", LauncherAppIconPaths.liveFileNameFromThemeAsset("com.example.app.png"))
+        assertEquals("com.example.app", LauncherAppIconPaths.liveFileNameFromThemeAsset("com.example.app"))
+    }
+
+    @Test
     fun listStoredPackageNames_includesExtensionlessFiles() {
         val dir = createTempDir().apply {
             File(this, "com.foo.bar").writeBytes(byteArrayOf(1))

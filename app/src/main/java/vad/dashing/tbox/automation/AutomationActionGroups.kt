@@ -81,6 +81,9 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.WIFI_SET_ENABLED -> listOf("вайфай", "сеть", "радио")
     AutomationBuiltinActionType.WIFI_CONNECT -> listOf("вайфай", "сеть", "подключение")
     AutomationBuiltinActionType.WIFI_DISCONNECT -> listOf("вайфай", "сеть", "отключение")
+    AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED -> listOf("блютуз", "bluetooth", "радио")
+    AutomationBuiltinActionType.BLUETOOTH_CONNECT -> listOf("блютуз", "bluetooth", "подключить")
+    AutomationBuiltinActionType.BLUETOOTH_DISCONNECT -> listOf("блютуз", "bluetooth", "отключить")
     AutomationBuiltinActionType.WIFI_MODEM_SET_DATA ->
         listOf("модем", "данные", "интернет", "apn")
     AutomationBuiltinActionType.WIFI_MODEM_REBOOT ->
@@ -88,6 +91,7 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
     AutomationBuiltinActionType.ADB_SET_TCP -> listOf("adb", "отладка", "порт", "5555")
     AutomationBuiltinActionType.ADB_SHELL -> listOf("adb", "команда", "shell", "консоль")
     AutomationBuiltinActionType.ADB_FORCE_STOP -> listOf("adb", "приложение", "закрыть", "убить")
+    AutomationBuiltinActionType.CONTACTS_SYNC -> listOf("контакты", "телефонная книга", "bluetooth")
     AutomationBuiltinActionType.SET_HU_SCREEN_BRIGHTNESS ->
         listOf("яркость", "подсветка", "экран")
     AutomationBuiltinActionType.SET_HU_SCREEN_AUTO_BRIGHTNESS ->
@@ -135,6 +139,10 @@ fun builtinActionKeywords(type: AutomationBuiltinActionType): List<String> = whe
         listOf("заставка", "screensaver", "экран отдыха", "показать заставку")
     AutomationBuiltinActionType.SCREENSAVER_HIDE ->
         listOf("убрать заставку", "скрыть заставку", "screensaver hide")
+    AutomationBuiltinActionType.AMBIENT_EFFECT_START ->
+        listOf("анимация", "эффект", "снег", "плотность", "кадры", "animation", "overlay", "fps")
+    AutomationBuiltinActionType.AMBIENT_EFFECT_STOP ->
+        listOf("убрать анимацию", "скрыть анимацию", "animation hide")
 }
 
 fun canActionKeywords(bus: AutomationCanBus, propertyId: Int): List<String> = when (bus) {
@@ -338,6 +346,9 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.WIFI_SET_ENABLED,
     AutomationBuiltinActionType.WIFI_CONNECT,
     AutomationBuiltinActionType.WIFI_DISCONNECT,
+    AutomationBuiltinActionType.BLUETOOTH_SET_ENABLED,
+    AutomationBuiltinActionType.BLUETOOTH_CONNECT,
+    AutomationBuiltinActionType.BLUETOOTH_DISCONNECT,
     AutomationBuiltinActionType.WIFI_MODEM_SET_DATA,
     AutomationBuiltinActionType.WIFI_MODEM_REBOOT,
     -> AutomationActionGroup.NETWORK
@@ -345,6 +356,7 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.ADB_SET_TCP,
     AutomationBuiltinActionType.ADB_SHELL,
     AutomationBuiltinActionType.ADB_FORCE_STOP,
+    AutomationBuiltinActionType.CONTACTS_SYNC,
     -> AutomationActionGroup.NETWORK
 
     AutomationBuiltinActionType.SET_AUTOMATION_TRIGGER_WIDGET,
@@ -386,6 +398,8 @@ fun builtinActionGroup(type: AutomationBuiltinActionType): AutomationActionGroup
     AutomationBuiltinActionType.NAV_BACK,
     AutomationBuiltinActionType.SCREENSAVER_SHOW,
     AutomationBuiltinActionType.SCREENSAVER_HIDE,
+    AutomationBuiltinActionType.AMBIENT_EFFECT_START,
+    AutomationBuiltinActionType.AMBIENT_EFFECT_STOP,
     -> AutomationActionGroup.SCREEN
 
     AutomationBuiltinActionType.SHOW_TOAST,

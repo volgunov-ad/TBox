@@ -10,7 +10,7 @@ import java.util.UUID
 
 /**
  * One measurement: starts the root sampler, tails its output while the HU runs, stops
- * it, then writes the report folder into Downloads/camdbench.
+ * it, then writes the report folder into Downloads/huload.
  */
 class BenchSession(private val context: Context, private val plannedSec: Int) {
 
@@ -38,6 +38,7 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         val startedAt = stamp(startedWall, "yyyy-MM-dd HH:mm:ss")
         val camdVersion = CamdProbe.camdVersion(context)
         val camdVersionName = CamdProbe.camdVersionName(context)
+        val tbmVersionName = CamdProbe.tbmVersionName(context)
         val grabVersion = CamdProbe.grabVersion()
         val statusStart = CamdProbe.status()
         val grabLogOffset = CamdProbe.grabLogLength()
@@ -68,6 +69,7 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
                     cpuBusyPct = live.cpuBusyPct,
                     camdPct = live.camdPct,
                     grabPct = live.grabPct,
+                    ourMemoryMb = live.ourMemoryMb,
                 )
             }
             if (elapsed >= plannedSec || BenchState.stopRequested) break
@@ -101,9 +103,18 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
             segmentFps = CamdProbe.segmentFps(folder, startedWall, endedWall),
             recorderFolder = folder,
             usbUnlock = BenchLogs.parseUsbUnlock(logcat),
+            identity = CamdProbe.identity(context),
         )
 
-        val out = File(resultsRoot(), "${stamp(startedWall, "yyyy-MM-dd_HH-mm-ss")}_camd-$camdVersionName")
+        val camdOn = BenchReport.camdInvolved(run, snapshot)
+        val out = File(
+            resultsRoot(),
+            BenchPaths.runFolderName(
+                stamp(startedWall, "yyyy-MM-dd_HH-mm-ss"),
+                tbmVersionName,
+                camdVersionName.takeIf { camdOn },
+            ),
+        )
         if (!out.isDirectory && !out.mkdirs()) {
             throw IllegalStateException("не удалось создать ${out.absolutePath} — нет разрешения на память?")
         }
@@ -112,11 +123,14 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         File(out, SUMMARY).writeText(BenchReport.summary(run, snapshot))
         runCatching { raw.copyTo(File(out, "raw.txt"), overwrite = true) }
         File(out, "logcat.txt").writeText(logcat)
-        File(out, "camd-grab-log.txt").writeText(grabLog)
+        if (grabLog.isNotEmpty()) {
+            File(out, BenchPaths.GRAB_LOG).writeText(grabLog)
+        }
 
         val camd = snapshot.process(BenchAccumulator.CAMD_APP)?.avgPct ?: 0.0
         val grab = snapshot.process(BenchAccumulator.CAMD_GRAB)?.avgPct ?: 0.0
         val ours = snapshot.processes.filter { OurApps.isOurs(it.name) }.sumOf { it.avgPct }
+        val memory = snapshot.ourMemory?.let { ", ${BenchReport.fmt(it.total.avgMb, 0)} МБ" } ?: ""
         val warn = BenchReport.warnings(run, snapshot)
         BenchState.update {
             it.copy(
@@ -124,8 +138,8 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
                 message = if (warn.isEmpty()) "Готово" else "Готово, но: " + warn.joinToString("; "),
                 resultFolder = out.absolutePath,
                 resultHeadline = "Процессор ${BenchReport.fmt(snapshot.cpuBusyPct)} % всех ядер · " +
-                    "наши и DCL ${BenchReport.fmt(ours)} % ядра · " +
-                    (if (BenchReport.camdInvolved(run, snapshot)) "camd ${BenchReport.fmt(camd + grab)} % ядра · " else "") +
+                    "наши и DCL ${BenchReport.fmt(ours)} % ядра$memory · " +
+                    (if (camdOn) "camd ${BenchReport.fmt(camd + grab)} % ядра · " else "") +
                     "${BenchReport.fmt(snapshot.durationSec, 0)} с",
             )
         }
@@ -160,9 +174,18 @@ class BenchSession(private val context: Context, private val plannedSec: Int) {
         const val REPORT = "report.txt"
         const val SUMMARY = "summary.tsv"
 
-        @Suppress("DEPRECATION")
         fun resultsRoot(): File =
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "camdbench")
+            File(downloads(), BenchPaths.RESULTS_DIR)
+
+        fun legacyResultsRoot(): File =
+            File(downloads(), BenchPaths.LEGACY_RESULTS_DIR)
+
+        fun savedRuns(): List<File> =
+            BenchPaths.savedRuns(listOf(resultsRoot(), legacyResultsRoot()), SUMMARY)
+
+        @Suppress("DEPRECATION")
+        private fun downloads(): File =
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
 
         private fun stamp(wallMs: Long, pattern: String): String =
             SimpleDateFormat(pattern, Locale.US).format(Date(wallMs))

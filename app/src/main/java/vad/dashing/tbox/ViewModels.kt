@@ -18,8 +18,6 @@ import java.util.Date
 import java.util.Locale
 import vad.dashing.tbox.esp.ESP_BLE_RELAY_WIDGET_DATA_KEY
 import vad.dashing.tbox.esp.isEspBleRelayLegacyPickerAlias
-import vad.dashing.tbox.ui.theme.DARK_THEME_ON_SURFACE_COLOR_INT
-import vad.dashing.tbox.ui.theme.LIGHT_THEME_ON_SURFACE_COLOR_INT
 import vad.dashing.tbox.utils.GEARBOX_MODE_CURRENT_GEAR_DATA_KEY
 import kotlin.Boolean
 import kotlin.collections.List
@@ -434,6 +432,8 @@ object WidgetsRepository {
         "netWidget" to DataTitle(R.string.data_title_net_widget),
         "netWidgetNew" to DataTitle(R.string.data_title_net_widget_new),
         "netWidgetColored" to DataTitle(R.string.data_title_net_widget_colored),
+        WIFI_TOGGLE_WIDGET_DATA_KEY to DataTitle(R.string.data_title_wifi_toggle_widget),
+        BLUETOOTH_TOGGLE_WIDGET_DATA_KEY to DataTitle(R.string.data_title_bluetooth_toggle_widget),
         "locWidget" to DataTitle(R.string.data_title_loc_widget),
         GEOPOSITION_DATA_WIDGET_DATA_KEY to DataTitle(R.string.data_title_geoposition_data_widget),
         ROAD_MATCH_MAP_WIDGET_DATA_KEY to DataTitle(R.string.data_title_road_match_map_widget),
@@ -571,6 +571,7 @@ object WidgetsRepository {
         ANDROID_NAV_BACK_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_back_widget),
         ANDROID_NAV_HOME_WIDGET_DATA_KEY to DataTitle(R.string.data_title_android_nav_home_widget),
         SCREENSAVER_WIDGET_DATA_KEY to DataTitle(R.string.data_title_screensaver_widget),
+        AMBIENT_EFFECT_WIDGET_DATA_KEY to DataTitle(R.string.data_title_ambient_effect_widget),
         HTTP_REQUEST_WIDGET_DATA_KEY to DataTitle(R.string.data_title_http_request_widget),
         PHONE_DIAL_WIDGET_DATA_KEY to DataTitle(R.string.data_title_phone_dial_widget),
         AUTOMATION_TRIGGER_WIDGET_DATA_KEY to DataTitle(
@@ -578,6 +579,7 @@ object WidgetsRepository {
         ),
         CAMD_WINDOW_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_window_widget),
         CAMD_KEEP_AVM_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_keep_avm_widget),
+        STOCK_AVM_WIDGET_DATA_KEY to DataTitle(R.string.data_title_stock_avm_widget),
         CAMD_RECORDER_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_recorder_widget),
         CAMD_RECORDER_SOS_WIDGET_DATA_KEY to DataTitle(R.string.data_title_camd_sos_widget),
         EMPTY_TILE_WIDGET_DATA_KEY to DataTitle(R.string.data_title_empty_tile_widget),
@@ -679,6 +681,14 @@ object WidgetsRepository {
         "netWidget" to WidgetDescription(R.string.widget_desc_net_signal),
         "netWidgetNew" to WidgetDescription(R.string.widget_desc_net_new),
         "netWidgetColored" to WidgetDescription(R.string.widget_desc_net_colored),
+        WIFI_TOGGLE_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_wifi_toggle,
+            R.string.widget_actions_wifi_toggle,
+        ),
+        BLUETOOTH_TOGGLE_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_bluetooth_toggle,
+            R.string.widget_actions_bluetooth_toggle,
+        ),
         "locWidget" to WidgetDescription(R.string.widget_desc_navigation),
         GEOPOSITION_DATA_WIDGET_DATA_KEY to WidgetDescription(R.string.widget_desc_geoposition_data),
         ROAD_MATCH_MAP_WIDGET_DATA_KEY to WidgetDescription(
@@ -1017,6 +1027,10 @@ object WidgetsRepository {
             R.string.widget_desc_screensaver,
             R.string.widget_actions_screensaver,
         ),
+        AMBIENT_EFFECT_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_ambient_effect,
+            R.string.widget_actions_ambient_effect,
+        ),
         HTTP_REQUEST_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_http_request,
             R.string.widget_actions_http_request,
@@ -1036,6 +1050,10 @@ object WidgetsRepository {
         CAMD_KEEP_AVM_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_camd_keep_avm,
             R.string.widget_actions_camd_keep_avm,
+        ),
+        STOCK_AVM_WIDGET_DATA_KEY to WidgetDescription(
+            R.string.widget_desc_stock_avm,
+            R.string.widget_actions_stock_avm,
         ),
         CAMD_RECORDER_WIDGET_DATA_KEY to WidgetDescription(
             R.string.widget_desc_camd_recorder,
@@ -1143,6 +1161,8 @@ object WidgetsRepository {
             "netWidget",
             "netWidgetNew",
             "netWidgetColored",
+            WIFI_TOGGLE_WIDGET_DATA_KEY,
+            BLUETOOTH_TOGGLE_WIDGET_DATA_KEY,
             "locWidget",
             ROAD_MATCH_MAP_WIDGET_DATA_KEY,
             MOCK_LOCATION_MODE_WIDGET_DATA_KEY,
@@ -1216,6 +1236,7 @@ object WidgetsRepository {
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
             SCREENSAVER_WIDGET_DATA_KEY,
+            AMBIENT_EFFECT_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,
             MUSIC_WIDGET_DATA_KEY,
             MUSIC_COVER_WIDGET_DATA_KEY,
@@ -1231,6 +1252,7 @@ object WidgetsRepository {
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
             CAMD_WINDOW_WIDGET_DATA_KEY,
             CAMD_KEEP_AVM_WIDGET_DATA_KEY,
+            STOCK_AVM_WIDGET_DATA_KEY,
             CAMD_RECORDER_WIDGET_DATA_KEY,
             CAMD_RECORDER_SOS_WIDGET_DATA_KEY,
             "timeWidget",
@@ -1276,11 +1298,13 @@ object WidgetsRepository {
             ANDROID_NAV_BACK_WIDGET_DATA_KEY,
             ANDROID_NAV_HOME_WIDGET_DATA_KEY,
             SCREENSAVER_WIDGET_DATA_KEY,
+            AMBIENT_EFFECT_WIDGET_DATA_KEY,
             HTTP_REQUEST_WIDGET_DATA_KEY,
             PHONE_DIAL_WIDGET_DATA_KEY,
             AUTOMATION_TRIGGER_WIDGET_DATA_KEY,
             CAMD_WINDOW_WIDGET_DATA_KEY,
             CAMD_KEEP_AVM_WIDGET_DATA_KEY,
+            STOCK_AVM_WIDGET_DATA_KEY,
             CAMD_RECORDER_WIDGET_DATA_KEY,
             CAMD_RECORDER_SOS_WIDGET_DATA_KEY,
             EMPTY_TILE_WIDGET_DATA_KEY,
@@ -1294,6 +1318,8 @@ object WidgetsRepository {
             "netWidget",
             "netWidgetNew",
             "netWidgetColored",
+            WIFI_TOGGLE_WIDGET_DATA_KEY,
+            BLUETOOTH_TOGGLE_WIDGET_DATA_KEY,
             ROAD_MATCH_MAP_WIDGET_DATA_KEY,
             "frontLeftSeatHeatVentWidget",
             "frontRightSeatHeatVentWidget",
