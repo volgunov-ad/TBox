@@ -54,6 +54,10 @@ import vad.dashing.tbox.ui.theme.tboxCaption
 import vad.dashing.tbox.ui.theme.tboxHeadline
 import vad.dashing.tbox.ui.theme.tboxTitle
 import vad.dashing.tbox.uda.CrtVctrlProtocol
+import vad.dashing.tbox.uda.TrialUdsCatalog
+import vad.dashing.tbox.uda.TrialUdsParam
+import vad.dashing.tbox.uda.UdaUdsProbe
+import vad.dashing.tbox.uda.UdaUdsProbeTrace
 
 /** Frame bytes accepted by the custom hex field: [CrtVctrlProtocol.FRAME_SIZE] exactly. */
 internal fun parseVctrlHexFrame(raw: String): Result<ByteArray> {
@@ -146,6 +150,10 @@ fun ExperimentsTabContent(
                 .verticalScroll(rememberScrollState()),
         ) {
             CrtCommandSection(
+                tboxConnected = tboxConnected,
+                onServiceCommand = onServiceCommand,
+            )
+            TrialUdsProbeSection(
                 tboxConnected = tboxConnected,
                 onServiceCommand = onServiceCommand,
             )
@@ -497,6 +505,132 @@ private fun CrtCommandSection(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TrialUdsProbeSection(
+    tboxConnected: Boolean,
+    onServiceCommand: (String, String, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val snapshot by UdaUdsProbeTrace.snapshot.collectAsStateWithLifecycle()
+    val sentToast = stringResource(R.string.experiments_uds_sent)
+
+    ExperimentSectionHeader(stringResource(R.string.experiments_uds_title))
+    ExperimentHelperText(stringResource(R.string.experiments_uds_hint))
+    ExperimentHelperText(stringResource(R.string.experiments_uds_rpm_missing))
+    ExperimentHelperText(stringResource(R.string.experiments_uds_readdid_unknown))
+    ExperimentHelperText(stringResource(R.string.experiments_uds_cantp_missing))
+    if (!tboxConnected) {
+        Text(
+            text = stringResource(R.string.experiments_tbox_disconnected),
+            style = MaterialTheme.typography.tboxCaption,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    TrialUdsCatalog.probed.forEach { param ->
+        TrialUdsParamRow(
+            param = param,
+            tboxConnected = tboxConnected,
+            onRead = {
+                onServiceCommand(
+                    BackgroundServiceContract.ACTION_UDA_UDS_PROBE,
+                    BackgroundServiceContract.EXTRA_UDA_UDS_ID,
+                    "${param.hdr}:${param.cmd}",
+                )
+                Toast.makeText(context, sentToast, Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+    val current = snapshot
+    if (current != null) {
+        Text(
+            text = stringResource(
+                R.string.experiments_uds_last_request,
+                current.hdr,
+                current.cmd,
+                current.requestHex,
+            ),
+            style = MaterialTheme.typography.tboxCaption,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (current.packets.isEmpty()) {
+            ExperimentHelperText(
+                stringResource(
+                    if (current.waiting) {
+                        R.string.experiments_uds_waiting
+                    } else {
+                        R.string.experiments_uds_timeout
+                    },
+                ),
+            )
+        } else {
+            current.packets.forEach { packet ->
+                Text(
+                    text = stringResource(R.string.experiments_uds_raw, packet),
+                    style = MaterialTheme.typography.tboxCaption,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        val decoded = current.decoded
+        if (decoded != null) {
+            Text(
+                text = stringResource(R.string.experiments_uds_decoded, decoded),
+                style = MaterialTheme.typography.tboxBody,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        } else if (current.packets.isNotEmpty()) {
+            ExperimentHelperText(stringResource(R.string.experiments_uds_not_decoded))
+        }
+    }
+}
+
+@Composable
+private fun TrialUdsParamRow(
+    param: TrialUdsParam,
+    tboxConnected: Boolean,
+    onRead: () -> Unit,
+) {
+    val requestHex = toHexString(UdaUdsProbe.udsRequestBytes(param))
+    val frameHex = toHexString(UdaUdsProbe.isoTpSingleFrame(param))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Text(
+            text = stringResource(
+                R.string.experiments_uds_param,
+                param.catalogName,
+                param.hdr,
+                param.cmd,
+            ),
+            style = MaterialTheme.typography.tboxBody,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        ExperimentHelperText(
+            stringResource(R.string.experiments_uds_frame_preview, param.hdr, frameHex, requestHex),
+        )
+        OutlinedButton(
+            onClick = rememberWrappedOnClick(onRead),
+            enabled = tboxConnected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+        ) {
+            Text(
+                stringResource(R.string.experiments_uds_read),
+                style = MaterialTheme.typography.tboxButton,
+            )
         }
     }
 }

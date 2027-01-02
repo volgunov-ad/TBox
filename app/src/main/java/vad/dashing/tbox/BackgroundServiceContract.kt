@@ -56,6 +56,13 @@ object BackgroundServiceContract {
     /** Expert: UDA DiagReq ReadDtc for one CFG ecu id. Extra: [EXTRA_UDA_ECU_ID]. */
     const val ACTION_UDA_READ_DTC = "vad.dashing.tbox.UDA_READ_DTC"
     const val EXTRA_UDA_ECU_ID = "vad.dashing.tbox.EXTRA_UDA_ECU_ID"
+    /**
+     * Expert: trial UDA ReadDid for one Jetour catalog row.
+     * Extra: [EXTRA_UDA_UDS_HDR] and [EXTRA_UDA_UDS_CMD] (`7E0`, `22010A`).
+     */
+    const val ACTION_UDA_UDS_PROBE = "vad.dashing.tbox.UDA_UDS_PROBE"
+    /** `HDR:CMD`, for example `7E0:22010A`. */
+    const val EXTRA_UDA_UDS_ID = "vad.dashing.tbox.EXTRA_UDA_UDS_ID"
     /** Expert: raw CRT vctrl frame (CMD 0x26, 45 bytes). Extra: hex payload or empty for lock-close. */
     const val ACTION_CRT_VCTRL = "vad.dashing.tbox.CRT_VCTRL"
     const val EXTRA_CRT_VCTRL_HEX = "vad.dashing.tbox.EXTRA_CRT_VCTRL_HEX"
