@@ -93,6 +93,7 @@ Workflow [Build Companion Firmware](.github/workflows/build-companion-firmware.y
 | [docs/WIDGETS_CATALOG_RU.md](docs/WIDGETS_CATALOG_RU.md) | Полный список плиток TBox Monitor |
 | [docs/ADB_TBOX_MONITOR_RU.md](docs/ADB_TBOX_MONITOR_RU.md) | Вкладка ADB: локальный TCP, USB к TBox, logcat, скрипты, `pm hide` |
 | [docs/STOCK_APPS_USER_RU.md](docs/STOCK_APPS_USER_RU.md) | Штатные приложения A9 и A10: зачем нужны и что можно скрыть |
+| [docs/HU_FIRMWARE_ROLLBACK_RU.md](docs/HU_FIRMWARE_ROLLBACK_RU.md) | Старая прошивка ГУ поверх новой: MCU Android 9, система Android 9 и пакет Android 10 |
 | [docs/DOWNLOAD_AND_STORE_RU.md](docs/DOWNLOAD_AND_STORE_RU.md) | Где скачать TBox Monitor и как впервые поставить Dashing Store |
 | [docs/APPS_ECOSYSTEM_RU.md](docs/APPS_ECOSYSTEM_RU.md) | Программы экосистемы: зачем нужны, на каком Android и откуда скачать |
 | [docs/ESP32_COMPANION_FLASH_PC_RU.md](docs/ESP32_COMPANION_FLASH_PC_RU.md) | Прошивка компаньона ESP32-S3 с компьютера |

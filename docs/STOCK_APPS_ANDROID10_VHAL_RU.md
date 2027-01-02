@@ -56,7 +56,7 @@ ISO в той же папке (для ориентира версии образ
 | AtcEngineerMode | `com.autochips.engineermode` | Engineer mode Autochips |
 | AutoTest | `com.adayo.app.autotest` | Автотесты |
 | autotools | `com.adayo.service.autotools` | Autotools service |
-| Upgrade | `com.adayo.app.upgrade` | Обновление приложений |
+| Upgrade | `com.adayo.app.upgrade` | Обновление ГУ с USB-пакета |
 | upgradeservice / tspservice | `com.adayo.fota.upgradeservice` / `com.adayo.fota.tspservice` | FOTA |
 | HkUpdater | `com.hk.updater` | Updater Haoke |
 | SystemUpdater | `com.android.car.systemupdater` | Local system update |

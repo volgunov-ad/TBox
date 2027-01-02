@@ -25,7 +25,7 @@
 | Клиент голоса | `com.mengbo.speechclient` | Связь голосового помощника с ГУ |
 | Электронное руководство | `com.mengbo.electronicmanual` | Руководство на экране |
 | EasyConnect | `net.easyconn` | Проекция телефона CarbitLink |
-| Обновления | `com.mengbo.carota`, `com.wutong.fota` | Обновление автомобиля и ГУ |
+| Обновления | `com.mengbo.carota`, `com.wutong.fota` | Обновление автомобиля и ГУ. Старую прошивку поверх новой: [HU_FIRMWARE_ROLLBACK_RU.md](HU_FIRMWARE_ROLLBACK_RU.md) |
 
 Не скрывайте настройки автомобиля, климат, круговой обзор, телефон, Bluetooth, System UI без отдельной подготовки и системные службы.
 

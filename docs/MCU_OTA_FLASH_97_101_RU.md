@@ -2,7 +2,7 @@
 
 Дата: 28.11.2026. ГУ: Jetour Dashing A9 (`192.168.1.128:5555`), Qualcomm SM6150 / TINNOVE X50. Все работы выполнены штатными средствами ГУ (UI `com.mengbo.carota`) + ADB; root не использовался (его нет).
 
-Связанные документы: [взаимозаменяемость ГУ и CAN-карты MCU](HEAD_UNITS_CAN_COMPATIBILITY_RU.md), [заметки по ГУ](HEAD_UNITS_DEVICE_NOTES_RU.md), [UDS, код конфигурации и security access MCU](MCU_SOFTWARE_CONFIG_RU.md), [разбор MCU V101.21.009](../../../D:/Dashing/Android9-mbCan/mcu_analysis/SUMMARY.md) (`D:\Dashing\Android9-mbCan\mcu_analysis\`).
+Связанные документы: [взаимозаменяемость ГУ и CAN-карты MCU](HEAD_UNITS_CAN_COMPATIBILITY_RU.md), [заметки по ГУ](HEAD_UNITS_DEVICE_NOTES_RU.md), [UDS, код конфигурации и security access MCU](MCU_SOFTWARE_CONFIG_RU.md), [разбор MCU V101.21.009](../../../D:/Dashing/Android9-mbCan/mcu_analysis/SUMMARY.md) (`D:\Dashing\Android9-mbCan\mcu_analysis\`). Владельцу: [старая прошивка поверх новой](HU_FIRMWARE_ROLLBACK_RU.md). Версия из имени zip должна отличаться от текущей целиком и не обязана быть больше; средняя часть и три цифры в конце должны совпасть с текущими.
 
 ## 1. Итог
 
