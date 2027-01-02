@@ -853,7 +853,7 @@ class GrabberScriptTest {
     }
 
     @Test
-    fun silentInputReopensAfterFifteenSeconds() {
+    fun silentInputReopensAfterFourSeconds() {
         val candidates = listOf(
             File("src/main/cpp/camd_grab.cpp"),
             File("camd/src/main/cpp/camd_grab.cpp"),
@@ -861,9 +861,10 @@ class GrabberScriptTest {
         val source = candidates.firstOrNull { it.isFile }
             ?: error("camd_grab.cpp not found from ${File(".").absolutePath}")
         val text = source.readText()
-        assertTrue(text.contains("#define STALL_REOPEN_MS 15000"))
+        assertTrue(text.contains("#define STALL_REOPEN_MS 4000"))
         assertTrue(text.contains("STALL_RETRY_MS[] = { 1000, 5000, 15000, 30000 }"))
-        assertEquals("10", GrabberScripts.GRAB_VERSION)
+        assertTrue(text.contains("#define FRAME_TIMEOUT_NS 15000000ull"))
+        assertEquals("11", GrabberScripts.GRAB_VERSION)
     }
 }
 

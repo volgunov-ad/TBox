@@ -489,8 +489,8 @@ class SnapControllerTest {
     }
 
     @Test
-    fun snapAndPreviewWaitFifteenSecondsForAFrame() {
-        assertEquals(15_000L, SnapLimits.FRAME_TIMEOUT_MS)
+    fun snapAndPreviewWaitEightSecondsForAFrame() {
+        assertEquals(8_000L, SnapLimits.FRAME_TIMEOUT_MS)
 
         val silentSnap = BurstEnv()
         silentSnap.silent = true
